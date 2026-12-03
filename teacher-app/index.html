@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Teacher App — Bihar Board & Coaching Faculty ERP</title>
+
+  <!-- Auto-fix Vercel trailing slash so teacher-core.js & modules/ always load -->
+  <script>
+    if (location.pathname.endsWith('/teacher-app')) {
+      location.replace(location.pathname + '/' + location.search + location.hash);
+    }
+  </script>
+
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
@@ -28,19 +36,19 @@
       <div style="margin-top:16px;">
         <div class="form-group">
           <label>Coaching Tenant ID *</label>
-          <input class="input" id="tLoginTenant" placeholder="e.g., TEN-1001" value="TEN-1001" />
+          <input class="input" id="tLoginTenant" placeholder="e.g., TEN-7060" value="TEN-7060" />
         </div>
         <div class="form-group">
           <label>Registered Mobile or Email *</label>
-          <input class="input" id="tLoginIdentity" placeholder="e.g., 9835099881 or vikash@abc.in" value="9835099881" />
+          <input class="input" id="tLoginIdentity" placeholder="Enter Teacher or Owner Mobile / Email" />
         </div>
-        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="TeacherApp.login()">
+        <button class="btn btn-primary" id="tSignInBtn" style="width:100%;margin-top:6px;" onclick="TeacherApp.login()">
           <span class="material-icons-round">login</span> Sign In to Faculty Portal
         </button>
         <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="TeacherApp.demoLogin()">
           <span class="material-icons-round">bolt</span> Quick Demo Login (TEN-1001)
         </button>
-        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
+        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;background:#fef2f2;padding:8px 10px;border-radius:8px;border:1px solid #fecaca;"></div>
       </div>
     </div>
   </div>
@@ -49,13 +57,12 @@
   <div id="appShell">
     <div class="overlay" id="overlay" onclick="TeacherApp.toggleSidebar(false)"></div>
 
-    <!-- Sidebar Drawer -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
         <div style="min-width:0;">
           <div id="brandInstName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching Institute</div>
-          <div id="brandTeaMeta" style="font-size:11px;color:#94a3b8;">Teacher • TEN-1001</div>
+          <div id="brandTeaMeta" style="font-size:11px;color:#94a3b8;">Teacher • TEN-7060</div>
         </div>
       </div>
       <nav class="nav-list" id="dynamicSidebarNav"></nav>
@@ -65,7 +72,6 @@
       </div>
     </aside>
 
-    <!-- Main Content -->
     <div class="main">
       <header class="topbar">
         <div class="topbar-left">
@@ -86,7 +92,6 @@
       </div>
     </div>
 
-    <!-- Mobile Bottom Navigation -->
     <nav class="bottom-nav" id="dynamicBottomNav"></nav>
   </div>
 
@@ -101,7 +106,6 @@
     </div>
   </div>
 
-  <!-- A4 Print Container -->
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
