@@ -1,5 +1,5 @@
 /* =========================================================================
-   TEACHER APP MODULAR CORE ENGINE (teacher-core.js) — FIXED LOGIN & DEBUG
+   TEACHER APP MODULAR CORE ENGINE (teacher-core.js) — FAST REST + RTDB AUTH
    ========================================================================= */
 const firebaseConfig = {
   apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
@@ -18,13 +18,14 @@ const _db = firebase.database();
 
 window.TeacherApp = {
   db: _db,
+  DB_URL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
   SAAS_ROOT: "edusaas_v1",
   TENANT_ROOT: "edusaas_tenants",
   CLOUDINARY_CLOUD: "dckmi2k1j",
   CLOUDINARY_PRESET: "rs arts",
 
   session: { tenantId: "", teacherId: "" },
-  tenantMeta: { id: "TEN-1001", name: "Coaching Institute", city: "", mobile: "", status: "Active", planName: "Launch", logoUrl: "" },
+  tenantMeta: { id: "TEN-7060", name: "Coaching Institute", city: "", mobile: "", status: "Active", planName: "Launch", logoUrl: "" },
   saasPlans: {},
   me: {
     id: "", name: "Faculty", mobile: "", email: "", qualification: "M.Sc / B.Ed",
@@ -79,7 +80,7 @@ window.TeacherApp = {
 
   getMySubjects() {
     if (Array.isArray(this.me.subjectsList) && this.me.subjectsList.length) return this.me.subjectsList;
-    const parsed = (this.me.subjects || "").split(",").map(x => x.trim()).filter(Boolean);
+    const parsed = String(this.me.subjects || "").split(",").map(x => x.trim()).filter(Boolean);
     return parsed.length ? parsed : ["Mathematics", "Science", "GK / GS"];
   },
 
@@ -87,7 +88,7 @@ window.TeacherApp = {
     const all = Object.values(this.data.batches || {}).map(b => b.name);
     let assigned = Array.isArray(this.me.assignedBatches) && this.me.assignedBatches.length
       ? [...this.me.assignedBatches]
-      : (this.me.batches || "").split(",").map(x => x.trim()).filter(Boolean);
+      : String(this.me.batches || "").split(",").map(x => x.trim()).filter(Boolean);
     Object.values(this.data.batches || {}).forEach(b => {
       if (b.teacher === this.me.name && !assigned.includes(b.name)) assigned.push(b.name);
     });
@@ -104,8 +105,8 @@ window.TeacherApp = {
   },
   today() { return new Date().toISOString().slice(0, 10); },
   formatDMY(iso) {
-    if (!iso || !iso.includes("-")) return iso || "";
-    const [y, m, d] = iso.split("-");
+    if (!iso || !String(iso).includes("-")) return iso || "";
+    const [y, m, d] = String(iso).split("-");
     return `${d}-${m}-${y}`;
   },
   nowStamp() { return new Date().toISOString().slice(0, 16).replace("T", " "); },
@@ -184,60 +185,62 @@ window.TeacherApp = {
     });
   },
 
-  showAuthError(msg) {
+  showAuthMsg(msg, isError = true) {
     const err = document.getElementById("authError");
-    if (err) {
-      err.textContent = msg;
-      err.style.display = "block";
-    }
+    if (!err) return;
+    err.textContent = msg;
+    err.style.color = isError ? "#dc2626" : "#1a56db";
+    err.style.background = isError ? "#fef2f2" : "#eff6ff";
+    err.style.borderColor = isError ? "#fecaca" : "#bfdbfe";
+    err.style.display = "block";
   },
 
   matchIdentity(recordMobile, recordEmail, inputIdent) {
-    const cleanInput = inputIdent.trim().toLowerCase();
+    const cleanInput = String(inputIdent ?? "").trim().toLowerCase();
     const digitsInput = cleanInput.replace(/\D/g, "").slice(-10);
-    const cleanEmail = (recordEmail || "").trim().toLowerCase();
-    const digitsRecord = (recordMobile || "").replace(/\D/g, "").slice(-10);
+    const cleanEmail = String(recordEmail ?? "").trim().toLowerCase();
+    const digitsRecord = String(recordMobile ?? "").replace(/\D/g, "").slice(-10);
 
     if (cleanEmail && cleanEmail === cleanInput) return true;
     if (digitsInput.length >= 8 && digitsRecord && digitsRecord === digitsInput) return true;
     return false;
   },
 
-  /* --- AUTHENTICATION WITH FULL ERROR VISIBILITY --- */
+  async fetchJson(path) {
+    const res = await fetch(`${this.DB_URL}/${path}.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  },
+
+  /* --- FAST REST + RTDB AUTHENTICATION --- */
   async login() {
     const tid = document.getElementById("tLoginTenant").value.trim().toUpperCase();
     const ident = document.getElementById("tLoginIdentity").value.trim();
-    const err = document.getElementById("authError");
-    err.style.display = "none";
+    const btn = document.getElementById("tSignInBtn");
 
     if (!tid || !ident) {
-      return this.showAuthError("कृपया Tenant ID (जैसे TEN-7060) और Mobile/Email दोनों भरें।");
+      return this.showAuthMsg("कृपया Tenant ID (जैसे TEN-7060) और Mobile/Email दोनों भरें।", true);
     }
 
-    this.showAuthError("Checking Firebase...");
-    err.style.color = "#1a56db";
+    if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
+    this.showAuthMsg("Firebase से डेटा वेरिफाई हो रहा है...", false);
 
     try {
-      // 1. Check if Tenant exists in Super Admin DB
-      const coachSnap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
-      const coach = coachSnap.val();
+      const coach = await this.fetchJson(`${this.SAAS_ROOT}/coachings/${tid}`);
       if (!coach) {
-        err.style.color = "var(--danger)";
-        return this.showAuthError(`Tenant ID "${tid}" डेटाबेस में नहीं मिला। सही Tenant ID डालें।`);
+        return this.showAuthMsg(`Tenant ID "${tid}" नहीं मिला। सही Tenant ID (जैसे TEN-7060) डालें।`, true);
       }
 
-      // 2. Search in Tenant's Teachers list
-      const teaSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/teachers`).once("value");
-      const teachers = teaSnap.val() || {};
+      const teachers = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/teachers`)) || {};
       let found = Object.values(teachers).find(t => this.matchIdentity(t.mobile, t.email, ident));
 
-      // 3. Fallback: Allow Coaching Owner to log in directly as Faculty
+      // Fallback: Allow Coaching Owner to log in directly as Faculty
       if (!found && this.matchIdentity(coach.mobile, coach.email, ident)) {
         found = {
           id: "TEA_OWNER",
           name: coach.owner || "Director",
-          mobile: coach.mobile,
-          email: coach.email || "",
+          mobile: String(coach.mobile || ""),
+          email: String(coach.email || ""),
           subjectsList: ["All Subjects"],
           subjects: "All Subjects",
           assignedBatches: [],
@@ -247,34 +250,32 @@ window.TeacherApp = {
       }
 
       if (!found) {
-        err.style.color = "var(--danger)";
-        const count = Object.keys(teachers).length;
-        return this.showAuthError(`"${ident}" इस कोचिंग (${tid}) में रजिस्टर्ड नहीं है। (Total Teachers in DB: ${count})`);
+        return this.showAuthMsg(`"${ident}" इस कोचिंग (${tid}) के Teachers या Owner में रजिस्टर्ड नहीं है।`, true);
       }
 
       if (found.status === "Inactive") {
-        err.style.color = "var(--danger)";
-        return this.showAuthError("आपका Teacher Account Inactive है। Coaching Admin से Active करवाएं।");
+        return this.showAuthMsg("आपका Teacher Account Inactive है। Coaching Admin से Active करवाएं।", true);
       }
 
-      err.style.display = "none";
+      document.getElementById("authError").style.display = "none";
+      this.tenantMeta = coach;
+      this.me = { ...this.me, ...found };
       this.session = { tenantId: tid, teacherId: found.id };
       sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(this.session));
       this.boot();
     } catch (e) {
-      err.style.color = "var(--danger)";
-      this.showAuthError("Firebase Error: " + e.message);
+      this.showAuthMsg("Login Error: " + e.message, true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">login</span> Sign In to Faculty Portal`; }
     }
   },
 
   async demoLogin() {
-    const err = document.getElementById("authError");
-    err.style.color = "#1a56db";
-    this.showAuthError("Loading Demo Workspace...");
+    this.showAuthMsg("Loading Demo Workspace...", false);
     try {
       const tid = "TEN-1001";
-      const snap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/teachers`).once("value");
-      let first = Object.values(snap.val() || {})[0];
+      const teachers = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/teachers`)) || {};
+      let first = Object.values(teachers)[0];
       if (!first) {
         first = {
           id: "TEA_1", name: "Vikash Sir", mobile: "9835099881", email: "vikash@abc.in",
@@ -285,13 +286,13 @@ window.TeacherApp = {
         };
         await this.db.ref(`${this.TENANT_ROOT}/${tid}/teachers/TEA_1`).set(first);
       }
-      err.style.display = "none";
+      document.getElementById("authError").style.display = "none";
+      this.me = { ...this.me, ...first };
       this.session = { tenantId: tid, teacherId: first.id };
       sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(this.session));
       this.boot();
     } catch (e) {
-      err.style.color = "var(--danger)";
-      this.showAuthError("Demo Login Error: " + e.message);
+      this.showAuthMsg("Demo Login Error: " + e.message, true);
     }
   },
 
@@ -322,6 +323,7 @@ window.TeacherApp = {
 
     const host = document.getElementById("dynamicSectionsHost");
     host.innerHTML = this._modules.map(m => `<section class="section ${m.id === this.activeTab ? 'active' : ''}" id="sec-${m.id}"></section>`).join("");
+    this.renderAll();
 
     this.db.ref(`${this.SAAS_ROOT}/coachings/${this.session.tenantId}`).on("value", s => {
       if (s.exists()) this.tenantMeta = s.val();
