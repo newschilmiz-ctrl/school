@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Student App — Bihar Board & Coaching Learning Portal</title>
+
+  <!-- Auto-fix Vercel trailing slash so student-core.js & modules/ always load -->
+  <script>
+    if (location.pathname.endsWith('/student-app')) {
+      location.replace(location.pathname + '/' + location.search + location.hash);
+    }
+  </script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Firebase v10 Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <!-- QRCode for Digital ID Card, Marksheet & Fee Receipt -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+  <!-- ================= STUDENT LOGIN GATE ================= -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo"><span class="material-icons-round" style="font-size:30px;">school</span></div>
+      <h2 style="font-size:20px;font-weight:800;">Student App Login</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Class 9th–12th & Competitive Learning Portal</p>
+
+      <div style="margin-top:16px;">
+        <div class="form-group">
+          <label>Coaching Tenant ID *</label>
+          <input class="input" id="sLoginTenant" placeholder="e.g., TEN-7060" value="TEN-7060" />
+        </div>
+        <div class="form-group">
+          <label>Roll / Admission No. OR Registered Mobile *</label>
+          <input class="input" id="sLoginIdentity" placeholder="e.g., 2026-GEN-001 or 98XXXXXXXX" />
+        </div>
+        <button class="btn btn-primary" id="sSignInBtn" style="width:100%;padding:11px;margin-top:6px;" onclick="StudentApp.login()">
+          <span class="material-icons-round">login</span> Login to My Classroom
+        </button>
+        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="StudentApp.demoLogin()">
+          <span class="material-icons-round">bolt</span> Quick Demo Student (TEN-1001)
+        </button>
+        <div id="authError" style="margin-top:10px;font-size:12px;font-weight:600;display:none;padding:8px 10px;border-radius:8px;border:1px solid #fecaca;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APP SHELL ================= -->
+  <div id="appShell">
+    <div class="overlay" id="overlay" onclick="StudentApp.toggleDrawer(false)"></div>
+
+    <!-- Navigation Drawer -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
+        <div style="min-width:0;">
+          <div id="brandInstName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching Institute</div>
+          <div id="brandStuMeta" style="font-size:11px;color:#94a3b8;">Student • TEN-7060</div>
+        </div>
+      </div>
+      <nav class="nav-list" id="dynamicSidebarNav"></nav>
+      <div class="sidebar-foot">
+        <span id="sidebarBatchBadge">Batch</span>
+        <button class="btn btn-danger btn-sm" onclick="StudentApp.logout()">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" onclick="StudentApp.toggleDrawer(true)"><span class="material-icons-round">menu</span></button>
+          <div class="page-title" id="topTitle">Home</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-outline btn-sm" onclick="StudentApp.toggleLanguage()" id="langToggleBtn">हिन्दी / EN</button>
+          <button class="icon-btn" onclick="StudentApp.switchTab('profile')" title="QR ID Card & Profile">
+            <span class="material-icons-round">qr_code_2</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="content">
+        <div id="feeLockBanner" class="banner danger" style="display:none;"></div>
+        <div id="dynamicSectionsHost"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation (Home, Study, Exams, Results, Profile) -->
+    <nav class="bottom-nav" id="dynamicBottomNav"></nav>
+  </div>
+
+  <!-- Universal Modal -->
+  <div class="modal-backdrop" id="universalModal">
+    <div class="modal" id="universalModalBox">
+      <div class="modal-head">
+        <h3 id="uModalTitle">Modal</h3>
+        <button class="btn btn-outline btn-sm" onclick="StudentApp.closeModal()">✕</button>
+      </div>
+      <div id="uModalBody"></div>
+    </div>
+  </div>
+
+  <!-- A4 Print Container -->
+  <div id="printArea"></div>
+  <div class="toast" id="toast"></div>
+
+  <!-- Core Engine -->
+  <script src="student-core.js"></script>
+
+  <!-- Feature Modules -->
+  <script src="modules/s-home-study.js"></script>
+  <script src="modules/s-homework-doubts.js"></script>
+  <script src="modules/s-exams-results.js"></script>
+  <script src="modules/s-campus-profile.js"></script>
+</body>
+</html>
