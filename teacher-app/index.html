@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Teacher App — Bihar Board & Coaching Faculty ERP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Firebase v10 Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <!-- QRCode for A4 Marksheets & Question Papers -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+  <!-- ================= TEACHER LOGIN GATE ================= -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo"><span class="material-icons-round" style="font-size:28px;">person_pin</span></div>
+      <h2 style="font-size:19px;font-weight:800;">Teacher App Login</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Class 9th–12th & Competitive Faculty Portal</p>
+
+      <div style="margin-top:16px;">
+        <div class="form-group">
+          <label>Coaching Tenant ID *</label>
+          <input class="input" id="tLoginTenant" placeholder="e.g., TEN-1001" value="TEN-1001" />
+        </div>
+        <div class="form-group">
+          <label>Registered Mobile or Email *</label>
+          <input class="input" id="tLoginIdentity" placeholder="e.g., 9835099881 or vikash@abc.in" value="9835099881" />
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="TeacherApp.login()">
+          <span class="material-icons-round">login</span> Sign In to Faculty Portal
+        </button>
+        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="TeacherApp.demoLogin()">
+          <span class="material-icons-round">bolt</span> Quick Demo Login (TEN-1001)
+        </button>
+        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APP SHELL ================= -->
+  <div id="appShell">
+    <div class="overlay" id="overlay" onclick="TeacherApp.toggleSidebar(false)"></div>
+
+    <!-- Sidebar Drawer -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
+        <div style="min-width:0;">
+          <div id="brandInstName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching Institute</div>
+          <div id="brandTeaMeta" style="font-size:11px;color:#94a3b8;">Teacher • TEN-1001</div>
+        </div>
+      </div>
+      <nav class="nav-list" id="dynamicSidebarNav"></nav>
+      <div class="sidebar-foot">
+        <span id="sidebarDutyBadge">On Duty</span>
+        <button class="btn btn-danger btn-sm" onclick="TeacherApp.logout()">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" onclick="TeacherApp.toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
+          <div class="page-title" id="topTitle">Dashboard</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="pill" id="syncStatusPill">Live</span>
+          <button class="btn btn-outline btn-sm" onclick="TeacherApp.switchTab('profile')" title="Profile">
+            <span class="material-icons-round">account_circle</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="content">
+        <div id="planLockBanner" class="banner danger" style="display:none;"></div>
+        <div id="dynamicSectionsHost"></div>
+      </div>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" id="dynamicBottomNav"></nav>
+  </div>
+
+  <!-- Universal Reusable Modal -->
+  <div class="modal-backdrop" id="universalModal">
+    <div class="modal" id="universalModalBox">
+      <div class="modal-head">
+        <h3 id="uModalTitle">Modal</h3>
+        <button class="btn btn-outline btn-sm" onclick="TeacherApp.closeModal()">✕</button>
+      </div>
+      <div id="uModalBody"></div>
+    </div>
+  </div>
+
+  <!-- A4 Print Container -->
+  <div id="printArea"></div>
+  <div class="toast" id="toast"></div>
+
+  <!-- Core Engine -->
+  <script src="teacher-core.js"></script>
+
+  <!-- Feature Modules -->
+  <script src="modules/t-dashboard-classes.js"></script>
+  <script src="modules/t-teaching-hub.js"></script>
+  <script src="modules/t-exams-pro.js"></script>
+  <script src="modules/t-live-board-ops.js"></script>
+</body>
+</html>
