@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Coaching Admin ERP — Institute Management Portal</title>
+  <title>Coaching Admin ERP — Modular Portal</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
@@ -16,7 +16,7 @@
 </head>
 <body>
 
-  <!-- ================= LOGIN SCREEN (CLEAN CARD UI) ================= -->
+  <!-- Original Clean Single-Card Login Screen -->
   <div id="authScreen">
     <div class="auth-card">
       <div class="auth-logo"><span class="material-icons-round" style="font-size:28px;">school</span></div>
@@ -26,7 +26,7 @@
       <div style="margin-top:16px;">
         <div class="form-group">
           <label>Coaching Tenant ID *</label>
-          <input class="input" id="loginTenantId" value="TEN-7060" placeholder="e.g., TEN-7060" autocomplete="off" />
+          <input class="input" id="loginTenantId" value="TEN-7060" placeholder="e.g., TEN-7060" />
         </div>
         <div class="form-group">
           <label>Registered Mobile or Email *</label>
@@ -42,7 +42,7 @@
           </select>
         </div>
 
-        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="saveRememberedLogin(); EduSaaS.login()">
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="EduSaaS.login()">
           <span class="material-icons-round">login</span> Open Coaching Panel
         </button>
 
@@ -55,7 +55,7 @@
     </div>
   </div>
 
-  <!-- ================= MAIN APP SHELL ================= -->
+  <!-- Main App Shell -->
   <div id="appShell">
     <div class="overlay" id="overlay" onclick="EduSaaS.toggleSidebar(false)"></div>
 
@@ -108,26 +108,10 @@
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
-  <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      const savedTid = localStorage.getItem("edusaas_last_tid");
-      const savedIdent = localStorage.getItem("edusaas_last_ident");
-      if (savedTid) document.getElementById("loginTenantId").value = savedTid;
-      if (savedIdent) document.getElementById("loginIdentity").value = savedIdent;
-    });
-
-    function saveRememberedLogin() {
-      const tid = document.getElementById("loginTenantId").value.trim().toUpperCase();
-      const ident = document.getElementById("loginIdentity").value.trim();
-      if (tid) localStorage.setItem("edusaas_last_tid", tid);
-      if (ident) localStorage.setItem("edusaas_last_ident", ident);
-    }
-  </script>
-
   <!-- 1. Core Engine -->
   <script src="core.js"></script>
 
-  <!-- 2. All Feature Modules (Each Loaded Once in Order) -->
+  <!-- 2. All Feature Modules -->
   <script src="modules/dashboard.js"></script>
   <script src="modules/students.js"></script>
   <script src="modules/academics.js"></script>
