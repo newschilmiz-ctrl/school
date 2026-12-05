@@ -1,9 +1,15 @@
 {
+  "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/(.*)",
-      "has": [{ "type": "host", "value": "admin.sarkarisetu.site" }],
-      "destination": "/super-admin/$1"
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "admin.sarkarisetu.site"
+        }
+      ],
+      "destination": "/super-admin/index.html"
     }
   ]
 }
