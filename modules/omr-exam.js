@@ -1,6 +1,6 @@
 /* =========================================================================
    MODULE: BIHAR BOARD OMR SHEET EXAMINATION SYSTEM (modules/omr-exam.js)
-   1:1 Pixel-Exact Port of Kotlin OmrGenerator (1000 x 1414 A4 Canvas Engine)
+   100% Full-Fit A4 Page (210mm x 297mm) + Exact Kotlin OmrGenerator (1000x1414)
    ========================================================================= */
 window.OmrExamMod = {
   subTab: "exams",      // exams | key | evaluate
@@ -14,7 +14,7 @@ window.OmrExamMod = {
   SHEET_WIDTH: 1000,
   SHEET_HEIGHT: 1414,
 
-  /* --- Load External Image Safely for Canvas (Avoids CORS Taint) --- */
+  /* --- Load External Image Safely for Canvas --- */
   loadSafeImage(url) {
     return new Promise(resolve => {
       if (!url) return resolve(null);
@@ -26,7 +26,7 @@ window.OmrExamMod = {
     });
   },
 
-  /* --- Generate QR Code Image via QRCode.js --- */
+  /* --- Generate High-Res QR Code Image --- */
   generateQrImage(text, sizePx) {
     return new Promise(resolve => {
       if (!text || typeof QRCode === "undefined") return resolve(null);
@@ -37,8 +37,8 @@ window.OmrExamMod = {
       try {
         new QRCode(holder, {
           text: String(text),
-          width: sizePx * 2,
-          height: sizePx * 2,
+          width: sizePx * 3,
+          height: sizePx * 3,
           correctLevel: QRCode.CorrectLevel.M
         });
         setTimeout(() => {
@@ -51,7 +51,7 @@ window.OmrExamMod = {
           out.onload = () => resolve(out);
           out.onerror = () => resolve(null);
           out.src = src;
-        }, 40);
+        }, 45);
       } catch (e) {
         if (holder.parentNode) document.body.removeChild(holder);
         resolve(null);
@@ -59,7 +59,7 @@ window.OmrExamMod = {
     });
   },
 
-  /* --- Draw Deterministic Code-128 / PDF-417 Style Barcode on Canvas --- */
+  /* --- Deterministic Code-128 / PDF-417 Style Barcode Renderer --- */
   drawBarcodePattern(ctx, text, x, y, w, h, is2D = false) {
     const str = String(text || "8596312");
     ctx.save();
@@ -68,12 +68,10 @@ window.OmrExamMod = {
     ctx.fillStyle = "#000000";
 
     if (is2D) {
-      // PDF-417 style multi-row 2D barcode
       const rows = 10;
       const rowH = h / rows;
       for (let r = 0; r < rows; r++) {
         let curX = x + 2;
-        // Start pattern
         ctx.fillRect(curX, y + r * rowH, 4, rowH - 0.5); curX += 6;
         ctx.fillRect(curX, y + r * rowH, 2, rowH - 0.5); curX += 5;
         let idx = 0;
@@ -87,11 +85,9 @@ window.OmrExamMod = {
           curX += barW + gapW;
           idx++;
         }
-        // Stop pattern
         ctx.fillRect(x + w - 6, y + r * rowH, 4, rowH - 0.5);
       }
     } else {
-      // Code-128 style 1D linear barcode
       let curX = x + 2;
       ctx.fillRect(curX, y, 3, h); curX += 5;
       ctx.fillRect(curX, y, 1.5, h); curX += 4;
@@ -111,29 +107,25 @@ window.OmrExamMod = {
     ctx.restore();
   },
 
-  /* --- Helper: Draw L-Shaped Corner Scan Brackets --- */
+  /* --- Draw L-Shaped Corner Scan Brackets --- */
   drawCornerBrackets(ctx, x, y, w, h, cLen = 15) {
     ctx.beginPath();
-    // Top Left
     ctx.moveTo(x, y + cLen); ctx.lineTo(x, y); ctx.lineTo(x + cLen, y);
-    // Top Right
     ctx.moveTo(x + w - cLen, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cLen);
-    // Bottom Left
     ctx.moveTo(x, y + h - cLen); ctx.lineTo(x, y + h); ctx.lineTo(x + cLen, y + h);
-    // Bottom Right
     ctx.moveTo(x + w - cLen, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - cLen);
     ctx.stroke();
   },
 
   /* =========================================================================
-     EXACT KOTLIN OmrGenerator.drawOmrToCanvas IMPLEMENTATION
+     EXACT KOTLIN OmrGenerator.drawOmrToCanvas (1000 x 1414 -> 3x Ultra-Crisp)
      ========================================================================= */
   async renderOmrToCanvas(canvas, opts) {
     const W = this.SHEET_WIDTH;   // 1000
-    const H = this.SHEET_HEIGHT;  // 1414
-    const scale = 2;              // 2x Retina DPI (2000 x 2828) for crisp printing
-    canvas.width = W * scale;
-    canvas.height = H * scale;
+    const H = this.SHEET_HEIGHT;  // 1414 (Exact A4 1:1.414 Aspect Ratio)
+    const scale = 2.4;            // 2400 x 3394 High-DPI Print Resolution
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(H * scale);
 
     const ctx = canvas.getContext("2d");
     ctx.save();
@@ -163,7 +155,7 @@ window.OmrExamMod = {
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Vertical Text on Left (translate 95, H - 100, rotate -90deg)
+    // 2. Vertical Text on Left
     ctx.save();
     ctx.translate(95, H - 100);
     ctx.rotate(-Math.PI / 2);
@@ -290,31 +282,29 @@ window.OmrExamMod = {
       // Vertical Barcodes Left & Right of Photo
       const vBarW = 50;
       const vBarH = 140;
-      const leftVBarcodeX = photoX - 70;   // 680
-      const rightVBarcodeX = photoX + photoW + 20; // 880
+      const leftVBarcodeX = photoX - 70;
+      const rightVBarcodeX = photoX + photoW + 20;
 
       ctx.strokeStyle = "#000000";
       ctx.lineWidth = 1.5;
       this.drawCornerBrackets(ctx, leftVBarcodeX, photoY, vBarW, vBarH, 15);
       this.drawCornerBrackets(ctx, rightVBarcodeX, photoY, vBarW, vBarH, 15);
 
-      // Left Vertical Barcode rotated -90deg
       ctx.save();
       ctx.translate(leftVBarcodeX + 10, photoY + (vBarH / 2) + 60);
       ctx.rotate(-Math.PI / 2);
       this.drawBarcodePattern(ctx, rollNoText, 0, 0, 120, 30, false);
       ctx.restore();
 
-      // Right Vertical Barcode rotated -90deg
       ctx.save();
       ctx.translate(rightVBarcodeX + 10, photoY + (vBarH / 2) + 60);
       ctx.rotate(-Math.PI / 2);
       this.drawBarcodePattern(ctx, rollNoText, 0, 0, 120, 30, false);
       ctx.restore();
 
-      // QR Code below Photo (centered at 805, y = 270, size 90x90)
-      const qrBoxY = photoY + photoH + 20; // 270
-      const qrBoxX = photoX + photoW / 2;  // 805
+      // QR Code below Photo
+      const qrBoxY = photoY + photoH + 20;
+      const qrBoxX = photoX + photoW / 2;
       const qrSize = 90;
       const qrImg = await this.generateQrImage(qrPayload || rollNoText, qrSize);
       if (qrImg) {
@@ -326,7 +316,7 @@ window.OmrExamMod = {
         ctx.fillText("QR", qrBoxX, qrBoxY + 45);
       }
     } else {
-      // Alternate Template: Roll Number 7-Column Bubble Grid + Candidate Signature Box
+      // Alternate Template: Roll Number 7-Column Bubble Grid + Signature Box
       const rStartX = 150;
       const rStartY = 120;
       const rSpacingX = 42;
@@ -366,7 +356,6 @@ window.OmrExamMod = {
         }
       }
 
-      // Signature Box on Right
       const sigX = 650;
       const sigY = 220;
       const sigW = 250;
@@ -380,7 +369,7 @@ window.OmrExamMod = {
       ctx.fillText("(Full Signature of Candidate)", sigX + sigW / 2, sigY + sigH + 45);
     }
 
-    // 7. Set Code Instructions (Right-Aligned at x = 750, y = 450 & 480)
+    // 7. Set Code Instructions
     ctx.fillStyle = "#000000";
     ctx.font = "bold 21px 'Noto Sans Devanagari', Inter, sans-serif";
     ctx.textAlign = "right";
@@ -388,11 +377,11 @@ window.OmrExamMod = {
     ctx.fillText("निर्देश: परीक्षार्थी अपना प्रश्न पत्र सेट कोड नीचे (क्र. 10)", textX, 450);
     ctx.fillText("में अवश्य भरें, अन्यथा परिणाम अमान्य हो सकता है।", textX, 480);
 
-    // 8. MARKS Box (770..920, 410..495)
+    // 8. MARKS Box
     const marksBoxTop = 410;
     const marksBoxBottom = 495;
-    const marksBoxRight = W - 80; // 920
-    const marksBoxLeft = marksBoxRight - 150; // 770
+    const marksBoxRight = W - 80;
+    const marksBoxLeft = marksBoxRight - 150;
 
     ctx.strokeStyle = "#000000";
     ctx.lineWidth = 3;
@@ -410,24 +399,23 @@ window.OmrExamMod = {
 
     ctx.fillText(String(totalMarks), marksBoxLeft + 75, marksBoxTop + 82);
 
-    // 9. Bottom Section Outer Box (110..920, 510..1360)
+    // 9. Bottom Section Outer Box
     const boxTop = 510;
     const boxBottom = 1360;
     const boxLeft = 110;
-    const boxRight = W - 80; // 920
-    const splitX = boxLeft + 160; // 270
+    const boxRight = W - 80;
+    const splitX = boxLeft + 160;
 
     ctx.strokeStyle = "#000000";
     ctx.lineWidth = 3;
     ctx.strokeRect(boxLeft, boxTop, boxRight - boxLeft, boxBottom - boxTop);
 
-    // Vertical split line at splitX = 270
     ctx.beginPath();
     ctx.moveTo(splitX, boxTop);
     ctx.lineTo(splitX, boxBottom);
     ctx.stroke();
 
-    // Solid Black Header Bar (510..550)
+    // Solid Black Header Bar
     ctx.fillStyle = "#000000";
     ctx.fillRect(boxLeft, boxTop, boxRight - boxLeft, 40);
 
@@ -440,8 +428,8 @@ window.OmrExamMod = {
     // 10. Left Column: Set Codes SET-A to SET-J
     const setLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
     const setBubbleRadius = 13;
-    const setGridStartX = boxLeft + 105; // 215
-    const setGridStartY = boxTop + 80;   // 590
+    const setGridStartX = boxLeft + 105;
+    const setGridStartY = boxTop + 80;
     const setRowHeight = 60;
 
     for (let i = 0; i < setLetters.length; i++) {
@@ -473,8 +461,8 @@ window.OmrExamMod = {
     // 11. Right Column: 5 Columns x 20 Rows (Questions 1 to 100)
     const numCols = 5;
     const numQPerCol = 20;
-    const rightBoxWidth = boxRight - splitX; // 650
-    const colWidth = rightBoxWidth / numCols; // 130
+    const rightBoxWidth = boxRight - splitX;
+    const colWidth = rightBoxWidth / numCols;
     const bubbleRadius = 10;
     const optSpacing = 21;
     const qRowHeight = 39;
@@ -487,7 +475,6 @@ window.OmrExamMod = {
       const qNumX = colStartX + 18;
       const bubblesStartX = colStartX + 46;
 
-      // Vertical column divider
       if (col > 0) {
         ctx.strokeStyle = "#000000";
         ctx.lineWidth = 3;
@@ -497,8 +484,7 @@ window.OmrExamMod = {
         ctx.stroke();
       }
 
-      // Gray Column Header (#C0C0C0)
-      const headerTop = boxTop + 40; // 550
+      const headerTop = boxTop + 40;
       const headerH = 30;
       ctx.fillStyle = "#C0C0C0";
       ctx.fillRect(colStartX + (col > 0 ? 1.5 : 0), headerTop, colWidth - (col > 0 ? 1.5 : 0), headerH);
@@ -511,8 +497,7 @@ window.OmrExamMod = {
         ctx.fillText(optLetters[opt], bubblesStartX + opt * optSpacing, headerTop + 20);
       }
 
-      // 20 Question Rows
-      const headerBottom = headerTop + headerH; // 580
+      const headerBottom = headerTop + headerH;
       for (let row = 0; row < numQPerCol; row++) {
         if (currentQ > maxQ) break;
         const rowTop = headerBottom + row * qRowHeight;
@@ -638,13 +623,13 @@ window.OmrExamMod = {
 
     EduSaaS.modal(`Live A4 OMR Sheet Preview (${exam.templateType || 'Standard'})`, `
       <div style="text-align:center;">
-        <div id="omrPreviewStatus" style="font-size:12px;color:var(--muted);margin-bottom:8px;">Rendering 2000×2828 High-DPI OMR Sheet...</div>
+        <div id="omrPreviewStatus" style="font-size:12px;color:var(--muted);margin-bottom:8px;">Rendering Full-Fit A4 OMR Sheet...</div>
         <div style="border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc;">
           <canvas id="omrPreviewCanvas" style="width:100%;height:auto;display:block;"></canvas>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
           <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
-          <button class="btn btn-primary" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','batch')">Print Batch A4 OMR</button>
+          <button class="btn btn-primary" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','batch')">Print Full A4 OMR</button>
         </div>
       </div>
     `, "640px");
@@ -670,16 +655,16 @@ window.OmrExamMod = {
         qrPayload: `OMR:${exam.id}|STU:${sampleStu.id}|ROLL:${sampleStu.admNo}`
       });
       const stEl = document.getElementById("omrPreviewStatus");
-      if (stEl) stEl.textContent = "Preview Ready (Exact A4 Proportions 1000×1414)";
+      if (stEl) stEl.textContent = "Ready • Full A4 Portrait Fit (210mm × 297mm)";
     }, 60);
   },
 
-  /* --- Print Single / Batch / Master Answer Key A4 OMR Sheets --- */
+  /* --- Full-Bleed Edge-to-Edge A4 Print Engine (Zero Margins, Zero Blank Page) --- */
   async printOmrSheets(examId, mode = "batch") {
     const exam = (EduSaaS.data.omrExams || {})[examId];
     if (!exam) return;
 
-    EduSaaS.toast("Generating High-DPI A4 OMR Sheets...");
+    EduSaaS.toast("Preparing Full-Fit A4 OMR Sheets...");
     const offscreen = document.createElement("canvas");
     let items = [];
 
@@ -725,10 +710,26 @@ window.OmrExamMod = {
         qrPayload: it.stu ? `OMR:${exam.id}|STU:${it.stu.id}|ROLL:${it.stu.admNo}` : `OMR:${exam.id}`
       });
       const dataUrl = offscreen.toDataURL("image/png");
-      pages.push(`<div style="width:100%;height:100vh;display:flex;align-items:center;justify-content:center;page-break-after:always;"><img src="${dataUrl}" style="width:100%;max-width:210mm;height:auto;max-height:296mm;object-fit:contain;"/></div>`);
+      const isLast = i === items.length - 1;
+      pages.push(`
+        <div class="omr-full-a4-sheet" style="width:210mm;height:296.5mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">
+          <img src="${dataUrl}" style="width:210mm;height:296.5mm;display:block;object-fit:fill;" />
+        </div>
+      `);
     }
 
-    EduSaaS.printA4(pages.join(""));
+    // Override @page margin to 0mm specifically for full-fit OMR printing
+    const fullFitPrintCss = `
+      <style>
+        @page { size: A4 portrait; margin: 0mm !important; }
+        @media print {
+          html, body { width: 210mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+          #printArea { position: static !important; width: 210mm !important; margin: 0 !important; padding: 0 !important; }
+        }
+      </style>
+    `;
+
+    EduSaaS.printA4(fullFitPrintCss + pages.join(""));
   },
 
   /* --- Answer Key & OMR Evaluation Helpers --- */
@@ -824,20 +825,20 @@ EduSaaS.registerModule({
         <div class="card-header">
           <div>
             <div class="card-title">Bihar Board OMR Sheet Examination System</div>
-            <div style="font-size:12px;color:var(--muted);">1000×1414 Optical Timing Marks • 2D/1D Barcodes • QR Code • 100 Bubbles (SET A–J)</div>
+            <div style="font-size:12px;color:var(--muted);">Full-Fit A4 (210mm × 297mm) • 48 Optical Timing Marks • 2D/1D Barcodes • QR • 100 Bubbles</div>
           </div>
           <button class="btn btn-primary btn-sm" onclick="OmrExamMod.openCreateOmrModal()">+ Create OMR Exam</button>
         </div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
-          <button class="btn ${OmrExamMod.subTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='exams';app.renderAll()">1. OMR Exams & A4 Print</button>
+          <button class="btn ${OmrExamMod.subTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='exams';app.renderAll()">1. OMR Exams & Full-Fit A4 Print</button>
           <button class="btn ${OmrExamMod.subTab === 'key' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='key';app.renderAll()">2. Answer Key (SET A–D)</button>
           <button class="btn ${OmrExamMod.subTab === 'evaluate' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='evaluate';app.renderAll()">3. OMR Checking & Result</button>
         </div>
 
         ${OmrExamMod.subTab === "exams" ? `
           <div class="table-wrap"><table>
-            <thead><tr><th>Exam & Header Title</th><th>Batch & Subject</th><th>Template</th><th>Qs / Marks</th><th>Preview & A4 Print</th></tr></thead>
+            <thead><tr><th>Exam & Header Title</th><th>Batch & Subject</th><th>Template</th><th>Qs / Marks</th><th>Preview & Full-Fit A4</th></tr></thead>
             <tbody>${exams.map(ex => `<tr>
               <td><b>${app.esc(ex.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(ex.title)}</div></td>
               <td>${app.esc(ex.batch)} • <b>${app.esc(ex.subject)}</b> (${app.esc(ex.subjectCode)})</td>
@@ -850,7 +851,7 @@ EduSaaS.registerModule({
                   <button class="btn btn-outline btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','blank')">Blank A4</button>
                 </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Click "+ Create OMR Exam" to generate Bihar Board OMR sheets.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Click "+ Create OMR Exam" to generate full-fit A4 OMR sheets.</td></tr>`}</tbody>
           </table></div>
         ` : !curExam ? `<div style="color:var(--muted);font-size:13px;">Pehle ek OMR Exam create karein.</div>` : OmrExamMod.subTab === "key" ? `
           <div class="toolbar">
