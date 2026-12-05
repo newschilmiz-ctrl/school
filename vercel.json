@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "admin.sarkarisetu.site" }],
+      "destination": "/super-admin/$1"
+    }
+  ]
+}
