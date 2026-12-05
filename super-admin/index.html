@@ -1,0 +1,2942 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EduSaaS Control — Super Admin Panel</title>
+
+  <!-- Fonts & Material Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+
+  <!-- Firebase v10 Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <!-- QRCode & Razorpay Checkout -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+  <style>
+    :root {
+      --primary: #1a56db;
+      --primary-dark: #1e40af;
+      --primary-soft: #eff6ff;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --sidebar-bg: #0f172a;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --success: #059669;
+      --success-bg: #d1fae5;
+      --warning: #d97706;
+      --warning-bg: #fef3c7;
+      --danger: #dc2626;
+      --danger-bg: #fee2e2;
+      --purple: #7c3aed;
+      --purple-bg: #ede9fe;
+      --radius: 14px;
+      --sidebar-w: 256px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+    /* Auth Gate */
+    #authScreen {
+      position: fixed; inset: 0; z-index: 500;
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .auth-card {
+      background: #fff; width: 100%; max-width: 400px; border-radius: 18px;
+      padding: 26px 22px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4);
+    }
+    .auth-logo {
+      width: 52px; height: 52px; border-radius: 14px; background: var(--primary-soft);
+      color: var(--primary); display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
+    }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: #f1f5f9; padding: 4px; border-radius: 10px; margin: 14px 0 16px;
+    }
+    .auth-tab {
+      border: none; background: transparent; padding: 8px; border-radius: 8px;
+      font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .auth-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+    /* App Shell */
+    #appShell { display: none; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-w); background: var(--sidebar-bg); color: #f8fafc;
+      position: fixed; top: 0; bottom: 0; left: 0; z-index: 120;
+      display: flex; flex-direction: column; transition: transform 0.25s ease;
+    }
+    .brand {
+      padding: 16px 18px; display: flex; align-items: center; gap: 10px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand-img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; background: #1e293b; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .brand-img img { width: 100%; height: 100%; object-fit: cover; }
+    .nav-list { flex: 1; overflow-y: auto; padding: 10px 8px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 11px; padding: 10px 12px;
+      border-radius: 10px; color: #cbd5e1; cursor: pointer;
+      font-size: 13px; font-weight: 500; margin-bottom: 3px; transition: 0.15s;
+    }
+    .nav-item:hover { background: #1e293b; color: #fff; }
+    .nav-item.active { background: var(--primary); color: #fff; font-weight: 600; }
+    .nav-item .material-icons-round { font-size: 19px; }
+    .nav-badge {
+      margin-left: auto; background: #ef4444; color: #fff; font-size: 10px;
+      font-weight: 700; padding: 2px 6px; border-radius: 10px;
+    }
+    .sidebar-foot {
+      padding: 12px; border-top: 1px solid #1e293b; font-size: 11.5px; color: #94a3b8;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+
+    /* Main */
+    .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: 70px; }
+    .topbar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 11px 18px; display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 80; gap: 10px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .icon-btn {
+      background: #f8fafc; border: 1px solid var(--border); width: 36px; height: 36px;
+      border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; color: var(--text);
+    }
+    .menu-btn { display: none; }
+    .page-title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600;
+      padding: 5px 10px; border-radius: 20px; background: var(--success-bg); color: var(--success);
+    }
+    .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+
+    .content { padding: 16px; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .section { display: none; }
+    .section.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Alert Banner */
+    .alert-banner {
+      background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+      padding: 12px 14px; border-radius: 12px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 13px;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px; position: relative;
+    }
+    .kpi-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .kpi-ico {
+      width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center;
+      justify-content: center; font-size: 17px;
+    }
+    .kpi-val { font-size: 20px; font-weight: 800; color: var(--text); }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* Grids & Cards */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 14px;
+    }
+    .card-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+    /* Charts */
+    .bar-chart {
+      display: flex; align-items: flex-end; gap: 10px; height: 155px;
+      padding: 22px 4px 0; border-bottom: 1px solid var(--border);
+    }
+    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 5px; }
+    .bar-fill {
+      width: 100%; max-width: 32px; background: var(--primary); border-radius: 6px 6px 0 0;
+      position: relative; min-height: 6px; transition: height 0.3s;
+    }
+    .bar-fill.green { background: var(--success); }
+    .bar-fill span {
+      position: absolute; top: -17px; left: 50%; transform: translateX(-50%);
+      font-size: 10px; font-weight: 700; color: var(--muted); white-space: nowrap;
+    }
+    .bar-lbl { font-size: 11px; color: var(--muted); }
+
+    .donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; padding: 8px 0; }
+    .legend-list { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+    /* Progress Bars */
+    .prog-row { margin-bottom: 12px; }
+    .prog-info { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; font-weight: 500; gap: 8px; }
+    .prog-track { height: 8px; background: #e2e8f0; border-radius: 10px; overflow: hidden; }
+    .prog-bar { height: 100%; background: var(--primary); border-radius: 10px; transition: width 0.3s; }
+    .prog-bar.warn { background: var(--warning); }
+    .prog-bar.danger { background: var(--danger); }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 14px; border-radius: 9px; border: none;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: 0.15s; white-space: nowrap;
+    }
+    .btn .material-icons-round { font-size: 17px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-success { background: var(--success-bg); color: var(--success); }
+    .btn-warning { background: var(--warning-bg); color: var(--warning); }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); }
+    .btn-purple { background: var(--purple-bg); color: var(--purple); }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; }
+    .btn-sm .material-icons-round { font-size: 15px; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .input, select, textarea {
+      padding: 8px 11px; border: 1px solid var(--border); border-radius: 9px;
+      font-size: 13px; outline: none; background: #fff; color: var(--text);
+    }
+    .input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(26,86,219,0.12); }
+
+    /* Segmented Filter Tabs */
+    .cycle-tabs {
+      display: inline-flex; gap: 4px; background: #f1f5f9; padding: 4px; border-radius: 10px; margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .cycle-tab {
+      border: none; background: transparent; padding: 6px 14px; border-radius: 8px;
+      font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .cycle-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+    th { background: #f8fafc; font-weight: 600; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.3px; }
+    tr:hover td { background: #fafcff; }
+
+    .tenant-cell { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 9px; background: var(--primary-soft);
+      color: var(--primary); font-weight: 700; display: flex; align-items: center;
+      justify-content: center; overflow: hidden; flex-shrink: 0; font-size: 13px;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .badge { padding: 3px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; display: inline-block; }
+    .b-active, .b-success, .b-resolved { background: var(--success-bg); color: var(--success); }
+    .b-trial, .b-pending, .b-inprogress, .b-medium, .b-monthly { background: var(--warning-bg); color: var(--warning); }
+    .b-expired, .b-suspended, .b-failed, .b-blocked, .b-high, .b-refunded { background: var(--danger-bg); color: var(--danger); }
+    .b-open, .b-low, .b-info, .b-yearly { background: var(--primary-soft); color: var(--primary); }
+    .b-purple { background: var(--purple-bg); color: var(--purple); }
+
+    /* Plans Grid & Checklist Styling */
+    .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+    .plan-card {
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+      background: #fff; display: flex; flex-direction: column; justify-content: space-between;
+      position: relative;
+    }
+    .plan-card.monthly-card { border-top: 3px solid var(--warning); }
+    .plan-card.yearly-card { border-top: 3px solid var(--primary); }
+    .plan-price { font-size: 24px; font-weight: 800; color: var(--primary); margin: 6px 0; }
+    .plan-card.monthly-card .plan-price { color: #b45309; }
+
+    .plan-feat-list {
+      list-style: none; margin: 10px 0 14px; padding-top: 10px;
+      border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 6px;
+      max-height: 220px; overflow-y: auto;
+    }
+    .plan-feat-item {
+      display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.35;
+    }
+    .plan-feat-item.included { color: var(--text); font-weight: 500; }
+    .plan-feat-item.excluded { color: #94a3b8; text-decoration: line-through; }
+
+    /* Matrix Table Checkboxes */
+    .matrix-table th.plan-col, .matrix-table td.plan-cell {
+      text-align: center; min-width: 105px;
+    }
+    .matrix-cb {
+      width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer;
+    }
+    .modal-feat-list {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      background: #f8fafc; max-height: 200px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .modal-feat-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #fff; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 12.5px; cursor: pointer;
+    }
+    .modal-feat-row input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+      display: none; align-items: center; justify-content: center; z-index: 300; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 16px; width: 100%; max-width: 540px;
+      max-height: 90vh; overflow-y: auto; padding: 18px;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    .modal-head h3 { font-size: 15.5px; font-weight: 700; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-group { margin-bottom: 11px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-group label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    .form-group .input, .form-group select, .form-group textarea { width: 100%; }
+
+    /* Upload Drop Box */
+    .upload-row { display: flex; align-items: center; gap: 10px; }
+    .upload-preview { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border); object-fit: cover; display: none; }
+
+    /* Ticket Chat Thread */
+    .chat-box { max-height: 240px; overflow-y: auto; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
+    .chat-msg { padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12.5px; background: #fff; border: 1px solid var(--border); }
+    .chat-msg.admin { background: var(--primary-soft); border-color: #bfdbfe; }
+
+    /* Mobile Bottom Bar */
+    .bottom-nav {
+      display: none; position: fixed; bottom: 0; left: 0; right: 0; height: 60px;
+      background: #fff; border-top: 1px solid var(--border); z-index: 95;
+      grid-template-columns: repeat(5, 1fr);
+    }
+    .bnav-item {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; font-size: 10px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .bnav-item.active { color: var(--primary); }
+    .bnav-item .material-icons-round { font-size: 21px; }
+
+    /* Overlay & Toast */
+    .overlay { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 110; }
+    .overlay.open { display: block; }
+    .toast {
+      position: fixed; bottom: 72px; right: 16px; background: #0f172a; color: #fff;
+      padding: 10px 15px; border-radius: 10px; font-size: 12.5px; font-weight: 500;
+      z-index: 600; display: none; box-shadow: 0 10px 25px rgba(0,0,0,0.25); max-width: 320px;
+    }
+
+    /* Print A4 Invoice */
+    #printInvoiceArea { display: none; }
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      body * { visibility: hidden; }
+      #printInvoiceArea, #printInvoiceArea * { visibility: visible; }
+      #printInvoiceArea {
+        display: block !important; position: fixed; inset: 0; width: 100%;
+        background: #fff; color: #000; padding: 10mm;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; }
+      .menu-btn { display: inline-flex; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+      .bottom-nav { display: grid; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= AUTHENTICATION GATE ================= -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <span class="material-icons-round" style="font-size:28px;">admin_panel_settings</span>
+      </div>
+      <h2 style="font-size:19px;font-weight:800;">Super Admin Control</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Coaching Management SaaS • Live Firebase Console</p>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabFirebaseAuth" onclick="setAuthMode('firebase')">Firebase Email Login</button>
+        <button class="auth-tab" id="tabPinAuth" onclick="setAuthMode('pin')">Quick Owner PIN</button>
+      </div>
+
+      <!-- Firebase Email/Password Form -->
+      <div id="firebaseAuthForm">
+        <div class="form-group">
+          <label>Super Admin Email</label>
+          <input type="email" class="input" id="loginEmail" placeholder="owner@edusaas.in" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" class="input" id="loginPass" placeholder="••••••••" />
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px;">
+          <button class="btn btn-primary" style="flex:1;" onclick="handleFirebaseLogin(false)">Sign In</button>
+          <button class="btn btn-outline" onclick="handleFirebaseLogin(true)">First-Time Setup</button>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.4;">
+          Note: Firebase Console में Authentication → Email/Password ऑन होना चाहिए। तुरंत टेस्ट करने के लिए "Quick Owner PIN" टैब चुनें।
+        </p>
+      </div>
+
+      <!-- Quick PIN Mode -->
+      <div id="pinAuthForm" style="display:none;">
+        <div class="form-group">
+          <label>Owner Master PIN (Default: 123456)</label>
+          <input type="password" class="input" id="ownerPinInput" placeholder="Enter 6-digit PIN" value="123456" />
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="handlePinLogin()">
+          <span class="material-icons-round">lock_open</span> Unlock Live Panel
+        </button>
+        <p style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.4;">
+          PIN आप लॉगिन के बाद <b>Settings → Security</b> से बदल सकते हैं। यह सीधे Firebase RTDB से लाइव सिंक होता है।
+        </p>
+      </div>
+
+      <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APPLICATION SHELL ================= -->
+  <div id="appShell">
+    <div class="overlay" id="overlay" onclick="toggleSidebar(false)"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-img" id="sidebarBrandImg">
+          <span class="material-icons-round" style="color:#38bdf8;">school</span>
+        </div>
+        <div style="min-width:0;">
+          <div id="sidebarBrandName" style="font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">EduSaaS Control</div>
+          <div style="font-size:11px;color:#94a3b8;">Multi-Tenant Super Admin</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="navList">
+        <div class="nav-item active" data-tab="dashboard"><span class="material-icons-round">dashboard</span>Dashboard</div>
+        <div class="nav-item" data-tab="coachings"><span class="material-icons-round">domain</span>Coaching Management</div>
+        <div class="nav-item" data-tab="users"><span class="material-icons-round">group</span>User Management</div>
+        <div class="nav-item" data-tab="subscriptions"><span class="material-icons-round">checklist_rtl</span>Plans & Feature Matrix</div>
+        <div class="nav-item" data-tab="payments"><span class="material-icons-round">payments</span>Payments & Invoices</div>
+        <div class="nav-item" data-tab="revenue"><span class="material-icons-round">insights</span>Revenue & Analytics</div>
+        <div class="nav-item" data-tab="tickets"><span class="material-icons-round">support_agent</span>Support Tickets <span class="nav-badge" id="openTicketBadge" style="display:none;">0</span></div>
+        <div class="nav-item" data-tab="announcements"><span class="material-icons-round">campaign</span>Announcements</div>
+        <div class="nav-item" data-tab="storage"><span class="material-icons-round">cloud_queue</span>Storage & Usage</div>
+        <div class="nav-item" data-tab="audit"><span class="material-icons-round">security</span>Security & Audit Logs</div>
+        <div class="nav-item" data-tab="settings"><span class="material-icons-round">settings</span>Settings & Roles</div>
+      </nav>
+
+      <div class="sidebar-foot">
+        <span id="loggedAdminLabel">Owner (2FA)</span>
+        <button class="btn btn-danger btn-sm" onclick="logoutAdmin()">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" onclick="toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
+          <div class="page-title" id="topTitle">Dashboard</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="sync-pill" id="syncPill"><span class="sync-dot"></span>Live Firebase</div>
+          <button class="btn btn-primary btn-sm" onclick="openCoachingModal()">
+            <span class="material-icons-round">add</span> Add Coaching
+          </button>
+        </div>
+      </header>
+
+      <div class="content">
+
+        <!-- 1. DASHBOARD -->
+        <section class="section active" id="sec-dashboard">
+          <div id="emptyDbBanner" class="alert-banner" style="display:none;">
+            <div><b>Firebase Database अभी खाली है:</b> तुरंत सभी चार्ट्स और मॉड्यूल टेस्ट करने के लिए 5 डेमो कोचिंग (Monthly + Yearly) डेटा लोड करें।</div>
+            <button class="btn btn-primary btn-sm" onclick="seedStarterData()">Load Starter Data</button>
+          </div>
+
+          <div id="expiryAlertBanner" class="alert-banner" style="display:none;">
+            <div id="expiryAlertText"></div>
+            <button class="btn btn-warning btn-sm" onclick="switchTab('coachings')">Check Expiring</button>
+          </div>
+
+          <div class="kpi-grid" id="kpiGrid"></div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">bar_chart</span>Monthly Revenue Graph (₹)</div>
+                <span class="badge b-active">Goal: 20 Institutes</span>
+              </div>
+              <div class="bar-chart" id="revChart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title"><span class="material-icons-round" style="color:var(--success);">trending_up</span>Coaching Registration Graph</div>
+              </div>
+              <div class="bar-chart" id="regChart"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Subscription Plan Distribution</div></div>
+              <div id="planDist"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">Active vs Inactive Coaching</div></div>
+              <div class="donut-wrap" id="statusDonut"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Recent Activities</div>
+              <button class="btn btn-outline btn-sm" onclick="switchTab('audit')">All Audit Logs</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Details</th></tr></thead>
+                <tbody id="recentLogsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. COACHING MANAGEMENT -->
+        <section class="section" id="sec-coachings">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Multi-Tenant Coaching Institutes</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="exportCoachingsCSV()">Export CSV</button>
+                <button class="btn btn-primary btn-sm" onclick="openCoachingModal()">+ Add New Coaching</button>
+              </div>
+            </div>
+            <div class="toolbar">
+              <input type="text" class="input" id="searchCoaching" placeholder="Search coaching, owner, mobile, city..." oninput="renderCoachings()" style="flex:1;min-width:200px;" />
+              <select id="filterCoachingStatus" onchange="renderCoachings()">
+                <option value="ALL">All Status</option>
+                <option value="Active">Active</option>
+                <option value="Trial">Trial</option>
+                <option value="Expired">Expired</option>
+                <option value="Suspended">Suspended</option>
+              </select>
+              <select id="filterCoachingPlan" onchange="renderCoachings()">
+                <option value="ALL">All Plans</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Institute & Tenant ID</th>
+                    <th>Owner & Contact</th>
+                    <th>Students / Limit</th>
+                    <th>Plan & Features</th>
+                    <th>Status</th>
+                    <th>Expiry Date</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="coachingTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. USER MANAGEMENT -->
+        <section class="section" id="sec-users">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Centralized Tenant Users (Passwords Hidden & Encrypted)</div>
+              <button class="btn btn-primary btn-sm" onclick="openUserModal()">+ Add User</button>
+            </div>
+            <div class="toolbar">
+              <input type="text" class="input" id="searchUser" placeholder="Search name, email, coaching..." oninput="renderUsers()" style="flex:1;min-width:190px;" />
+              <select id="filterUserRole" onchange="renderUsers()">
+                <option value="ALL">All Roles</option>
+                <option value="Coaching Admin">Coaching Admin</option>
+                <option value="Teacher">Teacher</option>
+                <option value="Student">Student</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>User</th><th>Role</th><th>Coaching (Tenant)</th><th>Last Login</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. SUBSCRIPTION PLANS & FEATURE CHECKLIST MAKING SYSTEM -->
+        <section class="section" id="sec-subscriptions">
+
+          <!-- A. Interactive Feature Checklist Matrix Builder -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">checklist_rtl</span>Subscription Feature Checklist Matrix (Live Access Control)</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">हर Subscription Plan के नीचे चेकबॉक्स से तय करें कि Coaching Admin में कौन-सा फीचर चालू (`✓`) या लॉक (`✕`) रहेगा।</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="syncDefaultCatalogAndPlans()">Reset / Sync Defaults</button>
+                <button class="btn btn-primary btn-sm" onclick="openAddFeatureModal()">+ Add Feature to Checklist</button>
+              </div>
+            </div>
+
+            <div class="cycle-tabs">
+              <button class="cycle-tab active" id="tabPlanAll" onclick="setPlanCycleFilter('ALL')">All Plans (Monthly + Yearly)</button>
+              <button class="cycle-tab" id="tabPlanMonthly" onclick="setPlanCycleFilter('Monthly')">Monthly Plans Only</button>
+              <button class="cycle-tab" id="tabPlanYearly" onclick="setPlanCycleFilter('Yearly')">Yearly Plans Only</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="matrix-table" id="featureMatrixTable"></table>
+            </div>
+          </div>
+
+          <!-- B. Subscription Plan Cards with Included Checklist Preview -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Subscription Plan Cards (Pricing & Included Checklist)</div>
+              <button class="btn btn-primary btn-sm" onclick="openPlanModal()">+ Create Custom Plan</button>
+            </div>
+            <div class="plan-grid" id="planGrid"></div>
+          </div>
+        </section>
+
+        <!-- 5. PAYMENTS & TRANSACTIONS -->
+        <section class="section" id="sec-payments">
+          <div class="kpi-grid" id="payKpiGrid"></div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Payments, Razorpay & Invoices</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="exportPaymentsCSV()">Export CSV</button>
+                <button class="btn btn-primary btn-sm" onclick="openPaymentModal()">+ Collect / Record Payment</button>
+              </div>
+            </div>
+            <div class="toolbar">
+              <input type="text" class="input" id="searchPay" placeholder="Search Txn ID or Coaching..." oninput="renderPayments()" style="flex:1;min-width:190px;" />
+              <select id="filterPayStatus" onchange="renderPayments()">
+                <option value="ALL">All Status</option>
+                <option value="Success">Success</option>
+                <option value="Pending">Pending</option>
+                <option value="Failed">Failed</option>
+                <option value="Refunded">Refunded</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Txn ID</th><th>Date</th><th>Coaching</th><th>Plan & Cycle</th><th>Mode</th><th>Amount</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="paymentTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. REVENUE & ANALYTICS -->
+        <section class="section" id="sec-revenue">
+          <div class="kpi-grid" id="revAnalyticsKpis"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Plan-wise Revenue Breakdown</div>
+                <button class="btn btn-outline btn-sm" onclick="exportPaymentsCSV()">Download Excel/CSV</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Plan</th><th>Sales</th><th>Revenue</th></tr></thead>
+                  <tbody id="planRevBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title">Coaching-wise Revenue Leaderboard</div></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Coaching</th><th>Payments</th><th>Total Paid</th></tr></thead>
+                  <tbody id="coachingRevBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. SUPPORT TICKETS -->
+        <section class="section" id="sec-tickets">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Support Tickets & Resolution Queue</div>
+              <button class="btn btn-primary btn-sm" onclick="openTicketModal()">+ Log Ticket</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Ticket ID</th><th>Coaching</th><th>Subject</th><th>Priority</th><th>Status</th><th>Attachment</th><th>Action</th></tr>
+                </thead>
+                <tbody id="ticketsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. ANNOUNCEMENTS -->
+        <section class="section" id="sec-announcements">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Send Broadcast / Expiry Reminder</div></div>
+              <div class="form-group">
+                <label>Target Audience</label>
+                <select id="annTarget"></select>
+              </div>
+              <div class="form-group">
+                <label>Category</label>
+                <select id="annType">
+                  <option value="Expiry Reminder">Subscription Expiry Reminder</option>
+                  <option value="New Feature">New Feature Announcement</option>
+                  <option value="Maintenance Alert">Maintenance Alert</option>
+                  <option value="General Notice">General Notice</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Title</label>
+                <input class="input" id="annTitle" placeholder="e.g., Renewal Reminder or New OMR Update" />
+              </div>
+              <div class="form-group">
+                <label>Message</label>
+                <textarea id="annMsg" rows="3" placeholder="Write notification message..."></textarea>
+              </div>
+              <div class="form-group">
+                <label>Optional Banner Image (Cloudinary)</label>
+                <div class="upload-row">
+                  <input type="file" id="annFile" accept="image/*" class="input" style="flex:1;" />
+                  <img id="annPreview" class="upload-preview" />
+                </div>
+              </div>
+              <button class="btn btn-primary" id="sendAnnBtn" onclick="sendAnnouncement()">
+                <span class="material-icons-round">send</span> Broadcast Push & Email
+              </button>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">Broadcast History</div></div>
+              <div id="annList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 9. STORAGE & USAGE -->
+        <section class="section" id="sec-storage">
+          <div class="kpi-grid" id="storageKpis"></div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Coaching-wise Storage & Quota Alerts</div></div>
+            <div id="storageList"></div>
+          </div>
+        </section>
+
+        <!-- 10. SECURITY & AUDIT LOGS -->
+        <section class="section" id="sec-audit">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Security & Immutable Audit Logs</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <select id="filterLogAction" onchange="renderLogs()">
+                  <option value="ALL">All Actions</option>
+                  <option value="LOGIN">Login / Session</option>
+                  <option value="COACHING">Coaching Changes</option>
+                  <option value="PAYMENT">Payments & Refunds</option>
+                  <option value="PLAN">Plan & Feature Changes</option>
+                  <option value="SUPPORT">Support Access</option>
+                </select>
+                <button class="btn btn-outline btn-sm" onclick="exportLogsCSV()">Export CSV</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+                <tbody id="fullLogsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 11. SETTINGS & RBAC ROLES -->
+        <section class="section" id="sec-settings">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Platform & Payment Configuration</div></div>
+              <div class="form-group">
+                <label>SaaS Platform Name</label>
+                <input class="input" id="setBrandName" placeholder="EduSaaS Control" />
+              </div>
+              <div class="form-group">
+                <label>Platform Logo (Cloudinary Upload)</label>
+                <div class="upload-row">
+                  <input type="file" id="setLogoFile" accept="image/*" class="input" style="flex:1;" onchange="uploadPlatformLogo(this)" />
+                  <img id="setLogoPreview" class="upload-preview" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Support Mobile / WhatsApp</label>
+                <input class="input" id="setSupportPhone" placeholder="+91 98XXXXXXXX" />
+              </div>
+              <div class="form-group">
+                <label>Support Email</label>
+                <input class="input" id="setSupportEmail" placeholder="support@edusaas.in" />
+              </div>
+              <div class="form-group">
+                <label>Razorpay Live/Test Key ID (for Checkout)</label>
+                <input class="input" id="setRazorpayKey" placeholder="rzp_live_XXXXXXXXXX or rzp_test_XXXX" />
+              </div>
+              <div class="form-group">
+                <label>Owner Quick PIN (6 digits)</label>
+                <input class="input" id="setOwnerPin" placeholder="123456" />
+              </div>
+              <button class="btn btn-primary" onclick="saveSettings()">Save Global Settings</button>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title">Super Admin Roles (RBAC)</div>
+                <button class="btn btn-primary btn-sm" onclick="openAdminRoleModal()">+ Add Team Admin</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Action</th></tr></thead>
+                  <tbody id="adminRolesBody"></tbody>
+                </table>
+              </div>
+              <hr style="margin:16px 0;border:none;border-top:1px solid var(--border);" />
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">Full Firebase JSON Backup</div>
+                  <div style="font-size:11.5px;color:var(--muted);">Download complete multi-tenant backup</div>
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="downloadFullBackup()">Export JSON</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav">
+      <div class="bnav-item active" data-btab="dashboard" onclick="switchTab('dashboard')"><span class="material-icons-round">dashboard</span>Home</div>
+      <div class="bnav-item" data-btab="coachings" onclick="switchTab('coachings')"><span class="material-icons-round">domain</span>Coachings</div>
+      <div class="bnav-item" data-btab="subscriptions" onclick="switchTab('subscriptions')"><span class="material-icons-round">checklist_rtl</span>Checklists</div>
+      <div class="bnav-item" data-btab="payments" onclick="switchTab('payments')"><span class="material-icons-round">payments</span>Payments</div>
+      <div class="bnav-item" onclick="toggleSidebar(true)"><span class="material-icons-round">menu</span>More</div>
+    </nav>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- Add / Edit Coaching Modal -->
+  <div class="modal-backdrop" id="coachingModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="coachingModalTitle">Add New Coaching</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('coachingModal')">✕</button>
+      </div>
+      <input type="hidden" id="editCoachingId" />
+      <input type="hidden" id="cLogoUrl" />
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Coaching Logo (Cloudinary Upload)</label>
+          <div class="upload-row">
+            <input type="file" id="cLogoFile" accept="image/*" class="input" style="flex:1;" onchange="handleCoachingLogoUpload(this)" />
+            <img id="cLogoPreview" class="upload-preview" />
+          </div>
+        </div>
+        <div class="form-group"><label>Coaching Name *</label><input class="input" id="cName" placeholder="ABC Coaching" /></div>
+        <div class="form-group"><label>Owner Name *</label><input class="input" id="cOwner" placeholder="Rahul Kumar" /></div>
+        <div class="form-group"><label>Mobile *</label><input class="input" id="cMobile" placeholder="98XXXXXXXX" /></div>
+        <div class="form-group"><label>Email *</label><input class="input" id="cEmail" placeholder="abc@gmail.com" /></div>
+        <div class="form-group full"><label>Address / City</label><input class="input" id="cCity" placeholder="Begusarai, Bihar" /></div>
+        <div class="form-group"><label>Active Students</label><input type="number" class="input" id="cStudents" value="50" /></div>
+        <div class="form-group"><label>Total Teachers</label><input type="number" class="input" id="cTeachers" value="4" /></div>
+        <div class="form-group"><label>Subscription Plan (Monthly / Yearly)</label><select id="cPlan" onchange="onCoachingPlanSelectChange()"></select></div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="cStatus">
+            <option value="Active">Active</option>
+            <option value="Trial">Trial</option>
+            <option value="Expired">Expired</option>
+            <option value="Suspended">Suspended</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Expiry Date (Auto-calculated)</label><input type="date" class="input" id="cExpiry" /></div>
+        <div class="form-group"><label>Storage Used (MB)</label><input type="number" class="input" id="cStorageMB" value="120" /></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="closeModal('coachingModal')">Cancel</button>
+        <button class="btn btn-primary" id="saveCoachingBtn" onclick="saveCoaching()">Save Coaching</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Coaching Feature Checklist & Custom Override Modal -->
+  <div class="modal-backdrop" id="tenantFeaturesModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="tfModalTitle">Institute Active Feature Checklist</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('tenantFeaturesModal')">✕</button>
+      </div>
+      <input type="hidden" id="tfTenantId" />
+      <p id="tfModalSub" style="font-size:12px;color:var(--muted);margin-bottom:10px;"></p>
+      <div class="modal-feat-list" id="tfChecklistContainer" style="max-height:330px;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline btn-sm" onclick="resetTenantOverrides()">Reset to Plan Default</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-outline" onclick="closeModal('tenantFeaturesModal')">Close</button>
+          <button class="btn btn-primary" onclick="saveTenantFeatureOverrides()">Save Institute Access</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Coaching Profile / Support Impersonation Modal -->
+  <div class="modal-backdrop" id="profileModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="profileModalTitle">Tenant Profile</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('profileModal')">✕</button>
+      </div>
+      <div id="profileModalBody" style="font-size:13px;line-height:1.6;"></div>
+    </div>
+  </div>
+
+  <!-- Create / Edit Plan Modal (With Included Feature Checklist) -->
+  <div class="modal-backdrop" id="planModal">
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-head">
+        <h3 id="planModalTitle">Create Subscription Plan</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('planModal')">✕</button>
+      </div>
+      <input type="hidden" id="editPlanId" />
+      <div class="form-grid">
+        <div class="form-group"><label>Plan Name *</label><input class="input" id="plName" placeholder="e.g., Launch Monthly" /></div>
+        <div class="form-group">
+          <label>Billing Cycle *</label>
+          <select id="plCycle" onchange="updatePlanPriceLabel()">
+            <option value="Monthly">Monthly (1 Month / 30 Days)</option>
+            <option value="Yearly">Yearly (12 Months / 365 Days)</option>
+          </select>
+        </div>
+        <div class="form-group"><label id="plPriceLabel">Monthly Price (₹) *</label><input type="number" class="input" id="plPrice" placeholder="299" /></div>
+        <div class="form-group"><label>Student Limit *</label><input type="number" class="input" id="plLimit" placeholder="100" /></div>
+        <div class="form-group"><label>Storage Limit (GB)</label><input type="number" class="input" id="plStorage" placeholder="2" /></div>
+        <div class="form-group"><label>Plan Description</label><input class="input" id="plDesc" placeholder="Key highlights..." /></div>
+        <div class="form-group full">
+          <label>Select Included Features Checklist (इस प्लान में मिलने वाले फीचर्स चुनें)</label>
+          <div class="modal-feat-list" id="planModalChecklist"></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="closeModal('planModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="savePlan()">Save Plan & Checklist</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add New Feature to Global Checklist Modal -->
+  <div class="modal-backdrop" id="addFeatureModal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-head">
+        <h3>Add New SaaS Feature to Checklist</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('addFeatureModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>Feature Name *</label>
+        <input class="input" id="newFeatLabel" placeholder="e.g., Live Video Classes / Bus GPS Tracker" />
+      </div>
+      <div class="form-group">
+        <label>Feature Key (Unique Code, no spaces) *</label>
+        <input class="input" id="newFeatKey" placeholder="e.g., live_video_classes" />
+      </div>
+      <div class="form-group">
+        <label>Module Category</label>
+        <select id="newFeatCategory">
+          <option value="Core Management">Core Management</option>
+          <option value="A4 Print Studio">A4 Print Studio</option>
+          <option value="Smart Attendance">Smart Attendance</option>
+          <option value="Exams & CBT">Exams & CBT</option>
+          <option value="Business & CRM">Business & CRM</option>
+          <option value="Pro Automation">Pro Automation</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" onclick="closeModal('addFeatureModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveNewFeatureToCatalog()">Add to Checklist</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment / Razorpay Modal -->
+  <div class="modal-backdrop" id="paymentModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Collect / Record Subscription Payment</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('paymentModal')">✕</button>
+      </div>
+      <div class="form-group"><label>Select Coaching</label><select id="payCoaching"></select></div>
+      <div class="form-group"><label>Select Plan (Monthly / Yearly)</label><select id="payPlan" onchange="syncPayAmount()"></select></div>
+      <div class="form-grid">
+        <div class="form-group"><label>Amount (₹)</label><input type="number" class="input" id="payAmount" /></div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="payStatus">
+            <option value="Success">Success</option>
+            <option value="Pending">Pending</option>
+            <option value="Failed">Failed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>Transaction / UPI / Razorpay ID</label><input class="input" id="payTxnId" /></div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:14px;">
+        <button class="btn btn-warning" onclick="launchRazorpay()">Pay via Razorpay</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-outline" onclick="closeModal('paymentModal')">Cancel</button>
+          <button class="btn btn-primary" onclick="savePayment()">Save & Activate</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add User Modal -->
+  <div class="modal-backdrop" id="userModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Add Tenant User</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('userModal')">✕</button>
+      </div>
+      <div class="form-group"><label>Full Name</label><input class="input" id="uName" placeholder="Full Name" /></div>
+      <div class="form-group"><label>Email</label><input class="input" id="uEmail" placeholder="user@gmail.com" /></div>
+      <div class="form-group"><label>Role</label>
+        <select id="uRole">
+          <option value="Coaching Admin">Coaching Admin</option>
+          <option value="Teacher">Teacher</option>
+          <option value="Student">Student</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Coaching Institute</label><select id="uTenant"></select></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="closeModal('userModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveUser()">Create User</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Ticket Modal -->
+  <div class="modal-backdrop" id="ticketModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Create Support Ticket</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('ticketModal')">✕</button>
+      </div>
+      <div class="form-group"><label>Coaching Institute</label><select id="tCoaching"></select></div>
+      <div class="form-group"><label>Issue Subject</label><input class="input" id="tSubject" placeholder="Describe issue briefly..." /></div>
+      <div class="form-group">
+        <label>Priority</label>
+        <select id="tPriority">
+          <option value="Low">Low</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="High">High</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Details</label><textarea id="tDesc" rows="3"></textarea></div>
+      <div class="form-group"><label>Screenshot / PDF Attachment (Cloudinary)</label><input type="file" id="tFile" accept="image/*,.pdf" class="input" /></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="closeModal('ticketModal')">Cancel</button>
+        <button class="btn btn-primary" id="saveTicketBtn" onclick="saveTicket()">Submit Ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ticket Reply Thread Modal -->
+  <div class="modal-backdrop" id="ticketReplyModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="replyModalTitle">Ticket Thread</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('ticketReplyModal')">✕</button>
+      </div>
+      <input type="hidden" id="activeTicketId" />
+      <div id="ticketAttachmentLink" style="margin-bottom:10px;"></div>
+      <div class="chat-box" id="ticketChatBox"></div>
+      <div class="form-group">
+        <label>Update Status</label>
+        <select id="replyTicketStatus">
+          <option value="Open">Open</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Resolved">Resolved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Super Admin Reply</label>
+        <textarea id="replyTicketText" rows="2" placeholder="Write reply to coaching admin..."></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-outline" onclick="closeModal('ticketReplyModal')">Close</button>
+        <button class="btn btn-primary" onclick="sendTicketReply()">Send Reply & Update</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Team Admin Role Modal -->
+  <div class="modal-backdrop" id="adminRoleModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Add Super Admin Team Member</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('adminRoleModal')">✕</button>
+      </div>
+      <div class="form-group"><label>Admin Name</label><input class="input" id="raName" placeholder="Name" /></div>
+      <div class="form-group"><label>Email</label><input class="input" id="raEmail" placeholder="admin@edusaas.in" /></div>
+      <div class="form-group">
+        <label>RBAC Role</label>
+        <select id="raRole">
+          <option value="Owner">Owner (Full Access)</option>
+          <option value="Manager">Manager (Coaching Management)</option>
+          <option value="Finance Admin">Finance Admin (Payments & Invoices)</option>
+          <option value="Support Admin">Support Admin (Tickets)</option>
+          <option value="Technical Admin">Technical Admin (Logs & Storage)</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="closeModal('adminRoleModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveAdminRole()">Add Member</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Dialog -->
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal" style="max-width:380px;">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Confirm Action</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('confirmModal')">✕</button>
+      </div>
+      <p id="confirmMsg" style="font-size:13px;color:var(--muted);margin-bottom:16px;"></p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-outline" onclick="closeModal('confirmModal')">Cancel</button>
+        <button class="btn btn-danger" id="confirmYesBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden A4 Print Invoice Container -->
+  <div id="printInvoiceArea"></div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* =========================================================================
+       1. FIREBASE & CLOUDINARY CONFIGURATION
+       ========================================================================= */
+    const firebaseConfig = {
+      apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
+      authDomain: "coinapp-aba24.firebaseapp.com",
+      databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
+      projectId: "coinapp-aba24",
+      storageBucket: "coinapp-aba24.firebasestorage.app",
+      messagingSenderId: "888352378463",
+      appId: "1:888352378463:web:5370580834c4f9023555ea"
+    };
+
+    const CLOUDINARY_CLOUD = "dckmi2k1j";
+    const CLOUDINARY_PRESET = "rs arts";
+    const DB_ROOT = "edusaas_v1";
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    let currentAdmin = { email: "owner@edusaas.in", role: "Owner" };
+    let planCycleFilter = "ALL";
+
+    let state = {
+      coachings: {},
+      plans: {},
+      featureCatalog: {},
+      payments: {},
+      users: {},
+      tickets: {},
+      announcements: {},
+      logs: {},
+      settings: {
+        brandName: "EduSaaS Control",
+        logoUrl: "",
+        supportPhone: "+91 9800000000",
+        supportEmail: "support@edusaas.in",
+        razorpayKey: "",
+        ownerPin: "123456"
+      },
+      adminRoles: {}
+    };
+
+    /* =========================================================================
+       MASTER FEATURE CATALOG & PLAN PRESET CHECKLISTS
+       ========================================================================= */
+    const DEFAULT_FEATURE_CATALOG = {
+      core_admissions:     { key: "core_admissions",     label: "Auto Roll No & Student Admissions", category: "Core Management", order: 1 },
+      manual_attendance:   { key: "manual_attendance",   label: "Manual Student & Teacher Attendance", category: "Core Management", order: 2 },
+      fee_whatsapp:        { key: "fee_whatsapp",        label: "Fee Ledger, A4 Logo Receipts & WhatsApp Due", category: "Core Management", order: 3 },
+      notice_maker:        { key: "notice_maker",        label: "A4 Notice Maker, Study Notes & Homework", category: "Core Management", order: 4 },
+      id_card_studio:      { key: "id_card_studio",      label: "A4 Batch Student ID Cards & Desk Slips", category: "A4 Print Studio", order: 5 },
+      enquiry_crm:         { key: "enquiry_crm",         label: "Admission Enquiry & Demo Class CRM", category: "Business & CRM", order: 6 },
+      expense_payroll:     { key: "expense_payroll",     label: "Coaching Expense & Teacher Salary Ledger", category: "Business & CRM", order: 7 },
+      qr_attendance:       { key: "qr_attendance",       label: "Camera QR Code Instant Gate Attendance", category: "Smart Attendance", order: 8 },
+      online_mcq:          { key: "online_mcq",          label: "Full Online MCQ / CBT Test + Auto Ranker", category: "Exams & CBT", order: 9 },
+      omr_generator:       { key: "omr_generator",       label: "Printable A4 OMR Sheet (20/50/100 Qs)", category: "Exams & CBT", order: 10 },
+      topper_certificates: { key: "topper_certificates", label: "1-Click A4 Topper & Completion Certificates", category: "A4 Print Studio", order: 11 },
+      fee_defaulter_lock:  { key: "fee_defaulter_lock",  label: "Fee-Defaulter Auto-Lock & Multi-Branch", category: "Pro Automation", order: 12 }
+    };
+
+    const TIER_FEATURES = {
+      launch: {
+        core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+        id_card_studio: false, enquiry_crm: false, expense_payroll: false, qr_attendance: false,
+        online_mcq: false, omr_generator: false, topper_certificates: false, fee_defaulter_lock: false
+      },
+      basic: {
+        core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+        id_card_studio: true, enquiry_crm: true, expense_payroll: true, qr_attendance: false,
+        online_mcq: false, omr_generator: false, topper_certificates: false, fee_defaulter_lock: false
+      },
+      growth: {
+        core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+        id_card_studio: true, enquiry_crm: true, expense_payroll: true, qr_attendance: true,
+        online_mcq: true, omr_generator: true, topper_certificates: false, fee_defaulter_lock: false
+      },
+      pro: {
+        core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+        id_card_studio: true, enquiry_crm: true, expense_payroll: true, qr_attendance: true,
+        online_mcq: true, omr_generator: true, topper_certificates: true, fee_defaulter_lock: true
+      }
+    };
+
+    const DEFAULT_PLANS = {
+      plan_launch_m: { id: "plan_launch_m", name: "Launch Monthly", billingCycle: "Monthly", price: 299,   limit: 100,  storageGB: 2,  desc: "Starter monthly plan", features: { ...TIER_FEATURES.launch } },
+      plan_basic_m:  { id: "plan_basic_m",  name: "Basic Monthly",  billingCycle: "Monthly", price: 599,   limit: 300,  storageGB: 5,  desc: "ID Cards, CRM & Expenses", features: { ...TIER_FEATURES.basic } },
+      plan_growth_m: { id: "plan_growth_m", name: "Growth Monthly", billingCycle: "Monthly", price: 999,   limit: 500,  storageGB: 15, desc: "QR Attendance + Online MCQ", features: { ...TIER_FEATURES.growth } },
+      plan_pro_m:    { id: "plan_pro_m",    name: "Pro Monthly",    billingCycle: "Monthly", price: 1499,  limit: 1000, storageGB: 50, desc: "All Pro Automation Unlocked", features: { ...TIER_FEATURES.pro } },
+      plan_launch:   { id: "plan_launch",   name: "Launch Yearly",  billingCycle: "Yearly",  price: 2999,  limit: 100,  storageGB: 2,  desc: "Starter yearly plan", features: { ...TIER_FEATURES.launch } },
+      plan_basic:    { id: "plan_basic",    name: "Basic Yearly",   billingCycle: "Yearly",  price: 5999,  limit: 300,  storageGB: 5,  desc: "ID Cards, CRM & Expenses", features: { ...TIER_FEATURES.basic } },
+      plan_growth:   { id: "plan_growth",   name: "Growth Yearly",  billingCycle: "Yearly",  price: 9999,  limit: 500,  storageGB: 15, desc: "QR Attendance + Online MCQ", features: { ...TIER_FEATURES.growth } },
+      plan_pro:      { id: "plan_pro",      name: "Pro Yearly",     billingCycle: "Yearly",  price: 14999, limit: 1000, storageGB: 50, desc: "All Pro Automation Unlocked", features: { ...TIER_FEATURES.pro } }
+    };
+
+    /* =========================================================================
+       2. UTILITIES & CLOUDINARY UPLOAD
+       ========================================================================= */
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function todayISO() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function nowStamp() {
+      const d = new Date();
+      return d.toISOString().slice(0, 16).replace("T", " ");
+    }
+
+    function addBillingCycleToDate(baseDateStr, cycle) {
+      const base = new Date(baseDateStr && baseDateStr > todayISO() ? baseDateStr : todayISO());
+      if (cycle === "Monthly") {
+        base.setMonth(base.getMonth() + 1);
+      } else {
+        base.setFullYear(base.getFullYear() + 1);
+      }
+      return base.toISOString().slice(0, 10);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 3000);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function askConfirm(title, msg, onYes) {
+      document.getElementById("confirmTitle").textContent = title;
+      document.getElementById("confirmMsg").textContent = msg;
+      const btn = document.getElementById("confirmYesBtn");
+      btn.onclick = () => { closeModal("confirmModal"); onYes(); };
+      openModal("confirmModal");
+    }
+
+    async function uploadToCloudinary(file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("upload_preset", CLOUDINARY_PRESET);
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/auto/upload`, {
+        method: "POST",
+        body: fd
+      });
+      const data = await res.json();
+      if (!res.ok || !data.secure_url) {
+        throw new Error(data.error ? data.error.message : "Cloudinary upload failed");
+      }
+      return data.secure_url;
+    }
+
+    function logAudit(action, details) {
+      const id = "LOG_" + Date.now() + "_" + Math.floor(Math.random() * 999);
+      db.ref(`${DB_ROOT}/logs/${id}`).set({
+        id,
+        time: nowStamp(),
+        ts: Date.now(),
+        actor: currentAdmin.email,
+        action,
+        details
+      });
+    }
+
+    function getSortedFeatureCatalog() {
+      const cat = Object.keys(state.featureCatalog).length ? state.featureCatalog : DEFAULT_FEATURE_CATALOG;
+      return Object.values(cat).sort((a, b) => (a.order || 99) - (b.order || 99));
+    }
+
+    function getPlanFeaturesMap(planObj) {
+      if (!planObj) return { ...TIER_FEATURES.launch };
+      if (planObj.features && typeof planObj.features === "object") return planObj.features;
+      const n = (planObj.name || "").toLowerCase();
+      if (n.includes("pro")) return { ...TIER_FEATURES.pro };
+      if (n.includes("growth")) return { ...TIER_FEATURES.growth };
+      if (n.includes("basic")) return { ...TIER_FEATURES.basic };
+      return { ...TIER_FEATURES.launch };
+    }
+
+    /* =========================================================================
+       3. AUTHENTICATION FLOW
+       ========================================================================= */
+    function setAuthMode(mode) {
+      document.getElementById("tabFirebaseAuth").classList.toggle("active", mode === "firebase");
+      document.getElementById("tabPinAuth").classList.toggle("active", mode === "pin");
+      document.getElementById("firebaseAuthForm").style.display = mode === "firebase" ? "block" : "none";
+      document.getElementById("pinAuthForm").style.display = mode === "pin" ? "block" : "none";
+      document.getElementById("authError").style.display = "none";
+    }
+
+    function showAuthErr(msg) {
+      const el = document.getElementById("authError");
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    async function handleFirebaseLogin(isSignup) {
+      const email = document.getElementById("loginEmail").value.trim();
+      const pass = document.getElementById("loginPass").value;
+      if (!email || pass.length < 6) return showAuthErr("Valid email और कम से कम 6 अंकों का पासवर्ड डालें।");
+      try {
+        const cred = isSignup
+          ? await auth.createUserWithEmailAndPassword(email, pass)
+          : await auth.signInWithEmailAndPassword(email, pass);
+        currentAdmin = { email: cred.user.email, role: "Owner" };
+        enterApp();
+        logAudit("LOGIN_SUCCESS", `Firebase Auth login by ${cred.user.email}`);
+      } catch (err) {
+        logAudit("LOGIN_FAILED", `Failed attempt for ${email}: ${err.code}`);
+        showAuthErr(err.message);
+      }
+    }
+
+    async function handlePinLogin() {
+      const pin = document.getElementById("ownerPinInput").value.trim();
+      try {
+        const snap = await db.ref(`${DB_ROOT}/settings/ownerPin`).once("value");
+        const savedPin = snap.val() || "123456";
+        if (pin !== String(savedPin)) {
+          logAudit("LOGIN_FAILED", "Invalid Owner PIN entered");
+          return showAuthErr("गलत Owner PIN है।");
+        }
+        sessionStorage.setItem("edusaas_pin_auth", "1");
+        currentAdmin = { email: "Owner (Master PIN)", role: "Owner" };
+        enterApp();
+        logAudit("LOGIN_SUCCESS", "Owner authenticated via Master PIN");
+      } catch (e) {
+        showAuthErr("Database connection error: " + e.message);
+      }
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem("edusaas_pin_auth");
+      auth.signOut().catch(() => {});
+      document.getElementById("appShell").style.display = "none";
+      document.getElementById("authScreen").style.display = "flex";
+      showToast("Logged out securely");
+    }
+
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        currentAdmin = { email: user.email, role: "Owner" };
+        enterApp();
+      } else if (sessionStorage.getItem("edusaas_pin_auth") === "1") {
+        currentAdmin = { email: "Owner (Master PIN)", role: "Owner" };
+        enterApp();
+      }
+    });
+
+    let listenersAttached = false;
+    function enterApp() {
+      document.getElementById("authScreen").style.display = "none";
+      document.getElementById("appShell").style.display = "flex";
+      document.getElementById("loggedAdminLabel").textContent = currentAdmin.email;
+      if (!listenersAttached) {
+        listenersAttached = true;
+        attachRealtimeListeners();
+      }
+    }
+
+    /* =========================================================================
+       4. REAL-TIME FIREBASE SYNC
+       ========================================================================= */
+    function attachRealtimeListeners() {
+      db.ref(".info/connected").on("value", snap => {
+        const pill = document.getElementById("syncPill");
+        if (snap.val() === true) {
+          pill.innerHTML = `<span class="sync-dot"></span>Live Firebase`;
+          pill.style.background = "var(--success-bg)";
+          pill.style.color = "var(--success)";
+        } else {
+          pill.innerHTML = `Offline Mode`;
+          pill.style.background = "var(--warning-bg)";
+          pill.style.color = "var(--warning)";
+        }
+      });
+
+      db.ref(DB_ROOT).on("value", snap => {
+        const val = snap.val() || {};
+        state.coachings = val.coachings || {};
+        state.plans = val.plans || {};
+        state.featureCatalog = val.featureCatalog || {};
+        state.payments = val.payments || {};
+        state.users = val.users || {};
+        state.tickets = val.tickets || {};
+        state.announcements = val.announcements || {};
+        state.logs = val.logs || {};
+        state.adminRoles = val.adminRoles || {};
+        state.settings = { ...state.settings, ...(val.settings || {}) };
+
+        // Bootstrap feature catalog & plans if missing
+        if (Object.keys(state.featureCatalog).length === 0) {
+          db.ref(`${DB_ROOT}/featureCatalog`).set(DEFAULT_FEATURE_CATALOG);
+          state.featureCatalog = DEFAULT_FEATURE_CATALOG;
+        }
+        if (Object.keys(state.plans).length === 0) {
+          db.ref(`${DB_ROOT}/plans`).set(DEFAULT_PLANS);
+          state.plans = DEFAULT_PLANS;
+        }
+
+        // Auto-mark expired coachings if expiry date has passed
+        const today = todayISO();
+        Object.values(state.coachings).forEach(c => {
+          if (c.status === "Active" && c.expiry && c.expiry < today) {
+            db.ref(`${DB_ROOT}/coachings/${c.id}/status`).set("Expired");
+          }
+        });
+
+        renderAll();
+      });
+    }
+
+    function syncDefaultCatalogAndPlans() {
+      db.ref(`${DB_ROOT}/featureCatalog`).update(DEFAULT_FEATURE_CATALOG);
+      const planUpdates = {};
+      Object.entries(DEFAULT_PLANS).forEach(([k, defPlan]) => {
+        const existing = state.plans[k];
+        if (!existing) {
+          planUpdates[k] = defPlan;
+        } else if (!existing.features) {
+          planUpdates[`${k}/features`] = defPlan.features;
+        }
+      });
+      if (Object.keys(planUpdates).length > 0) {
+        db.ref(`${DB_ROOT}/plans`).update(planUpdates);
+      }
+      logAudit("FEATURE_SYNC", "Synced default Feature Checklist Catalog & Monthly/Yearly Plans");
+      showToast("Feature Checklist & Plans synced!");
+    }
+
+    function seedStarterData() {
+      const sampleCoachings = {
+        "TEN-1001": { id: "TEN-1001", name: "ABC Coaching", owner: "Rahul Kumar", mobile: "9835011223", email: "abc@gmail.com", city: "Begusarai, Bihar", students: 92, teachers: 6, planId: "plan_launch", planName: "Launch Yearly", billingCycle: "Yearly", status: "Active", expiry: "2027-12-01", storageMB: 420, createdAt: "2026-10-12", logoUrl: "" },
+        "TEN-1002": { id: "TEN-1002", name: "R.S. Arts Classes", owner: "Rakesh Sharma", mobile: "9123456780", email: "rsarts@gmail.com", city: "Suhird Nagar, Begusarai", students: 245, teachers: 9, planId: "plan_basic", planName: "Basic Yearly", billingCycle: "Yearly", status: "Active", expiry: "2027-08-15", storageMB: 1380, createdAt: "2026-10-28", logoUrl: "" },
+        "TEN-1003": { id: "TEN-1003", name: "Lakshya Competitive Hub", owner: "Ankit Verma", mobile: "9934098765", email: "lakshya@gmail.com", city: "Khagaria, Bihar", students: 185, teachers: 8, planId: "plan_growth_m", planName: "Growth Monthly", billingCycle: "Monthly", status: "Active", expiry: "2027-01-01", storageMB: 950, createdAt: "2026-11-05", logoUrl: "" },
+        "TEN-1004": { id: "TEN-1004", name: "Genius Science Academy", owner: "Pooja Singh", mobile: "9801122334", email: "genius@gmail.com", city: "Patna, Bihar", students: 68, teachers: 4, planId: "plan_launch_m", planName: "Launch Monthly", billingCycle: "Monthly", status: "Active", expiry: "2027-01-01", storageMB: 190, createdAt: "2026-11-24", logoUrl: "" },
+        "TEN-1005": { id: "TEN-1005", name: "Sankalp Defence Academy", owner: "Manish Raj", mobile: "9709988776", email: "sankalp@gmail.com", city: "Munger, Bihar", students: 98, teachers: 5, planId: "plan_pro", planName: "Pro Yearly", billingCycle: "Yearly", status: "Active", expiry: "2027-11-25", storageMB: 1750, createdAt: "2026-12-01", logoUrl: "" }
+      };
+      const samplePayments = {
+        "PAY_101": { id: "PAY_101", txnId: "pay_Rzp9012AB", date: "2026-10-12", coachingId: "TEN-1001", coachingName: "ABC Coaching", planName: "Launch Yearly", billingCycle: "Yearly", amount: 2999, mode: "Razorpay", status: "Success" },
+        "PAY_102": { id: "PAY_102", txnId: "pay_Rzp8841CD", date: "2026-10-28", coachingId: "TEN-1002", coachingName: "R.S. Arts Classes", planName: "Basic Yearly", billingCycle: "Yearly", amount: 5999, mode: "Razorpay", status: "Success" },
+        "PAY_103": { id: "PAY_103", txnId: "pay_Rzp7720EF", date: "2026-12-01", coachingId: "TEN-1003", coachingName: "Lakshya Competitive Hub", planName: "Growth Monthly", billingCycle: "Monthly", amount: 999, mode: "UPI", status: "Success" },
+        "PAY_104": { id: "PAY_104", txnId: "pay_Rzp6610GH", date: "2026-12-01", coachingId: "TEN-1004", coachingName: "Genius Science Academy", planName: "Launch Monthly", billingCycle: "Monthly", amount: 299, mode: "Razorpay", status: "Success" }
+      };
+      const sampleUsers = {
+        "USR_1": { id: "USR_1", name: "Rahul Kumar", email: "abc@gmail.com", role: "Coaching Admin", tenantId: "TEN-1001", coachingName: "ABC Coaching", status: "Active", lastLogin: "2026-12-01 09:15" },
+        "USR_2": { id: "USR_2", name: "Rakesh Sharma", email: "rsarts@gmail.com", role: "Coaching Admin", tenantId: "TEN-1002", coachingName: "R.S. Arts Classes", status: "Active", lastLogin: "2026-11-30 18:40" },
+        "USR_3": { id: "USR_3", name: "Vikash Sir", email: "vikash.math@gmail.com", role: "Teacher", tenantId: "TEN-1001", coachingName: "ABC Coaching", status: "Active", lastLogin: "2026-12-01 08:10" }
+      };
+
+      db.ref(DB_ROOT).update({
+        coachings: sampleCoachings,
+        plans: DEFAULT_PLANS,
+        featureCatalog: DEFAULT_FEATURE_CATALOG,
+        payments: samplePayments,
+        users: sampleUsers
+      }).then(() => {
+        logAudit("COACHING_SEED", "Loaded starter coaching institutes & feature matrix");
+        showToast("Starter data synced to Firebase!");
+      });
+    }
+
+    /* =========================================================================
+       5. NAVIGATION
+       ========================================================================= */
+    function toggleSidebar(open) {
+      document.getElementById("sidebar").classList.toggle("open", open);
+      document.getElementById("overlay").classList.toggle("open", open);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.tab === tab));
+      document.querySelectorAll(".bnav-item").forEach(el => el.classList.toggle("active", el.dataset.btab === tab));
+      document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.id === "sec-" + tab));
+      const activeNav = document.querySelector(`.nav-item[data-tab="${tab}"]`);
+      if (activeNav) document.getElementById("topTitle").textContent = activeNav.childNodes[1].textContent.trim();
+      toggleSidebar(false);
+    }
+
+    document.querySelectorAll(".nav-item").forEach(item => {
+      item.addEventListener("click", () => switchTab(item.dataset.tab));
+    });
+
+    /* =========================================================================
+       6. MASTER RENDERERS
+       ========================================================================= */
+    function renderAll() {
+      applyBranding();
+      renderDashboard();
+      renderCoachings();
+      renderUsers();
+      renderFeatureMatrix();
+      renderPlans();
+      renderPayments();
+      renderRevenueAnalytics();
+      renderTickets();
+      renderAnnouncements();
+      renderStorage();
+      renderLogs();
+      renderSettings();
+    }
+
+    function applyBranding() {
+      const s = state.settings;
+      document.getElementById("sidebarBrandName").textContent = s.brandName || "EduSaaS Control";
+      const box = document.getElementById("sidebarBrandImg");
+      if (s.logoUrl) {
+        box.innerHTML = `<img src="${esc(s.logoUrl)}" alt="Logo" />`;
+      }
+    }
+
+    function renderDashboard() {
+      const coachings = Object.values(state.coachings);
+      const payments = Object.values(state.payments);
+      const tickets = Object.values(state.tickets);
+      const plans = Object.values(state.plans);
+
+      document.getElementById("emptyDbBanner").style.display = coachings.length === 0 ? "flex" : "none";
+
+      const now = new Date();
+      const expiringSoon = coachings.filter(c => {
+        if (!c.expiry || c.status === "Expired") return false;
+        const diff = (new Date(c.expiry) - now) / (1000 * 60 * 60 * 24);
+        return diff >= 0 && diff <= 7;
+      });
+      const expBanner = document.getElementById("expiryAlertBanner");
+      if (expiringSoon.length > 0) {
+        expBanner.style.display = "flex";
+        document.getElementById("expiryAlertText").innerHTML =
+          `<b>Expiry Reminder Alert:</b> ${expiringSoon.length} coaching institute(s) अगले 7 दिनों में expire होने वाले हैं (${expiringSoon.map(x => esc(x.name)).join(", ")})`;
+      } else {
+        expBanner.style.display = "none";
+      }
+
+      const active = coachings.filter(c => c.status === "Active").length;
+      const trial = coachings.filter(c => c.status === "Trial").length;
+      const expired = coachings.filter(c => c.status === "Expired").length;
+      const suspended = coachings.filter(c => c.status === "Suspended").length;
+      const totalStudents = coachings.reduce((s, c) => s + Number(c.students || 0), 0);
+      const totalTeachers = coachings.reduce((s, c) => s + Number(c.teachers || 0), 0);
+
+      const totalCollected = payments.filter(p => p.status === "Success").reduce((s, p) => s + Number(p.amount || 0), 0);
+
+      let activeMrr = 0;
+      coachings.filter(c => c.status === "Active").forEach(c => {
+        const pObj = plans.find(p => p.id === c.planId || p.name === c.planName);
+        if (pObj) {
+          const cycle = pObj.billingCycle || c.billingCycle || "Yearly";
+          activeMrr += cycle === "Monthly" ? Number(pObj.price || 0) : Math.round(Number(pObj.price || 0) / 12);
+        }
+      });
+
+      const pendingPay = payments.filter(p => p.status === "Pending").reduce((s, p) => s + Number(p.amount || 0), 0);
+      const thisMonth = todayISO().slice(0, 7);
+      const newRegs = coachings.filter(c => (c.createdAt || "").startsWith(thisMonth)).length;
+
+      const openTickets = tickets.filter(t => t.status !== "Resolved").length;
+      const badge = document.getElementById("openTicketBadge");
+      badge.textContent = openTickets;
+      badge.style.display = openTickets > 0 ? "inline-block" : "none";
+
+      const monthlyTenants = coachings.filter(c => (c.billingCycle || ((c.planName || "").includes("Monthly") ? "Monthly" : "Yearly")) === "Monthly").length;
+      const yearlyTenants = coachings.length - monthlyTenants;
+
+      const kpis = [
+        { lbl: "Total Coachings", val: `${coachings.length} / 20`, sub: `Monthly: ${monthlyTenants} | Yearly: ${yearlyTenants}`, ico: "domain", bg: "#eff6ff", col: "#1a56db" },
+        { lbl: "Active Coaching", val: active, sub: `Trial: ${trial} | Suspended: ${suspended}`, ico: "verified", bg: "#d1fae5", col: "#059669" },
+        { lbl: "Expired Plans", val: expired, sub: `Expiring in 7d: ${expiringSoon.length}`, ico: "event_busy", bg: "#fee2e2", col: "#dc2626" },
+        { lbl: "Total Students", val: totalStudents.toLocaleString("en-IN"), sub: `${totalTeachers} Total Teachers`, ico: "groups", bg: "#ede9fe", col: "#7c3aed" },
+        { lbl: "Total Collected", val: "₹" + totalCollected.toLocaleString("en-IN"), sub: `Active MRR: ₹${activeMrr.toLocaleString("en-IN")}/mo`, ico: "currency_rupee", bg: "#d1fae5", col: "#059669" },
+        { lbl: "Pending Payments", val: "₹" + pendingPay.toLocaleString("en-IN"), sub: `New This Month: ${newRegs}`, ico: "pending_actions", bg: "#fef3c7", col: "#d97706" }
+      ];
+
+      document.getElementById("kpiGrid").innerHTML = kpis.map(k => `
+        <div class="kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">${k.lbl}</span>
+            <span class="kpi-ico material-icons-round" style="background:${k.bg};color:${k.col};">${k.ico}</span>
+          </div>
+          <div class="kpi-val">${k.val}</div>
+          <div class="kpi-sub">${k.sub}</div>
+        </div>
+      `).join("");
+
+      const monthBuckets = getLast6Months();
+      const revData = monthBuckets.map(mb => ({
+        label: mb.label,
+        val: payments.filter(p => p.status === "Success" && (p.date || "").startsWith(mb.ym)).reduce((s, p) => s + Number(p.amount || 0), 0)
+      }));
+      const maxRev = Math.max(...revData.map(x => x.val), 2999);
+      document.getElementById("revChart").innerHTML = revData.map(x => `
+        <div class="bar-col">
+          <div class="bar-fill" style="height:${Math.max(8, Math.round((x.val / maxRev) * 100))}%">
+            <span>${x.val > 0 ? "₹" + (x.val / 1000).toFixed(1) + "k" : "0"}</span>
+          </div>
+          <div class="bar-lbl">${x.label}</div>
+        </div>
+      `).join("");
+
+      const regData = monthBuckets.map(mb => ({
+        label: mb.label,
+        val: coachings.filter(c => (c.createdAt || "").startsWith(mb.ym)).length
+      }));
+      const maxReg = Math.max(...regData.map(x => x.val), 5);
+      document.getElementById("regChart").innerHTML = regData.map(x => `
+        <div class="bar-col">
+          <div class="bar-fill green" style="height:${Math.max(8, Math.round((x.val / maxReg) * 100))}%">
+            <span>${x.val}</span>
+          </div>
+          <div class="bar-lbl">${x.label}</div>
+        </div>
+      `).join("");
+
+      const sortedPlans = [...plans].sort((a, b) => Number(a.price) - Number(b.price));
+      document.getElementById("planDist").innerHTML = sortedPlans.map(p => {
+        const cnt = coachings.filter(c => c.planName === p.name || c.planId === p.id).length;
+        const pct = coachings.length ? Math.round((cnt / coachings.length) * 100) : 0;
+        const unit = (p.billingCycle || "Yearly") === "Monthly" ? "/mo" : "/yr";
+        return `
+          <div class="prog-row">
+            <div class="prog-info"><span><b>${esc(p.name)}</b> (₹${Number(p.price).toLocaleString("en-IN")}${unit})</span><span>${cnt} (${pct}%)</span></div>
+            <div class="prog-track"><div class="prog-bar" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join("");
+
+      const totalC = Math.max(coachings.length, 1);
+      const pAct = (active / totalC) * 100;
+      const pTri = (trial / totalC) * 100;
+      const pIna = ((expired + suspended) / totalC) * 100;
+      document.getElementById("statusDonut").innerHTML = `
+        <svg width="130" height="130" viewBox="0 0 42 42">
+          <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#e2e8f0" stroke-width="5"></circle>
+          <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#059669" stroke-width="5" stroke-dasharray="${pAct} ${100 - pAct}" stroke-dashoffset="25"></circle>
+          <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#d97706" stroke-width="5" stroke-dasharray="${pTri} ${100 - pTri}" stroke-dashoffset="${25 - pAct}"></circle>
+          <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#dc2626" stroke-width="5" stroke-dasharray="${pIna} ${100 - pIna}" stroke-dashoffset="${25 - pAct - pTri}"></circle>
+          <text x="50%" y="52%" text-anchor="middle" font-size="7" font-weight="800" fill="#0f172a">${coachings.length}</text>
+        </svg>
+        <div class="legend-list">
+          <div class="legend-item"><span class="legend-dot" style="background:#059669;"></span>Active: <b>${active}</b></div>
+          <div class="legend-item"><span class="legend-dot" style="background:#d97706;"></span>Trial: <b>${trial}</b></div>
+          <div class="legend-item"><span class="legend-dot" style="background:#dc2626;"></span>Expired / Suspended: <b>${expired + suspended}</b></div>
+        </div>
+      `;
+
+      const logs = Object.values(state.logs).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      document.getElementById("recentLogsBody").innerHTML = logs.slice(0, 6).map(l => `
+        <tr><td>${esc(l.time)}</td><td>${esc(l.actor)}</td><td><span class="badge b-info">${esc(l.action)}</span></td><td>${esc(l.details)}</td></tr>
+      `).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No activity yet</td></tr>`;
+    }
+
+    function getLast6Months() {
+      const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const res = [];
+      const d = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const dt = new Date(d.getFullYear(), d.getMonth() - i, 1);
+        const ym = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0");
+        res.push({ ym, label: names[dt.getMonth()] });
+      }
+      return res;
+    }
+
+    /* =========================================================================
+       7. SUBSCRIPTION FEATURE CHECKLIST MAKING SYSTEM (MATRIX + PLAN CARDS)
+       ========================================================================= */
+    function setPlanCycleFilter(cycle) {
+      planCycleFilter = cycle;
+      document.getElementById("tabPlanAll").classList.toggle("active", cycle === "ALL");
+      document.getElementById("tabPlanMonthly").classList.toggle("active", cycle === "Monthly");
+      document.getElementById("tabPlanYearly").classList.toggle("active", cycle === "Yearly");
+      renderFeatureMatrix();
+      renderPlans();
+    }
+
+    function getFilteredSortedPlans() {
+      return Object.values(state.plans)
+        .filter(p => {
+          const c = p.billingCycle || "Yearly";
+          return planCycleFilter === "ALL" || c === planCycleFilter;
+        })
+        .sort((a, b) => {
+          const cA = a.billingCycle || "Yearly";
+          const cB = b.billingCycle || "Yearly";
+          if (cA !== cB) return cA === "Monthly" ? -1 : 1;
+          return Number(a.price) - Number(b.price);
+        });
+    }
+
+    function renderFeatureMatrix() {
+      const plans = getFilteredSortedPlans();
+      const features = getSortedFeatureCatalog();
+      const tbl = document.getElementById("featureMatrixTable");
+
+      if (!plans.length) {
+        tbl.innerHTML = `<tr><td style="padding:16px;color:var(--muted);">No plans in this filter.</td></tr>`;
+        return;
+      }
+
+      const thead = `
+        <thead>
+          <tr>
+            <th style="min-width:250px;">Feature Checklist Item</th>
+            <th>Category</th>
+            ${plans.map(p => {
+              const cycle = p.billingCycle || "Yearly";
+              const unit = cycle === "Monthly" ? "/mo" : "/yr";
+              return `<th class="plan-col">
+                <div style="color:var(--text);font-weight:700;">${esc(p.name)}</div>
+                <div style="font-size:10.5px;color:var(--primary);">₹${p.price}${unit}</div>
+              </th>`;
+            }).join("")}
+            <th>Delete</th>
+          </tr>
+        </thead>
+      `;
+
+      const tbody = `
+        <tbody>
+          ${features.map(f => {
+            const isDefault = Boolean(DEFAULT_FEATURE_CATALOG[f.key]);
+            return `
+              <tr>
+                <td style="white-space:normal;">
+                  <div style="font-weight:600;color:var(--text);">${esc(f.label)}</div>
+                  <div style="font-size:10.5px;color:var(--muted);font-family:monospace;">${esc(f.key)}</div>
+                </td>
+                <td><span class="badge b-purple">${esc(f.category || "General")}</span></td>
+                ${plans.map(p => {
+                  const fMap = getPlanFeaturesMap(p);
+                  const checked = Boolean(fMap[f.key]);
+                  return `<td class="plan-cell">
+                    <input type="checkbox" class="matrix-cb" ${checked ? "checked" : ""}
+                      onchange="togglePlanFeatureCheckbox('${esc(p.id)}','${esc(f.key)}',this.checked)" />
+                  </td>`;
+                }).join("")}
+                <td>
+                  ${isDefault
+                    ? `<span style="font-size:11px;color:var(--muted);">Core</span>`
+                    : `<button class="btn btn-danger btn-sm" onclick="deleteCatalogFeature('${esc(f.key)}','${esc(f.label)}')"><span class="material-icons-round">delete</span></button>`
+                  }
+                </td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      `;
+
+      tbl.innerHTML = thead + tbody;
+    }
+
+    function togglePlanFeatureCheckbox(planId, featKey, isChecked) {
+      const p = state.plans[planId];
+      if (!p) return;
+      const currentMap = { ...getPlanFeaturesMap(p), [featKey]: isChecked };
+      db.ref(`${DB_ROOT}/plans/${planId}/features`).set(currentMap).then(() => {
+        logAudit("PLAN_FEATURE_TOGGLED", `${p.name}: ${featKey} → ${isChecked ? "ENABLED" : "LOCKED"}`);
+        showToast(`${p.name}: ${featKey} ${isChecked ? "Unlocked ✓" : "Locked ✕"}`);
+      });
+    }
+
+    function openAddFeatureModal() {
+      document.getElementById("newFeatLabel").value = "";
+      document.getElementById("newFeatKey").value = "";
+      openModal("addFeatureModal");
+    }
+
+    function saveNewFeatureToCatalog() {
+      const label = document.getElementById("newFeatLabel").value.trim();
+      let key = document.getElementById("newFeatKey").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+      if (!label) return showToast("Feature Name जरूरी है।");
+      if (!key) key = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      const category = document.getElementById("newFeatCategory").value;
+      const order = Object.keys(state.featureCatalog).length + 1;
+
+      db.ref(`${DB_ROOT}/featureCatalog/${key}`).set({ key, label, category, order }).then(() => {
+        logAudit("FEATURE_ADDED", `Added "${label}" (${key}) to SaaS Checklist`);
+        closeModal("addFeatureModal");
+        showToast(`Feature "${label}" added to checklist!`);
+      });
+    }
+
+    function deleteCatalogFeature(key, label) {
+      askConfirm("Remove Feature?", `Remove "${label}" from the checklist?`, () => {
+        db.ref(`${DB_ROOT}/featureCatalog/${key}`).remove().then(() => {
+          logAudit("FEATURE_DELETED", `Removed feature ${key}`);
+          showToast("Feature removed");
+        });
+      });
+    }
+
+    function renderPlans() {
+      const plans = getFilteredSortedPlans();
+      const features = getSortedFeatureCatalog();
+
+      document.getElementById("planGrid").innerHTML = plans.map(p => {
+        const cycle = p.billingCycle || "Yearly";
+        const isMonthly = cycle === "Monthly";
+        const unitLabel = isMonthly ? "/ month" : "/ year";
+        const fMap = getPlanFeaturesMap(p);
+        const enabledCount = features.filter(f => fMap[f.key]).length;
+
+        return `
+          <div class="plan-card ${isMonthly ? 'monthly-card' : 'yearly-card'}">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span style="font-weight:800;font-size:15.5px;">${esc(p.name)}</span>
+                <span class="badge ${isMonthly ? 'b-monthly' : 'b-yearly'}">${esc(cycle)}</span>
+              </div>
+              <div class="plan-price">₹${Number(p.price).toLocaleString("en-IN")}<span style="font-size:12px;color:var(--muted);font-weight:500;"> ${unitLabel}</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                <span>• Up to <b>${p.limit} Students</b></span>
+                <span class="badge b-active">${enabledCount}/${features.length} Features</span>
+              </div>
+              <div style="font-size:12px;color:var(--muted);">• <b>${p.storageGB || 2} GB</b> Storage • ${esc(p.desc || "")}</div>
+
+              <ul class="plan-feat-list">
+                ${features.map(f => {
+                  const ok = Boolean(fMap[f.key]);
+                  return `<li class="plan-feat-item ${ok ? 'included' : 'excluded'}">
+                    <span style="color:${ok ? 'var(--success)' : '#cbd5e1'};font-weight:800;">${ok ? '✓' : '✕'}</span>
+                    <span>${esc(f.label)}</span>
+                  </li>`;
+                }).join("")}
+              </ul>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="editPlan('${p.id}')">Edit Plan & Checklist</button>
+              <button class="btn btn-danger btn-sm" onclick="deletePlan('${p.id}')"><span class="material-icons-round">delete</span></button>
+            </div>
+          </div>
+        `;
+      }).join("") || `<div style="color:var(--muted);font-size:13px;">No plans found in this category.</div>`;
+    }
+
+    function updatePlanPriceLabel() {
+      const c = document.getElementById("plCycle").value;
+      document.getElementById("plPriceLabel").textContent = c === "Monthly" ? "Monthly Price (₹) *" : "Yearly Price (₹) *";
+    }
+
+    function renderPlanModalChecklist(selectedMap = {}) {
+      const features = getSortedFeatureCatalog();
+      document.getElementById("planModalChecklist").innerHTML = features.map(f => `
+        <label class="modal-feat-row">
+          <div>
+            <div style="font-weight:600;">${esc(f.label)}</div>
+            <div style="font-size:10.5px;color:var(--muted);">${esc(f.category)}</div>
+          </div>
+          <input type="checkbox" class="pl-feat-cb" value="${esc(f.key)}" ${selectedMap[f.key] ? "checked" : ""} />
+        </label>
+      `).join("");
+    }
+
+    function openPlanModal() {
+      document.getElementById("planModalTitle").textContent = "Create Subscription Plan";
+      document.getElementById("editPlanId").value = "";
+      document.getElementById("plName").value = "";
+      document.getElementById("plCycle").value = "Monthly";
+      document.getElementById("plPrice").value = "";
+      document.getElementById("plLimit").value = "100";
+      document.getElementById("plStorage").value = "2";
+      document.getElementById("plDesc").value = "";
+      updatePlanPriceLabel();
+      renderPlanModalChecklist(TIER_FEATURES.launch);
+      openModal("planModal");
+    }
+
+    function editPlan(id) {
+      const p = state.plans[id];
+      if (!p) return;
+      document.getElementById("planModalTitle").textContent = "Edit Plan — " + p.name;
+      document.getElementById("editPlanId").value = p.id;
+      document.getElementById("plName").value = p.name;
+      document.getElementById("plCycle").value = p.billingCycle || "Yearly";
+      document.getElementById("plPrice").value = p.price;
+      document.getElementById("plLimit").value = p.limit;
+      document.getElementById("plStorage").value = p.storageGB || 2;
+      document.getElementById("plDesc").value = p.desc || "";
+      updatePlanPriceLabel();
+      renderPlanModalChecklist(getPlanFeaturesMap(p));
+      openModal("planModal");
+    }
+
+    function savePlan() {
+      const name = document.getElementById("plName").value.trim();
+      const billingCycle = document.getElementById("plCycle").value;
+      const price = Number(document.getElementById("plPrice").value);
+      const limit = Number(document.getElementById("plLimit").value);
+      if (!name || !price || !limit) return showToast("Fill Name, Price, and Student Limit");
+
+      const features = {};
+      document.querySelectorAll(".pl-feat-cb").forEach(cb => {
+        features[cb.value] = cb.checked;
+      });
+
+      const id = document.getElementById("editPlanId").value || "plan_" + Date.now();
+      db.ref(`${DB_ROOT}/plans/${id}`).set({
+        id, name, billingCycle, price, limit,
+        storageGB: Number(document.getElementById("plStorage").value || 2),
+        desc: document.getElementById("plDesc").value.trim(),
+        features
+      }).then(() => {
+        logAudit("PLAN_SAVED", `Saved ${billingCycle} plan ${name} (₹${price})`);
+        closeModal("planModal");
+        showToast("Subscription plan & checklist saved!");
+      });
+    }
+
+    function deletePlan(id) {
+      const p = state.plans[id];
+      askConfirm("Delete Plan?", `Delete "${p.name}" plan?`, () => {
+        db.ref(`${DB_ROOT}/plans/${id}`).remove().then(() => {
+          logAudit("PLAN_DELETED", `Removed plan ${p.name}`);
+          showToast("Plan deleted");
+        });
+      });
+    }
+
+    /* =========================================================================
+       8. COACHING MANAGEMENT + INSTITUTE FEATURE OVERRIDE CHECKLIST
+       ========================================================================= */
+    function renderCoachings() {
+      const plans = Object.values(state.plans);
+      const features = getSortedFeatureCatalog();
+      const planFilter = document.getElementById("filterCoachingPlan");
+      const curPlanVal = planFilter.value;
+      planFilter.innerHTML = `<option value="ALL">All Plans</option>` + plans.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+      planFilter.value = curPlanVal || "ALL";
+
+      const q = document.getElementById("searchCoaching").value.toLowerCase();
+      const st = document.getElementById("filterCoachingStatus").value;
+      const pf = planFilter.value;
+
+      const list = Object.values(state.coachings).filter(c => {
+        const txt = `${c.name} ${c.owner} ${c.mobile} ${c.city} ${c.id}`.toLowerCase();
+        return txt.includes(q) && (st === "ALL" || c.status === st) && (pf === "ALL" || c.planName === pf);
+      });
+
+      document.getElementById("coachingTableBody").innerHTML = list.map(c => {
+        const pObj = plans.find(p => p.name === c.planName || p.id === c.planId) || { limit: 100, billingCycle: "Yearly" };
+        const cycle = c.billingCycle || pObj.billingCycle || ((c.planName || "").includes("Monthly") ? "Monthly" : "Yearly");
+        const overLimit = Number(c.students || 0) > Number(pObj.limit);
+        const extendLabel = cycle === "Monthly" ? "+1M" : "+1Y";
+
+        const effectiveMap = { ...getPlanFeaturesMap(pObj), ...(c.featureOverrides || {}) };
+        const enabledCnt = features.filter(f => effectiveMap[f.key]).length;
+        const hasOverride = c.featureOverrides && Object.keys(c.featureOverrides).length > 0;
+
+        return `
+          <tr>
+            <td>
+              <div class="tenant-cell">
+                <div class="avatar">${c.logoUrl ? `<img src="${esc(c.logoUrl)}" />` : esc((c.name || "C")[0].toUpperCase())}</div>
+                <div>
+                  <div style="font-weight:700;">${esc(c.name)}</div>
+                  <div style="font-size:11px;color:var(--muted);">${esc(c.id)} • ${esc(c.city)}</div>
+                </div>
+              </div>
+            </td>
+            <td><div>${esc(c.owner)}</div><div style="font-size:11px;color:var(--muted);">${esc(c.mobile)}</div></td>
+            <td><b style="color:${overLimit ? 'var(--danger)' : 'inherit'}">${c.students || 0}</b> / ${pObj.limit}</td>
+            <td>
+              <b>${esc(c.planName)}</b>
+              <div style="margin-top:2px;">
+                <span class="badge ${cycle === 'Monthly' ? 'b-monthly' : 'b-yearly'}">${esc(cycle)}</span>
+                <span class="badge b-purple">${enabledCnt}/${features.length} ${hasOverride ? "Custom" : "Feats"}</span>
+              </div>
+            </td>
+            <td><span class="badge b-${(c.status || 'active').toLowerCase()}">${esc(c.status)}</span></td>
+            <td>${esc(c.expiry)}</td>
+            <td>
+              <div style="display:flex;gap:4px;">
+                <button class="btn btn-purple btn-sm" title="Feature Checklist & Override" onclick="openTenantFeaturesModal('${c.id}')">Features</button>
+                <button class="btn btn-outline btn-sm" title="Support Login View" onclick="viewTenantProfile('${c.id}')"><span class="material-icons-round">visibility</span></button>
+                <button class="btn btn-outline btn-sm" title="Edit" onclick="editCoaching('${c.id}')"><span class="material-icons-round">edit</span></button>
+                <button class="btn btn-success btn-sm" title="Extend ${cycle}" onclick="extendCoaching('${c.id}')">${extendLabel}</button>
+                <button class="btn btn-warning btn-sm" title="Suspend/Activate" onclick="toggleCoachingStatus('${c.id}')">${c.status === "Suspended" ? "Activate" : "Suspend"}</button>
+                <button class="btn btn-danger btn-sm" title="Delete" onclick="deleteCoaching('${c.id}')"><span class="material-icons-round">delete</span></button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No coaching institutes found</td></tr>`;
+    }
+
+    function openTenantFeaturesModal(tenantId) {
+      const c = state.coachings[tenantId];
+      if (!c) return;
+      const pObj = Object.values(state.plans).find(p => p.id === c.planId || p.name === c.planName);
+      const baseMap = getPlanFeaturesMap(pObj);
+      const effectiveMap = { ...baseMap, ...(c.featureOverrides || {}) };
+      const features = getSortedFeatureCatalog();
+
+      document.getElementById("tfTenantId").value = tenantId;
+      document.getElementById("tfModalTitle").textContent = `Feature Access — ${c.name}`;
+      document.getElementById("tfModalSub").textContent = `Base Plan: ${c.planName}. Check/uncheck below to grant or restrict specific features for this institute.`;
+
+      document.getElementById("tfChecklistContainer").innerHTML = features.map(f => {
+        const isBase = Boolean(baseMap[f.key]);
+        const isEff = Boolean(effectiveMap[f.key]);
+        const overridden = isBase !== isEff;
+        return `
+          <label class="modal-feat-row">
+            <div>
+              <div style="font-weight:600;">${esc(f.label)} ${overridden ? `<span class="badge b-purple">Override</span>` : ""}</div>
+              <div style="font-size:10.5px;color:var(--muted);">Plan Default: ${isBase ? "Included" : "Locked"}</div>
+            </div>
+            <input type="checkbox" class="tf-cb" value="${esc(f.key)}" data-base="${isBase ? '1' : '0'}" ${isEff ? "checked" : ""} />
+          </label>
+        `;
+      }).join("");
+
+      openModal("tenantFeaturesModal");
+    }
+
+    function saveTenantFeatureOverrides() {
+      const tenantId = document.getElementById("tfTenantId").value;
+      const c = state.coachings[tenantId];
+      if (!c) return;
+      const overrides = {};
+      const activeList = [];
+      document.querySelectorAll(".tf-cb").forEach(cb => {
+        const base = cb.dataset.base === "1";
+        if (cb.checked !== base) {
+          overrides[cb.value] = cb.checked;
+        }
+        if (cb.checked) activeList.push(cb.value);
+      });
+
+      db.ref(`${DB_ROOT}/coachings/${tenantId}`).update({
+        featureOverrides: Object.keys(overrides).length ? overrides : null,
+        activeFeatures: activeList
+      }).then(() => {
+        logAudit("TENANT_FEATURES_UPDATED", `Updated feature access for ${c.name} (${tenantId})`);
+        closeModal("tenantFeaturesModal");
+        showToast("Institute feature checklist updated!");
+      });
+    }
+
+    function resetTenantOverrides() {
+      const tenantId = document.getElementById("tfTenantId").value;
+      db.ref(`${DB_ROOT}/coachings/${tenantId}/featureOverrides`).remove().then(() => {
+        closeModal("tenantFeaturesModal");
+        showToast("Reset to base plan features");
+      });
+    }
+
+    function populatePlanSelect(selectId, selectedNameOrId) {
+      const plans = Object.values(state.plans).sort((a, b) => {
+        const cA = a.billingCycle || "Yearly";
+        const cB = b.billingCycle || "Yearly";
+        if (cA !== cB) return cA === "Monthly" ? -1 : 1;
+        return Number(a.price) - Number(b.price);
+      });
+      document.getElementById(selectId).innerHTML = plans.map(p => {
+        const cycle = p.billingCycle || "Yearly";
+        const unit = cycle === "Monthly" ? "/mo" : "/yr";
+        return `<option value="${esc(p.id)}" data-name="${esc(p.name)}" data-price="${p.price}" data-cycle="${esc(cycle)}">[${esc(cycle)}] ${esc(p.name)} — ₹${p.price}${unit} (${p.limit} Students)</option>`;
+      }).join("");
+
+      if (selectedNameOrId) {
+        const found = plans.find(p => p.id === selectedNameOrId || p.name === selectedNameOrId);
+        if (found) document.getElementById(selectId).value = found.id;
+      }
+    }
+
+    function onCoachingPlanSelectChange() {
+      if (document.getElementById("editCoachingId").value) return;
+      const sel = document.getElementById("cPlan");
+      const opt = sel.options[sel.selectedIndex];
+      const cycle = opt ? (opt.dataset.cycle || "Yearly") : "Yearly";
+      document.getElementById("cExpiry").value = addBillingCycleToDate(todayISO(), cycle);
+    }
+
+    function openCoachingModal() {
+      document.getElementById("coachingModalTitle").textContent = "Add New Coaching Institute";
+      document.getElementById("editCoachingId").value = "";
+      document.getElementById("cLogoUrl").value = "";
+      document.getElementById("cLogoFile").value = "";
+      document.getElementById("cLogoPreview").style.display = "none";
+      document.getElementById("cName").value = "";
+      document.getElementById("cOwner").value = "";
+      document.getElementById("cMobile").value = "";
+      document.getElementById("cEmail").value = "";
+      document.getElementById("cCity").value = "";
+      document.getElementById("cStudents").value = "0";
+      document.getElementById("cTeachers").value = "2";
+      document.getElementById("cStatus").value = "Active";
+      document.getElementById("cStorageMB").value = "50";
+      populatePlanSelect("cPlan");
+      onCoachingPlanSelectChange();
+      openModal("coachingModal");
+    }
+
+    function editCoaching(id) {
+      const c = state.coachings[id];
+      if (!c) return;
+      document.getElementById("coachingModalTitle").textContent = "Edit Coaching — " + c.id;
+      document.getElementById("editCoachingId").value = c.id;
+      document.getElementById("cLogoUrl").value = c.logoUrl || "";
+      const prev = document.getElementById("cLogoPreview");
+      if (c.logoUrl) { prev.src = c.logoUrl; prev.style.display = "block"; } else { prev.style.display = "none"; }
+      document.getElementById("cName").value = c.name || "";
+      document.getElementById("cOwner").value = c.owner || "";
+      document.getElementById("cMobile").value = c.mobile || "";
+      document.getElementById("cEmail").value = c.email || "";
+      document.getElementById("cCity").value = c.city || "";
+      document.getElementById("cStudents").value = c.students || 0;
+      document.getElementById("cTeachers").value = c.teachers || 0;
+      document.getElementById("cStatus").value = c.status || "Active";
+      document.getElementById("cExpiry").value = c.expiry || todayISO();
+      document.getElementById("cStorageMB").value = c.storageMB || 0;
+      populatePlanSelect("cPlan", c.planId || c.planName);
+      openModal("coachingModal");
+    }
+
+    async function handleCoachingLogoUpload(input) {
+      if (!input.files || !input.files[0]) return;
+      showToast("Uploading logo to Cloudinary...");
+      try {
+        const url = await uploadToCloudinary(input.files[0]);
+        document.getElementById("cLogoUrl").value = url;
+        const prev = document.getElementById("cLogoPreview");
+        prev.src = url; prev.style.display = "block";
+        showToast("Logo uploaded!");
+      } catch (e) {
+        showToast("Upload failed: " + e.message);
+      }
+    }
+
+    function saveCoaching() {
+      const name = document.getElementById("cName").value.trim();
+      const owner = document.getElementById("cOwner").value.trim();
+      if (!name || !owner) return showToast("Coaching Name और Owner Name जरूरी हैं।");
+
+      const existingId = document.getElementById("editCoachingId").value;
+      const id = existingId || "TEN-" + Math.floor(1000 + Math.random() * 9000);
+      const planSel = document.getElementById("cPlan");
+      const planOpt = planSel.options[planSel.selectedIndex];
+
+      const payload = {
+        id,
+        name,
+        owner,
+        mobile: document.getElementById("cMobile").value.trim(),
+        email: document.getElementById("cEmail").value.trim(),
+        city: document.getElementById("cCity").value.trim(),
+        students: Number(document.getElementById("cStudents").value || 0),
+        teachers: Number(document.getElementById("cTeachers").value || 0),
+        planId: planSel.value,
+        planName: planOpt ? planOpt.dataset.name : "Launch Yearly",
+        billingCycle: planOpt ? (planOpt.dataset.cycle || "Yearly") : "Yearly",
+        status: document.getElementById("cStatus").value,
+        expiry: document.getElementById("cExpiry").value,
+        storageMB: Number(document.getElementById("cStorageMB").value || 0),
+        logoUrl: document.getElementById("cLogoUrl").value,
+        createdAt: existingId ? (state.coachings[existingId].createdAt || todayISO()) : todayISO()
+      };
+
+      db.ref(`${DB_ROOT}/coachings/${id}`).update(payload).then(() => {
+        if (!existingId && payload.email) {
+          const uid = "USR_" + Date.now();
+          db.ref(`${DB_ROOT}/users/${uid}`).set({
+            id: uid, name: payload.owner, email: payload.email, role: "Coaching Admin",
+            tenantId: id, coachingName: payload.name, status: "Active", lastLogin: "Pending First Login"
+          });
+        }
+        logAudit(existingId ? "COACHING_UPDATED" : "COACHING_CREATED", `${payload.name} (${id}) • ${payload.planName} [${payload.billingCycle}]`);
+        closeModal("coachingModal");
+        showToast("Coaching saved to Firebase!");
+      });
+    }
+
+    function extendCoaching(id) {
+      const c = state.coachings[id];
+      if (!c) return;
+      const pObj = Object.values(state.plans).find(p => p.id === c.planId || p.name === c.planName);
+      const cycle = c.billingCycle || (pObj && pObj.billingCycle) || ((c.planName || "").includes("Monthly") ? "Monthly" : "Yearly");
+      const newExp = addBillingCycleToDate(c.expiry, cycle);
+
+      db.ref(`${DB_ROOT}/coachings/${id}`).update({ expiry: newExp, status: "Active", billingCycle: cycle }).then(() => {
+        logAudit("PLAN_EXTENDED", `Extended ${c.name} (${id}) by 1 ${cycle === "Monthly" ? "Month" : "Year"} until ${newExp}`);
+        showToast(`${c.name} extended till ${newExp}`);
+      });
+    }
+
+    function toggleCoachingStatus(id) {
+      const c = state.coachings[id];
+      if (!c) return;
+      const next = c.status === "Suspended" ? "Active" : "Suspended";
+      db.ref(`${DB_ROOT}/coachings/${id}/status`).set(next).then(() => {
+        logAudit("COACHING_STATUS", `Changed ${c.name} (${id}) status to ${next}`);
+        showToast(`${c.name} is now ${next}`);
+      });
+    }
+
+    function deleteCoaching(id) {
+      const c = state.coachings[id];
+      if (!c) return;
+      askConfirm("Delete / Archive Coaching?", `क्या आप "${c.name}" (${id}) को हटाना चाहते हैं?`, () => {
+        db.ref(`${DB_ROOT}/coachings/${id}`).remove().then(() => {
+          logAudit("COACHING_DELETED", `Removed ${c.name} (${id})`);
+          showToast("Coaching removed");
+        });
+      });
+    }
+
+    function viewTenantProfile(id) {
+      const c = state.coachings[id];
+      if (!c) return;
+      logAudit("SUPPORT_IMPERSONATE", `Super Admin opened Support View for ${c.name} (${c.id})`);
+      const pays = Object.values(state.payments).filter(p => p.coachingId === id || p.coachingName === c.name);
+      const waMsg = encodeURIComponent(`नमस्ते ${c.owner}, आपके ${c.name} का ${c.planName} प्लान ${c.expiry} को expire हो रहा है। कृपया समय पर Renew करें।`);
+      document.getElementById("profileModalTitle").textContent = `Support Access — ${c.name}`;
+      document.getElementById("profileModalBody").innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+          <div class="avatar" style="width:48px;height:48px;">${c.logoUrl ? `<img src="${esc(c.logoUrl)}" />` : esc(c.name[0])}</div>
+          <div>
+            <div style="font-weight:700;font-size:15px;">${esc(c.name)}</div>
+            <div style="font-size:12px;color:var(--muted);">Tenant ID: <b>${esc(c.id)}</b> • ${esc(c.city)}</div>
+          </div>
+        </div>
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
+          <div><b>Owner:</b> ${esc(c.owner)} | ${esc(c.mobile)} | ${esc(c.email)}</div>
+          <div><b>Plan & Cycle:</b> ${esc(c.planName)} (${esc(c.billingCycle || "Yearly")}) — ${esc(c.status)} (Expires ${esc(c.expiry)})</div>
+          <div><b>Usage:</b> ${c.students} Students • ${c.teachers} Teachers • ${c.storageMB} MB Cloud Storage</div>
+          <div><b>Total Paid Transactions:</b> ${pays.length}</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <a class="btn btn-success btn-sm" target="_blank" href="https://wa.me/91${esc((c.mobile||'').replace(/\D/g,''))}?text=${waMsg}">Send WhatsApp Reminder</a>
+          <button class="btn btn-primary btn-sm" onclick="closeModal('profileModal');openPaymentModal('${c.id}')">Record Renewal Payment</button>
+        </div>
+      `;
+      openModal("profileModal");
+    }
+
+    /* =========================================================================
+       9. USER MANAGEMENT
+       ========================================================================= */
+    function renderUsers() {
+      const q = document.getElementById("searchUser").value.toLowerCase();
+      const role = document.getElementById("filterUserRole").value;
+      const list = Object.values(state.users).filter(u => {
+        const txt = `${u.name} ${u.email} ${u.coachingName} ${u.tenantId}`.toLowerCase();
+        return txt.includes(q) && (role === "ALL" || u.role === role);
+      });
+
+      document.getElementById("usersTableBody").innerHTML = list.map(u => `
+        <tr>
+          <td><b>${esc(u.name)}</b><div style="font-size:11px;color:var(--muted);">${esc(u.email)}</div></td>
+          <td>${esc(u.role)}</td>
+          <td>${esc(u.coachingName)} <span style="font-size:11px;color:var(--muted);">(${esc(u.tenantId)})</span></td>
+          <td>${esc(u.lastLogin || "—")}</td>
+          <td><span class="badge ${u.status === "Active" ? "b-active" : "b-blocked"}">${esc(u.status)}</span></td>
+          <td>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-outline btn-sm" onclick="toggleUserStatus('${u.id}')">${u.status === "Active" ? "Block" : "Unblock"}</button>
+              <button class="btn btn-outline btn-sm" onclick="triggerResetPassword('${esc(u.email)}')">Reset Link</button>
+            </div>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No users found</td></tr>`;
+    }
+
+    function openUserModal() {
+      const list = Object.values(state.coachings);
+      document.getElementById("uTenant").innerHTML = list.map(c => `<option value="${esc(c.id)}" data-name="${esc(c.name)}">${esc(c.name)} (${esc(c.id)})</option>`).join("");
+      document.getElementById("uName").value = "";
+      document.getElementById("uEmail").value = "";
+      openModal("userModal");
+    }
+
+    function saveUser() {
+      const name = document.getElementById("uName").value.trim();
+      const email = document.getElementById("uEmail").value.trim();
+      const sel = document.getElementById("uTenant");
+      if (!name || !email || !sel.value) return showToast("All fields required");
+      const id = "USR_" + Date.now();
+      db.ref(`${DB_ROOT}/users/${id}`).set({
+        id, name, email, role: document.getElementById("uRole").value,
+        tenantId: sel.value, coachingName: sel.options[sel.selectedIndex].dataset.name,
+        status: "Active", lastLogin: "Never"
+      }).then(() => {
+        logAudit("USER_CREATED", `Added ${name} (${email})`);
+        closeModal("userModal");
+        showToast("User added");
+      });
+    }
+
+    function toggleUserStatus(id) {
+      const u = state.users[id];
+      if (!u) return;
+      const next = u.status === "Active" ? "Blocked" : "Active";
+      db.ref(`${DB_ROOT}/users/${id}/status`).set(next).then(() => {
+        logAudit("USER_STATUS", `${u.name} set to ${next}`);
+        showToast(`User ${next}`);
+      });
+    }
+
+    function triggerResetPassword(email) {
+      auth.sendPasswordResetEmail(email)
+        .then(() => {
+          logAudit("PASSWORD_RESET", `Sent Firebase password reset email to ${email}`);
+          showToast(`Reset link sent to ${email}`);
+        })
+        .catch(() => {
+          logAudit("PASSWORD_RESET", `Queued password reset workflow for ${email}`);
+          showToast(`Reset workflow logged for ${email}`);
+        });
+    }
+
+    /* =========================================================================
+       10. PAYMENTS, RAZORPAY & A4 QR INVOICE
+       ========================================================================= */
+    function renderPayments() {
+      const pays = Object.values(state.payments).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      const totRev = pays.filter(p => p.status === "Success").reduce((s, p) => s + Number(p.amount || 0), 0);
+      const succ = pays.filter(p => p.status === "Success").length;
+      const pend = pays.filter(p => p.status === "Pending").length;
+      const refAmt = pays.filter(p => p.status === "Refunded").reduce((s, p) => s + Number(p.amount || 0), 0);
+
+      document.getElementById("payKpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-val">₹${totRev.toLocaleString("en-IN")}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Successful Payments</div><div class="kpi-val" style="color:var(--success);">${succ}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Payments</div><div class="kpi-val" style="color:var(--warning);">${pend}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Refunded Total</div><div class="kpi-val" style="color:var(--danger);">₹${refAmt.toLocaleString("en-IN")}</div></div>
+      `;
+
+      const q = document.getElementById("searchPay").value.toLowerCase();
+      const st = document.getElementById("filterPayStatus").value;
+      const filtered = pays.filter(p => (`${p.txnId} ${p.coachingName} ${p.planName}`).toLowerCase().includes(q) && (st === "ALL" || p.status === st));
+
+      document.getElementById("paymentTableBody").innerHTML = filtered.map(p => {
+        const cycle = p.billingCycle || ((p.planName || "").includes("Monthly") ? "Monthly" : "Yearly");
+        return `
+          <tr>
+            <td><b>${esc(p.txnId)}</b></td>
+            <td>${esc(p.date)}</td>
+            <td>${esc(p.coachingName)}</td>
+            <td>${esc(p.planName)} <span class="badge ${cycle === 'Monthly' ? 'b-monthly' : 'b-yearly'}">${esc(cycle)}</span></td>
+            <td>${esc(p.mode || "Manual")}</td>
+            <td><b>₹${Number(p.amount).toLocaleString("en-IN")}</b></td>
+            <td><span class="badge b-${(p.status || 'success').toLowerCase()}">${esc(p.status)}</span></td>
+            <td>
+              <div style="display:flex;gap:5px;">
+                <button class="btn btn-outline btn-sm" onclick="printA4Invoice('${p.id}')">A4 Receipt</button>
+                ${p.status === "Success" ? `<button class="btn btn-danger btn-sm" onclick="refundPayment('${p.id}')">Refund</button>` : ""}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">No transactions found</td></tr>`;
+    }
+
+    function openPaymentModal(preselectCoachingId) {
+      const list = Object.values(state.coachings);
+      if (list.length === 0) return showToast("पहले एक Coaching Institute जोड़ें।");
+      document.getElementById("payCoaching").innerHTML = list.map(c => `<option value="${esc(c.id)}" data-name="${esc(c.name)}">${esc(c.name)} (${esc(c.id)})</option>`).join("");
+      if (preselectCoachingId) {
+        document.getElementById("payCoaching").value = preselectCoachingId;
+        const c = state.coachings[preselectCoachingId];
+        populatePlanSelect("payPlan", c && (c.planId || c.planName));
+      } else {
+        populatePlanSelect("payPlan");
+      }
+      syncPayAmount();
+      document.getElementById("payTxnId").value = "pay_Rzp" + Math.floor(100000 + Math.random() * 900000);
+      openModal("paymentModal");
+    }
+
+    function syncPayAmount() {
+      const sel = document.getElementById("payPlan");
+      const opt = sel.options[sel.selectedIndex];
+      if (opt) document.getElementById("payAmount").value = opt.dataset.price || 2999;
+    }
+
+    function launchRazorpay() {
+      const key = state.settings.razorpayKey;
+      if (!key) return showToast("Settings में जाकर अपना Razorpay Key ID सेव करें।");
+      const amount = Number(document.getElementById("payAmount").value || 2999);
+      const cSel = document.getElementById("payCoaching");
+      const cName = cSel.options[cSel.selectedIndex].dataset.name;
+      const pSel = document.getElementById("payPlan");
+      const pOpt = pSel.options[pSel.selectedIndex];
+      const options = {
+        key,
+        amount: amount * 100,
+        currency: "INR",
+        name: state.settings.brandName || "EduSaaS Control",
+        description: `${pOpt ? pOpt.dataset.name : "SaaS"} Subscription — ${cName}`,
+        handler: function (response) {
+          document.getElementById("payTxnId").value = response.razorpay_payment_id;
+          document.getElementById("payStatus").value = "Success";
+          savePayment("Razorpay");
+        }
+      };
+      const rzp = new Razorpay(options);
+      rzp.open();
+    }
+
+    function savePayment(mode = "UPI / Manual") {
+      const cSel = document.getElementById("payCoaching");
+      const pSel = document.getElementById("payPlan");
+      const pOpt = pSel.options[pSel.selectedIndex];
+      const coachingId = cSel.value;
+      const coachingName = cSel.options[cSel.selectedIndex].dataset.name;
+      const planId = pSel.value;
+      const planName = pOpt ? pOpt.dataset.name : "Launch Yearly";
+      const billingCycle = pOpt ? (pOpt.dataset.cycle || "Yearly") : "Yearly";
+      const amount = Number(document.getElementById("payAmount").value || 0);
+      const status = document.getElementById("payStatus").value;
+      const txnId = document.getElementById("payTxnId").value.trim() || ("TXN_" + Date.now());
+      const id = "PAY_" + Date.now();
+
+      db.ref(`${DB_ROOT}/payments/${id}`).set({
+        id, txnId, date: todayISO(), coachingId, coachingName, planId, planName, billingCycle, amount, mode, status
+      }).then(() => {
+        if (status === "Success" && state.coachings[coachingId]) {
+          const newExpiry = addBillingCycleToDate(state.coachings[coachingId].expiry, billingCycle);
+          db.ref(`${DB_ROOT}/coachings/${coachingId}`).update({
+            planId, planName, billingCycle, status: "Active", expiry: newExpiry
+          });
+        }
+        logAudit("PAYMENT_RECORDED", `₹${amount} (${status}) from ${coachingName} [${planName} • ${billingCycle}]`);
+        closeModal("paymentModal");
+        showToast("Payment recorded & tenant updated!");
+      });
+    }
+
+    function refundPayment(id) {
+      const p = state.payments[id];
+      askConfirm("Process Refund?", `Mark payment ${p.txnId} (₹${p.amount}) as Refunded?`, () => {
+        db.ref(`${DB_ROOT}/payments/${id}/status`).set("Refunded").then(() => {
+          logAudit("PAYMENT_REFUNDED", `Refunded ₹${p.amount} for ${p.coachingName} (${p.txnId})`);
+          showToast("Marked as Refunded");
+        });
+      });
+    }
+
+    function printA4Invoice(id) {
+      const p = state.payments[id];
+      if (!p) return;
+      const s = state.settings;
+      const cycle = p.billingCycle || ((p.planName || "").includes("Monthly") ? "Monthly" : "Yearly");
+      const validityText = cycle === "Monthly" ? "1 Month (30 Days) Coaching SaaS Subscription" : "1 Year (12 Months) Annual Coaching SaaS Subscription";
+      const area = document.getElementById("printInvoiceArea");
+      area.innerHTML = `
+        <div style="border:2px solid #0f172a;padding:28px;font-family:Inter,sans-serif;max-width:190mm;margin:0 auto;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:16px;margin-bottom:20px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              ${s.logoUrl ? `<img src="${esc(s.logoUrl)}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;" />` : ""}
+              <div>
+                <h1 style="font-size:22px;margin:0;">${esc(s.brandName || "EDUSAAS CONTROL")}</h1>
+                <p style="font-size:12px;color:#475569;margin-top:3px;">${esc(s.supportEmail || "")} | ${esc(s.supportPhone || "")}</p>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <h2 style="font-size:18px;color:#1a56db;margin:0;">SUBSCRIPTION INVOICE</h2>
+              <p style="font-size:12px;margin-top:4px;">Invoice #: <b>${esc(p.id)}</b></p>
+              <p style="font-size:12px;">Date: <b>${esc(p.date)}</b></p>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;margin-bottom:22px;">
+            <div>
+              <div style="font-size:11px;color:#64748b;font-weight:700;">BILLED TO INSTITUTE</div>
+              <div style="font-size:16px;font-weight:700;margin-top:4px;">${esc(p.coachingName)}</div>
+              <div style="font-size:12px;color:#334155;">Tenant ID: ${esc(p.coachingId || "N/A")}</div>
+            </div>
+            <div id="invQrBox"></div>
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="border:1px solid #cbd5e1;padding:10px;text-align:left;">Description</th>
+                <th style="border:1px solid #cbd5e1;padding:10px;text-align:left;">Transaction ID</th>
+                <th style="border:1px solid #cbd5e1;padding:10px;text-align:left;">Status</th>
+                <th style="border:1px solid #cbd5e1;padding:10px;text-align:right;">Amount (INR)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="border:1px solid #cbd5e1;padding:12px;"><b>${esc(p.planName)}</b> — ${validityText}</td>
+                <td style="border:1px solid #cbd5e1;padding:12px;">${esc(p.txnId)}</td>
+                <td style="border:1px solid #cbd5e1;padding:12px;"><b>${esc(p.status)}</b></td>
+                <td style="border:1px solid #cbd5e1;padding:12px;text-align:right;"><b>₹${Number(p.amount).toLocaleString("en-IN")}.00</b></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="text-align:right;font-size:18px;font-weight:800;margin-bottom:40px;">
+            Grand Total Paid: ₹${Number(p.amount).toLocaleString("en-IN")}.00
+          </div>
+          <div style="font-size:11.5px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">
+            This is a computer-generated verified receipt from ${esc(s.brandName || "EduSaaS Control")}. Scan QR to verify transaction reference.
+          </div>
+        </div>
+      `;
+      new QRCode(document.getElementById("invQrBox"), {
+        text: `TXN:${p.txnId}|COACHING:${p.coachingName}|PLAN:${p.planName}|AMT:${p.amount}|STATUS:${p.status}`,
+        width: 78,
+        height: 78
+      });
+      setTimeout(() => window.print(), 250);
+    }
+
+    /* =========================================================================
+       11. REVENUE & ANALYTICS
+       ========================================================================= */
+    function renderRevenueAnalytics() {
+      const pays = Object.values(state.payments);
+      const today = todayISO();
+      const thisMonth = today.slice(0, 7);
+      const thisYear = today.slice(0, 4);
+
+      const daily = pays.filter(p => p.status === "Success" && p.date === today).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const monthly = pays.filter(p => p.status === "Success" && (p.date || "").startsWith(thisMonth)).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const yearly = pays.filter(p => p.status === "Success" && (p.date || "").startsWith(thisYear)).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const salesCount = pays.filter(p => p.status === "Success").length;
+
+      document.getElementById("revAnalyticsKpis").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Daily Revenue</div><div class="kpi-val">₹${daily.toLocaleString("en-IN")}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Monthly Revenue</div><div class="kpi-val">₹${monthly.toLocaleString("en-IN")}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Yearly Revenue</div><div class="kpi-val" style="color:var(--primary);">₹${yearly.toLocaleString("en-IN")}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Subscription Sales</div><div class="kpi-val">${salesCount}</div></div>
+      `;
+
+      const planMap = {};
+      const coachMap = {};
+      pays.filter(p => p.status === "Success").forEach(p => {
+        if (!planMap[p.planName]) planMap[p.planName] = { cnt: 0, amt: 0 };
+        planMap[p.planName].cnt++; planMap[p.planName].amt += Number(p.amount || 0);
+
+        if (!coachMap[p.coachingName]) coachMap[p.coachingName] = { cnt: 0, amt: 0 };
+        coachMap[p.coachingName].cnt++; coachMap[p.coachingName].amt += Number(p.amount || 0);
+      });
+
+      document.getElementById("planRevBody").innerHTML = Object.entries(planMap).map(([k, v]) => `
+        <tr><td><b>${esc(k)}</b></td><td>${v.cnt}</td><td><b>₹${v.amt.toLocaleString("en-IN")}</b></td></tr>
+      `).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--muted);">No revenue yet</td></tr>`;
+
+      document.getElementById("coachingRevBody").innerHTML = Object.entries(coachMap)
+        .sort((a, b) => b[1].amt - a[1].amt)
+        .map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${v.cnt}</td><td><b>₹${v.amt.toLocaleString("en-IN")}</b></td></tr>`)
+        .join("") || `<tr><td colspan="3" style="text-align:center;color:var(--muted);">No data yet</td></tr>`;
+    }
+
+    /* =========================================================================
+       12. SUPPORT TICKETS + CLOUDINARY ATTACHMENT + REPLY THREAD
+       ========================================================================= */
+    function renderTickets() {
+      const list = Object.values(state.tickets).reverse();
+      document.getElementById("ticketsTableBody").innerHTML = list.map(t => `
+        <tr>
+          <td><b>${esc(t.id)}</b></td>
+          <td>${esc(t.coachingName)}</td>
+          <td>${esc(t.subject)}</td>
+          <td><span class="badge b-${(t.priority || 'medium').toLowerCase()}">${esc(t.priority)}</span></td>
+          <td><span class="badge b-${(t.status || 'open').toLowerCase().replace(/\s/g,'')}">${esc(t.status)}</span></td>
+          <td>${t.attachmentUrl ? `<a href="${esc(t.attachmentUrl)}" target="_blank" style="color:var(--primary);font-weight:600;">View File</a>` : "—"}</td>
+          <td><button class="btn btn-primary btn-sm" onclick="openTicketReply('${t.id}')">Reply / Manage</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No support tickets</td></tr>`;
+    }
+
+    function openTicketModal() {
+      const list = Object.values(state.coachings);
+      document.getElementById("tCoaching").innerHTML = list.map(c => `<option value="${esc(c.id)}" data-name="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+      document.getElementById("tSubject").value = "";
+      document.getElementById("tDesc").value = "";
+      document.getElementById("tFile").value = "";
+      openModal("ticketModal");
+    }
+
+    async function saveTicket() {
+      const sel = document.getElementById("tCoaching");
+      const subject = document.getElementById("tSubject").value.trim();
+      if (!sel.value || !subject) return showToast("Coaching and Subject required");
+
+      const btn = document.getElementById("saveTicketBtn");
+      btn.disabled = true; btn.textContent = "Uploading...";
+      let attachmentUrl = "";
+      try {
+        const fileInp = document.getElementById("tFile");
+        if (fileInp.files && fileInp.files[0]) {
+          attachmentUrl = await uploadToCloudinary(fileInp.files[0]);
+        }
+        const id = "TKT-" + Math.floor(100 + Math.random() * 899);
+        const desc = document.getElementById("tDesc").value.trim() || subject;
+        await db.ref(`${DB_ROOT}/tickets/${id}`).set({
+          id,
+          coachingId: sel.value,
+          coachingName: sel.options[sel.selectedIndex].dataset.name,
+          subject,
+          priority: document.getElementById("tPriority").value,
+          status: "Open",
+          attachmentUrl,
+          createdAt: nowStamp(),
+          replies: [{ sender: "Coaching Admin", text: desc, time: nowStamp(), isAdmin: false }]
+        });
+        logAudit("SUPPORT_TICKET", `Created ${id}: ${subject}`);
+        closeModal("ticketModal");
+        showToast("Ticket created!");
+      } catch (e) {
+        showToast("Error: " + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = "Submit Ticket";
+      }
+    }
+
+    function openTicketReply(id) {
+      const t = state.tickets[id];
+      if (!t) return;
+      document.getElementById("activeTicketId").value = id;
+      document.getElementById("replyModalTitle").textContent = `${t.id} — ${t.coachingName}`;
+      document.getElementById("replyTicketStatus").value = t.status || "Open";
+      document.getElementById("replyTicketText").value = "";
+      document.getElementById("ticketAttachmentLink").innerHTML = t.attachmentUrl
+        ? `<a class="btn btn-outline btn-sm" target="_blank" href="${esc(t.attachmentUrl)}">Open Attached Screenshot / PDF</a>` : "";
+      const replies = Array.isArray(t.replies) ? t.replies : Object.values(t.replies || {});
+      document.getElementById("ticketChatBox").innerHTML = replies.map(r => `
+        <div class="chat-msg ${r.isAdmin ? 'admin' : ''}">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:3px;"><b>${esc(r.sender)}</b> • ${esc(r.time)}</div>
+          <div>${esc(r.text)}</div>
+        </div>
+      `).join("");
+      openModal("ticketReplyModal");
+    }
+
+    function sendTicketReply() {
+      const id = document.getElementById("activeTicketId").value;
+      const t = state.tickets[id];
+      if (!t) return;
+      const status = document.getElementById("replyTicketStatus").value;
+      const text = document.getElementById("replyTicketText").value.trim();
+      const replies = Array.isArray(t.replies) ? [...t.replies] : Object.values(t.replies || {});
+      if (text) {
+        replies.push({ sender: "Super Admin", text, time: nowStamp(), isAdmin: true });
+      }
+      db.ref(`${DB_ROOT}/tickets/${id}`).update({ status, replies }).then(() => {
+        logAudit("SUPPORT_REPLY", `Updated ticket ${id} → ${status}`);
+        closeModal("ticketReplyModal");
+        showToast("Ticket updated!");
+      });
+    }
+
+    /* =========================================================================
+       13. ANNOUNCEMENTS & NOTIFICATIONS
+       ========================================================================= */
+    function renderAnnouncements() {
+      const coachings = Object.values(state.coachings);
+      const sel = document.getElementById("annTarget");
+      const prev = sel.value;
+      sel.innerHTML = `
+        <option value="All Coaching Institutes">All Coaching Institutes</option>
+        <option value="Monthly Plan Users">Monthly Plan Users</option>
+        <option value="Yearly Plan Users">Yearly Plan Users</option>
+        <option value="Expiring in 7 Days">Expiring in 7 Days</option>
+        ${coachings.map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${esc(c.id)})</option>`).join("")}
+      `;
+      if (prev) sel.value = prev;
+
+      const list = Object.values(state.announcements).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      document.getElementById("annList").innerHTML = list.map(a => `
+        <div style="padding:12px 0;border-bottom:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="badge b-info">${esc(a.type)}</span>
+            <span style="font-size:11px;color:var(--muted);">${esc(a.date)}</span>
+          </div>
+          <div style="font-weight:700;margin:5px 0 3px;">${esc(a.title)}</div>
+          <div style="font-size:12.5px;color:#334155;">${esc(a.msg)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Target: <b>${esc(a.target)}</b></div>
+          ${a.bannerUrl ? `<img src="${esc(a.bannerUrl)}" style="margin-top:8px;max-height:110px;border-radius:8px;border:1px solid var(--border);" />` : ""}
+        </div>
+      `).join("") || `<div style="color:var(--muted);font-size:13px;">No announcements sent yet.</div>`;
+    }
+
+    async function sendAnnouncement() {
+      const title = document.getElementById("annTitle").value.trim();
+      const msg = document.getElementById("annMsg").value.trim();
+      if (!title || !msg) return showToast("Enter title and message");
+
+      const btn = document.getElementById("sendAnnBtn");
+      btn.disabled = true;
+      let bannerUrl = "";
+      try {
+        const f = document.getElementById("annFile");
+        if (f.files && f.files[0]) bannerUrl = await uploadToCloudinary(f.files[0]);
+        const id = "ANN_" + Date.now();
+        await db.ref(`${DB_ROOT}/announcements/${id}`).set({
+          id, ts: Date.now(), date: nowStamp(),
+          target: document.getElementById("annTarget").value,
+          type: document.getElementById("annType").value,
+          title, msg, bannerUrl
+        });
+        logAudit("ANNOUNCEMENT", `Sent "${title}" to ${document.getElementById("annTarget").value}`);
+        document.getElementById("annTitle").value = "";
+        document.getElementById("annMsg").value = "";
+        document.getElementById("annFile").value = "";
+        showToast("Broadcast published!");
+      } catch (e) {
+        showToast("Error: " + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* =========================================================================
+       14. STORAGE & USAGE
+       ========================================================================= */
+    function renderStorage() {
+      const coachings = Object.values(state.coachings);
+      const plans = Object.values(state.plans);
+      const totalMB = coachings.reduce((s, c) => s + Number(c.storageMB || 0), 0);
+      const totalStudents = coachings.reduce((s, c) => s + Number(c.students || 0), 0);
+
+      document.getElementById("storageKpis").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Total Cloud Storage</div><div class="kpi-val">${(totalMB / 1024).toFixed(2)} GB</div><div class="kpi-sub">${totalMB} MB across ${coachings.length} tenants</div></div>
+        <div class="kpi-card"><div class="kpi-label">PDFs & Documents (Est.)</div><div class="kpi-val">${Math.round(totalMB * 0.55)} MB</div></div>
+        <div class="kpi-card"><div class="kpi-label">Images & Logos (Est.)</div><div class="kpi-val">${Math.round(totalMB * 0.30)} MB</div></div>
+        <div class="kpi-card"><div class="kpi-label">Video Add-on Usage</div><div class="kpi-val">${Math.round(totalMB * 0.15)} MB</div><div class="kpi-sub">Total Students: ${totalStudents}</div></div>
+      `;
+
+      document.getElementById("storageList").innerHTML = coachings.map(c => {
+        const pObj = plans.find(p => p.name === c.planName || p.id === c.planId) || { storageGB: 2 };
+        const limitMB = Number(pObj.storageGB || 2) * 1024;
+        const pct = Math.min(100, Math.round((Number(c.storageMB || 0) / limitMB) * 100));
+        const cls = pct >= 85 ? "danger" : pct >= 65 ? "warn" : "";
+        return `
+          <div class="prog-row">
+            <div class="prog-info">
+              <span><b>${esc(c.name)}</b> (${esc(c.planName)}) ${pct >= 80 ? `<span class="badge b-expired">Quota Alert</span>` : ""}</span>
+              <span>${c.storageMB || 0} MB / ${limitMB} MB (${pct}%)</span>
+            </div>
+            <div class="prog-track"><div class="prog-bar ${cls}" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join("") || `<div style="color:var(--muted);font-size:13px;">No storage data</div>`;
+    }
+
+    /* =========================================================================
+       15. AUDIT LOGS & CSV EXPORTS
+       ========================================================================= */
+    function renderLogs() {
+      const f = document.getElementById("filterLogAction").value;
+      const logs = Object.values(state.logs)
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+        .filter(l => f === "ALL" || (l.action || "").includes(f));
+
+      document.getElementById("fullLogsBody").innerHTML = logs.map(l => `
+        <tr><td>${esc(l.time)}</td><td>${esc(l.actor)}</td><td><span class="badge b-info">${esc(l.action)}</span></td><td>${esc(l.details)}</td></tr>
+      `).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">No logs matching filter</td></tr>`;
+    }
+
+    function downloadCSV(filename, headers, rows) {
+      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function exportCoachingsCSV() {
+      const rows = Object.values(state.coachings).map(c => [c.id, c.name, c.owner, c.mobile, c.email, c.city, c.students, c.planName, c.billingCycle || "Yearly", c.status, c.expiry]);
+      downloadCSV("coachings_export.csv", ["TenantID","Name","Owner","Mobile","Email","City","Students","Plan","Cycle","Status","Expiry"], rows);
+    }
+
+    function exportPaymentsCSV() {
+      const rows = Object.values(state.payments).map(p => [p.id, p.txnId, p.date, p.coachingName, p.planName, p.billingCycle || "Yearly", p.mode, p.amount, p.status]);
+      downloadCSV("revenue_payments_export.csv", ["InvoiceID","TxnID","Date","Coaching","Plan","Cycle","Mode","Amount","Status"], rows);
+    }
+
+    function exportLogsCSV() {
+      const rows = Object.values(state.logs).map(l => [l.time, l.actor, l.action, l.details]);
+      downloadCSV("security_audit_logs.csv", ["Time","Actor","Action","Details"], rows);
+    }
+
+    /* =========================================================================
+       16. SETTINGS, RBAC ROLES & JSON BACKUP
+       ========================================================================= */
+    function renderSettings() {
+      const s = state.settings;
+      document.getElementById("setBrandName").value = s.brandName || "";
+      document.getElementById("setSupportPhone").value = s.supportPhone || "";
+      document.getElementById("setSupportEmail").value = s.supportEmail || "";
+      document.getElementById("setRazorpayKey").value = s.razorpayKey || "";
+      document.getElementById("setOwnerPin").value = s.ownerPin || "123456";
+      const prev = document.getElementById("setLogoPreview");
+      if (s.logoUrl) { prev.src = s.logoUrl; prev.style.display = "block"; }
+
+      const roles = Object.values(state.adminRoles);
+      document.getElementById("adminRolesBody").innerHTML = roles.map(r => `
+        <tr>
+          <td><b>${esc(r.name)}</b></td>
+          <td>${esc(r.email)}</td>
+          <td><span class="badge b-info">${esc(r.role)}</span></td>
+          <td><button class="btn btn-danger btn-sm" onclick="deleteAdminRole('${r.id}')">Remove</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Owner account active (Add team members when scaling)</td></tr>`;
+    }
+
+    async function uploadPlatformLogo(input) {
+      if (!input.files || !input.files[0]) return;
+      showToast("Uploading platform logo...");
+      try {
+        const url = await uploadToCloudinary(input.files[0]);
+        await db.ref(`${DB_ROOT}/settings/logoUrl`).set(url);
+        logAudit("SETTINGS_UPDATED", "Updated platform logo via Cloudinary");
+        showToast("Platform logo updated!");
+      } catch (e) {
+        showToast("Upload failed: " + e.message);
+      }
+    }
+
+    function saveSettings() {
+      const updates = {
+        brandName: document.getElementById("setBrandName").value.trim() || "EduSaaS Control",
+        supportPhone: document.getElementById("setSupportPhone").value.trim(),
+        supportEmail: document.getElementById("setSupportEmail").value.trim(),
+        razorpayKey: document.getElementById("setRazorpayKey").value.trim(),
+        ownerPin: document.getElementById("setOwnerPin").value.trim() || "123456"
+      };
+      db.ref(`${DB_ROOT}/settings`).update(updates).then(() => {
+        logAudit("SETTINGS_UPDATED", "Updated global SaaS & Razorpay settings");
+        showToast("Settings saved to Firebase!");
+      });
+    }
+
+    function openAdminRoleModal() {
+      document.getElementById("raName").value = "";
+      document.getElementById("raEmail").value = "";
+      openModal("adminRoleModal");
+    }
+
+    function saveAdminRole() {
+      const name = document.getElementById("raName").value.trim();
+      const email = document.getElementById("raEmail").value.trim();
+      const role = document.getElementById("raRole").value;
+      if (!name || !email) return showToast("Name and Email required");
+      const id = "ADM_" + Date.now();
+      db.ref(`${DB_ROOT}/adminRoles/${id}`).set({ id, name, email, role }).then(() => {
+        logAudit("RBAC_UPDATED", `Added ${name} as ${role}`);
+        closeModal("adminRoleModal");
+        showToast("Team admin added");
+      });
+    }
+
+    function deleteAdminRole(id) {
+      db.ref(`${DB_ROOT}/adminRoles/${id}`).remove().then(() => {
+        logAudit("RBAC_UPDATED", `Removed team member ${id}`);
+        showToast("Removed");
+      });
+    }
+
+    function downloadFullBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `edusaas_backup_${todayISO()}.json`;
+      a.click();
+      logAudit("BACKUP_EXPORTED", "Downloaded full JSON snapshot");
+    }
+  </script>
+</body>
+</html>
