@@ -1,544 +1,814 @@
 /* =========================================================================
-   MODULE: COMPLETE OMR EXAMINATION SYSTEM (MATCHING OmrViewModel.kt)
-   Includes: Exam Config (Watermark Logo, Bonus/Neg Marks, Subjective),
-   Bihar Board A4 OMR Print, Admit Cards, 50-per-page Desk Slips,
-   Set-wise AnswerKey, QR ScanResult Evaluation & Subjective Result Publish
+   MODULE: BIHAR BOARD OMR SHEET EXAMINATION SYSTEM (modules/omr-exam.js)
+   1:1 Pixel-Exact Port of Kotlin OmrGenerator (1000 x 1414 A4 Canvas Engine)
    ========================================================================= */
 window.OmrExamMod = {
-  subTab: "exams",        // exams | key | evaluate | subjective_publish
+  subTab: "exams",      // exams | key | evaluate
   activeExamId: "",
   activeSet: "A",
   evalStuId: "",
   evalSet: "A",
-  evalAnswers: {},        // qIndex (0-based) -> 0(A), 1(B), 2(C), 3(D)
+  evalResponses: {},
   qrScanner: null,
 
-  /* --- 1. BARCODE SVG GENERATOR (Roll No / Registration No) --- */
-  renderBarcodeSvg(codeText) {
-    const str = String(codeText || "260001");
-    let bars = "";
-    let x = 4;
-    for (let i = 0; i < str.length; i++) {
-      const code = str.charCodeAt(i);
-      for (let b = 0; b < 4; b++) {
-        const w = ((code >> b) & 1) ? 2.5 : 1.2;
-        if (b % 2 === 0) {
-          bars += `<rect x="${x}" y="2" width="${w}" height="30" fill="#0f172a"/>`;
+  SHEET_WIDTH: 1000,
+  SHEET_HEIGHT: 1414,
+
+  /* --- Load External Image Safely for Canvas (Avoids CORS Taint) --- */
+  loadSafeImage(url) {
+    return new Promise(resolve => {
+      if (!url) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  },
+
+  /* --- Generate QR Code Image via QRCode.js --- */
+  generateQrImage(text, sizePx) {
+    return new Promise(resolve => {
+      if (!text || typeof QRCode === "undefined") return resolve(null);
+      const holder = document.createElement("div");
+      holder.style.position = "fixed";
+      holder.style.left = "-9999px";
+      document.body.appendChild(holder);
+      try {
+        new QRCode(holder, {
+          text: String(text),
+          width: sizePx * 2,
+          height: sizePx * 2,
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        setTimeout(() => {
+          const canvas = holder.querySelector("canvas");
+          const imgEl = holder.querySelector("img");
+          const src = canvas ? canvas.toDataURL("image/png") : (imgEl ? imgEl.src : null);
+          document.body.removeChild(holder);
+          if (!src) return resolve(null);
+          const out = new Image();
+          out.onload = () => resolve(out);
+          out.onerror = () => resolve(null);
+          out.src = src;
+        }, 40);
+      } catch (e) {
+        if (holder.parentNode) document.body.removeChild(holder);
+        resolve(null);
+      }
+    });
+  },
+
+  /* --- Draw Deterministic Code-128 / PDF-417 Style Barcode on Canvas --- */
+  drawBarcodePattern(ctx, text, x, y, w, h, is2D = false) {
+    const str = String(text || "8596312");
+    ctx.save();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#000000";
+
+    if (is2D) {
+      // PDF-417 style multi-row 2D barcode
+      const rows = 10;
+      const rowH = h / rows;
+      for (let r = 0; r < rows; r++) {
+        let curX = x + 2;
+        // Start pattern
+        ctx.fillRect(curX, y + r * rowH, 4, rowH - 0.5); curX += 6;
+        ctx.fillRect(curX, y + r * rowH, 2, rowH - 0.5); curX += 5;
+        let idx = 0;
+        while (curX < x + w - 10) {
+          const ch = str.charCodeAt(idx % str.length) + r * 17 + idx * 7;
+          const barW = (ch % 3) + 1.5;
+          const gapW = ((ch >> 2) % 3) + 1.5;
+          if (curX + barW <= x + w - 8) {
+            ctx.fillRect(curX, y + r * rowH, barW, rowH - 0.5);
+          }
+          curX += barW + gapW;
+          idx++;
         }
-        x += w + 1.3;
+        // Stop pattern
+        ctx.fillRect(x + w - 6, y + r * rowH, 4, rowH - 0.5);
+      }
+    } else {
+      // Code-128 style 1D linear barcode
+      let curX = x + 2;
+      ctx.fillRect(curX, y, 3, h); curX += 5;
+      ctx.fillRect(curX, y, 1.5, h); curX += 4;
+      let idx = 0;
+      while (curX < x + w - 8) {
+        const ch = str.charCodeAt(idx % str.length) + idx * 13;
+        const barW = (ch % 3 === 0) ? 3.2 : (ch % 2 === 0 ? 2.0 : 1.2);
+        const gapW = ((ch >> 1) % 2 === 0) ? 2.2 : 1.4;
+        if (curX + barW <= x + w - 6) {
+          ctx.fillRect(curX, y, barW, h);
+        }
+        curX += barW + gapW;
+        idx++;
+      }
+      ctx.fillRect(x + w - 5, y, 3, h);
+    }
+    ctx.restore();
+  },
+
+  /* --- Helper: Draw L-Shaped Corner Scan Brackets --- */
+  drawCornerBrackets(ctx, x, y, w, h, cLen = 15) {
+    ctx.beginPath();
+    // Top Left
+    ctx.moveTo(x, y + cLen); ctx.lineTo(x, y); ctx.lineTo(x + cLen, y);
+    // Top Right
+    ctx.moveTo(x + w - cLen, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cLen);
+    // Bottom Left
+    ctx.moveTo(x, y + h - cLen); ctx.lineTo(x, y + h); ctx.lineTo(x + cLen, y + h);
+    // Bottom Right
+    ctx.moveTo(x + w - cLen, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - cLen);
+    ctx.stroke();
+  },
+
+  /* =========================================================================
+     EXACT KOTLIN OmrGenerator.drawOmrToCanvas IMPLEMENTATION
+     ========================================================================= */
+  async renderOmrToCanvas(canvas, opts) {
+    const W = this.SHEET_WIDTH;   // 1000
+    const H = this.SHEET_HEIGHT;  // 1414
+    const scale = 2;              // 2x Retina DPI (2000 x 2828) for crisp printing
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.scale(scale, scale);
+
+    const {
+      numQuestions = 100,
+      student = null,
+      title = "बिहार विद्यालय परीक्षा , समिति",
+      subject = "GEOGRAPHY",
+      subjectCode = "320",
+      shift = "FIRST",
+      examDate = "",
+      totalMarks = "100",
+      templateType = "Standard",
+      logoUrl = "",
+      logoOpacity = 0.2,
+      logoSize = 100,
+      logoPosition = "Left",
+      footerCredit = "EXAMINATION OMR SHEET MADE BY SUMIT KUMAR",
+      filledSet = "",
+      filledAnswers = null,
+      qrPayload = ""
+    } = opts;
+
+    // 1. Pure White Background
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Vertical Text on Left (translate 95, H - 100, rotate -90deg)
+    ctx.save();
+    ctx.translate(95, H - 100);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 24px Inter, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(footerCredit, 0, 0);
+    ctx.restore();
+
+    // 3. Watermark / Institute Logo in Top Header
+    if (logoUrl) {
+      const logoBmp = await this.loadSafeImage(logoUrl);
+      if (logoBmp) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, Number(logoOpacity)));
+        const s = Math.min(logoSize / logoBmp.width, logoSize / logoBmp.height);
+        const lw = logoBmp.width * s;
+        const lh = logoBmp.height * s;
+        const top = 20;
+        const marginX = 80;
+        let left = marginX;
+        if (logoPosition === "Right") left = W - marginX - lw;
+        else if (logoPosition === "Center") left = (W - lw) / 2;
+        ctx.drawImage(logoBmp, left, top, lw, lh);
+        ctx.restore();
       }
     }
-    const totalW = Math.max(125, x + 4);
-    return `<svg width="${totalW}" height="36" viewBox="0 0 ${totalW} 36" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
+
+    // 4. Four Corner Registration Squares (40x40 at margin 30)
+    const cornerSize = 40;
+    const edgeMarginX = 30;
+    const edgeMarginY = 30;
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(edgeMarginX, edgeMarginY, cornerSize, cornerSize);
+    ctx.fillRect(W - edgeMarginX - cornerSize, edgeMarginY, cornerSize, cornerSize);
+    ctx.fillRect(edgeMarginX, H - edgeMarginY - cornerSize, cornerSize, cornerSize);
+    ctx.fillRect(W - edgeMarginX - cornerSize, H - edgeMarginY - cornerSize, cornerSize, cornerSize);
+
+    // 5. Timing Marks along Left and Right Edges (48 bars, 25 x 8)
+    const timingMarkW = 25;
+    const timingMarkH = 8;
+    const leftX = edgeMarginX + (cornerSize - timingMarkW) / 2;
+    const rightX = W - edgeMarginX - cornerSize + (cornerSize - timingMarkW) / 2;
+    const startY = edgeMarginY + cornerSize + 30; // 100
+    const endY = H - edgeMarginY - cornerSize - 30; // 1314
+    const numTimingMarks = 48;
+    const timingStepY = (endY - startY) / (numTimingMarks - 1);
+
+    for (let i = 0; i < numTimingMarks; i++) {
+      const cy = startY + i * timingStepY;
+      ctx.fillRect(leftX, cy - timingMarkH / 2, timingMarkW, timingMarkH);
+      ctx.fillRect(rightX, cy - timingMarkH / 2, timingMarkW, timingMarkH);
+    }
+
+    // 6. Top Main Title
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 36px 'Noto Sans Devanagari', Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(title, W / 2, 60);
+
+    const startX = 110;
+    const col2X = 400;
+    const col3X = 750;
+
+    if (templateType === "Standard") {
+      const textYStart = 220;
+      const lineSpacing = 40;
+      const rollNoText = student?.admNo || student?.rollNo || "8596312";
+      const regNoText = student?.regNo || (student?.admNo ? "2651" + String(student.admNo).replace(/\D/g, "").slice(-4).padStart(4, "0") : "<<Reg>>");
+      const dateStr = examDate ? EduSaaS.formatDMY(examDate).replace(/-/g, "/") : EduSaaS.formatDMY(EduSaaS.today()).replace(/-/g, "/");
+
+      // Left Column (Fields 1 to 4)
+      ctx.fillStyle = "#000000";
+      ctx.font = "bold 15px 'Noto Sans Devanagari', Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`1. परीक्षार्थी का नाम:- ${student?.name ? student.name.toUpperCase() : "<<NAME>>"}`, startX, textYStart);
+      ctx.fillText(`2. रोल नं:- ${student?.admNo || student?.rollNo || "<<Roll>>"}`, startX, textYStart + lineSpacing);
+      ctx.fillText(`3. विषय कोड:- ${subjectCode}`, startX, textYStart + 2 * lineSpacing);
+      ctx.fillText(`4. विषय:- ${subject}`, startX, textYStart + 3 * lineSpacing);
+
+      // Middle Column: 2D Barcode (400, 110, 200x60) + L-Brackets
+      const barcodeY = 110;
+      const barcodeW = 200;
+      const barcodeH = 60;
+      const scanPadding = 5;
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.5;
+      this.drawCornerBrackets(ctx, col2X - scanPadding, barcodeY - scanPadding, barcodeW + 2 * scanPadding, barcodeH + 2 * scanPadding, 15);
+      this.drawBarcodePattern(ctx, rollNoText, col2X, barcodeY, barcodeW, barcodeH, true);
+
+      // Middle Column (Fields 5 to 7)
+      ctx.fillStyle = "#000000";
+      ctx.font = "bold 15px 'Noto Sans Devanagari', Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`5. पंजीयन सं:- ${regNoText}`, col2X, textYStart);
+      ctx.fillText(`6. पाली:- ${shift}`, col2X, textYStart + lineSpacing);
+      ctx.fillText(`7. परीक्षा की तिथि:- ${dateStr}`, col2X, textYStart + 2 * lineSpacing);
+
+      // Right Column: Student Photo Box (750, 110, 110x140)
+      const photoX = col3X;
+      const photoY = 110;
+      const photoW = 110;
+      const photoH = 140;
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(photoX, photoY, photoW, photoH);
+
+      let drewPhoto = false;
+      if (student?.photoUrl) {
+        const stuBmp = await this.loadSafeImage(student.photoUrl);
+        if (stuBmp) {
+          ctx.drawImage(stuBmp, photoX + 1, photoY + 1, photoW - 2, photoH - 2);
+          drewPhoto = true;
+        }
+      }
+      if (!drewPhoto) {
+        ctx.fillStyle = "#000000";
+        ctx.font = "16px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("<<photo>>", photoX + photoW / 2, photoY + photoH / 2 + 5);
+      }
+
+      // Vertical Barcodes Left & Right of Photo
+      const vBarW = 50;
+      const vBarH = 140;
+      const leftVBarcodeX = photoX - 70;   // 680
+      const rightVBarcodeX = photoX + photoW + 20; // 880
+
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.5;
+      this.drawCornerBrackets(ctx, leftVBarcodeX, photoY, vBarW, vBarH, 15);
+      this.drawCornerBrackets(ctx, rightVBarcodeX, photoY, vBarW, vBarH, 15);
+
+      // Left Vertical Barcode rotated -90deg
+      ctx.save();
+      ctx.translate(leftVBarcodeX + 10, photoY + (vBarH / 2) + 60);
+      ctx.rotate(-Math.PI / 2);
+      this.drawBarcodePattern(ctx, rollNoText, 0, 0, 120, 30, false);
+      ctx.restore();
+
+      // Right Vertical Barcode rotated -90deg
+      ctx.save();
+      ctx.translate(rightVBarcodeX + 10, photoY + (vBarH / 2) + 60);
+      ctx.rotate(-Math.PI / 2);
+      this.drawBarcodePattern(ctx, rollNoText, 0, 0, 120, 30, false);
+      ctx.restore();
+
+      // QR Code below Photo (centered at 805, y = 270, size 90x90)
+      const qrBoxY = photoY + photoH + 20; // 270
+      const qrBoxX = photoX + photoW / 2;  // 805
+      const qrSize = 90;
+      const qrImg = await this.generateQrImage(qrPayload || rollNoText, qrSize);
+      if (qrImg) {
+        ctx.drawImage(qrImg, qrBoxX - qrSize / 2, qrBoxY, qrSize, qrSize);
+      } else {
+        ctx.strokeRect(qrBoxX - 35, qrBoxY + 5, 70, 70);
+        ctx.font = "bold 14px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("QR", qrBoxX, qrBoxY + 45);
+      }
+    } else {
+      // Alternate Template: Roll Number 7-Column Bubble Grid + Candidate Signature Box
+      const rStartX = 150;
+      const rStartY = 120;
+      const rSpacingX = 42;
+      const rSpacingY = 28;
+      const rBubbleRadius = 11;
+
+      ctx.fillStyle = "#000000";
+      ctx.font = "bold 20px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("ROLL NUMBER", rStartX + 3 * rSpacingX, rStartY - 25);
+
+      const rollDigits = String(student?.admNo || "").replace(/\D/g, "").slice(-7).padStart(7, " ");
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.5;
+
+      for (let col = 0; col < 7; col++) {
+        const cx = rStartX + col * rSpacingX;
+        ctx.strokeRect(cx - 18, rStartY - 18, 36, 20);
+        if (rollDigits[col] && rollDigits[col] !== " ") {
+          ctx.font = "bold 14px Inter, sans-serif";
+          ctx.fillText(rollDigits[col], cx, rStartY - 3);
+        }
+        for (let row = 0; row <= 9; row++) {
+          const cy = rStartY + 28 + row * rSpacingY;
+          const isFilled = rollDigits[col] === String(row);
+          ctx.beginPath();
+          ctx.arc(cx, cy, rBubbleRadius, 0, Math.PI * 2);
+          if (isFilled) {
+            ctx.fillStyle = "#000000";
+            ctx.fill();
+          } else {
+            ctx.stroke();
+            ctx.fillStyle = "#000000";
+            ctx.font = "14px Inter, sans-serif";
+            ctx.fillText(String(row), cx, cy + 5);
+          }
+        }
+      }
+
+      // Signature Box on Right
+      const sigX = 650;
+      const sigY = 220;
+      const sigW = 250;
+      const sigH = 80;
+      ctx.strokeRect(sigX, sigY, sigW, sigH);
+      ctx.fillStyle = "#000000";
+      ctx.font = "bold 16px 'Noto Sans Devanagari', Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("परीक्षार्थी का पूरा हस्ताक्षर", sigX + sigW / 2, sigY + sigH + 25);
+      ctx.font = "14px Inter, sans-serif";
+      ctx.fillText("(Full Signature of Candidate)", sigX + sigW / 2, sigY + sigH + 45);
+    }
+
+    // 7. Set Code Instructions (Right-Aligned at x = 750, y = 450 & 480)
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 21px 'Noto Sans Devanagari', Inter, sans-serif";
+    ctx.textAlign = "right";
+    const textX = 750;
+    ctx.fillText("निर्देश: परीक्षार्थी अपना प्रश्न पत्र सेट कोड नीचे (क्र. 10)", textX, 450);
+    ctx.fillText("में अवश्य भरें, अन्यथा परिणाम अमान्य हो सकता है।", textX, 480);
+
+    // 8. MARKS Box (770..920, 410..495)
+    const marksBoxTop = 410;
+    const marksBoxBottom = 495;
+    const marksBoxRight = W - 80; // 920
+    const marksBoxLeft = marksBoxRight - 150; // 770
+
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(marksBoxLeft, marksBoxTop, 150, marksBoxBottom - marksBoxTop);
+
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 20px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("MARKS", marksBoxLeft + 75, marksBoxTop + 25);
+
+    ctx.beginPath();
+    ctx.moveTo(marksBoxLeft + 15, marksBoxTop + 55);
+    ctx.lineTo(marksBoxRight - 15, marksBoxTop + 55);
+    ctx.stroke();
+
+    ctx.fillText(String(totalMarks), marksBoxLeft + 75, marksBoxTop + 82);
+
+    // 9. Bottom Section Outer Box (110..920, 510..1360)
+    const boxTop = 510;
+    const boxBottom = 1360;
+    const boxLeft = 110;
+    const boxRight = W - 80; // 920
+    const splitX = boxLeft + 160; // 270
+
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(boxLeft, boxTop, boxRight - boxLeft, boxBottom - boxTop);
+
+    // Vertical split line at splitX = 270
+    ctx.beginPath();
+    ctx.moveTo(splitX, boxTop);
+    ctx.lineTo(splitX, boxBottom);
+    ctx.stroke();
+
+    // Solid Black Header Bar (510..550)
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(boxLeft, boxTop, boxRight - boxLeft, 40);
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "bold 19px 'Noto Sans Devanagari', Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("10. प्रश्न पत्र सेट कोड", boxLeft + 80, boxTop + 26);
+    ctx.fillText("वस्तुनिष्ठ प्रश्नों के उत्तर (For answering objective questions)", splitX + (boxRight - splitX) / 2, boxTop + 26);
+
+    // 10. Left Column: Set Codes SET-A to SET-J
+    const setLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+    const setBubbleRadius = 13;
+    const setGridStartX = boxLeft + 105; // 215
+    const setGridStartY = boxTop + 80;   // 590
+    const setRowHeight = 60;
+
+    for (let i = 0; i < setLetters.length; i++) {
+      const letter = setLetters[i];
+      const cy = setGridStartY + i * setRowHeight;
+      const isSetFilled = filledSet === letter;
+
+      ctx.fillStyle = "#000000";
+      ctx.font = "bold 15px Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`SET-${letter}`, boxLeft + 25, cy + 6);
+
+      ctx.beginPath();
+      ctx.arc(setGridStartX, cy, setBubbleRadius, 0, Math.PI * 2);
+      if (isSetFilled) {
+        ctx.fillStyle = "#000000";
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "#000000";
+        ctx.font = "14px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(letter, setGridStartX, cy + 5);
+      }
+    }
+
+    // 11. Right Column: 5 Columns x 20 Rows (Questions 1 to 100)
+    const numCols = 5;
+    const numQPerCol = 20;
+    const rightBoxWidth = boxRight - splitX; // 650
+    const colWidth = rightBoxWidth / numCols; // 130
+    const bubbleRadius = 10;
+    const optSpacing = 21;
+    const qRowHeight = 39;
+    const optLetters = ["A", "B", "C", "D"];
+    const maxQ = Number(numQuestions) || 100;
+
+    let currentQ = 1;
+    for (let col = 0; col < numCols; col++) {
+      const colStartX = splitX + col * colWidth;
+      const qNumX = colStartX + 18;
+      const bubblesStartX = colStartX + 46;
+
+      // Vertical column divider
+      if (col > 0) {
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(colStartX, boxTop + 40);
+        ctx.lineTo(colStartX, boxBottom);
+        ctx.stroke();
+      }
+
+      // Gray Column Header (#C0C0C0)
+      const headerTop = boxTop + 40; // 550
+      const headerH = 30;
+      ctx.fillStyle = "#C0C0C0";
+      ctx.fillRect(colStartX + (col > 0 ? 1.5 : 0), headerTop, colWidth - (col > 0 ? 1.5 : 0), headerH);
+
+      ctx.fillStyle = "#000000";
+      ctx.font = "bold 15px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No.", qNumX, headerTop + 20);
+      for (let opt = 0; opt < 4; opt++) {
+        ctx.fillText(optLetters[opt], bubblesStartX + opt * optSpacing, headerTop + 20);
+      }
+
+      // 20 Question Rows
+      const headerBottom = headerTop + headerH; // 580
+      for (let row = 0; row < numQPerCol; row++) {
+        if (currentQ > maxQ) break;
+        const rowTop = headerBottom + row * qRowHeight;
+        const cy = rowTop + qRowHeight / 2;
+
+        ctx.fillStyle = "#000000";
+        ctx.font = "16px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(String(currentQ), qNumX, cy + 6);
+
+        const ansChoice = filledAnswers ? (filledAnswers[currentQ] || "") : "";
+
+        for (let opt = 0; opt < 4; opt++) {
+          const letter = optLetters[opt];
+          const cx = bubblesStartX + opt * optSpacing;
+          const isFilled = ansChoice === letter;
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, bubbleRadius, 0, Math.PI * 2);
+          if (isFilled) {
+            ctx.fillStyle = "#000000";
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = "#000000";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = "#000000";
+            ctx.font = "14px Inter, sans-serif";
+            ctx.fillText(letter, cx, cy + 4);
+          }
+        }
+        currentQ++;
+      }
+    }
+
+    ctx.restore();
   },
 
-  /* --- 2. ROLL NO & REGISTRATION NO FORMATTER (YY + 0001 & YY + Random2 + 0001) --- */
-  getStudentExamCodes(stu, idx) {
-    const yy = String(new Date().getFullYear()).slice(-2);
-    const seq = String(idx + 1).padStart(4, "0");
-    const rollNo = stu.admNo && /^\d{6}$/.test(stu.admNo) ? stu.admNo : (stu.admNo || `${yy}${seq}`);
-    const regNo = stu.regNo || `${yy}${51 + (idx % 48)}${seq}`;
-    return { rollNo, regNo };
-  },
-
-  /* --- 3. CREATE / EDIT EXAM MODAL (All Fields from OmrViewModel.createExam) --- */
-  openExamModal(editId = "") {
+  /* --- Create New OMR Examination Modal --- */
+  openCreateOmrModal() {
     if (!EduSaaS.canWrite()) return;
-    const ex = editId ? (EduSaaS.data.omrExams || {})[editId] : null;
     const batches = Object.values(EduSaaS.data.batches || {});
-    const instLogo = EduSaaS.tenantMeta.logoUrl || "";
-
-    EduSaaS.modal(ex ? `Edit OMR Exam — ${ex.name}` : "Create OMR Examination", `
-      <input type="hidden" id="omrEditId" value="${EduSaaS.esc(editId)}" />
+    EduSaaS.modal("Create Bihar Board OMR Examination", `
       <div class="form-grid">
-        <div class="form-group"><label>Exam Name *</label><input class="input" id="omrName" value="${EduSaaS.esc(ex ? ex.name : '')}" placeholder="Sent-Up / Monthly Test" /></div>
-        <div class="form-group"><label>Subject *</label><input class="input" id="omrSubject" value="${EduSaaS.esc(ex ? ex.subject : 'GEOGRAPHY')}" /></div>
-        <div class="form-group"><label>Board / OMR Header Title</label><input class="input" id="omrTitle" value="${EduSaaS.esc(ex ? ex.title : 'बिहार विद्यालय परीक्षा , समिति')}" /></div>
-        <div class="form-group"><label>Target Batch *</label>
-          <select id="omrBatch">${batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${ex && ex.batch === b.name ? 'selected' : ''}>${EduSaaS.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}</select>
+        <div class="form-group full"><label>Exam Name (Internal) *</label><input class="input" id="omrName" placeholder="Bihar Board Inter Sent-Up / Weekly Test" /></div>
+        <div class="form-group full"><label>OMR Header Title (Top Center)</label><input class="input" id="omrTitle" value="बिहार विद्यालय परीक्षा , समिति" /></div>
+        <div class="form-group"><label>Batch *</label>
+          <select id="omrBatch">${batches.map(b => `<option value="${EduSaaS.esc(b.name)}">${EduSaaS.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}</select>
         </div>
-        <div class="form-group"><label>Exam Date *</label><input type="date" class="input" id="omrDate" value="${ex ? ex.date : EduSaaS.today()}" /></div>
-        <div class="form-group"><label>Exam Schedule / Shift</label><input class="input" id="omrSchedule" value="${EduSaaS.esc(ex ? ex.examSchedule : 'FIRST SHIFT (09:30 AM - 12:45 PM)')}" /></div>
-
         <div class="form-group"><label>Template Type</label>
           <select id="omrTemplate">
-            <option value="Standard" ${!ex || ex.templateType === 'Standard' ? 'selected' : ''}>Standard (100 Questions)</option>
-            <option value="50-Questions" ${ex && ex.templateType === '50-Questions' ? 'selected' : ''}>50-Questions OMR</option>
+            <option value="Standard" selected>Standard (Photo + 2D/1D Barcodes + QR)</option>
+            <option value="RollBubble">Roll Number Bubble Grid + Signature Box</option>
           </select>
         </div>
-        <div class="form-group"><label>Subject Code</label><input class="input" id="omrSubCode" value="${EduSaaS.esc(ex ? ex.subjectCode : '320')}" /></div>
-
-        <div class="form-group"><label>Marks Per Question</label><input type="number" step="0.25" class="input" id="omrMarksPerQ" value="${ex ? ex.marksPerQuestion : 1}" /></div>
-        <div class="form-group"><label>Negative Marks (per wrong)</label><input type="number" step="0.05" class="input" id="omrNegMarks" value="${ex ? ex.negativeMarks : 0}" /></div>
-        <div class="form-group"><label>Pass Marks</label><input type="number" class="input" id="omrPassMarks" value="${ex ? ex.passMarks : 30}" /></div>
-        <div class="form-group"><label>Bonus Marks (Grace)</label><input type="number" step="0.5" class="input" id="omrBonusMarks" value="${ex ? ex.bonusMarks : 0}" /></div>
-
-        <!-- Watermark Logo Configuration -->
-        <div class="form-group full"><label>Watermark / Header Logo URL (Auto-filled from Institute Logo)</label>
-          <input class="input" id="omrLogoUrl" value="${EduSaaS.esc(ex ? ex.logoUrl : instLogo)}" placeholder="https://..." />
+        <div class="form-group"><label>Subject (विषय) *</label><input class="input" id="omrSubject" value="GEOGRAPHY" /></div>
+        <div class="form-group"><label>Subject Code (विषय कोड)</label><input class="input" id="omrSubCode" value="320" /></div>
+        <div class="form-group"><label>Shift (पाली)</label>
+          <select id="omrShift"><option value="FIRST">FIRST</option><option value="SECOND">SECOND</option></select>
         </div>
-        <div class="form-group"><label>Logo Position</label>
+        <div class="form-group"><label>Exam Date</label><input type="date" class="input" id="omrDate" value="${EduSaaS.today()}" /></div>
+        <div class="form-group"><label>Questions Count</label>
+          <select id="omrQCount"><option value="100" selected>100 Questions (5 × 20)</option><option value="50">50 Questions</option></select>
+        </div>
+        <div class="form-group"><label>MARKS Box Value</label><input type="number" class="input" id="omrMarks" value="100" /></div>
+        <div class="form-group"><label>Negative Mark (per wrong)</label><input type="number" step="0.05" class="input" id="omrNeg" value="0" /></div>
+        <div class="form-group"><label>Logo Watermark Position & Opacity</label>
           <select id="omrLogoPos">
-            <option value="Center" ${!ex || ex.logoPosition === 'Center' ? 'selected' : ''}>Center Watermark</option>
-            <option value="Left" ${ex && ex.logoPosition === 'Left' ? 'selected' : ''}>Left Header</option>
-            <option value="Right" ${ex && ex.logoPosition === 'Right' ? 'selected' : ''}>Right Header</option>
+            <option value="Left">Left (Opacity 0.20)</option>
+            <option value="Center">Center Watermark (Opacity 0.15)</option>
+            <option value="Right">Right (Opacity 0.20)</option>
           </select>
         </div>
-        <div class="form-group"><label>Logo Opacity (0.05 - 1.0) & Size (px)</label>
-          <div style="display:flex;gap:6px;">
-            <input type="number" step="0.05" min="0.05" max="1" class="input" id="omrLogoOpacity" value="${ex ? ex.logoOpacity : 0.15}" />
-            <input type="number" class="input" id="omrLogoSize" value="${ex ? ex.logoSize : 160}" />
-          </div>
-        </div>
-
-        <!-- Subjective & Admit Card Toggles -->
-        <div class="form-group">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" id="omrHasSubj" ${ex && ex.hasSubjective ? 'checked' : ''} onchange="document.getElementById('omrSubjMaxWrap').style.display=this.checked?'block':'none'" />
-            <span>Include Subjective Marks</span>
-          </label>
-        </div>
-        <div class="form-group" id="omrSubjMaxWrap" style="display:${ex && ex.hasSubjective ? 'block' : 'none'};">
-          <label>Subjective Max Marks</label>
-          <input type="number" class="input" id="omrSubjMax" value="${ex ? ex.subjectiveMaxMarks : 50}" />
-        </div>
-        <div class="form-group full">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" id="omrGenAdmit" ${!ex || ex.generateAdmitCard !== false ? 'checked' : ''} />
-            <span>Enable Admit Card & 50-per-page Hall Desk Slips Generation</span>
-          </label>
-        </div>
+        <div class="form-group full"><label>Left Edge Vertical Text</label><input class="input" id="omrFooterText" value="EXAMINATION OMR SHEET MADE BY SUMIT KUMAR" /></div>
       </div>
-
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="OmrExamMod.saveExam()">Save Exam</button>
+        <button class="btn btn-primary" onclick="OmrExamMod.saveOmrExam()">Create OMR Exam</button>
       </div>
     `);
   },
 
-  saveExam() {
+  saveOmrExam() {
     const name = document.getElementById("omrName").value.trim();
-    const subject = document.getElementById("omrSubject").value.trim().toUpperCase();
+    const subject = document.getElementById("omrSubject").value.trim();
     if (!name || !subject) return EduSaaS.toast("Exam Name aur Subject zaroori hain");
 
-    const editId = document.getElementById("omrEditId").value;
-    const id = editId || String(Date.now());
-    const existing = editId ? (EduSaaS.data.omrExams || {})[editId] : null;
-    const templateType = document.getElementById("omrTemplate").value;
-    const numQuestions = templateType === "50-Questions" ? 50 : 100;
-
+    const id = "OMR_" + Date.now();
+    const logoPos = document.getElementById("omrLogoPos").value;
     const payload = {
       id,
       name,
-      subject,
-      subjectCode: document.getElementById("omrSubCode").value.trim() || "320",
       title: document.getElementById("omrTitle").value.trim() || "बिहार विद्यालय परीक्षा , समिति",
       batch: document.getElementById("omrBatch").value,
-      date: document.getElementById("omrDate").value || EduSaaS.today(),
-      examSchedule: document.getElementById("omrSchedule").value.trim(),
-      templateType,
-      numQuestions,
-      marksPerQuestion: Number(document.getElementById("omrMarksPerQ").value || 1),
-      negativeMarks: Number(document.getElementById("omrNegMarks").value || 0),
-      passMarks: Number(document.getElementById("omrPassMarks").value || 30),
-      bonusMarks: Number(document.getElementById("omrBonusMarks").value || 0),
-      logoUrl: document.getElementById("omrLogoUrl").value.trim(),
-      logoPosition: document.getElementById("omrLogoPos").value,
-      logoOpacity: Number(document.getElementById("omrLogoOpacity").value || 0.15),
-      logoSize: Number(document.getElementById("omrLogoSize").value || 160),
-      hasSubjective: document.getElementById("omrHasSubj").checked,
-      subjectiveMaxMarks: Number(document.getElementById("omrSubjMax").value || 50),
-      generateAdmitCard: document.getElementById("omrGenAdmit").checked,
-      isResultPublished: existing ? Boolean(existing.isResultPublished) : false,
-      answerKeys: existing && existing.answerKeys ? existing.answerKeys : { A: {}, B: {}, C: {}, D: {} }
+      templateType: document.getElementById("omrTemplate").value,
+      subject: subject.toUpperCase(),
+      subjectCode: document.getElementById("omrSubCode").value.trim() || "320",
+      shift: document.getElementById("omrShift").value,
+      examDate: document.getElementById("omrDate").value || EduSaaS.today(),
+      qCount: Number(document.getElementById("omrQCount").value || 100),
+      totalMarks: Number(document.getElementById("omrMarks").value || 100),
+      negativeMark: Number(document.getElementById("omrNeg").value || 0),
+      logoPosition: logoPos,
+      logoOpacity: logoPos === "Center" ? 0.15 : 0.22,
+      footerCredit: document.getElementById("omrFooterText").value.trim() || "EXAMINATION OMR SHEET MADE BY SUMIT KUMAR",
+      answerKeys: { A: {}, B: {}, C: {}, D: {} }
     };
 
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/omrExams/${id}`).set(payload).then(() => {
       this.activeExamId = id;
-      EduSaaS.log("OMR_EXAM_SAVED", `${name} (${subject})`);
+      EduSaaS.log("OMR_EXAM_CREATED", `${name} (${payload.batch})`);
       EduSaaS.closeModal();
-      EduSaaS.toast("Exam saved to Firebase!");
+      EduSaaS.toast("OMR Exam created!");
     });
   },
 
-  deleteExam(id) {
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/omrExams/${id}`).remove().then(() => {
-      if (this.activeExamId === id) this.activeExamId = "";
-      EduSaaS.toast("Exam deleted");
-    });
-  },
-
-  /* --- 4. BIHAR BOARD A4 OMR SHEET HTML BUILDER (Matches 169404.png + Watermark Config) --- */
-  buildOmrPageHtml(exam, stu, idx, prefillAnswersMap = null, forcedSet = "") {
-    const m = EduSaaS.tenantMeta;
-    const sets = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
-    const chosenSet = forcedSet || sets[idx % 4];
-    const { rollNo, regNo } = this.getStudentExamCodes(stu, idx);
-    const omrSerial = `2026-${String(849201 + idx)}`;
-    const barcodeSvg = this.renderBarcodeSvg(rollNo);
-    const qCount = Number(exam.numQuestions || 100);
-    const totalObjectiveMarks = Math.round(qCount * Number(exam.marksPerQuestion || 1));
-    const rowsPerCol = 20;
-    const numCols = Math.ceil(qCount / rowsPerCol);
-
-    // Watermark Logo Styling from Exam Config
-    const watermarkHtml = exam.logoUrl && exam.logoPosition === "Center"
-      ? `<img src="${EduSaaS.esc(exam.logoUrl)}" style="position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);width:${exam.logoSize || 160}px;height:${exam.logoSize || 160}px;object-fit:contain;opacity:${exam.logoOpacity || 0.15};pointer-events:none;z-index:1;" />`
-      : "";
-    const headerLogoHtml = exam.logoUrl && exam.logoPosition !== "Center"
-      ? `<img src="${EduSaaS.esc(exam.logoUrl)}" style="width:42px;height:42px;object-fit:contain;border-radius:6px;" />`
-      : "";
-
-    const timingBars = Array.from({ length: 46 }).map(() =>
-      `<div style="width:7px;height:3.2mm;background:#0f172a;margin-bottom:2.3mm;"></div>`
-    ).join("");
-
-    const setRowsHtml = sets.map(letter => {
-      const isFilled = chosenSet === letter;
-      return `<div style="display:flex;align-items:center;justify-content:space-between;padding:2.1mm 3mm;font-size:10px;font-weight:700;">
-        <span>SET-${letter}</span>
-        <span style="width:15px;height:15px;border-radius:50%;border:1.3px solid #b91c1c;display:inline-flex;align-items:center;justify-content:center;font-size:8.5px;${isFilled ? 'background:#0f172a;color:#0f172a;border-color:#0f172a;' : 'color:#b91c1c;'}">${letter}</span>
-      </div>`;
-    }).join("");
-
-    let colsHtml = "";
-    for (let c = 0; c < numCols; c++) {
-      let qRows = "";
-      for (let r = 1; r <= rowsPerCol; r++) {
-        const qNum = c * rowsPerCol + r;
-        if (qNum > qCount) break;
-        const ansIdx = prefillAnswersMap ? prefillAnswersMap[qNum - 1] : undefined;
-        const bubbles = ["A", "B", "C", "D"].map((opt, optIdx) => {
-          const filled = ansIdx === optIdx;
-          return `<span style="width:14px;height:14px;border-radius:50%;border:1.2px solid #b91c1c;display:inline-flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;${filled ? 'background:#0f172a;color:#0f172a;border-color:#0f172a;' : 'color:#b91c1c;'}">${opt}</span>`;
-        }).join("");
-
-        qRows += `<div style="display:flex;align-items:center;justify-content:space-between;padding:1.25mm 2mm;border-bottom:0.5px solid #fee2e2;">
-          <span style="width:18px;font-size:9.5px;font-weight:700;color:#b91c1c;text-align:right;margin-right:3px;">${qNum}</span>
-          <div style="display:flex;gap:3px;">${bubbles}</div>
-        </div>`;
-      }
-      colsHtml += `<div style="flex:1;border-right:${c < numCols - 1 ? '1.3px solid #dc2626' : 'none'};">
-        <div style="display:flex;justify-content:space-between;padding:1.5mm 2mm;background:#fff7ed;border-bottom:1.2px solid #dc2626;font-size:9px;font-weight:800;color:#b91c1c;">
-          <span>No.</span><span style="letter-spacing:4px;">A B C D</span>
-        </div>
-        ${qRows}
-      </div>`;
-    }
-
-    return `
-      <div style="width:210mm;height:286mm;padding:4mm 3mm;background:#fff;color:#0f172a;font-family:Inter,'Noto Sans Devanagari',sans-serif;display:flex;justify-content:space-between;box-sizing:border-box;page-break-after:always;position:relative;">
-        ${watermarkHtml}
-        <div style="width:9px;display:flex;flex-direction:column;justify-content:space-between;padding-top:4mm;">${timingBars}</div>
-
-        <div style="flex:1;margin:0 3mm;display:flex;flex-direction:column;justify-content:space-between;position:relative;z-index:2;">
-          <div>
-            <!-- Header -->
-            <div style="display:flex;align-items:center;justify-content:center;gap:10px;position:relative;margin-bottom:2mm;">
-              ${exam.logoPosition === "Left" ? headerLogoHtml : ""}
-              <div style="text-align:center;">
-                <div style="font-size:21px;font-weight:800;color:#c2410c;">${EduSaaS.esc(exam.title)}</div>
-                <div style="font-size:10.5px;font-weight:700;color:#475569;">${EduSaaS.esc(m.name)} • ${EduSaaS.esc(exam.name)}</div>
-              </div>
-              ${exam.logoPosition === "Right" ? headerLogoHtml : ""}
-              <div style="position:absolute;right:0;top:2px;font-size:10px;font-weight:800;">OMR NO: ${omrSerial}</div>
-            </div>
-
-            <!-- Student Details + Barcode + Photo + QR -->
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:2.5mm;">
-              <div style="flex:1;">
-                <div style="text-align:center;margin-bottom:2mm;">${barcodeSvg}</div>
-                <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:4px 10px;font-size:10.5px;line-height:1.65;">
-                  <div><b style="color:#c2410c;">1. परीक्षार्थी का नाम:-</b> <b>${EduSaaS.esc((stu.name || '').toUpperCase())}</b></div>
-                  <div><b style="color:#c2410c;">5. पंजीयन सं:-</b> <b>${EduSaaS.esc(regNo)}</b></div>
-                  <div><b style="color:#c2410c;">2. रोल नं:-</b> <b>${EduSaaS.esc(rollNo)}</b></div>
-                  <div><b style="color:#c2410c;">6. पाली:-</b> <b>${EduSaaS.esc(exam.examSchedule || 'FIRST')}</b></div>
-                  <div><b style="color:#c2410c;">3. विषय कोड:-</b> <b>${EduSaaS.esc(exam.subjectCode || '320')}</b></div>
-                  <div><b style="color:#c2410c;">7. परीक्षा की तिथि:-</b> <b>${EduSaaS.formatDMY(exam.date)}</b></div>
-                  <div style="grid-column:1 / -1;"><b style="color:#c2410c;">4. विषय:-</b> <b>${EduSaaS.esc(exam.subject)}</b></div>
-                </div>
-              </div>
-
-              <div style="display:flex;flex-direction:column;align-items:center;gap:4px;width:27mm;">
-                <div style="width:24mm;height:27mm;border:1.5px solid #0f172a;padding:2px;display:flex;align-items:center;justify-content:center;background:#f8fafc;">
-                  ${stu.photoUrl
-                    ? `<img src="${EduSaaS.esc(stu.photoUrl)}" style="width:100%;height:100%;object-fit:cover;"/>`
-                    : `<span style="font-size:9px;color:#64748b;font-weight:700;">&lt;&lt;photo&gt;&gt;</span>`}
-                </div>
-                <div class="omr-qr-slot" data-qr="EXAM:${exam.id}|STU:${stu.id}|ROLL:${rollNo}|SET:${chosenSet}"></div>
-              </div>
-            </div>
-
-            <!-- Marking Method + Instruction + MARKS -->
-            <div style="display:grid;grid-template-columns:1.15fr 1.6fr 0.7fr;gap:6px;margin-bottom:2.5mm;">
-              <div style="border:1.2px solid #dc2626;border-radius:4px;padding:4px 6px;font-size:8.5px;">
-                <div style="font-weight:800;color:#b91c1c;border-bottom:0.8px solid #fecaca;padding-bottom:2px;margin-bottom:3px;">गोला भरने का तरीका (Marking Method):</div>
-                <div><span style="color:#dc2626;font-weight:700;">गलत (Wrong):</span> ⊗ &nbsp; ⊘ &nbsp; ⊙</div>
-                <div><span style="color:#059669;font-weight:700;">सही (Correct):</span> Ⓐ &nbsp; Ⓑ &nbsp; ● &nbsp; Ⓓ</div>
-              </div>
-              <div style="border:1.2px solid #dc2626;border-radius:4px;padding:5px 8px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9.5px;font-weight:700;color:#b91c1c;">
-                निर्देश: परीक्षार्थी अपना प्रश्न पत्र सेट कोड नीचे (क्र. 10) में अवश्य भरें, अन्यथा परिणाम अमान्य हो सकता है!
-              </div>
-              <div style="border:1.2px solid #dc2626;border-radius:4px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
-                <div style="font-size:9.5px;font-weight:800;color:#b91c1c;border-bottom:1px solid #dc2626;padding:2px;">MARKS</div>
-                <div style="font-size:15px;font-weight:800;padding:4px;">${totalObjectiveMarks}</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Bubble Grid -->
-          <div style="border:1.5px solid #dc2626;border-radius:4px;overflow:hidden;flex:1;display:flex;flex-direction:column;">
-            <div style="background:#ea580c;color:#fff;display:flex;font-size:10.5px;font-weight:800;padding:4px 8px;">
-              <div style="width:34mm;">10. प्रश्न पत्र सेट कोड</div>
-              <div style="flex:1;text-align:center;">वस्तुनिष्ठ प्रश्नों के उत्तर (For answering objective questions)</div>
-            </div>
-            <div style="display:flex;flex:1;">
-              <div style="width:7mm;border-right:1px solid #dc2626;display:flex;align-items:center;justify-content:center;background:#fff7ed;">
-                <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:800;color:#c2410c;letter-spacing:1px;white-space:nowrap;">
-                  EXAMINATION OMR SHEET • ${EduSaaS.esc((m.name || 'INSTITUTE').toUpperCase())}
-                </div>
-              </div>
-              <div style="width:27mm;border-right:1.5px solid #dc2626;display:flex;flex-direction:column;justify-content:space-between;background:#fff;">
-                <div>${setRowsHtml}</div>
-                <div style="text-align:center;font-weight:800;font-size:10.5px;padding:4px;border-top:1px solid #fecaca;">SET: ${chosenSet}</div>
-              </div>
-              <div style="flex:1;display:flex;">${colsHtml}</div>
-            </div>
-          </div>
-        </div>
-
-        <div style="width:9px;display:flex;flex-direction:column;justify-content:space-between;padding-top:4mm;">${timingBars}</div>
-      </div>
-    `;
-  },
-
-  /* --- 5. PRINT ACTIONS: BATCH OMR, MASTER KEY OMR, ADMIT CARDS & 50-PER-PAGE DESK SLIPS --- */
-  printBatchOmr(examId, mode = "batch") {
+  /* --- Preview Exact OMR Sheet on Screen --- */
+  async previewOmrSheet(examId) {
     const exam = (EduSaaS.data.omrExams || {})[examId];
     if (!exam) return;
-    let html = "";
+    const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active" && s.batch === exam.batch);
+    const sampleStu = stus[0] || { id: "STU_SAMPLE", name: "AALOK KUMAR", admNo: "26002", regNo: "26510002", photoUrl: "" };
+
+    EduSaaS.modal(`Live A4 OMR Sheet Preview (${exam.templateType || 'Standard'})`, `
+      <div style="text-align:center;">
+        <div id="omrPreviewStatus" style="font-size:12px;color:var(--muted);margin-bottom:8px;">Rendering 2000×2828 High-DPI OMR Sheet...</div>
+        <div style="border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc;">
+          <canvas id="omrPreviewCanvas" style="width:100%;height:auto;display:block;"></canvas>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
+          <button class="btn btn-primary" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','batch')">Print Batch A4 OMR</button>
+        </div>
+      </div>
+    `, "640px");
+
+    setTimeout(async () => {
+      const c = document.getElementById("omrPreviewCanvas");
+      if (!c) return;
+      await this.renderOmrToCanvas(c, {
+        numQuestions: exam.qCount,
+        student: sampleStu,
+        title: exam.title,
+        subject: exam.subject,
+        subjectCode: exam.subjectCode,
+        shift: exam.shift,
+        examDate: exam.examDate,
+        totalMarks: exam.totalMarks,
+        templateType: exam.templateType || "Standard",
+        logoUrl: EduSaaS.tenantMeta.logoUrl || "",
+        logoOpacity: exam.logoOpacity ?? 0.2,
+        logoSize: 100,
+        logoPosition: exam.logoPosition || "Left",
+        footerCredit: exam.footerCredit || "EXAMINATION OMR SHEET MADE BY SUMIT KUMAR",
+        qrPayload: `OMR:${exam.id}|STU:${sampleStu.id}|ROLL:${sampleStu.admNo}`
+      });
+      const stEl = document.getElementById("omrPreviewStatus");
+      if (stEl) stEl.textContent = "Preview Ready (Exact A4 Proportions 1000×1414)";
+    }, 60);
+  },
+
+  /* --- Print Single / Batch / Master Answer Key A4 OMR Sheets --- */
+  async printOmrSheets(examId, mode = "batch") {
+    const exam = (EduSaaS.data.omrExams || {})[examId];
+    if (!exam) return;
+
+    EduSaaS.toast("Generating High-DPI A4 OMR Sheets...");
+    const offscreen = document.createElement("canvas");
+    let items = [];
 
     if (mode === "answer_key") {
-      const keyMap = ((exam.answerKeys || {})[this.activeSet]) || {};
-      const master = { id: "KEY", name: `MASTER ANSWER KEY (SET-${this.activeSet})`, admNo: "KEY001", regNo: "MASTER-KEY" };
-      html = this.buildOmrPageHtml(exam, master, 0, keyMap, this.activeSet);
+      const keyMap = (exam.answerKeys || {})[this.activeSet] || {};
+      items.push({
+        stu: { id: "MASTER", name: `MASTER ANSWER KEY (SET-${this.activeSet})`, admNo: "KEY-001", regNo: "MASTER-2026" },
+        filledSet: this.activeSet,
+        filledAnswers: keyMap
+      });
+    } else if (mode === "blank") {
+      items.push({
+        stu: null,
+        filledSet: "",
+        filledAnswers: null
+      });
     } else {
       const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active" && s.batch === exam.batch);
       if (!stus.length) return EduSaaS.toast(`Batch "${exam.batch}" me koi active student nahi hai.`);
-      html = stus.map((s, idx) => this.buildOmrPageHtml(exam, s, idx, null, "")).join("");
+      stus.forEach(s => items.push({ stu: s, filledSet: "", filledAnswers: null }));
     }
 
-    EduSaaS.printA4(html);
-    setTimeout(() => {
-      document.querySelectorAll(".omr-qr-slot").forEach(el => new QRCode(el, { text: el.dataset.qr, width: 52, height: 52 }));
-    }, 80);
+    const pages = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      await this.renderOmrToCanvas(offscreen, {
+        numQuestions: exam.qCount,
+        student: it.stu,
+        title: exam.title,
+        subject: exam.subject,
+        subjectCode: exam.subjectCode,
+        shift: exam.shift,
+        examDate: exam.examDate,
+        totalMarks: exam.totalMarks,
+        templateType: exam.templateType || "Standard",
+        logoUrl: EduSaaS.tenantMeta.logoUrl || "",
+        logoOpacity: exam.logoOpacity ?? 0.2,
+        logoSize: 100,
+        logoPosition: exam.logoPosition || "Left",
+        footerCredit: exam.footerCredit || "EXAMINATION OMR SHEET MADE BY SUMIT KUMAR",
+        filledSet: it.filledSet,
+        filledAnswers: it.filledAnswers,
+        qrPayload: it.stu ? `OMR:${exam.id}|STU:${it.stu.id}|ROLL:${it.stu.admNo}` : `OMR:${exam.id}`
+      });
+      const dataUrl = offscreen.toDataURL("image/png");
+      pages.push(`<div style="width:100%;height:100vh;display:flex;align-items:center;justify-content:center;page-break-after:always;"><img src="${dataUrl}" style="width:100%;max-width:210mm;height:auto;max-height:296mm;object-fit:contain;"/></div>`);
+    }
+
+    EduSaaS.printA4(pages.join(""));
   },
 
-  printAdmitCards(examId) {
-    const exam = (EduSaaS.data.omrExams || {})[examId];
-    if (!exam) return;
-    const m = EduSaaS.tenantMeta;
-    const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active" && s.batch === exam.batch);
-    if (!stus.length) return EduSaaS.toast("No active students in this batch");
-
-    const cards = stus.map((s, idx) => {
-      const { rollNo, regNo } = this.getStudentExamCodes(s, idx);
-      return `<div style="border:1.5px solid #0f172a;border-radius:10px;padding:12px;margin-bottom:10mm;page-break-inside:avoid;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1a56db;padding-bottom:8px;margin-bottom:10px;">
-          <div>
-            <div style="font-size:17px;font-weight:800;color:#0f172a;">${EduSaaS.esc(m.name)}</div>
-            <div style="font-size:11px;color:#475569;">${EduSaaS.esc(exam.title)} — <b>ADMIT CARD</b></div>
-          </div>
-          <div>${this.renderBarcodeSvg(rollNo)}</div>
-        </div>
-        <div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;line-height:1.7;">
-          <div style="flex:1;">
-            <div><b>Candidate Name:</b> ${EduSaaS.esc(s.name)}</div>
-            <div><b>Father's Name:</b> ${EduSaaS.esc(s.father || '—')}</div>
-            <div><b>Roll No:</b> <b>${EduSaaS.esc(rollNo)}</b> | <b>Reg No:</b> ${EduSaaS.esc(regNo)}</div>
-            <div><b>Exam & Subject:</b> ${EduSaaS.esc(exam.name)} (${EduSaaS.esc(exam.subject)})</div>
-            <div><b>Date & Shift:</b> ${EduSaaS.formatDMY(exam.date)} • ${EduSaaS.esc(exam.examSchedule || 'FIRST')}</div>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
-            <img src="${EduSaaS.esc(s.photoUrl || 'https://via.placeholder.com/65?text=PHOTO')}" style="width:56px;height:64px;object-fit:cover;border:1px solid #0f172a;border-radius:6px;" />
-            <div class="admit-qr-slot" data-qr="ADMIT:${exam.id}|ROLL:${rollNo}"></div>
-          </div>
-        </div>
-      </div>`;
-    }).join("");
-
-    EduSaaS.printA4(cards);
-    setTimeout(() => {
-      document.querySelectorAll(".admit-qr-slot").forEach(el => new QRCode(el, { text: el.dataset.qr, width: 46, height: 46 }));
-    }, 80);
+  /* --- Answer Key & OMR Evaluation Helpers --- */
+  setKeyBubble(examId, setLetter, qNum, opt) {
+    const path = `${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/omrExams/${examId}/answerKeys/${setLetter}/${qNum}`;
+    const cur = (((EduSaaS.data.omrExams || {})[examId] || {}).answerKeys || {})[setLetter]?.[qNum];
+    EduSaaS.db.ref(path).set(cur === opt ? null : opt);
   },
 
-  printDeskSlips(examId) {
-    const exam = (EduSaaS.data.omrExams || {})[examId];
-    if (!exam) return;
-    const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active" && s.batch === exam.batch);
-    if (!stus.length) return EduSaaS.toast("No active students in this batch");
-
-    // 50-per-page Desk Slips (5 columns × 10 rows) containing Roll Number + QR Code
-    const slips = stus.map((s, idx) => {
-      const { rollNo } = this.getStudentExamCodes(s, idx);
-      return `<div style="border:1px dashed #475569;padding:4px;text-align:center;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-        <div class="desk-qr-slot" data-qr="DESK:${exam.id}|ROLL:${rollNo}"></div>
-        <div style="font-size:10px;font-weight:800;margin-top:2px;">${EduSaaS.esc(rollNo)}</div>
-      </div>`;
-    }).join("");
-
-    EduSaaS.printA4(`<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3mm;font-family:Inter,sans-serif;">${slips}</div>`);
-    setTimeout(() => {
-      document.querySelectorAll(".desk-qr-slot").forEach(el => new QRCode(el, { text: el.dataset.qr, width: 38, height: 38 }));
-    }, 80);
-  },
-
-  /* --- 6. ANSWER KEY BUILDER (0=A, 1=B, 2=C, 3=D) --- */
-  toggleKeyAns(examId, setLetter, qIdx, optIdx) {
-    const cur = (((EduSaaS.data.omrExams || {})[examId] || {}).answerKeys || {})[setLetter]?.[qIdx];
-    const nextVal = cur === optIdx ? null : optIdx;
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/omrExams/${examId}/answerKeys/${setLetter}/${qIdx}`).set(nextVal);
-  },
-
-  /* --- 7. CAMERA QR SCAN & SCANRESULT CALCULATION (Correct, Wrong, Bonus, Negative) --- */
-  scanOmrOrDeskQr() {
-    EduSaaS.modal("Scan OMR / Desk Slip QR Code", `
-      <div id="omrScannerDiv" style="width:100%;border-radius:10px;overflow:hidden;"></div>
+  scanStudentOmrQr() {
+    EduSaaS.modal("Scan Student OMR QR Code", `
+      <div id="omrQrReader" style="width:100%;border-radius:10px;overflow:hidden;"></div>
       <div style="display:flex;justify-content:flex-end;margin-top:10px;">
-        <button class="btn btn-danger btn-sm" onclick="OmrExamMod.stopScanner()">Close Camera</button>
+        <button class="btn btn-danger btn-sm" onclick="OmrExamMod.stopOmrQr()">Close Camera</button>
       </div>
     `, "420px");
 
     setTimeout(() => {
       if (typeof Html5Qrcode === "undefined") return;
-      this.qrScanner = new Html5Qrcode("omrScannerDiv");
+      this.qrScanner = new Html5Qrcode("omrQrReader");
       this.qrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 220 }, (txt) => {
         const parts = {};
         txt.split("|").forEach(p => { const [k, v] = p.split(":"); if (k && v) parts[k] = v; });
-        if (parts.EXAM) this.activeExamId = parts.EXAM;
+        if (parts.OMR) this.activeExamId = parts.OMR;
         if (parts.STU) this.evalStuId = parts.STU;
-        else if (parts.ROLL) {
-          const found = Object.values(EduSaaS.data.students || {}).find(s => s.admNo === parts.ROLL);
-          if (found) this.evalStuId = found.id;
-        }
-        if (parts.SET) this.evalSet = parts.SET;
-        this.evalAnswers = {};
-        this.stopScanner();
-        EduSaaS.toast(`Loaded Student OMR (Set-${this.evalSet})`);
+        this.evalResponses = {};
+        this.stopOmrQr();
+        EduSaaS.toast("Student OMR loaded!");
         EduSaaS.renderAll();
       }).catch(() => {});
     }, 200);
   },
 
-  stopScanner() {
+  stopOmrQr() {
     if (this.qrScanner) { this.qrScanner.stop().catch(() => {}); this.qrScanner = null; }
     EduSaaS.closeModal();
   },
 
-  setEvalBubble(qIdx, optIdx) {
-    this.evalAnswers[qIdx] = this.evalAnswers[qIdx] === optIdx ? undefined : optIdx;
+  toggleStudentResp(qNum, opt) {
+    this.evalResponses[qNum] = this.evalResponses[qNum] === opt ? "" : opt;
     EduSaaS.renderAll();
   },
 
-  saveScanResult() {
+  calculateAndPublishOmrScore() {
     const exam = (EduSaaS.data.omrExams || {})[this.activeExamId];
     if (!exam || !this.evalStuId) return EduSaaS.toast("Exam aur Student select karein");
     const keyMap = ((exam.answerKeys || {})[this.evalSet]) || {};
-    const numQ = Number(exam.numQuestions || 100);
-    const mpq = Number(exam.marksPerQuestion || 1);
-    const neg = Number(exam.negativeMarks || 0);
-    const bonus = Number(exam.bonusMarks || 0);
+    const qCount = Number(exam.qCount || 100);
+    const markPerQ = Number(exam.totalMarks || 100) / qCount;
+    const neg = Number(exam.negativeMark || 0);
 
-    let correctCount = 0, wrongCount = 0, unattemptedCount = 0;
-    const studentAnswers = [];
-    const questionStatuses = []; // 0=Unattempted, 1=Correct, 2=Wrong
-
-    for (let i = 0; i < numQ; i++) {
-      const ans = this.evalAnswers[i];
+    let correct = 0, wrong = 0, score = 0;
+    for (let i = 1; i <= qCount; i++) {
+      const given = this.evalResponses[i];
       const key = keyMap[i];
-      if (ans === undefined || ans === null) {
-        unattemptedCount++;
-        studentAnswers.push(-1);
-        questionStatuses.push(0);
-      } else if (key !== undefined && key !== null && ans === key) {
-        correctCount++;
-        studentAnswers.push(ans);
-        questionStatuses.push(1);
-      } else {
-        wrongCount++;
-        studentAnswers.push(ans);
-        questionStatuses.push(2);
-      }
+      if (!given || !key) continue;
+      if (given === key) { correct++; score += markPerQ; }
+      else { wrong++; score -= neg; }
     }
-
-    const rawScore = (correctCount * mpq) - (wrongCount * neg) + bonus;
-    const finalScore = Math.max(0, Math.round(rawScore * 100) / 100);
+    score = Math.max(0, Math.round(score * 100) / 100);
 
     const tid = EduSaaS.session.tenantId;
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/scanResults/${exam.id}/${this.evalStuId}`).set({
-      examId: exam.id,
-      studentId: this.evalStuId,
-      paperSet: this.evalSet,
-      score: finalScore,
-      correctCount,
-      wrongCount,
-      unattemptedCount,
-      totalQuestions: numQ,
-      studentAnswers,
-      questionStatuses,
-      evaluatedAt: EduSaaS.nowStamp()
-    }).then(() => {
-      EduSaaS.log("OMR_SCAN_SAVED", `Saved ScanResult for ${this.evalStuId}: ${finalScore}`);
-      EduSaaS.toast(`ScanResult Saved! Score: ${finalScore} (✓${correctCount} | ✕${wrongCount})`);
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/omrExams/${exam.id}/submissions/${this.evalStuId}`).set({
+      set: this.evalSet, correct, wrong, score, responses: this.evalResponses, checkedAt: EduSaaS.nowStamp()
     });
-  },
-
-  /* --- 8. SUBJECTIVE MARKS & PUBLISH EXAM RESULTS (Syncs to Student App) --- */
-  saveSubjectiveMark(examId, stuId, val) {
-    const num = Number(val || 0);
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/subjectiveMarks/${examId}/${stuId}`).set({
-      examId, studentId: stuId, marksObtained: num, updatedAt: EduSaaS.nowStamp()
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${exam.id}`).set({
+      id: exam.id, name: `${exam.name} (OMR)`, batch: exam.batch, subject: exam.subject,
+      date: exam.examDate, totalMarks: exam.totalMarks, passMarks: Math.round(exam.totalMarks * 0.33), published: true
     });
-  },
-
-  publishAllExamResults(examId) {
-    const exam = (EduSaaS.data.omrExams || {})[examId];
-    if (!exam) return;
-    const tid = EduSaaS.session.tenantId;
-    const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active" && s.batch === exam.batch);
-    const scans = ((EduSaaS.data.scanResults || {})[examId]) || {};
-    const subjs = ((EduSaaS.data.subjectiveMarks || {})[examId]) || {};
-
-    const objMax = Number(exam.numQuestions || 100) * Number(exam.marksPerQuestion || 1);
-    const grandMax = objMax + (exam.hasSubjective ? Number(exam.subjectiveMaxMarks || 50) : 0);
-
-    const publishedScores = {};
-    stus.forEach(s => {
-      const objScore = scans[s.id] ? Number(scans[s.id].score || 0) : 0;
-      const subjScore = exam.hasSubjective && subjs[s.id] ? Number(subjs[s.id].marksObtained || 0) : 0;
-      if (scans[s.id] || (exam.hasSubjective && subjs[s.id])) {
-        publishedScores[s.id] = Math.round((objScore + subjScore) * 100) / 100;
-      }
-    });
-
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/omrExams/${examId}/isResultPublished`).set(true);
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${examId}`).set({
-      id: examId, name: exam.name, batch: exam.batch, subject: exam.subject,
-      date: exam.date, totalMarks: grandMax, passMarks: exam.passMarks, published: true
-    });
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${examId}`).set(publishedScores).then(() => {
-      EduSaaS.log("EXAM_RESULTS_PUBLISHED", `Published results for ${exam.name}`);
-      EduSaaS.toast("Results Published! Students can now view & print A4 Marksheets.");
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${exam.id}/${this.evalStuId}`).set(score).then(() => {
+      EduSaaS.log("OMR_EVALUATED", `Checked OMR for ${this.evalStuId}: ${score}/${exam.totalMarks}`);
+      EduSaaS.toast(`Score Published: ${score}/${exam.totalMarks} (Correct: ${correct}, Wrong: ${wrong})`);
     });
   }
 };
 
-/* Register Module in Coaching Admin */
+/* Register OMR Sheet Exam System Module */
 EduSaaS.registerModule({
   id: "omrexam",
-  title: "OMR Exam Controller",
+  title: "OMR Sheet Exam System",
   shortTitle: "OMR Exam",
   icon: "grid_on",
   featureKey: "omr_generator",
@@ -553,118 +823,88 @@ EduSaaS.registerModule({
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">OMR Examination & Admit Card Controller</div>
-            <div style="font-size:12px;color:var(--muted);">Bihar Board A4 OMR Sheets, Admit Cards, 50-per-page Desk Slips, Set Keys & Scan Results</div>
+            <div class="card-title">Bihar Board OMR Sheet Examination System</div>
+            <div style="font-size:12px;color:var(--muted);">1000×1414 Optical Timing Marks • 2D/1D Barcodes • QR Code • 100 Bubbles (SET A–J)</div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="OmrExamMod.openExamModal()">+ Create Exam</button>
+          <button class="btn btn-primary btn-sm" onclick="OmrExamMod.openCreateOmrModal()">+ Create OMR Exam</button>
         </div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
-          <button class="btn ${OmrExamMod.subTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='exams';app.renderAll()">1. Exams & A4 Prints</button>
-          <button class="btn ${OmrExamMod.subTab === 'key' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='key';app.renderAll()">2. Answer Key (Set A–D)</button>
-          <button class="btn ${OmrExamMod.subTab === 'evaluate' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='evaluate';app.renderAll()">3. Scan / Evaluate OMR</button>
-          <button class="btn ${OmrExamMod.subTab === 'subjective_publish' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='subjective_publish';app.renderAll()">4. Subjective & Publish Result</button>
+          <button class="btn ${OmrExamMod.subTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='exams';app.renderAll()">1. OMR Exams & A4 Print</button>
+          <button class="btn ${OmrExamMod.subTab === 'key' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='key';app.renderAll()">2. Answer Key (SET A–D)</button>
+          <button class="btn ${OmrExamMod.subTab === 'evaluate' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='evaluate';app.renderAll()">3. OMR Checking & Result</button>
         </div>
 
         ${OmrExamMod.subTab === "exams" ? `
           <div class="table-wrap"><table>
-            <thead><tr><th>Exam & Subject</th><th>Batch & Date</th><th>Marking Rule</th><th>Status</th><th>A4 Prints & Actions</th></tr></thead>
+            <thead><tr><th>Exam & Header Title</th><th>Batch & Subject</th><th>Template</th><th>Qs / Marks</th><th>Preview & A4 Print</th></tr></thead>
             <tbody>${exams.map(ex => `<tr>
-              <td><b>${app.esc(ex.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(ex.subject)} (Code: ${app.esc(ex.subjectCode || '320')})</div></td>
-              <td>${app.esc(ex.batch)}<div style="font-size:11px;color:var(--muted);">${app.formatDMY(ex.date)}</div></td>
-              <td>${ex.numQuestions}Q × ${ex.marksPerQuestion}M | -${ex.negativeMarks} | +${ex.bonusMarks} Bonus</td>
-              <td><span class="badge ${ex.isResultPublished ? 'b-paid' : 'b-info'}">${ex.isResultPublished ? 'Published' : 'Draft'}</span></td>
+              <td><b>${app.esc(ex.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(ex.title)}</div></td>
+              <td>${app.esc(ex.batch)} • <b>${app.esc(ex.subject)}</b> (${app.esc(ex.subjectCode)})</td>
+              <td><span class="badge b-info">${app.esc(ex.templateType || 'Standard')}</span></td>
+              <td>${ex.qCount} Qs / ${ex.totalMarks} M</td>
               <td>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                  <button class="btn btn-primary btn-sm" onclick="OmrExamMod.printBatchOmr('${ex.id}','batch')">OMR Sheets</button>
-                  ${ex.generateAdmitCard !== false ? `<button class="btn btn-outline btn-sm" onclick="OmrExamMod.printAdmitCards('${ex.id}')">Admit Cards</button>` : ""}
-                  <button class="btn btn-outline btn-sm" onclick="OmrExamMod.printDeskSlips('${ex.id}')">50 Desk Slips</button>
-                  <button class="btn btn-outline btn-sm" onclick="OmrExamMod.openExamModal('${ex.id}')">Edit</button>
-                  <button class="btn btn-danger btn-sm" onclick="OmrExamMod.deleteExam('${ex.id}')">Del</button>
+                  <button class="btn btn-outline btn-sm" onclick="OmrExamMod.previewOmrSheet('${ex.id}')">Preview</button>
+                  <button class="btn btn-primary btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','batch')">Batch A4</button>
+                  <button class="btn btn-outline btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','blank')">Blank A4</button>
                 </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Click "+ Create Exam" to set up your first OMR examination.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Click "+ Create OMR Exam" to generate Bihar Board OMR sheets.</td></tr>`}</tbody>
           </table></div>
         ` : !curExam ? `<div style="color:var(--muted);font-size:13px;">Pehle ek OMR Exam create karein.</div>` : OmrExamMod.subTab === "key" ? `
           <div class="toolbar">
             <select onchange="OmrExamMod.activeExamId=this.value;app.renderAll()">
-              ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)} (${app.esc(ex.subject)})</option>`).join("")}
+              ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)}</option>`).join("")}
             </select>
             <select onchange="OmrExamMod.activeSet=this.value;app.renderAll()">
               ${["A", "B", "C", "D"].map(s => `<option value="${s}" ${OmrExamMod.activeSet === s ? 'selected' : ''}>Set-${s}</option>`).join("")}
             </select>
-            <button class="btn btn-success btn-sm" onclick="OmrExamMod.printBatchOmr('${curExam.id}','answer_key')">
-              <span class="material-icons-round">print</span> Print Filled Answer Key OMR (Set-${OmrExamMod.activeSet})
+            <button class="btn btn-success btn-sm" onclick="OmrExamMod.printOmrSheets('${curExam.id}','answer_key')">
+              <span class="material-icons-round">print</span> Print Filled Answer Key OMR (SET-${OmrExamMod.activeSet})
             </button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;max-height:380px;overflow-y:auto;">
-            ${Array.from({ length: Number(curExam.numQuestions || 100) }).map((_, i) => {
-              const curOpt = (((curExam.answerKeys || {})[OmrExamMod.activeSet]) || {})[i];
+            ${Array.from({ length: Number(curExam.qCount || 100) }).map((_, i) => {
+              const qNum = i + 1;
+              const curAns = (((curExam.answerKeys || {})[OmrExamMod.activeSet]) || {})[qNum] || "";
               return `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
-                <b>Q.${i + 1}</b>
+                <b>Q.${qNum}</b>
                 <div style="display:flex;gap:3px;">
-                  ${["A", "B", "C", "D"].map((opt, optIdx) => `<button class="btn btn-sm ${curOpt === optIdx ? 'btn-primary' : 'btn-outline'}" style="padding:2px 7px;" onclick="OmrExamMod.toggleKeyAns('${curExam.id}','${OmrExamMod.activeSet}',${i},${optIdx})">${opt}</button>`).join("")}
-                </div>
-              </div>`;
-            }).join("")}
-          </div>
-        ` : OmrExamMod.subTab === "evaluate" ? `
-          <div class="toolbar">
-            <button class="btn btn-warning btn-sm" onclick="OmrExamMod.scanOmrOrDeskQr()"><span class="material-icons-round">qr_code_scanner</span> Scan OMR / Desk QR</button>
-            <select onchange="OmrExamMod.activeExamId=this.value;app.renderAll()">
-              ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)}</option>`).join("")}
-            </select>
-            <select onchange="OmrExamMod.evalStuId=this.value;OmrExamMod.evalAnswers={};app.renderAll()">
-              <option value="">-- Select Student --</option>
-              ${Object.values(app.data.students || {}).filter(s => s.batch === curExam.batch && s.status === "Active").map(s =>
-                `<option value="${s.id}" ${OmrExamMod.evalStuId === s.id ? 'selected' : ''}>${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`
-              ).join("")}
-            </select>
-            <select onchange="OmrExamMod.evalSet=this.value;app.renderAll()">
-              ${["A", "B", "C", "D"].map(s => `<option value="${s}" ${OmrExamMod.evalSet === s ? 'selected' : ''}>Paper Set-${s}</option>`).join("")}
-            </select>
-            <button class="btn btn-primary btn-sm" onclick="OmrExamMod.saveScanResult()">Save ScanResult</button>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;max-height:360px;overflow-y:auto;">
-            ${Array.from({ length: Number(curExam.numQuestions || 100) }).map((_, i) => {
-              const marked = OmrExamMod.evalAnswers[i];
-              return `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
-                <b>Q.${i + 1}</b>
-                <div style="display:flex;gap:3px;">
-                  ${["A", "B", "C", "D"].map((opt, optIdx) => `<button class="btn btn-sm ${marked === optIdx ? 'btn-success' : 'btn-outline'}" style="padding:2px 7px;" onclick="OmrExamMod.setEvalBubble(${i},${optIdx})">${opt}</button>`).join("")}
+                  ${["A", "B", "C", "D"].map(opt => `<button class="btn btn-sm ${curAns === opt ? 'btn-primary' : 'btn-outline'}" style="padding:2px 7px;" onclick="OmrExamMod.setKeyBubble('${curExam.id}','${OmrExamMod.activeSet}',${qNum},'${opt}')">${opt}</button>`).join("")}
                 </div>
               </div>`;
             }).join("")}
           </div>
         ` : `
           <div class="toolbar">
+            <button class="btn btn-warning btn-sm" onclick="OmrExamMod.scanStudentOmrQr()"><span class="material-icons-round">qr_code_scanner</span> Scan OMR QR</button>
             <select onchange="OmrExamMod.activeExamId=this.value;app.renderAll()">
-              ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)} (${app.esc(ex.subject)})</option>`).join("")}
+              ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)}</option>`).join("")}
             </select>
-            <button class="btn btn-success btn-sm" onclick="OmrExamMod.publishAllExamResults('${curExam.id}')">
-              <span class="material-icons-round">publish</span> Publish Final Results to Student App
-            </button>
+            <select onchange="OmrExamMod.evalStuId=this.value;OmrExamMod.evalResponses={};app.renderAll()">
+              <option value="">-- Select Student --</option>
+              ${Object.values(app.data.students || {}).filter(s => s.batch === curExam.batch && s.status === "Active").map(s =>
+                `<option value="${s.id}" ${OmrExamMod.evalStuId === s.id ? 'selected' : ''}>${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`
+              ).join("")}
+            </select>
+            <select onchange="OmrExamMod.evalSet=this.value;app.renderAll()">
+              ${["A", "B", "C", "D"].map(s => `<option value="${s}" ${OmrExamMod.evalSet === s ? 'selected' : ''}>Set-${s}</option>`).join("")}
+            </select>
+            <button class="btn btn-primary btn-sm" onclick="OmrExamMod.calculateAndPublishOmrScore()">Calculate & Publish Result</button>
           </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Roll No</th><th>Student Name</th><th>Set</th><th>OMR Objective Score</th>${curExam.hasSubjective ? `<th>Subjective Marks (Max ${curExam.subjectiveMaxMarks})</th>` : ''}<th>Grand Total</th><th>Status</th></tr></thead>
-            <tbody>${Object.values(app.data.students || {}).filter(s => s.batch === curExam.batch && s.status === "Active").map(s => {
-              const scan = ((app.data.scanResults || {})[curExam.id] || {})[s.id];
-              const subj = ((app.data.subjectiveMarks || {})[curExam.id] || {})[s.id];
-              const objScore = scan ? Number(scan.score || 0) : 0;
-              const subjScore = curExam.hasSubjective && subj ? Number(subj.marksObtained || 0) : 0;
-              const grand = Math.round((objScore + subjScore) * 100) / 100;
-              const pass = grand >= Number(curExam.passMarks || 30);
-              return `<tr>
-                <td><b>${app.esc(s.admNo)}</b></td>
-                <td>${app.esc(s.name)}</td>
-                <td>${scan ? `Set-${scan.paperSet}` : '—'}</td>
-                <td><b>${objScore}</b> ${scan ? `(✓${scan.correctCount} / ✕${scan.wrongCount})` : '<span style="color:var(--muted);">(Pending)</span>'}</td>
-                ${curExam.hasSubjective ? `<td><input type="number" class="input" style="width:85px;padding:4px 8px;" value="${subj ? subj.marksObtained : ''}" placeholder="0-${curExam.subjectiveMaxMarks}" onchange="OmrExamMod.saveSubjectiveMark('${curExam.id}','${s.id}',this.value)" /></td>` : ''}
-                <td><b>${grand}</b></td>
-                <td><span class="badge ${pass ? 'b-paid' : 'b-due'}">${pass ? 'PASS' : 'FAIL'}</span></td>
-              </tr>`;
-            }).join("")}</tbody>
-          </table></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;max-height:360px;overflow-y:auto;">
+            ${Array.from({ length: Number(curExam.qCount || 100) }).map((_, i) => {
+              const qNum = i + 1;
+              const marked = OmrExamMod.evalResponses[qNum] || "";
+              return `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px;">
+                <b>Q.${qNum}</b>
+                <div style="display:flex;gap:3px;">
+                  ${["A", "B", "C", "D"].map(opt => `<button class="btn btn-sm ${marked === opt ? 'btn-success' : 'btn-outline'}" style="padding:2px 7px;" onclick="OmrExamMod.toggleStudentResp(${qNum},'${opt}')">${opt}</button>`).join("")}
+                </div>
+              </div>`;
+            }).join("")}
+          </div>
         `}
       </div>
     `;
