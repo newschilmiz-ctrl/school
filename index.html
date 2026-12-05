@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Coaching Admin ERP — Institute Login Portal</title>
+  <title>Coaching Admin ERP — Institute Management Portal</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 
-  <!-- Firebase v10, QRCode & Camera Scanner -->
+  <!-- Firebase v10, QRCode & Camera QR Scanner -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -16,124 +16,42 @@
 </head>
 <body>
 
-  <!-- ================= PROFESSIONAL SAAS SPLIT-SCREEN LOGIN ================= -->
+  <!-- ================= LOGIN SCREEN (CLEAN CARD UI) ================= -->
   <div id="authScreen">
-    <div class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-logo"><span class="material-icons-round" style="font-size:28px;">school</span></div>
+      <h2 style="font-size:19px;font-weight:800;">Coaching Admin Login</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Multi-Tenant Coaching ERP • Live Firebase</p>
 
-      <!-- Left Brand & Value Panel (Visible on Desktop/Tablet) -->
-      <div class="auth-brand-pane">
-        <div class="auth-brand-top">
-          <div class="auth-pill">
-            <span class="pulse-dot"></span>
-            MULTI-TENANT COACHING ERP
-          </div>
-          <h1 class="auth-hero-title">Smart Institute Management, Simplified.</h1>
-          <p class="auth-hero-sub">
-            Admissions, Auto Roll Numbers, QR Gate Attendance, Fee Receipts, A4 ID Cards aur Online CBT Exams — sab ek hi dashboard par.
-          </p>
-
-          <div class="auth-feature-list">
-            <div class="auth-feat-row">
-              <div class="auth-feat-ico"><span class="material-icons-round">qr_code_scanner</span></div>
-              <div>
-                <div class="auth-feat-head">Instant QR & Manual Attendance</div>
-                <div class="auth-feat-desc">1-second ID card scan aur WhatsApp absent alert</div>
-              </div>
-            </div>
-            <div class="auth-feat-row">
-              <div class="auth-feat-ico"><span class="material-icons-round">receipt_long</span></div>
-              <div>
-                <div class="auth-feat-head">Auto Logo Fee Receipts & A4 Studio</div>
-                <div class="auth-feat-desc">8-per-page Student ID Cards, Notice Maker & Marksheets</div>
-              </div>
-            </div>
-            <div class="auth-feat-row">
-              <div class="auth-feat-ico"><span class="material-icons-round">verified_user</span></div>
-              <div>
-                <div class="auth-feat-head">Isolated Cloud Security</div>
-                <div class="auth-feat-desc">Har institute ka alag encrypted tenant workspace</div>
-              </div>
-            </div>
-          </div>
+      <div style="margin-top:16px;">
+        <div class="form-group">
+          <label>Coaching Tenant ID *</label>
+          <input class="input" id="loginTenantId" value="TEN-7060" placeholder="e.g., TEN-7060" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label>Registered Mobile or Email *</label>
+          <input class="input" id="loginIdentity" placeholder="Enter Mobile or Email" />
+        </div>
+        <div class="form-group">
+          <label>Staff Role</label>
+          <select id="loginRole">
+            <option value="Owner Admin">Owner Admin</option>
+            <option value="Branch Manager">Branch Manager</option>
+            <option value="Accountant">Accountant</option>
+            <option value="Teacher">Teacher</option>
+          </select>
         </div>
 
-        <div class="auth-brand-foot">
-          <span>Trusted by Coaching Institutes Across Bihar</span>
-          <span>v2.5 Pro</span>
-        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="saveRememberedLogin(); EduSaaS.login()">
+          <span class="material-icons-round">login</span> Open Coaching Panel
+        </button>
+
+        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="EduSaaS.demoSetupAndLogin()">
+          <span class="material-icons-round">auto_awesome</span> First-Time Demo Setup (TEN-1001)
+        </button>
+
+        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
       </div>
-
-      <!-- Right Login Form Card -->
-      <div class="auth-card">
-        <div class="auth-card-head">
-          <div class="auth-logo">
-            <span class="material-icons-round">school</span>
-          </div>
-          <div>
-            <h2 class="auth-title">Coaching Admin Login</h2>
-            <p class="auth-subtitle">Apne Institute Workspace me Sign In karein</p>
-          </div>
-        </div>
-
-        <div id="authError" class="auth-alert" style="display:none;"></div>
-
-        <div class="auth-form">
-          <div class="form-group">
-            <label for="loginTenantId">Institute Tenant ID <span class="req">*</span></label>
-            <div class="input-icon-wrap">
-              <span class="material-icons-round field-ico">domain</span>
-              <input class="input with-ico" id="loginTenantId" placeholder="e.g., TEN-7060" value="TEN-7060" autocomplete="off" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="loginIdentity">Registered Mobile or Email <span class="req">*</span></label>
-            <div class="input-icon-wrap">
-              <span class="material-icons-round field-ico">contact_phone</span>
-              <input class="input with-ico" id="loginIdentity" placeholder="98XXXXXXXX ya admin@coaching.in" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="loginRole">Access Role</label>
-            <div class="input-icon-wrap">
-              <span class="material-icons-round field-ico">admin_panel_settings</span>
-              <select class="with-ico" id="loginRole">
-                <option value="Owner Admin">Owner Admin (Full Access)</option>
-                <option value="Branch Manager">Branch Manager</option>
-                <option value="Accountant">Accountant (Fees & Ledger)</option>
-                <option value="Teacher">Teacher (Classes & Attendance)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="auth-meta-row">
-            <label class="remember-chk">
-              <input type="checkbox" id="rememberTenantChk" checked />
-              <span>Remember Institute ID</span>
-            </label>
-            <span class="help-hint" onclick="EduSaaS.toast('Tenant ID aur Mobile ke liye Super Admin se sampark karein.')">Need Help?</span>
-          </div>
-
-          <button class="btn btn-primary auth-submit-btn" onclick="saveRememberedLogin(); EduSaaS.login()">
-            <span class="material-icons-round">login</span>
-            <span>Open Coaching Dashboard</span>
-          </button>
-
-          <div class="auth-divider"><span>OR</span></div>
-
-          <button class="btn btn-outline auth-demo-btn" onclick="EduSaaS.demoSetupAndLogin()">
-            <span class="material-icons-round" style="color:var(--primary);">auto_awesome</span>
-            <span>Try Live Demo Workspace (TEN-1001)</span>
-          </button>
-        </div>
-
-        <div class="auth-card-foot">
-          <span class="material-icons-round" style="font-size:14px;color:var(--success);">lock</span>
-          <span>256-Bit SSL & Tenant-Isolated Firebase Sync</span>
-        </div>
-      </div>
-
     </div>
   </div>
 
@@ -191,7 +109,6 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    // Auto-restore remembered Tenant ID & Mobile on load
     window.addEventListener("DOMContentLoaded", () => {
       const savedTid = localStorage.getItem("edusaas_last_tid");
       const savedIdent = localStorage.getItem("edusaas_last_ident");
@@ -200,27 +117,23 @@
     });
 
     function saveRememberedLogin() {
-      if (document.getElementById("rememberTenantChk").checked) {
-        localStorage.setItem("edusaas_last_tid", document.getElementById("loginTenantId").value.trim().toUpperCase());
-        localStorage.setItem("edusaas_last_ident", document.getElementById("loginIdentity").value.trim());
-      } else {
-        localStorage.removeItem("edusaas_last_tid");
-        localStorage.removeItem("edusaas_last_ident");
-      }
+      const tid = document.getElementById("loginTenantId").value.trim().toUpperCase();
+      const ident = document.getElementById("loginIdentity").value.trim();
+      if (tid) localStorage.setItem("edusaas_last_tid", tid);
+      if (ident) localStorage.setItem("edusaas_last_ident", ident);
     }
   </script>
 
   <!-- 1. Core Engine -->
   <script src="core.js"></script>
 
-  <!-- 2. All Feature Modules -->
+  <!-- 2. All Feature Modules (Each Loaded Once in Order) -->
   <script src="modules/dashboard.js"></script>
   <script src="modules/students.js"></script>
   <script src="modules/academics.js"></script>
   <script src="modules/attendance-fees.js"></script>
   <script src="modules/print-studio.js"></script>
+  <script src="modules/omr-exam.js"></script>
   <script src="modules/exams-business.js"></script>
-    <script src="modules/omr-exam.js"></script>
-  
 </body>
 </html>
