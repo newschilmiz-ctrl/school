@@ -62,8 +62,15 @@ EduSaaS.registerModule({
 
     const limit = app.getStudentLimit();
     const pct = Math.min(100, Math.round((activeStu / Math.max(1, limit)) * 100));
+    const needsOwnerPin = app.session.role === "Owner Admin" && !(app.data.settings && app.data.settings.ownerPin);
 
     el.innerHTML = `
+      ${needsOwnerPin ? `
+        <div class="banner warn" style="margin-bottom:14px;">
+          <div><b>Security Recommendation:</b> Owner Login PIN abhi set nahi hai. Apne coaching data ko protect karne ke liye 4–6 digit Security PIN set karein.</div>
+          <button class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('settings')">Set Owner PIN →</button>
+        </div>
+      ` : ""}
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-head"><span class="kpi-label">Active Students</span><span class="kpi-ico material-icons-round" style="background:#eff6ff;color:#1a56db;">groups</span></div>

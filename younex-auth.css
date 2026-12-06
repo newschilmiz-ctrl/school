@@ -1,0 +1,390 @@
+/* ==========================================================================
+   You Nex — Unified Portal Login UI (Shared across Coaching, Student & Teacher)
+   Matches Super Admin Control Panel You Nex Brand Architecture
+   ========================================================================== */
+
+#authScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: #f6f7f9 !important;
+  color: #0b0d12 !important;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#authScreen * {
+  box-sizing: border-box;
+  font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif;
+}
+
+.yn-auth-header {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+
+.yn-auth-header-inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.yn-brand-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: #0b0d12;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.yn-brand-logo {
+  height: 38px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.yn-header-links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.yn-header-links a {
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.16s ease;
+}
+
+.yn-header-links a:hover,
+.yn-header-links a.active-portal {
+  color: #0b0d12;
+  font-weight: 600;
+}
+
+.yn-auth-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px 48px;
+}
+
+.yn-auth-grid {
+  width: 100%;
+  max-width: 1120px;
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 52px;
+  align-items: stretch;
+}
+
+.yn-auth-editorial {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.yn-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 16px;
+}
+
+.yn-auth-h1 {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif !important;
+  font-size: clamp(2rem, 3.3vw, 2.85rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: #0b0d12;
+  text-wrap: balance;
+  max-width: 18ch;
+  margin-bottom: 16px;
+}
+
+.yn-auth-desc {
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #374151;
+  max-width: 50ch;
+  margin-bottom: 30px;
+}
+
+.yn-cap-list {
+  border-top: 1px solid #e5e7eb;
+}
+
+.yn-cap-item {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 15px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.yn-cap-num {
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+
+.yn-cap-title {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif !important;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0b0d12;
+  margin-bottom: 2px;
+}
+
+.yn-cap-sub {
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+#authScreen .auth-card {
+  background: #ffffff;
+  color: #0b0d12;
+  width: 100%;
+  max-width: none;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 32px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: 0 12px 32px -16px rgba(11, 13, 18, 0.08);
+}
+
+.auth-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.auth-brand-row img {
+  height: 34px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.auth-role-meta {
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.auth-heading {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif !important;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0b0d12;
+}
+
+.auth-sub {
+  font-size: 13.5px;
+  color: #64748b;
+  margin-top: 4px;
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+
+.yn-field {
+  margin-bottom: 15px;
+}
+
+.yn-field label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 6px;
+}
+
+.yn-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.yn-input,
+.yn-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #0b0d12 !important;
+  background: #ffffff !important;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.yn-input::placeholder {
+  color: #9ca3af;
+}
+
+.yn-input.has-toggle {
+  padding-right: 46px;
+}
+
+.yn-input:focus,
+.yn-select:focus {
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+.yn-vis-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: #64748b;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.yn-vis-btn:hover {
+  color: #0b0d12;
+  background: #f3f4f6;
+}
+
+.yn-btn-cobalt {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 8px;
+  border: 1px solid #1d4ed8;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  margin-top: 6px;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.yn-btn-cobalt:hover {
+  background: #1e40af;
+}
+
+.yn-btn-cobalt:active {
+  transform: translateY(1px);
+}
+
+.yn-btn-cobalt:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.yn-btn-cobalt .material-icons-round {
+  font-size: 18px;
+}
+
+.yn-auth-note {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 14px;
+  line-height: 1.55;
+}
+
+.yn-auth-err {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  font-size: 12.5px;
+  color: #b91c1c;
+  font-weight: 600;
+  display: none;
+}
+
+.yn-auth-footer {
+  border-top: 1px solid #e5e7eb;
+  background: #ffffff;
+  padding: 14px 24px;
+  text-align: center;
+  font-size: 12px;
+  color: #64748b;
+}
+
+@media (max-width: 900px) {
+  .yn-auth-main {
+    padding: 24px 16px 32px;
+    align-items: flex-start;
+  }
+  .yn-auth-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  #authScreen .auth-card {
+    order: -1;
+    padding: 24px 20px;
+  }
+  .yn-auth-header-inner {
+    padding: 0 16px;
+    height: 62px;
+  }
+  .yn-brand-logo {
+    height: 32px;
+  }
+  .yn-header-links {
+    gap: 14px;
+  }
+  .yn-header-links a {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 520px) {
+  .yn-header-links a.hide-xs {
+    display: none;
+  }
+}

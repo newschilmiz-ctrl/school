@@ -1,0 +1,77 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "edusaas_v1": {
+      "plans": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "settings": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "payments": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "logs": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "tickets": {
+        ".read": "auth != null",
+        "$ticketId": {
+          ".read": "auth != null",
+          ".write": "auth != null || (!data.exists() && newData.hasChildren(['id', 'coachingName', 'subject', 'status']))"
+        }
+      },
+      "coachings": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$tenantId": {
+          ".read": true,
+          "students": {
+            ".write": "auth != null || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000)"
+          },
+          "teachers": {
+            ".write": "auth != null || (newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000)"
+          },
+          "name": {
+            ".write": "auth != null || (data.exists() && newData.isString() && newData.val().length >= 2 && newData.val().length <= 120)"
+          },
+          "city": {
+            ".write": "auth != null || (data.exists() && newData.isString() && newData.val().length <= 140)"
+          },
+          "mobile": {
+            ".write": "auth != null || (data.exists() && newData.isString() && newData.val().length <= 20)"
+          },
+          "logoUrl": {
+            ".write": "auth != null || (data.exists() && newData.isString() && newData.val().length <= 600)"
+          },
+          "planId": { ".write": "auth != null" },
+          "planName": { ".write": "auth != null" },
+          "status": { ".write": "auth != null" },
+          "expiry": { ".write": "auth != null" },
+          "featureOverrides": { ".write": "auth != null" },
+          "activeFeatures": { ".write": "auth != null" }
+        }
+      }
+    },
+
+    "edusaas_tenants": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$tenantId": {
+        ".read": "auth != null || root.child('edusaas_v1/coachings').child($tenantId).exists()",
+        ".write": "auth != null || (root.child('edusaas_v1/coachings').child($tenantId).exists() && root.child('edusaas_v1/coachings').child($tenantId).child('status').val() != 'Expired' && root.child('edusaas_v1/coachings').child($tenantId).child('status').val() != 'Suspended' && newData.exists())",
+        "enquiries": {
+          "$enqId": {
+            ".write": "auth != null || (root.child('edusaas_v1/coachings').child($tenantId).exists() && (!data.exists() ? newData.hasChildren(['id', 'name', 'mobile']) : true))"
+          }
+        }
+      }
+    }
+  }
+}

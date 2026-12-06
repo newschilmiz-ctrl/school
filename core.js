@@ -321,22 +321,7 @@ window.EduSaaS = {
 
     this.session = { tenantId: tid, role: resolvedRole, identity: ident, staffName };
     sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
-    this.boot();
-  },
-
-  async demoSetupAndLogin() {
-    const tid = "TEN-1001";
-    const snap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
-    if (!snap.exists()) {
-      await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).set({
-        id: tid, name: "ABC Coaching", owner: "Rahul Kumar", mobile: "9835011223",
-        email: "abc@gmail.com", city: "Begusarai, Bihar", students: 0, teachers: 0,
-        planId: "plan_launch", planName: "Launch Yearly", status: "Active",
-        expiry: "2027-12-01", storageMB: 120, createdAt: this.today(), logoUrl: ""
-      });
-    }
-    this.session = { tenantId: tid, role: "Owner Admin", identity: "9835011223", staffName: "Rahul Kumar" };
-    sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
+    try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
     this.boot();
   },
 
@@ -481,5 +466,14 @@ window.addEventListener("DOMContentLoaded", () => {
   if (saved) {
     EduSaaS.session = JSON.parse(saved);
     EduSaaS.boot();
+    return;
+  }
+  const tidInp = document.getElementById("loginTenantId");
+  if (tidInp) {
+    const qTid = new URLSearchParams(location.search).get("t");
+    let remembered = "";
+    try { remembered = localStorage.getItem("younex_last_tenant") || ""; } catch (_) {}
+    const prefill = (qTid || remembered || "").trim().toUpperCase();
+    if (prefill) tidInp.value = prefill;
   }
 });

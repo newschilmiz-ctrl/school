@@ -23,20 +23,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Noto Sans Devanagari', sans-serif; -webkit-tap-highlight-color: transparent; }
 body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
 
-/* Login Gate */
-#authScreen {
-  position: fixed; inset: 0; z-index: 500;
-  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
-  display: flex; align-items: center; justify-content: center; padding: 16px;
-}
-.auth-card {
-  background: #fff; width: 100%; max-width: 410px; border-radius: 18px;
-  padding: 24px 20px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45);
-}
-.auth-logo {
-  width: 50px; height: 50px; border-radius: 14px; background: var(--primary-soft);
-  color: var(--primary); display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
-}
+/* Login Gate styles are served via /younex-auth.css */
 
 #appShell { display: none; min-height: 100vh; }
 

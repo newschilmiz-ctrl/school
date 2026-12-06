@@ -262,37 +262,12 @@ window.TeacherApp = {
       this.me = { ...this.me, ...found };
       this.session = { tenantId: tid, teacherId: found.id };
       sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(this.session));
+      try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
       this.boot();
     } catch (e) {
       this.showAuthMsg("Login Error: " + e.message, true);
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">login</span> Sign In to Faculty Portal`; }
-    }
-  },
-
-  async demoLogin() {
-    this.showAuthMsg("Loading Demo Workspace...", false);
-    try {
-      const tid = "TEN-1001";
-      const teachers = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/teachers`)) || {};
-      let first = Object.values(teachers)[0];
-      if (!first) {
-        first = {
-          id: "TEA_1", name: "Vikash Sir", mobile: "9835099881", email: "vikash@abc.in",
-          qualification: "M.Sc Mathematics, B.Ed", experience: "5 Years", joiningDate: "2026-01-10",
-          subjectsList: ["Mathematics", "Reasoning", "Physics"], subjects: "Mathematics, Reasoning, Physics",
-          assignedCourses: ["Class 10th", "Class 12th – Science"],
-          assignedBatches: ["Morning Target Batch"], batches: "Morning Target Batch", status: "Active"
-        };
-        await this.db.ref(`${this.TENANT_ROOT}/${tid}/teachers/TEA_1`).set(first);
-      }
-      document.getElementById("authError").style.display = "none";
-      this.me = { ...this.me, ...first };
-      this.session = { tenantId: tid, teacherId: first.id };
-      sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(this.session));
-      this.boot();
-    } catch (e) {
-      this.showAuthMsg("Demo Login Error: " + e.message, true);
     }
   },
 
@@ -384,6 +359,14 @@ window.TeacherApp = {
 };
 
 window.addEventListener("DOMContentLoaded", () => {
+  const inp = document.getElementById("tLoginTenant");
+  if (inp && !inp.value) {
+    const q = new URLSearchParams(location.search).get("t");
+    let remembered = "";
+    try { remembered = localStorage.getItem("younex_last_tenant") || ""; } catch (_) {}
+    const prefill = (q || remembered).trim().toUpperCase();
+    if (prefill) inp.value = prefill;
+  }
   const saved = sessionStorage.getItem("edusaas_tea_mod");
   if (saved) {
     TeacherApp.session = JSON.parse(saved);

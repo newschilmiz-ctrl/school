@@ -56,9 +56,12 @@
     }
   </script>
 
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="/younex-auth.css" />
 
   <!-- Firebase v10 Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -69,31 +72,106 @@
 </head>
 <body>
 
-  <!-- ================= STUDENT LOGIN GATE ================= -->
+  <!-- ================= STUDENT LOGIN GATE (YOU NEX UI) ================= -->
   <div id="authScreen">
-    <div class="auth-card">
-      <div class="auth-logo"><span class="material-icons-round" style="font-size:30px;">school</span></div>
-      <h2 style="font-size:20px;font-weight:800;">Student App Login</h2>
-      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Class 9th–12th & Competitive Learning Portal</p>
-
-      <div style="margin-top:16px;">
-        <div class="form-group">
-          <label>Coaching Tenant ID *</label>
-          <input class="input" id="sLoginTenant" placeholder="e.g., TEN-7060" value="TEN-7060" />
-        </div>
-        <div class="form-group">
-          <label>Roll / Admission No. OR Registered Mobile *</label>
-          <input class="input" id="sLoginIdentity" placeholder="e.g., 1 or 98XXXXXXXX" />
-        </div>
-        <button class="btn btn-primary" id="sSignInBtn" style="width:100%;padding:11px;margin-top:6px;" onclick="StudentApp.login()">
-          <span class="material-icons-round">login</span> Login to My Classroom
-        </button>
-        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="StudentApp.demoLogin()">
-          <span class="material-icons-round">bolt</span> Quick Demo Student (TEN-1001)
-        </button>
-        <div id="authError" style="margin-top:10px;font-size:12px;font-weight:600;display:none;padding:8px 10px;border-radius:8px;border:1px solid #fecaca;"></div>
+    <header class="yn-auth-header">
+      <div class="yn-auth-header-inner">
+        <a href="/" class="yn-brand-link" aria-label="You Nex Home">
+          <img
+            src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+            alt="You Nex — Learn, Practice, Grow"
+            class="yn-brand-logo"
+            referrerpolicy="no-referrer"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
+          />
+          <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
+        </a>
+        <nav class="yn-header-links" aria-label="Portal Navigation">
+          <a href="/">Public Website</a>
+          <a href="/portal">Coaching Portal</a>
+          <a href="/teacher-app/" class="hide-xs">Teacher App</a>
+        </nav>
       </div>
-    </div>
+    </header>
+
+    <main class="yn-auth-main">
+      <div class="yn-auth-grid">
+        <div class="yn-auth-editorial">
+          <div class="yn-kicker">
+            <span>You Nex</span>
+            <span aria-hidden="true">·</span>
+            <span>Learn · Practice · Grow</span>
+            <span aria-hidden="true">·</span>
+            <span>Student Learning App</span>
+          </div>
+          <h1 class="yn-auth-h1">Your classroom, notes, tests, and marksheets in one place.</h1>
+          <p class="yn-auth-desc">
+            Class 9th–12th aur competitive exam students ke liye dedicated Hindi &amp; English learning portal — daily attendance, chapter notes, homework, MCQ tests, aur digital ID card sab ek jagah.
+          </p>
+          <div class="yn-cap-list">
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">01.</span>
+              <div>
+                <div class="yn-cap-title">Live Attendance &amp; Digital QR ID Card</div>
+                <div class="yn-cap-sub">Check daily batch attendance percentage and carry your verified coaching ID card on mobile.</div>
+              </div>
+            </div>
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">02.</span>
+              <div>
+                <div class="yn-cap-title">Chapter Notes, Homework &amp; Doubt Support</div>
+                <div class="yn-cap-sub">Download PDF study material, view daily assignments, and ask doubts directly to faculty.</div>
+              </div>
+            </div>
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">03.</span>
+              <div>
+                <div class="yn-cap-title">Online MCQ Tests &amp; Verified Marksheets</div>
+                <div class="yn-cap-sub">Attempt timed practice exams with instant scorecards, rank boards, and fee receipt history.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-card">
+          <div class="auth-brand-row">
+            <img
+              src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+              alt="You Nex Logo"
+              referrerpolicy="no-referrer"
+              onerror="this.style.display='none';"
+            />
+            <span class="auth-role-meta">STUDENT PORTAL</span>
+          </div>
+
+          <h2 class="auth-heading">Sign in to Student App</h2>
+          <p class="auth-sub">Apne Coaching ka Tenant ID aur Roll Number ya Registered Mobile darj karein.</p>
+
+          <div class="yn-field">
+            <label for="sLoginTenant">Coaching Tenant ID *</label>
+            <input class="yn-input" id="sLoginTenant" placeholder="Enter Institute Tenant ID (e.g., TEN-1001)" autocomplete="organization" onkeydown="if(event.key==='Enter')StudentApp.login()" />
+          </div>
+          <div class="yn-field">
+            <label for="sLoginIdentity">Roll / Admission No. OR Registered Mobile *</label>
+            <input class="yn-input" id="sLoginIdentity" placeholder="e.g., 1 or 98XXXXXXXX" autocomplete="username" onkeydown="if(event.key==='Enter')StudentApp.login()" />
+          </div>
+
+          <button type="button" class="yn-btn-cobalt" id="sSignInBtn" onclick="StudentApp.login()">
+            <span class="material-icons-round">login</span> Login to My Classroom
+          </button>
+
+          <p class="yn-auth-note">
+            Tenant ID ya Roll Number bhool jane par apne Coaching Office / Admin se sampark karein.
+          </p>
+
+          <div id="authError" class="yn-auth-err" role="alert"></div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="yn-auth-footer">
+      You Nex · Learn · Practice · Grow — Student Learning Portal
+    </footer>
   </div>
 
   <!-- ================= MAIN APP SHELL ================= -->
@@ -106,7 +184,7 @@
         <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
         <div style="min-width:0;">
           <div id="brandInstName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching Institute</div>
-          <div id="brandStuMeta" style="font-size:11px;color:#94a3b8;">Student • TEN-7060</div>
+          <div id="brandStuMeta" style="font-size:11px;color:#94a3b8;">Student Portal</div>
         </div>
       </div>
       <nav class="nav-list" id="dynamicSidebarNav"></nav>

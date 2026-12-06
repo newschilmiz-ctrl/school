@@ -251,36 +251,12 @@ window.StudentApp = {
       this.me = { ...this.me, ...found };
       this.session = { tenantId: tid, studentId: found.id };
       sessionStorage.setItem("edusaas_stu_mod", JSON.stringify(this.session));
+      try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
       this.boot();
     } catch (e) {
       this.showAuthMsg("Login Error: " + e.message, true);
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">login</span> Login to My Classroom`; }
-    }
-  },
-
-  async demoLogin() {
-    this.showAuthMsg("Loading Demo Student...", false);
-    try {
-      const tid = "TEN-1001";
-      const students = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/students`)) || {};
-      let first = Object.values(students)[0];
-      if (!first) {
-        first = {
-          id: "STU_1", admNo: "1", name: "Rahul Kumar", mobile: "9123400001",
-          father: "Manoj Singh", parentMobile: "9123400011", course: "Class 12th – Science",
-          batch: "Morning Target Batch", admDate: "2026-04-01", totalFee: 3500, paidFee: 2000,
-          status: "Active", appAccess: "Enabled", photoUrl: ""
-        };
-        await this.db.ref(`${this.TENANT_ROOT}/${tid}/students/STU_1`).set(first);
-      }
-      document.getElementById("authError").style.display = "none";
-      this.me = { ...this.me, ...first };
-      this.session = { tenantId: tid, studentId: first.id };
-      sessionStorage.setItem("edusaas_stu_mod", JSON.stringify(this.session));
-      this.boot();
-    } catch (e) {
-      this.showAuthMsg("Demo Login Error: " + e.message, true);
     }
   },
 
@@ -375,6 +351,14 @@ window.StudentApp = {
 };
 
 window.addEventListener("DOMContentLoaded", () => {
+  const inp = document.getElementById("sLoginTenant");
+  if (inp && !inp.value) {
+    const q = new URLSearchParams(location.search).get("t");
+    let remembered = "";
+    try { remembered = localStorage.getItem("younex_last_tenant") || ""; } catch (_) {}
+    const prefill = (q || remembered).trim().toUpperCase();
+    if (prefill) inp.value = prefill;
+  }
   const saved = sessionStorage.getItem("edusaas_stu_mod");
   if (saved) {
     StudentApp.session = JSON.parse(saved);

@@ -52,9 +52,12 @@
       location.replace('/super-admin/');
     }
   </script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="/younex-auth.css" />
 
   <!-- Firebase v10, QRCode & Camera QR Scanner -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -64,51 +67,124 @@
 </head>
 <body>
 
-  <!-- Original Clean Single-Card Login Screen -->
+  <!-- ================= COACHING ADMIN LOGIN GATE (YOU NEX UI) ================= -->
   <div id="authScreen">
-    <div class="auth-card">
-      <div class="auth-logo"><span class="material-icons-round" style="font-size:28px;">school</span></div>
-      <h2 style="font-size:19px;font-weight:800;">Coaching Admin Login</h2>
-      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">You Nex Multi-Tenant Coaching ERP • Live Firebase</p>
-
-      <div style="margin-top:16px;">
-        <div class="form-group">
-          <label>Coaching Tenant ID *</label>
-          <input class="input" id="loginTenantId" value="TEN-7060" placeholder="e.g., TEN-7060" />
-        </div>
-        <div class="form-group">
-          <label>Registered Mobile or Email *</label>
-          <input class="input" id="loginIdentity" placeholder="Enter Owner or Staff Mobile / Email" />
-        </div>
-        <div class="form-group">
-          <label>Security PIN (If Set / Staff PIN)</label>
-          <input type="password" class="input" id="loginPin" placeholder="Optional for Owner • Required if PIN set" />
-        </div>
-        <div class="form-group">
-          <label>Staff Role</label>
-          <select id="loginRole">
-            <option value="Owner Admin">Owner Admin</option>
-            <option value="Branch Manager">Branch Manager</option>
-            <option value="Accountant">Accountant</option>
-            <option value="Teacher">Teacher</option>
-          </select>
-        </div>
-
-        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="EduSaaS.login()">
-          <span class="material-icons-round">login</span> Open Coaching Panel
-        </button>
-
-        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="EduSaaS.demoSetupAndLogin()">
-          <span class="material-icons-round">auto_awesome</span> First-Time Demo Setup (TEN-1001)
-        </button>
-
-        <div style="text-align:center;margin-top:12px;">
-          <a href="/" style="font-size:12.5px;color:var(--primary);text-decoration:none;font-weight:600;">← Back to You Nex Plans &amp; Overview</a>
-        </div>
-
-        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
+    <header class="yn-auth-header">
+      <div class="yn-auth-header-inner">
+        <a href="/" class="yn-brand-link" aria-label="You Nex Home">
+          <img
+            src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+            alt="You Nex — Learn, Practice, Grow"
+            class="yn-brand-logo"
+            referrerpolicy="no-referrer"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
+          />
+          <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
+        </a>
+        <nav class="yn-header-links" aria-label="Portal Navigation">
+          <a href="/">Public Website</a>
+          <a href="/student-app/">Student App</a>
+          <a href="/teacher-app/" class="hide-xs">Teacher App</a>
+        </nav>
       </div>
-    </div>
+    </header>
+
+    <main class="yn-auth-main">
+      <div class="yn-auth-grid">
+        <div class="yn-auth-editorial">
+          <div class="yn-kicker">
+            <span>You Nex</span>
+            <span aria-hidden="true">·</span>
+            <span>Learn · Practice · Grow</span>
+            <span aria-hidden="true">·</span>
+            <span>Coaching Admin ERP</span>
+          </div>
+          <h1 class="yn-auth-h1">Run your coaching institute from one live workspace.</h1>
+          <p class="yn-auth-desc">
+            Manage admissions, monthly fees, QR attendance, portrait ID cards, official A4 notices, OMR exams, and batch timetables in real time across office staff, teachers, and students.
+          </p>
+          <div class="yn-cap-list">
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">01.</span>
+              <div>
+                <div class="yn-cap-title">Admissions, Fees &amp; WhatsApp Reminders</div>
+                <div class="yn-cap-sub">Enroll students with serial roll numbers, collect installments, and print branded A4 receipts.</div>
+              </div>
+            </div>
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">02.</span>
+              <div>
+                <div class="yn-cap-title">QR Attendance &amp; Portrait ID Studio</div>
+                <div class="yn-cap-sub">Scan daily batch attendance from any phone camera and generate CR80 portrait ID cards in bulk.</div>
+              </div>
+            </div>
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">03.</span>
+              <div>
+                <div class="yn-cap-title">OMR Exams, Notices &amp; Batch Timetables</div>
+                <div class="yn-cap-sub">Publish online MCQ tests, A4 official letterhead notices, batch-wise timetables, and verified marksheets.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-card">
+          <div class="auth-brand-row">
+            <img
+              src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+              alt="You Nex Logo"
+              referrerpolicy="no-referrer"
+              onerror="this.style.display='none';"
+            />
+            <span class="auth-role-meta">COACHING ADMIN</span>
+          </div>
+
+          <h2 class="auth-heading">Sign in to Coaching Portal</h2>
+          <p class="auth-sub">Institute Tenant ID aur registered Owner ya Staff credentials ke saath login karein.</p>
+
+          <div class="yn-field">
+            <label for="loginTenantId">Coaching Tenant ID *</label>
+            <input class="yn-input" id="loginTenantId" placeholder="Enter your Tenant ID (e.g., TEN-1001)" autocomplete="organization" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
+          </div>
+          <div class="yn-field">
+            <label for="loginIdentity">Registered Mobile or Email *</label>
+            <input class="yn-input" id="loginIdentity" placeholder="Owner or Staff Mobile / Email" autocomplete="username" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
+          </div>
+          <div class="yn-field">
+            <label for="loginPin">Security PIN (If Set / Staff PIN)</label>
+            <div class="yn-input-wrap">
+              <input type="password" class="yn-input has-toggle" id="loginPin" placeholder="Optional for Owner • Required if PIN set" autocomplete="current-password" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
+              <button type="button" class="yn-vis-btn" aria-label="Toggle PIN visibility" onclick="(function(b){var i=document.getElementById('loginPin');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
+                <span class="material-icons-round" style="font-size:19px;">visibility</span>
+              </button>
+            </div>
+          </div>
+          <div class="yn-field">
+            <label for="loginRole">Staff Role</label>
+            <select class="yn-select" id="loginRole">
+              <option value="Owner Admin">Owner Admin</option>
+              <option value="Branch Manager">Branch Manager</option>
+              <option value="Accountant">Accountant</option>
+              <option value="Teacher">Teacher</option>
+            </select>
+          </div>
+
+          <button type="button" class="yn-btn-cobalt" onclick="EduSaaS.login()">
+            <span class="material-icons-round">login</span> Open Coaching Panel
+          </button>
+
+          <p class="yn-auth-note">
+            New institute onboarding ke liye <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">You Nex Plans</a> dekhein ya Super Admin se Tenant ID prapt karein.
+          </p>
+
+          <div id="authError" class="yn-auth-err" role="alert"></div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="yn-auth-footer">
+      You Nex · Learn · Practice · Grow — Multi-Tenant Coaching ERP Portal
+    </footer>
   </div>
 
   <!-- Main App Shell -->
@@ -120,7 +196,7 @@
         <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
         <div style="min-width:0;">
           <div id="brandCoachingName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching ERP</div>
-          <div id="brandTenantMeta" style="font-size:11px;color:#94a3b8;">TEN-7060</div>
+          <div id="brandTenantMeta" style="font-size:11px;color:#94a3b8;">You Nex Tenant</div>
         </div>
       </div>
       <nav class="nav-list" id="dynamicSidebarNav"></nav>

@@ -78,6 +78,10 @@
       "dest": "/admission.html"
     },
     {
+      "src": "^/(privacy|terms|refund)/?$",
+      "dest": "/$1.html"
+    },
+    {
       "src": "^/(student-app|teacher-app|super-admin)$",
       "status": 308,
       "headers": {
