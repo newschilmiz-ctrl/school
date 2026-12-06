@@ -1,0 +1,25 @@
+{
+  "name": "You Nex — Coaching Institute Management ERP & OMR Software",
+  "short_name": "You Nex",
+  "description": "Multi-tenant Coaching ERP SaaS for admissions, fee receipts, QR attendance, portrait ID cards, A4 OMR exams, timetables, and bilingual Student & Teacher apps.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b0d12",
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png",
+      "sizes": "1024x576",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

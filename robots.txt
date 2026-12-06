@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /portal
+Allow: /admission
+Allow: /student-app/
+Allow: /teacher-app/
+Disallow: /super-admin/
+Disallow: /super-admin
+
+Sitemap: https://sarkarisetu.site/sitemap.xml

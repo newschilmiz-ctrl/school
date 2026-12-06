@@ -21,6 +21,8 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 function sendFile(res, filePath) {
@@ -49,7 +51,13 @@ const server = http.createServer((req, res) => {
   }
 
   const hostHeader = String(req.headers.host || '').split(':')[0].toLowerCase();
-  if (hostHeader === 'admin.sarkarisetu.site' && !pathname.startsWith('/public/') && !pathname.startsWith('/assets/')) {
+  if (
+    hostHeader === 'admin.sarkarisetu.site' &&
+    !pathname.startsWith('/public/') &&
+    !pathname.startsWith('/assets/') &&
+    pathname !== '/favicon.svg' &&
+    pathname !== '/site.webmanifest'
+  ) {
     return sendFile(res, path.join(ROOT_DIR, 'super-admin', 'index.html'));
   }
 

@@ -6,6 +6,44 @@
   "outputDirectory": ".",
   "routes": [
     {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/sitemap\\.xml$",
+      "headers": {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Cache-Control": "public, max-age=3600"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/robots\\.txt$",
+      "headers": {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=3600"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/site\\.webmanifest$",
+      "headers": {
+        "Content-Type": "application/manifest+json; charset=utf-8"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/super-admin(/.*)?$",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      },
+      "continue": true
+    },
+    {
       "src": "^/$",
       "has": [
         {
@@ -13,16 +51,22 @@
           "value": "admin.sarkarisetu.site"
         }
       ],
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      },
       "dest": "/super-admin/index.html"
     },
     {
-      "src": "^/(?!super-admin|public/|assets/)(.*)$",
+      "src": "^/(?!super-admin|public/|assets/|favicon\\.svg|site\\.webmanifest)(.*)$",
       "has": [
         {
           "type": "host",
           "value": "admin.sarkarisetu.site"
         }
       ],
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      },
       "dest": "/super-admin/index.html"
     },
     {
