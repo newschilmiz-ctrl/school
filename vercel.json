@@ -16,7 +16,7 @@
       "dest": "/super-admin/index.html"
     },
     {
-      "src": "^/(?!super-admin)(.*)$",
+      "src": "^/(?!super-admin|public/|assets/)(.*)$",
       "has": [
         {
           "type": "host",

@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
   }
 
   const hostHeader = String(req.headers.host || '').split(':')[0].toLowerCase();
-  if (hostHeader === 'admin.sarkarisetu.site') {
+  if (hostHeader === 'admin.sarkarisetu.site' && !pathname.startsWith('/public/') && !pathname.startsWith('/assets/')) {
     return sendFile(res, path.join(ROOT_DIR, 'super-admin', 'index.html'));
   }
 

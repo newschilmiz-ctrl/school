@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>EduSaaS Control — Super Admin Panel</title>
+  <title>You Nex — Super Admin Control Panel</title>
 
-  <!-- Fonts & Material Icons -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Fonts & Material Icons (You Nex Pairing) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
 
   <!-- Firebase v10 Compat SDK -->
@@ -41,32 +43,187 @@
       --sidebar-w: 256px;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+    h1, h2, h3, .page-title, .card-title, .kpi-val { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; }
+    .kpi-val, .plan-price, td, th { font-variant-numeric: tabular-nums; }
 
-    /* Auth Gate */
+    /* Auth Gate — You Nex Design Language */
     #authScreen {
       position: fixed; inset: 0; z-index: 500;
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: #f6f7f9;
+      color: #0b0d12;
+      display: flex; flex-direction: column;
+      overflow-y: auto;
     }
+    .yn-auth-header {
+      background: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid #e5e7eb;
+      flex-shrink: 0;
+    }
+    .yn-auth-header-inner {
+      max-width: 1160px; margin: 0 auto; padding: 0 24px;
+      height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    }
+    .yn-brand-link {
+      display: inline-flex; align-items: center; text-decoration: none; color: #0b0d12;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .yn-brand-logo { height: 38px; width: auto; object-fit: contain; display: block; }
+    .yn-header-links {
+      display: flex; align-items: center; gap: 24px;
+    }
+    .yn-header-links a {
+      font-size: 14px; font-weight: 500; color: #374151; text-decoration: none;
+      white-space: nowrap; flex-shrink: 0; transition: color 0.16s ease;
+    }
+    .yn-header-links a:hover { color: #0b0d12; }
+
+    .yn-auth-main {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 40px 24px 48px;
+    }
+    .yn-auth-grid {
+      width: 100%; max-width: 1120px;
+      display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 52px;
+      align-items: stretch;
+    }
+    .yn-auth-editorial {
+      display: flex; flex-direction: column; justify-content: center; padding: 8px 0;
+    }
+    .yn-kicker {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      font-size: 12.5px; font-weight: 600; color: #64748b; margin-bottom: 16px;
+    }
+    .yn-auth-h1 {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif;
+      font-size: clamp(2rem, 3.3vw, 2.85rem);
+      font-weight: 800; line-height: 1.12; letter-spacing: -0.03em;
+      color: #0b0d12; text-wrap: balance; max-width: 17ch; margin-bottom: 16px;
+    }
+    .yn-auth-desc {
+      font-size: 15.5px; line-height: 1.65; color: #374151; max-width: 50ch; margin-bottom: 30px;
+    }
+    .yn-cap-list {
+      border-top: 1px solid #e5e7eb;
+    }
+    .yn-cap-item {
+      display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: baseline;
+      padding: 15px 0; border-bottom: 1px solid #e5e7eb;
+    }
+    .yn-cap-num {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; color: #1d4ed8;
+    }
+    .yn-cap-title {
+      font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14.5px; font-weight: 700; color: #0b0d12; margin-bottom: 2px;
+    }
+    .yn-cap-sub {
+      font-size: 13px; color: #64748b; line-height: 1.5;
+    }
+
     .auth-card {
-      background: #fff; width: 100%; max-width: 400px; border-radius: 18px;
-      padding: 26px 22px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4);
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      padding: 32px 30px;
+      display: flex; flex-direction: column; justify-content: center;
+      box-shadow: 0 12px 32px -16px rgba(11, 13, 18, 0.08);
     }
-    .auth-logo {
-      width: 52px; height: 52px; border-radius: 14px; background: var(--primary-soft);
-      color: var(--primary); display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
+    .auth-brand-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid #e5e7eb;
+    }
+    .auth-brand-row img { height: 34px; width: auto; object-fit: contain; display: block; }
+    .auth-role-meta {
+      font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 600; color: #64748b;
+      white-space: nowrap;
+    }
+    .auth-heading {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif;
+      font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: #0b0d12;
+    }
+    .auth-sub {
+      font-size: 13.5px; color: #64748b; margin-top: 4px; line-height: 1.5;
     }
     .auth-tabs {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-      background: #f1f5f9; padding: 4px; border-radius: 10px; margin: 14px 0 16px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: #f3f4f6; padding: 4px; border-radius: 10px; margin: 20px 0 20px;
     }
     .auth-tab {
-      border: none; background: transparent; padding: 8px; border-radius: 8px;
-      font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+      border: none; background: transparent; padding: 10px 12px; border-radius: 7px;
+      font-size: 13px; font-weight: 600; color: #64748b; cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease;
+      white-space: nowrap;
     }
-    .auth-tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .auth-tab:hover { color: #0b0d12; }
+    .auth-tab.active {
+      background: #ffffff; color: #0b0d12;
+      box-shadow: 0 1px 2px rgba(11, 13, 18, 0.08);
+    }
+    .yn-field { margin-bottom: 15px; }
+    .yn-field label {
+      display: block; font-size: 12.5px; font-weight: 600; color: #1f2937; margin-bottom: 6px;
+    }
+    .yn-input-wrap { position: relative; display: flex; align-items: center; }
+    .yn-input {
+      width: 100%; min-height: 44px; padding: 10px 13px;
+      border: 1px solid #d1d5db; border-radius: 8px;
+      font-size: 14px; color: #0b0d12; background: #ffffff; outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .yn-input.has-toggle { padding-right: 46px; }
+    .yn-input:focus { border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14); }
+    .yn-vis-btn {
+      position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+      width: 38px; height: 38px; border: none; background: transparent; border-radius: 6px;
+      color: #64748b; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .yn-vis-btn:hover { color: #0b0d12; background: #f3f4f6; }
+    .yn-btn-row { display: flex; gap: 10px; margin-top: 18px; }
+    .yn-btn-ink {
+      flex: 1; min-height: 44px; padding: 10px 20px; border-radius: 8px; border: 1px solid #0b0d12;
+      background: #0b0d12; color: #ffffff; font-size: 14px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      white-space: nowrap; transition: background-color 0.16s ease, transform 0.14s ease;
+    }
+    .yn-btn-ink:hover { background: #1f2430; }
+    .yn-btn-ink:active { transform: translateY(1px); }
+    .yn-btn-cobalt {
+      width: 100%; min-height: 44px; padding: 10px 20px; border-radius: 8px; border: 1px solid #1d4ed8;
+      background: #1d4ed8; color: #ffffff; font-size: 14px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      white-space: nowrap; transition: background-color 0.16s ease, transform 0.14s ease;
+    }
+    .yn-btn-cobalt:hover { background: #1e40af; }
+    .yn-btn-cobalt:active { transform: translateY(1px); }
+    .yn-btn-outline {
+      min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 1px solid #d1d5db;
+      background: #ffffff; color: #0b0d12; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .yn-btn-outline:hover { border-color: #0b0d12; background: #f6f7f9; }
+    .yn-auth-note {
+      font-size: 12px; color: #64748b; margin-top: 14px; line-height: 1.55;
+    }
+    .yn-auth-err {
+      margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+      background: #fef2f2; border: 1px solid #fecaca;
+      font-size: 12.5px; color: #b91c1c; font-weight: 600; display: none;
+    }
+    .yn-auth-footer {
+      border-top: 1px solid #e5e7eb; background: #ffffff;
+      padding: 14px 24px; text-align: center; font-size: 12px; color: #64748b;
+    }
+    @media (max-width: 900px) {
+      .yn-auth-main { padding: 24px 16px 32px; align-items: flex-start; }
+      .yn-auth-grid { grid-template-columns: 1fr; gap: 28px; }
+      .auth-card { order: -1; padding: 24px 20px; }
+      .yn-auth-header-inner { padding: 0 16px; height: 62px; }
+      .yn-brand-logo { height: 32px; }
+      .yn-header-links { gap: 14px; }
+      .yn-btn-row { flex-direction: column; }
+    }
 
     /* App Shell */
     #appShell { display: none; min-height: 100vh; }
@@ -81,8 +238,8 @@
       padding: 16px 18px; display: flex; align-items: center; gap: 10px;
       border-bottom: 1px solid #1e293b;
     }
-    .brand-img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; background: #1e293b; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    .brand-img img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-img { width: 42px; height: 34px; border-radius: 8px; background: #ffffff; padding: 3px 5px; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+    .brand-img img { width: 100%; height: 100%; object-fit: contain; }
     .nav-list { flex: 1; overflow-y: auto; padding: 10px 8px; }
     .nav-item {
       display: flex; align-items: center; gap: 11px; padding: 10px 12px;
@@ -372,55 +529,138 @@
 </head>
 <body>
 
-  <!-- ================= AUTHENTICATION GATE ================= -->
+  <!-- ================= AUTHENTICATION GATE (YOU NEX UI) ================= -->
   <div id="authScreen">
-    <div class="auth-card">
-      <div class="auth-logo">
-        <span class="material-icons-round" style="font-size:28px;">admin_panel_settings</span>
+    <header class="yn-auth-header">
+      <div class="yn-auth-header-inner">
+        <a href="https://sarkarisetu.site/" class="yn-brand-link" aria-label="You Nex Home">
+          <img
+            src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+            alt="You Nex — Learn, Practice, Grow"
+            class="yn-brand-logo"
+            referrerpolicy="no-referrer"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
+          />
+          <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
+        </a>
+        <nav class="yn-header-links" aria-label="Portal Navigation">
+          <a href="https://sarkarisetu.site/">Public Website</a>
+          <a href="https://sarkarisetu.site/portal">Coaching Portal</a>
+        </nav>
       </div>
-      <h2 style="font-size:19px;font-weight:800;">Super Admin Control</h2>
-      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Coaching Management SaaS • Live Firebase Console</p>
+    </header>
 
-      <div class="auth-tabs">
-        <button class="auth-tab active" id="tabFirebaseAuth" onclick="setAuthMode('firebase')">Firebase Email Login</button>
-        <button class="auth-tab" id="tabPinAuth" onclick="setAuthMode('pin')">Quick Owner PIN</button>
+    <main class="yn-auth-main">
+      <div class="yn-auth-grid">
+        <!-- Left Editorial Overview -->
+        <div class="yn-auth-editorial">
+          <div class="yn-kicker">
+            <span>You Nex</span>
+            <span aria-hidden="true">·</span>
+            <span>Learn · Practice · Grow</span>
+            <span aria-hidden="true">·</span>
+            <span>Super Admin Console</span>
+          </div>
+          <h1 class="yn-auth-h1">Central control for every coaching institute on You Nex.</h1>
+          <p class="yn-auth-desc">
+            Manage multi-tenant coaching institutes, activate subscription plans, toggle per-tenant features, issue GST invoices, and respond to institute support tickets in real time.
+          </p>
+          <div class="yn-cap-list">
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">01.</span>
+              <div>
+                <div class="yn-cap-title">Multi-Tenant Institute Provisioning</div>
+                <div class="yn-cap-sub">Onboard new coachings with dedicated Tenant IDs, plan limits, and live status controls.</div>
+              </div>
+            </div>
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">02.</span>
+              <div>
+                <div class="yn-cap-title">Plans &amp; Feature Matrix Gating</div>
+                <div class="yn-cap-sub">Configure Launch, Basic, Growth, and Pro tiers with instant feature locks across portals.</div>
+              </div>
+            </div>
+            <div class="yn-cap-item">
+              <span class="yn-cap-num">03.</span>
+              <div>
+                <div class="yn-cap-title">Revenue, Invoices &amp; Support Desk</div>
+                <div class="yn-cap-sub">Track renewals, print branded A4 receipts, broadcast announcements, and resolve upgrade requests.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sign-In Panel -->
+        <div class="auth-card">
+          <div class="auth-brand-row">
+            <img
+              src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+              alt="You Nex Logo"
+              referrerpolicy="no-referrer"
+              onerror="this.style.display='none';"
+            />
+            <span class="auth-role-meta">SUPER ADMIN</span>
+          </div>
+
+          <h2 class="auth-heading">Sign in to You Nex Control</h2>
+          <p class="auth-sub">Owner credentials ya Master PIN ke saath live SaaS dashboard unlock karein.</p>
+
+          <div class="auth-tabs" role="tablist" aria-label="Authentication method">
+            <button type="button" class="auth-tab active" id="tabFirebaseAuth" onclick="setAuthMode('firebase')">Firebase Email</button>
+            <button type="button" class="auth-tab" id="tabPinAuth" onclick="setAuthMode('pin')">Quick Owner PIN</button>
+          </div>
+
+          <!-- Firebase Email/Password Form -->
+          <div id="firebaseAuthForm">
+            <div class="yn-field">
+              <label for="loginEmail">Super Admin Email</label>
+              <input type="email" class="yn-input" id="loginEmail" placeholder="owner@younex.in" autocomplete="email" onkeydown="if(event.key==='Enter')handleFirebaseLogin(false)" />
+            </div>
+            <div class="yn-field">
+              <label for="loginPass">Password</label>
+              <div class="yn-input-wrap">
+                <input type="password" class="yn-input has-toggle" id="loginPass" placeholder="Enter password" autocomplete="current-password" onkeydown="if(event.key==='Enter')handleFirebaseLogin(false)" />
+                <button type="button" class="yn-vis-btn" aria-label="Toggle password visibility" onclick="toggleSecretVis('loginPass', this)">
+                  <span class="material-icons-round" style="font-size:19px;">visibility</span>
+                </button>
+              </div>
+            </div>
+            <div class="yn-btn-row">
+              <button type="button" class="yn-btn-cobalt" style="flex:1;width:auto;" onclick="handleFirebaseLogin(false)">Sign In</button>
+              <button type="button" class="yn-btn-outline" onclick="handleFirebaseLogin(true)">First-Time Setup</button>
+            </div>
+            <p class="yn-auth-note">
+              Note: Firebase Console me Authentication → Email/Password on hona chahiye. Turant login karne ke liye "Quick Owner PIN" tab chunein.
+            </p>
+          </div>
+
+          <!-- Quick PIN Mode -->
+          <div id="pinAuthForm" style="display:none;">
+            <div class="yn-field">
+              <label for="ownerPinInput">Owner Master PIN</label>
+              <div class="yn-input-wrap">
+                <input type="password" class="yn-input has-toggle" id="ownerPinInput" placeholder="Enter 6-digit Owner PIN" value="123456" inputmode="numeric" onkeydown="if(event.key==='Enter')handlePinLogin()" />
+                <button type="button" class="yn-vis-btn" aria-label="Toggle PIN visibility" onclick="toggleSecretVis('ownerPinInput', this)">
+                  <span class="material-icons-round" style="font-size:19px;">visibility</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="yn-btn-ink" style="width:100%;margin-top:6px;" onclick="handlePinLogin()">
+              <span class="material-icons-round" style="font-size:18px;">lock_open</span> Unlock Super Admin
+            </button>
+            <p class="yn-auth-note">
+              Default PIN <b>123456</b> hai — login ke baad aap ise <b>Settings → Security</b> se kabhi bhi badal sakte hain.
+            </p>
+          </div>
+
+          <div id="authError" class="yn-auth-err" role="alert"></div>
+        </div>
       </div>
+    </main>
 
-      <!-- Firebase Email/Password Form -->
-      <div id="firebaseAuthForm">
-        <div class="form-group">
-          <label>Super Admin Email</label>
-          <input type="email" class="input" id="loginEmail" placeholder="owner@edusaas.in" />
-        </div>
-        <div class="form-group">
-          <label>Password</label>
-          <input type="password" class="input" id="loginPass" placeholder="••••••••" />
-        </div>
-        <div style="display:flex;gap:8px;margin-top:14px;">
-          <button class="btn btn-primary" style="flex:1;" onclick="handleFirebaseLogin(false)">Sign In</button>
-          <button class="btn btn-outline" onclick="handleFirebaseLogin(true)">First-Time Setup</button>
-        </div>
-        <p style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.4;">
-          Note: Firebase Console में Authentication → Email/Password ऑन होना चाहिए। तुरंत टेस्ट करने के लिए "Quick Owner PIN" टैब चुनें।
-        </p>
-      </div>
-
-      <!-- Quick PIN Mode -->
-      <div id="pinAuthForm" style="display:none;">
-        <div class="form-group">
-          <label>Owner Master PIN (Default: 123456)</label>
-          <input type="password" class="input" id="ownerPinInput" placeholder="Enter 6-digit PIN" value="123456" />
-        </div>
-        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="handlePinLogin()">
-          <span class="material-icons-round">lock_open</span> Unlock Live Panel
-        </button>
-        <p style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.4;">
-          PIN आप लॉगिन के बाद <b>Settings → Security</b> से बदल सकते हैं। यह सीधे Firebase RTDB से लाइव सिंक होता है।
-        </p>
-      </div>
-
-      <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
-    </div>
+    <footer class="yn-auth-footer">
+      You Nex · Learn · Practice · Grow — Multi-Tenant Coaching SaaS Administration
+    </footer>
   </div>
 
   <!-- ================= MAIN APPLICATION SHELL ================= -->
@@ -431,11 +671,11 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-img" id="sidebarBrandImg">
-          <span class="material-icons-round" style="color:#38bdf8;">school</span>
+          <img src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png" alt="You Nex" referrerpolicy="no-referrer" />
         </div>
         <div style="min-width:0;">
-          <div id="sidebarBrandName" style="font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">EduSaaS Control</div>
-          <div style="font-size:11px;color:#94a3b8;">Multi-Tenant Super Admin</div>
+          <div id="sidebarBrandName" style="font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">You Nex</div>
+          <div style="font-size:11px;color:#94a3b8;">Super Admin Console</div>
         </div>
       </div>
 
@@ -1203,10 +1443,10 @@
       announcements: {},
       logs: {},
       settings: {
-        brandName: "EduSaaS Control",
-        logoUrl: "",
+        brandName: "You Nex",
+        logoUrl: "/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png",
         supportPhone: "+91 9800000000",
-        supportEmail: "support@edusaas.in",
+        supportEmail: "support@younex.in",
         razorpayKey: "",
         ownerPin: "123456"
       },
@@ -1355,6 +1595,15 @@
     /* =========================================================================
        3. AUTHENTICATION FLOW
        ========================================================================= */
+    function toggleSecretVis(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      const ico = btn ? btn.querySelector(".material-icons-round") : null;
+      if (ico) ico.textContent = show ? "visibility_off" : "visibility";
+    }
+
     function setAuthMode(mode) {
       document.getElementById("tabFirebaseAuth").classList.toggle("active", mode === "firebase");
       document.getElementById("tabPinAuth").classList.toggle("active", mode === "pin");
@@ -1577,11 +1826,11 @@
 
     function applyBranding() {
       const s = state.settings;
-      document.getElementById("sidebarBrandName").textContent = s.brandName || "EduSaaS Control";
+      const defaultLogo = "/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png";
+      document.getElementById("sidebarBrandName").textContent = s.brandName || "You Nex";
       const box = document.getElementById("sidebarBrandImg");
-      if (s.logoUrl) {
-        box.innerHTML = `<img src="${esc(s.logoUrl)}" alt="Logo" />`;
-      }
+      const logoSrc = s.logoUrl || defaultLogo;
+      box.innerHTML = `<img src="${esc(logoSrc)}" alt="You Nex Logo" referrerpolicy="no-referrer" />`;
     }
 
     function renderDashboard() {
