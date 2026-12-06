@@ -20,7 +20,7 @@
   --sidebar-w: 256px;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Noto Sans Devanagari', sans-serif; -webkit-tap-highlight-color: transparent; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; -webkit-tap-highlight-color: transparent; }
 body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
 
 #authScreen {
@@ -211,11 +211,22 @@ tr:hover td { background: #fafcff; }
 }
 
 #printArea { display: none; }
-@page { size: A4 portrait; margin: 10mm; }
+@page { size: A4 portrait; margin: 9mm; }
 @media print {
-  body * { visibility: hidden; }
-  #printArea, #printArea * { visibility: visible; }
-  #printArea { display: block !important; position: fixed; left: 0; top: 0; width: 100%; background: #fff; color: #000; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; min-height: auto !important; height: auto !important; overflow: visible !important; }
+  #authScreen, #appShell, #universalModal, #toast, .overlay, .bottom-nav { display: none !important; }
+  #printArea {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+  .a4-page-break { page-break-after: always; break-after: page; }
+  .a4-page-break:last-child { page-break-after: auto; break-after: auto; }
 }
 
 @media (max-width: 900px) {

@@ -27,9 +27,9 @@ window.EduSaaS = {
   saasPayments: {},
   data: {
     students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
-    attendance: {}, teacherAttendance: {}, feePayments: {}, enquiries: {}, expenses: {},
+    attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
     exams: {}, mcqTests: {}, results: {}, notices: {}, notifications: {}, materials: {},
-    homework: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {}
+    homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {}
   },
 
   _modules: [],
@@ -173,9 +173,23 @@ window.EduSaaS = {
     document.getElementById("universalModal").classList.remove("open");
   },
 
-  printA4(html) {
-    document.getElementById("printArea").innerHTML = html;
-    setTimeout(() => window.print(), 250);
+  printA4(html, docTitle = "") {
+    const area = document.getElementById("printArea");
+    if (!area) return;
+    area.innerHTML = html;
+    const prevTitle = document.title;
+    if (docTitle) {
+      document.title = String(docTitle).replace(/[^\w\s\-().]/g, "").trim() || prevTitle;
+    }
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    setTimeout(() => {
+      window.print();
+      setTimeout(restore, 1500);
+    }, 280);
   },
 
   compressImage(file, maxDim = 480, targetKB = 35) {
@@ -378,9 +392,9 @@ window.EduSaaS = {
       const incoming = s.val() || {};
       this.data = {
         students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
-        attendance: {}, teacherAttendance: {}, feePayments: {}, enquiries: {}, expenses: {},
+        attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
         exams: {}, mcqTests: {}, results: {}, notices: {}, notifications: {}, materials: {},
-        homework: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {},
+        homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {},
         ...incoming
       };
       this.renderAll();

@@ -1,63 +1,276 @@
 /* =========================================================================
-   MODULE PACK 3: A4 PRINT STUDIO (BATCH STUDENT ID CARDS + CERTIFICATES)
+   MODULE PACK 3: A4 PRINT STUDIO (ID CARDS, ADMIT CARDS, REPORT CARDS,
+                  CERTIFICATES & BRANDED MARKETING POSTER MAKER)
    ========================================================================= */
 window.PrintStudioMod = {
-  subTab: "idcards", // idcards | certificates
+  subTab: "idcards", // idcards | admit | report | certificates | poster
   idBatch: "ALL",
+  idStudent: "ALL",
+  idTheme: "navy",
+  idSession: `${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(-2)}`,
+  admitBatch: "ALL",
+
+  ID_THEMES: {
+    navy: { name: "Classic Navy", primary: "#0f172a", accent: "#d97706", accentText: "#1e3a8a", soft: "#eff6ff" },
+    royal: { name: "Royal Academic Blue", primary: "#1e3a8a", accent: "#0284c7", accentText: "#1d4ed8", soft: "#eff6ff" },
+    emerald: { name: "Forest Emerald", primary: "#064e3b", accent: "#d97706", accentText: "#047857", soft: "#ecfdf5" },
+    crimson: { name: "Oxford Crimson", primary: "#7f1d1d", accent: "#b45309", accentText: "#991b1b", soft: "#fef2f2" }
+  },
+
+  buildPortraitIdCard(s, m, themeKey = "navy", sessionText = "", qrClass = "id-qr-slot") {
+    const th = this.ID_THEMES[themeKey] || this.ID_THEMES.navy;
+    const sess = sessionText || this.idSession;
+    const initial = EduSaaS.esc((s.name || "S").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "S");
+    const logo = m.logoUrl
+      ? `<img src="${EduSaaS.esc(m.logoUrl)}" referrerpolicy="no-referrer" alt="Logo" style="width:7.5mm;height:7.5mm;border-radius:1.8mm;object-fit:cover;background:#fff;padding:0.5mm;flex-shrink:0;" />`
+      : `<div style="width:7.5mm;height:7.5mm;border-radius:1.8mm;background:rgba(255,255,255,0.16);border:0.6px solid rgba(255,255,255,0.35);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:8.5px;flex-shrink:0;">${EduSaaS.esc((m.name || "YN").slice(0, 2).toUpperCase())}</div>`;
+
+    const photoBlock = s.photoUrl
+      ? `<img src="${EduSaaS.esc(s.photoUrl)}" referrerpolicy="no-referrer" alt="${EduSaaS.esc(s.name)}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
+      : `<div style="width:100%;height:100%;background:${th.soft};color:${th.primary};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;letter-spacing:0.03em;">${initial}</div>`;
+
+    const rows = [
+      ["Batch", s.batch || "—"],
+      ["Course", s.course || "—"],
+      ...(s.father ? [["Father", s.father]] : []),
+      ["Mobile", s.mobile || "—"]
+    ];
+
+    return `
+      <div style="width:58mm;height:88mm;border:0.9px solid #cbd5e1;border-radius:3.5mm;overflow:hidden;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;font-family:'Plus Jakarta Sans','Noto Sans Devanagari',sans-serif;page-break-inside:avoid;break-inside:avoid;box-shadow:0 1px 3px rgba(15,23,42,0.06);">
+        <div>
+          <div style="background:${th.primary};color:#ffffff;padding:2.3mm 2.8mm 6.2mm;border-bottom:2px solid ${th.accent};position:relative;">
+            <div style="width:9mm;height:1.2mm;border-radius:2mm;background:rgba(255,255,255,0.28);margin:0 auto 2mm;"></div>
+            <div style="display:flex;align-items:center;gap:2mm;">
+              ${logo}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <div style="font-size:8.6px;font-weight:800;letter-spacing:0.02em;text-transform:uppercase;line-height:1.18;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">${EduSaaS.esc(m.name || "Coaching Institute")}</div>
+                ${m.city ? `<div style="font-size:6.3px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0.4mm;">${EduSaaS.esc(m.city)}</div>` : ""}
+              </div>
+            </div>
+          </div>
+
+          <div style="width:19.5mm;height:22.5mm;margin:-4.8mm auto 1.6mm;border-radius:2.4mm;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.18);overflow:hidden;background:#f8fafc;position:relative;z-index:2;">
+            ${photoBlock}
+          </div>
+
+          <div style="text-align:center;padding:0 2.8mm;">
+            <div style="font-size:10px;font-weight:800;color:#0f172a;text-transform:uppercase;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${EduSaaS.esc(s.name)}</div>
+            <div style="font-size:7px;font-weight:700;color:${th.accentText};letter-spacing:0.07em;margin-top:0.6mm;font-variant-numeric:tabular-nums;">STUDENT ID · ROLL #${EduSaaS.esc(s.admNo)}</div>
+          </div>
+
+          <div style="margin:2mm 2.8mm 0;padding:1.8mm 2.2mm;background:#f8fafc;border:0.7px solid #e2e8f0;border-radius:2mm;font-size:7.3px;line-height:1.48;font-variant-numeric:tabular-nums;">
+            ${rows.map(([k, v], idx) => `
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:2mm;${idx < rows.length - 1 ? 'border-bottom:0.5px dashed #e2e8f0;padding-bottom:0.6mm;margin-bottom:0.6mm;' : ''}">
+                <span style="color:#64748b;font-weight:600;flex-shrink:0;">${k}</span>
+                <span style="color:#0f172a;font-weight:700;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${EduSaaS.esc(v)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:1.2mm 2.8mm 1.8mm;gap:2mm;">
+            <div class="${qrClass}" data-qr="STU:${EduSaaS.esc(s.id)}|ROLL:${EduSaaS.esc(s.admNo)}" style="width:11.8mm;height:11.8mm;padding:0.8mm;background:#ffffff;border:0.6px solid #cbd5e1;border-radius:1.4mm;display:flex;align-items:center;justify-content:center;flex-shrink:0;"></div>
+            <div style="flex:1;text-align:right;">
+              <div style="font-size:6.2px;color:#64748b;margin-bottom:4.2mm;font-variant-numeric:tabular-nums;">Valid: ${EduSaaS.esc(sess)}</div>
+              <div style="border-top:0.7px solid #334155;padding-top:0.7mm;font-size:6.4px;font-weight:700;color:#0f172a;display:inline-block;min-width:24mm;text-align:center;">Director Signature</div>
+            </div>
+          </div>
+          <div style="background:${th.primary};color:#ffffff;text-align:center;font-size:6.3px;font-weight:700;letter-spacing:0.06em;padding:1.3mm 2mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;">
+            ${m.mobile ? `HELPLINE: ${EduSaaS.esc(m.mobile)}` : "IDENTITY CARD"} · ${EduSaaS.esc(sess)}
+          </div>
+        </div>
+      </div>
+    `;
+  },
 
   printBatchIdCards() {
     if (!EduSaaS.hasFeature("id_card_studio")) {
       return EduSaaS.toast("A4 Student ID Cards Basic/Growth/Pro Plan me available hai!");
     }
     const m = EduSaaS.tenantMeta;
-    const stus = Object.values(EduSaaS.data.students || {})
+    let stus = Object.values(EduSaaS.data.students || {})
       .filter(s => s.status === "Active" && (this.idBatch === "ALL" || s.batch === this.idBatch))
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    if (this.idStudent !== "ALL") {
+      stus = stus.filter(s => s.id === this.idStudent);
+    }
+    if (!stus.length) return EduSaaS.toast("Koi active student nahi mila");
+
+    const sessionVal = (document.getElementById("idSessionInput")?.value || this.idSession).trim() || this.idSession;
+    this.idSession = sessionVal;
+
+    // Paginate cleanly: 9 Portrait CR80 cards (3x3) per A4 sheet
+    const pagesHtml = [];
+    for (let i = 0; i < stus.length; i += 9) {
+      const chunk = stus.slice(i, i + 9);
+      pagesHtml.push(`
+        <div class="a4-page-break" style="display:grid;grid-template-columns:repeat(3,58mm);justify-content:center;gap:5.5mm;padding:2mm 0;box-sizing:border-box;">
+          ${chunk.map(s => this.buildPortraitIdCard(s, m, this.idTheme, sessionVal, "id-qr-slot")).join("")}
+        </div>
+      `);
+    }
+
+    const label = this.idStudent !== "ALL"
+      ? `ID-Card-${stus[0].name}`
+      : `ID-Cards-${this.idBatch === "ALL" ? "All-Batches" : this.idBatch}`;
+
+    EduSaaS.printA4(pagesHtml.join(""), label);
+
+    setTimeout(() => {
+      document.querySelectorAll("#printArea .id-qr-slot").forEach(el => {
+        el.innerHTML = "";
+        new QRCode(el, { text: el.dataset.qr, width: 38, height: 38, correctLevel: QRCode.CorrectLevel.M });
+      });
+    }, 80);
+  },
+
+  printAdmitCards() {
+    const m = EduSaaS.tenantMeta;
+    const examTitle = (document.getElementById("acExamTitle")?.value || "Mega Scholarship / Board Mock Test").trim();
+    const examDate = document.getElementById("acExamDate")?.value || EduSaaS.today();
+    const examTime = (document.getElementById("acExamTime")?.value || "10:00 AM — 01:00 PM").trim();
+    const center = (document.getElementById("acCenter")?.value || m.city || "Main Coaching Campus").trim();
+
+    const stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.status === "Active" && (this.admitBatch === "ALL" || s.batch === this.admitBatch))
       .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
     if (!stus.length) return EduSaaS.toast("Koi active student nahi mila");
 
-    const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:28px;height:28px;border-radius:6px;object-fit:cover;"/>` : "";
-    const cardsHtml = stus.map(s => {
+    const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #cbd5e1;"/>` : "";
+    const ticketsHtml = stus.map(s => {
       const initial = EduSaaS.esc((s.name || "S").trim()[0].toUpperCase());
-      const photoBlock = s.photoUrl
-        ? `<img src="${EduSaaS.esc(s.photoUrl)}" style="width:46px;height:52px;border-radius:6px;object-fit:cover;border:1px solid #cbd5e1;" />`
-        : `<div style="width:46px;height:52px;border-radius:6px;border:1px solid #cbd5e1;background:#eff6ff;color:#1a56db;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;">${initial}</div>`;
+      const photo = s.photoUrl
+        ? `<img src="${EduSaaS.esc(s.photoUrl)}" style="width:68px;height:78px;border-radius:8px;object-fit:cover;border:1.5px solid #cbd5e1;" />`
+        : `<div style="width:68px;height:78px;border-radius:8px;border:1.5px solid #cbd5e1;background:#eff6ff;color:#1e3a8a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;">${initial}</div>`;
+
       return `
-        <div style="border:1.5px solid #1e3a8a;border-radius:10px;padding:10px;background:#fff;display:flex;flex-direction:column;justify-content:space-between;height:56mm;box-sizing:border-box;">
-          <div style="display:flex;align-items:center;gap:7px;border-bottom:1.5px solid #1a56db;padding-bottom:5px;">
-            ${logo}
-            <div style="min-width:0;">
-              <div style="font-size:11px;font-weight:800;color:#0f172a;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${EduSaaS.esc(m.name)}</div>
-              <div style="font-size:8.5px;color:#475569;">${EduSaaS.esc(m.city || '')} • ${EduSaaS.esc(m.mobile || '')}</div>
+        <div style="border:2px solid #0f172a;border-radius:10px;padding:14px 16px;margin-bottom:14px;page-break-inside:avoid;font-family:Inter,sans-serif;background:#fff;">
+          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1a56db;padding-bottom:8px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${logo}
+              <div>
+                <div style="font-size:16px;font-weight:800;text-transform:uppercase;color:#0f172a;">${EduSaaS.esc(m.name)}</div>
+                <div style="font-size:11px;color:#475569;">${EduSaaS.esc(m.city || '')} ${m.mobile ? '• Mob: ' + EduSaaS.esc(m.mobile) : ''}</div>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="background:#0f172a;color:#fff;padding:3px 10px;border-radius:5px;font-size:11px;font-weight:800;display:inline-block;">ADMIT CARD</div>
+              <div style="font-size:11px;margin-top:3px;font-weight:700;color:#1a56db;">Roll No: ${EduSaaS.esc(s.admNo)}</div>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;margin:6px 0;">
-            ${photoBlock}
-            <div style="font-size:9.5px;line-height:1.45;flex:1;min-width:0;">
-              <div style="font-weight:800;font-size:10.5px;color:#1a56db;">${EduSaaS.esc(s.name)}</div>
-              <div><b>Roll:</b> ${EduSaaS.esc(s.admNo)}</div>
-              <div><b>Batch:</b> ${EduSaaS.esc(s.batch)}</div>
-              <div><b>Mob:</b> ${EduSaaS.esc(s.mobile)}</div>
+          <div style="display:flex;gap:14px;align-items:flex-start;">
+            ${photo}
+            <div style="flex:1;font-size:12px;line-height:1.65;">
+              <div><b>Exam:</b> ${EduSaaS.esc(examTitle)}</div>
+              <div><b>Student Name:</b> ${EduSaaS.esc(s.name)} ${s.father ? ` &nbsp;|&nbsp; <b>Father:</b> ${EduSaaS.esc(s.father)}` : ''}</div>
+              <div><b>Course / Batch:</b> ${EduSaaS.esc(s.course || '')} (${EduSaaS.esc(s.batch || '')})</div>
+              <div><b>Exam Date & Time:</b> ${EduSaaS.formatDMY(examDate)} • ${EduSaaS.esc(examTime)}</div>
+              <div><b>Exam Center:</b> ${EduSaaS.esc(center)}</div>
             </div>
-            <div class="id-qr-slot" data-qr="STU:${EduSaaS.esc(s.id)}|ROLL:${EduSaaS.esc(s.admNo)}"></div>
+            <div class="admit-qr-slot" data-qr="ADMIT:${EduSaaS.esc(s.admNo)}|${EduSaaS.esc(examTitle)}"></div>
           </div>
-          <div style="background:#0f172a;color:#fff;font-size:8px;text-align:center;padding:2px;border-radius:4px;font-weight:700;">
-            STUDENT IDENTITY CARD • VALID ${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(-2)}
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:10.5px;color:#334155;">
+            <span>Note: Report 15 minutes before exam with this Admit Card & Blue/Black Ball Pen.</span>
+            <span style="border-top:1px solid #0f172a;padding-top:3px;font-weight:700;">Controller of Exams</span>
           </div>
         </div>
       `;
     }).join("");
 
-    EduSaaS.printA4(`
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8mm;font-family:Inter,sans-serif;">
-        ${cardsHtml}
-      </div>
-    `);
-
+    EduSaaS.printA4(`<div>${ticketsHtml}</div>`);
     setTimeout(() => {
-      document.querySelectorAll(".id-qr-slot").forEach(el => {
-        new QRCode(el, { text: el.dataset.qr, width: 46, height: 46 });
+      document.querySelectorAll(".admit-qr-slot").forEach(el => {
+        new QRCode(el, { text: el.dataset.qr, width: 64, height: 64 });
       });
     }, 80);
+  },
+
+  printProgressReport(stuId, remarks) {
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return EduSaaS.toast("Student select karein");
+    const m = EduSaaS.tenantMeta;
+
+    // Attendance summary across all recorded dates
+    let attTotal = 0, attPresent = 0;
+    Object.values(EduSaaS.data.attendance || {}).forEach(dayMap => {
+      const bMap = (dayMap || {})[s.batch] || {};
+      if (bMap[s.id]) {
+        attTotal++;
+        if (bMap[s.id] === "Present" || bMap[s.id] === "Late") attPresent++;
+      }
+    });
+    const attPct = attTotal ? Math.round((attPresent / attTotal) * 100) : 0;
+
+    // Exam results matching student
+    const results = Object.values(EduSaaS.data.results || {}).filter(r => r.studentId === s.id || String(r.rollNo) === String(s.admNo));
+    const netFee = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
+    const dueFee = Math.max(0, netFee - Number(s.paidFee || 0));
+    const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1;"/>` : "";
+
+    EduSaaS.printA4(`
+      <div style="border:2px solid #0f172a;padding:22px;font-family:Inter,sans-serif;min-height:920px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2.5px solid #1a56db;padding-bottom:12px;margin-bottom:16px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              ${logo}
+              <div>
+                <h1 style="margin:0;font-size:21px;text-transform:uppercase;color:#0f172a;">${EduSaaS.esc(m.name)}</h1>
+                <div style="font-size:12px;color:#475569;">${EduSaaS.esc(m.city || '')} ${m.mobile ? '• Mob: ' + EduSaaS.esc(m.mobile) : ''}</div>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:800;color:#1a56db;font-size:15px;">STUDENT PROGRESS REPORT</div>
+              <div style="font-size:11.5px;color:#475569;">Generated: ${EduSaaS.formatDMY(EduSaaS.today())}</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:12.5px;margin-bottom:16px;">
+            <div><b>Student Name:</b> ${EduSaaS.esc(s.name)}</div>
+            <div><b>Serial Roll No:</b> ${EduSaaS.esc(s.admNo)}</div>
+            <div><b>Father Name:</b> ${EduSaaS.esc(s.father || '—')}</div>
+            <div><b>Course / Batch:</b> ${EduSaaS.esc(s.course || '')} (${EduSaaS.esc(s.batch || '')})</div>
+            <div><b>Attendance Summary:</b> ${attPresent}/${attTotal} Days (<b>${attPct}%</b>)</div>
+            <div><b>Fee Status:</b> Paid ₹${s.paidFee || 0} / ₹${netFee} ${dueFee > 0 ? `<b style="color:#dc2626;">(Due ₹${dueFee})</b>` : `<b style="color:#059669;">(Cleared)</b>`}</div>
+          </div>
+
+          <h3 style="font-size:14px;margin:0 0 8px;color:#0f172a;">Test &amp; Examination Performance</h3>
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:18px;">
+            <tr style="background:#f1f5f9;">
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Exam / Test Title</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:center;">Date</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:center;">Marks</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:center;">Percentage</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:center;">Rank / Grade</th>
+            </tr>
+            ${results.length ? results.map(r => {
+              const score = Number(r.obtained ?? r.marks ?? r.score ?? 0);
+              const maxM = Number(r.total ?? r.maxMarks ?? 100);
+              const p = maxM ? Math.round((score / maxM) * 100) : 0;
+              return `<tr>
+                <td style="border:1px solid #cbd5e1;padding:8px;"><b>${EduSaaS.esc(r.examTitle || r.title || 'Coaching Test')}</b></td>
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${EduSaaS.formatDMY(r.date || '')}</td>
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${score} / ${maxM}</td>
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;"><b>${p}%</b></td>
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${EduSaaS.esc(r.rank ? 'Rank #' + r.rank : (p >= 75 ? 'A+' : p >= 60 ? 'A' : p >= 45 ? 'B' : 'Needs Effort'))}</td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="5" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">No exam marks recorded yet — Attendance &amp; Fee progress shown above.</td></tr>`}
+          </table>
+
+          <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:13px;">
+            <b>Faculty / Director Remarks (PTM):</b>
+            <div style="margin-top:6px;color:#1e293b;">${EduSaaS.esc(remarks || "Regular class attendance aur daily revision se performance aur behtar hogi.")}</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;margin-top:46px;font-size:12px;">
+          <div style="border-top:1px solid #0f172a;padding-top:5px;width:150px;text-align:center;">Parent Signature</div>
+          <div style="border-top:1px solid #0f172a;padding-top:5px;width:150px;text-align:center;">Class Teacher</div>
+          <div style="border-top:1px solid #0f172a;padding-top:5px;width:160px;text-align:center;font-weight:700;">Director Signature</div>
+        </div>
+      </div>
+    `);
   },
 
   printCertificate(stuId, awardTitle) {
@@ -92,6 +305,56 @@ window.PrintStudioMod = {
       const box = document.getElementById("certQrDiv");
       if (box) new QRCode(box, { text: `CERT:${s.admNo}|${m.name}`, width: 68, height: 68 });
     }, 60);
+  },
+
+  printMarketingPoster() {
+    const m = EduSaaS.tenantMeta;
+    const badge = (document.getElementById("psBadge")?.value || "ADMISSIONS OPEN • NEW BATCH").trim();
+    const headline = (document.getElementById("psHeadline")?.value || "Class 10th & 12th Board + Competitive Batches").trim();
+    const sub = (document.getElementById("psSub")?.value || "Limited Seats • 3 Days Free Demo Classes • Daily OMR & Doubt Support").trim();
+    const highlights = (document.getElementById("psPoints")?.value || "Experienced Faculty & Printed Notes\nWeekly OMR & Online CBT Tests\nQR Attendance & Parent WhatsApp Alerts").split("\n").filter(Boolean);
+    const admUrl = `${location.origin}/admission?t=${encodeURIComponent(EduSaaS.session.tenantId)}`;
+    const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:74px;height:74px;border-radius:14px;object-fit:cover;background:#fff;padding:4px;"/>` : "";
+
+    EduSaaS.printA4(`
+      <div style="background:#0f172a;color:#ffffff;padding:34px;border-radius:18px;font-family:Inter,sans-serif;min-height:920px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div style="display:flex;align-items:center;gap:16px;border-bottom:1px solid rgba(255,255,255,0.16);padding-bottom:18px;margin-bottom:26px;">
+            ${logo}
+            <div>
+              <div style="font-size:28px;font-weight:900;letter-spacing:-0.02em;text-transform:uppercase;">${EduSaaS.esc(m.name)}</div>
+              <div style="font-size:14px;color:#cbd5e1;margin-top:2px;">${EduSaaS.esc(m.city || '')}</div>
+            </div>
+          </div>
+
+          <div style="display:inline-block;background:#f59e0b;color:#0f172a;font-weight:800;font-size:13px;padding:7px 16px;border-radius:6px;letter-spacing:0.06em;margin-bottom:18px;">
+            ${EduSaaS.esc(badge)}
+          </div>
+
+          <h1 style="font-size:38px;line-height:1.15;font-weight:900;margin:0 0 14px;color:#ffffff;">${EduSaaS.esc(headline)}</h1>
+          <p style="font-size:17px;color:#cbd5e1;line-height:1.55;margin-bottom:28px;">${EduSaaS.esc(sub)}</p>
+
+          <div style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:20px 22px;">
+            <div style="font-size:13px;font-weight:700;color:#93c5fd;margin-bottom:12px;text-transform:uppercase;letter-spacing:0.08em;">Key Highlights</div>
+            ${highlights.map(pt => `<div style="font-size:16px;font-weight:600;padding:7px 0;border-bottom:1px dashed rgba(255,255,255,0.14);">✓ &nbsp;${EduSaaS.esc(pt)}</div>`).join("")}
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px 22px;margin-top:28px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#1d4ed8;text-transform:uppercase;">Call / WhatsApp for Free Demo</div>
+            <div style="font-size:26px;font-weight:900;margin:3px 0;">${EduSaaS.esc(m.mobile || 'Contact Office')}</div>
+            <div style="font-size:12px;color:#475569;">Scan QR code for instant Online Admission Enquiry</div>
+          </div>
+          <div id="posterQrDiv" style="padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;"></div>
+        </div>
+      </div>
+    `);
+
+    setTimeout(() => {
+      const box = document.getElementById("posterQrDiv");
+      if (box) new QRCode(box, { text: admUrl, width: 92, height: 92 });
+    }, 80);
   }
 };
 
@@ -108,28 +371,112 @@ EduSaaS.registerModule({
       .filter(s => s.status === "Active")
       .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
     const certUnlocked = app.hasFeature("topper_certificates");
+    const t = PrintStudioMod.subTab;
+    const filteredIdStus = stus.filter(s => PrintStudioMod.idBatch === "ALL" || s.batch === PrintStudioMod.idBatch);
+    if (PrintStudioMod.idStudent !== "ALL" && !filteredIdStus.some(s => s.id === PrintStudioMod.idStudent)) {
+      PrintStudioMod.idStudent = "ALL";
+    }
+    const previewStu = (PrintStudioMod.idStudent !== "ALL"
+      ? filteredIdStus.find(s => s.id === PrintStudioMod.idStudent)
+      : filteredIdStus[0]) || {
+      id: "DEMO", admNo: "1", name: "Aarav Sharma", batch: batches[0]?.name || "Morning Batch",
+      course: Object.values(app.data.courses || {})[0]?.name || "Class 12th Board", father: "Rajesh Sharma", mobile: "9876543210"
+    };
+    const printCount = PrintStudioMod.idStudent !== "ALL" ? 1 : filteredIdStus.length;
+    const sheetCount = Math.max(1, Math.ceil(printCount / 9));
 
     el.innerHTML = `<div class="card">
       <div class="card-header">
-        <div class="card-title">A4 Print Studio (ID Cards & Certificates)</div>
+        <div class="card-title">A4 Print Studio (Portrait ID Cards, Admit Cards, Report Cards &amp; Posters)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn ${PrintStudioMod.subTab === 'idcards' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='idcards';app.renderAll()">1. Batch ID Cards</button>
-          <button class="btn ${PrintStudioMod.subTab === 'certificates' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='certificates';app.renderAll()">2. A4 Certificates ${certUnlocked ? '' : '(PRO)'}</button>
+          <button class="btn ${t === 'idcards' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='idcards';EduSaaS.renderAll()">1. Portrait ID Cards</button>
+          <button class="btn ${t === 'admit' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='admit';EduSaaS.renderAll()">2. Admit Cards</button>
+          <button class="btn ${t === 'report' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='report';EduSaaS.renderAll()">3. Report Card</button>
+          <button class="btn ${t === 'certificates' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='certificates';EduSaaS.renderAll()">4. Certificates ${certUnlocked ? '' : '(PRO)'}</button>
+          <button class="btn ${t === 'poster' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='poster';EduSaaS.renderAll()">5. Marketing Poster</button>
         </div>
       </div>
 
-      ${PrintStudioMod.subTab === "idcards" ? `
-        <div class="toolbar">
-          <select onchange="PrintStudioMod.idBatch=this.value">
-            <option value="ALL" ${PrintStudioMod.idBatch === 'ALL' ? 'selected' : ''}>All Active Batches</option>
-            ${batches.map(b => `<option value="${app.esc(b.name)}" ${PrintStudioMod.idBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
-          </select>
-          <button class="btn btn-primary" onclick="PrintStudioMod.printBatchIdCards()">
-            <span class="material-icons-round">print</span> Generate & Print A4 ID Cards
-          </button>
+      ${t === "idcards" ? `
+        <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(240px,0.85fr);gap:20px;align-items:start;" class="grid-2">
+          <div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Target Batch</label>
+                <select onchange="PrintStudioMod.idBatch=this.value;PrintStudioMod.idStudent='ALL';EduSaaS.renderAll()">
+                  <option value="ALL" ${PrintStudioMod.idBatch === 'ALL' ? 'selected' : ''}>All Active Batches (${stus.length})</option>
+                  ${batches.map(b => {
+                    const cnt = stus.filter(s => s.batch === b.name).length;
+                    return `<option value="${app.esc(b.name)}" ${PrintStudioMod.idBatch === b.name ? 'selected' : ''}>${app.esc(b.name)} (${cnt})</option>`;
+                  }).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Student Selection</label>
+                <select onchange="PrintStudioMod.idStudent=this.value;EduSaaS.renderAll()">
+                  <option value="ALL" ${PrintStudioMod.idStudent === 'ALL' ? 'selected' : ''}>All Students in Batch (${filteredIdStus.length})</option>
+                  ${filteredIdStus.map(s => `<option value="${app.esc(s.id)}" ${PrintStudioMod.idStudent === s.id ? 'selected' : ''}>Roll ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>ID Card Color Theme</label>
+                <select onchange="PrintStudioMod.idTheme=this.value;EduSaaS.renderAll()">
+                  ${Object.entries(PrintStudioMod.ID_THEMES).map(([k, v]) => `<option value="${k}" ${PrintStudioMod.idTheme === k ? 'selected' : ''}>${v.name}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Academic Session / Validity</label>
+                <input class="input" id="idSessionInput" value="${app.esc(PrintStudioMod.idSession)}" onchange="PrintStudioMod.idSession=this.value.trim()||PrintStudioMod.idSession;EduSaaS.renderAll()" placeholder="2026-27" />
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;">
+              <button class="btn btn-primary" onclick="PrintStudioMod.printBatchIdCards()">
+                <span class="material-icons-round">print</span> Print / Save A4 Portrait ID Cards
+              </button>
+              <span style="font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;">
+                ${printCount} Card${printCount === 1 ? "" : "s"} · ${sheetCount} A4 Sheet${sheetCount === 1 ? "" : "s"} (9 Portrait Cards / Page)
+              </span>
+            </div>
+
+            <p style="font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.6;">
+              Standard vertical CR80 Portrait layout (58mm × 88mm) — lanyard punch mark, Institute Logo, Student Photo / Initials, Serial Roll Number, Batch, Course, Helpline, Director Signature aur scannable QR Attendance code ke saath. Print dialog me <b>Save as PDF</b> chun kar direct PDF download karein.
+            </p>
+          </div>
+
+          <div style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;align-items:center;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:10px;text-align:center;">
+              Live Portrait Preview ${filteredIdStus.length ? `· Roll #${app.esc(previewStu.admNo)}` : "· Sample Student"}
+            </div>
+            <div id="liveIdCardPreviewHost" style="display:flex;justify-content:center;">
+              ${PrintStudioMod.buildPortraitIdCard(previewStu, app.tenantMeta, PrintStudioMod.idTheme, PrintStudioMod.idSession, "preview-id-qr")}
+            </div>
+          </div>
         </div>
-        <p style="font-size:12.5px;color:var(--muted);">Har ID card par Student Photo (ya Initial Avatar), Serial Roll Number, Institute Logo aur QR Attendance Code automatic print hoga.</p>
-      ` : !certUnlocked ? `
+
+      ` : t === "admit" ? `
+        <div class="form-grid">
+          <div class="form-group"><label>Target Batch</label>
+            <select onchange="PrintStudioMod.admitBatch=this.value">
+              <option value="ALL" ${PrintStudioMod.admitBatch === 'ALL' ? 'selected' : ''}>All Active Batches</option>
+              ${batches.map(b => `<option value="${app.esc(b.name)}" ${PrintStudioMod.admitBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-group"><label>Exam Title *</label><input class="input" id="acExamTitle" value="Monthly OMR Assessment Test" /></div>
+          <div class="form-group"><label>Exam Date</label><input type="date" class="input" id="acExamDate" value="${app.today()}" /></div>
+          <div class="form-group"><label>Timing</label><input class="input" id="acExamTime" value="10:00 AM — 01:00 PM" /></div>
+          <div class="form-group full"><label>Exam Center / Venue</label><input class="input" id="acCenter" value="${app.esc(app.tenantMeta.city || 'Main Coaching Campus')}" /></div>
+        </div>
+        <button class="btn btn-primary" onclick="PrintStudioMod.printAdmitCards()"><span class="material-icons-round">print</span> Generate & Print Batch Admit Cards</button>
+
+      ` : t === "report" ? `
+        <div class="form-grid">
+          <div class="form-group"><label>Select Student</label><select id="repStu">${stus.map(s => `<option value="${app.esc(s.id)}">Roll ${app.esc(s.admNo)} — ${app.esc(s.name)} (${app.esc(s.batch)})</option>`).join("") || '<option value="">No active students</option>'}</select></div>
+          <div class="form-group"><label>Teacher / PTM Remarks</label><input class="input" id="repRemarks" value="Good progress. Keep practicing daily mock tests." /></div>
+        </div>
+        <button class="btn btn-primary" onclick="PrintStudioMod.printProgressReport(document.getElementById('repStu').value, document.getElementById('repRemarks').value)"><span class="material-icons-round">print</span> Print A4 Progress Report Card</button>
+
+      ` : t === "certificates" ? (!certUnlocked ? `
         <div class="locked-box">
           <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">lock</span></div>
           <h3 style="font-size:16px;font-weight:800;margin-bottom:6px;">A4 Topper Certificates — Pro Plan</h3>
@@ -142,7 +489,27 @@ EduSaaS.registerModule({
           <div class="form-group"><label>Award / Course Title</label><input class="input" id="certAward" value="Weekly Mock Test — Rank #1 Topper" /></div>
         </div>
         <button class="btn btn-primary" onclick="PrintStudioMod.printCertificate(document.getElementById('certStu').value, document.getElementById('certAward').value)">Print A4 Certificate</button>
+
+      `) : `
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">New Batch, Admissions Open ya Topper Result ka branded A4 poster (aapke Logo + Online Admission QR Code ke saath) 1-click me PDF/Print karein aur WhatsApp par share karein.</p>
+        <div class="form-grid">
+          <div class="form-group"><label>Top Tagline</label><input class="input" id="psBadge" value="ADMISSIONS OPEN • NEW BATCH" /></div>
+          <div class="form-group"><label>Main Headline</label><input class="input" id="psHeadline" value="Class 10th, 12th Board &amp; Competitive Batches" /></div>
+          <div class="form-group full"><label>Sub-headline</label><input class="input" id="psSub" value="3 Days Free Demo Classes • Daily OMR Practice • Dedicated Student App" /></div>
+          <div class="form-group full"><label>Key Highlights (One per line)</label><textarea id="psPoints" rows="3">Experienced Faculty &amp; Chapter-wise Notes
+Weekly OMR &amp; Online CBT Tests with Rank List
+QR Attendance &amp; Instant Parent WhatsApp Alerts</textarea></div>
+        </div>
+        <button class="btn btn-primary" onclick="PrintStudioMod.printMarketingPoster()"><span class="material-icons-round">campaign</span> Print / Save Branded Poster PDF</button>
       `}
     </div>`;
+
+    if (t === "idcards" && typeof QRCode !== "undefined") {
+      const qrBox = el.querySelector(".preview-id-qr");
+      if (qrBox && qrBox.dataset.qr) {
+        qrBox.innerHTML = "";
+        new QRCode(qrBox, { text: qrBox.dataset.qr, width: 38, height: 38, correctLevel: QRCode.CorrectLevel.M });
+      }
+    }
   }
 });

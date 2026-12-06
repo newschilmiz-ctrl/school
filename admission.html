@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Admission &amp; Enquiry Form — You Nex</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --ink: #0b0d12;
+      --secondary: #374151;
+      --muted: #64748b;
+      --border: #e5e7eb;
+      --border-strong: #d1d5db;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --success: #047857;
+      --danger: #b91c1c;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3 { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .brand-link img { height: 34px; width: auto; object-fit: contain; display: block; }
+    .header-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 16px 48px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 10px 30px -18px rgba(11, 13, 18, 0.1);
+    }
+    .inst-head {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .inst-logo {
+      width: 60px;
+      height: 60px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #eff6ff;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 22px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .inst-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .inst-kicker {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 3px;
+    }
+    .inst-name {
+      font-size: clamp(1.3rem, 2.5vw, 1.65rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .inst-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    label { font-size: 13px; font-weight: 600; color: var(--secondary); }
+    input, select, textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 14.5px;
+      color: var(--ink);
+      background: var(--surface);
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 11px 22px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color 0.16s ease, transform 0.14s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-accent { background: var(--accent); color: #ffffff; width: 100%; }
+    .btn-accent:hover { background: var(--accent-hover); }
+    .btn-accent:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border-strong); }
+    .btn-outline:hover { border-color: var(--ink); background: var(--bg); }
+    .btn-wa { background: var(--success); color: #ffffff; }
+    .err-box {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: var(--danger);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .success-box {
+      text-align: center;
+      padding: 14px 4px;
+    }
+    .success-ref {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      color: var(--accent);
+      font-weight: 600;
+      margin: 10px 0 16px;
+    }
+    footer {
+      text-align: center;
+      padding: 16px 20px;
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    @media (max-width: 640px) {
+      .card { padding: 22px 18px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .inst-head { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a href="/" class="brand-link" aria-label="You Nex">
+        <img
+          src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+          alt="You Nex"
+          referrerpolicy="no-referrer"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
+        />
+        <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:18px;">You Nex</span>
+      </a>
+      <span class="header-meta" id="headerTenantCode">ONLINE ADMISSION</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <div class="card" id="loadingView">
+        <h2 style="font-size:18px;">Loading Institute Form...</h2>
+        <p style="font-size:13.5px;color:var(--muted);margin-top:6px;">Please wait while we fetch coaching details and available courses.</p>
+      </div>
+
+      <div class="card" id="lookupView" style="display:none;">
+        <h1 style="font-size:22px;margin-bottom:6px;">Open Institute Admission Form</h1>
+        <p style="font-size:14px;color:var(--muted);margin-bottom:18px;">Coaching ka Tenant ID (jaise TEN-1001) enter karein ya coaching dwara diya gaya direct QR link kholein.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input id="manualTenantInput" placeholder="Enter Tenant ID (e.g. TEN-1001)" style="flex:1;min-width:200px;" />
+          <button type="button" class="btn btn-accent" style="width:auto;" onclick="openByTenant()">Continue</button>
+        </div>
+        <div id="lookupErr" class="err-box"></div>
+      </div>
+
+      <div class="card" id="formView" style="display:none;">
+        <div class="inst-head">
+          <div class="inst-logo" id="instLogoBox">YN</div>
+          <div>
+            <div class="inst-kicker">Online Admission &amp; Free Demo Class Enquiry</div>
+            <h1 class="inst-name" id="instName">Coaching Institute</h1>
+            <div class="inst-sub" id="instMeta"></div>
+          </div>
+        </div>
+
+        <form id="admForm" onsubmit="submitOnlineEnquiry(event)">
+          <div class="form-grid">
+            <div class="field">
+              <label for="fName">Student Full Name *</label>
+              <input id="fName" required placeholder="e.g. Rahul Kumar" autocomplete="name" />
+            </div>
+            <div class="field">
+              <label for="fMobile">Student Mobile / WhatsApp *</label>
+              <input id="fMobile" required type="tel" placeholder="10-digit mobile number" autocomplete="tel" />
+            </div>
+            <div class="field">
+              <label for="fFather">Father's Name</label>
+              <input id="fFather" placeholder="Father / Guardian name" />
+            </div>
+            <div class="field">
+              <label for="fParentMob">Parent Mobile (Optional)</label>
+              <input id="fParentMob" type="tel" placeholder="Parent WhatsApp number" />
+            </div>
+            <div class="field">
+              <label for="fCourse">Interested Course / Class *</label>
+              <select id="fCourse" required></select>
+            </div>
+            <div class="field">
+              <label for="fTiming">Preferred Batch Timing</label>
+              <select id="fTiming">
+                <option value="Morning Batch">Morning Batch</option>
+                <option value="Afternoon Batch">Afternoon Batch</option>
+                <option value="Evening Batch">Evening Batch</option>
+                <option value="Any Convenient Timing">Any Convenient Timing</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label for="fNote">Message / School Name / Questions (Optional)</label>
+              <textarea id="fNote" placeholder="e.g. Class 12th Science — Want 3 days free demo class"></textarea>
+            </div>
+          </div>
+          <div style="margin-top:20px;">
+            <button type="submit" class="btn btn-accent" id="submitBtn">Submit Admission Enquiry</button>
+          </div>
+          <div id="formErr" class="err-box"></div>
+        </form>
+      </div>
+
+      <div class="card" id="successView" style="display:none;">
+        <div class="success-box">
+          <h2 style="font-size:24px;color:var(--success);margin-bottom:8px;">Enquiry Submitted Successfully</h2>
+          <p style="font-size:14.5px;color:var(--secondary);max-width:46ch;margin:0 auto;">
+            Thank you! Aapki admission enquiry <b id="succInstName"></b> ke office me live receive ho gayi hai. Counselor jaldi hi aapse sampark karenge.
+          </p>
+          <div class="success-ref" id="succRef"></div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <a id="succWaBtn" class="btn btn-wa" target="_blank" rel="noopener" style="display:none;">Chat on WhatsApp</a>
+            <button type="button" class="btn btn-outline" onclick="location.reload()">Submit Another Form</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    Powered by You Nex — Learn · Practice · Grow
+  </footer>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
+      authDomain: "coinapp-aba24.firebaseapp.com",
+      databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
+      projectId: "coinapp-aba24",
+      storageBucket: "coinapp-aba24.firebasestorage.app",
+      messagingSenderId: "888352378463",
+      appId: "1:888352378463:web:5370580834c4f9023555ea"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let activeTenantId = "";
+    let activeMeta = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m]));
+    }
+
+    function openByTenant() {
+      const tid = (document.getElementById("manualTenantInput").value || "").trim().toUpperCase();
+      if (!tid) return;
+      location.search = "?t=" + encodeURIComponent(tid);
+    }
+
+    async function loadInstitute(tid) {
+      const loading = document.getElementById("loadingView");
+      const lookup = document.getElementById("lookupView");
+      const formView = document.getElementById("formView");
+
+      if (!tid) {
+        loading.style.display = "none";
+        lookup.style.display = "block";
+        return;
+      }
+
+      try {
+        const snap = await db.ref(`edusaas_v1/coachings/${tid}`).once("value");
+        const meta = snap.val();
+        if (!meta) {
+          loading.style.display = "none";
+          lookup.style.display = "block";
+          const err = document.getElementById("lookupErr");
+          err.textContent = `Institute code "${tid}" nahi mila. Sahi Tenant ID dalein.`;
+          err.style.display = "block";
+          return;
+        }
+
+        activeTenantId = tid;
+        activeMeta = meta;
+        document.title = `Online Admission — ${meta.name || "You Nex"}`;
+        document.getElementById("headerTenantCode").textContent = tid;
+        document.getElementById("instName").textContent = meta.name || "Coaching Institute";
+        document.getElementById("instMeta").textContent = [meta.city, meta.mobile ? "Mob: " + meta.mobile : ""].filter(Boolean).join(" · ");
+
+        const logoBox = document.getElementById("instLogoBox");
+        if (meta.logoUrl) {
+          logoBox.innerHTML = `<img src="${esc(meta.logoUrl)}" alt="${esc(meta.name)}" referrerpolicy="no-referrer" />`;
+        } else {
+          logoBox.textContent = (meta.name || "YN").slice(0, 2).toUpperCase();
+        }
+
+        const cSnap = await db.ref(`edusaas_tenants/${tid}/courses`).once("value");
+        const courses = Object.values(cSnap.val() || {});
+        const sel = document.getElementById("fCourse");
+        if (courses.length) {
+          sel.innerHTML = courses.map(c => `<option value="${esc(c.name)}">${esc(c.name)}${c.fee ? " (₹" + c.fee + ")" : ""}</option>`).join("") + `<option value="General / Other">General / Other</option>`;
+        } else {
+          sel.innerHTML = ["Class 9th–10th Board", "Class 11th–12th Science", "Class 11th–12th Arts / Commerce", "SSC / Railway / Competitive", "NEET / JEE Foundation", "General / Other"]
+            .map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+        }
+
+        loading.style.display = "none";
+        formView.style.display = "block";
+      } catch (e) {
+        loading.style.display = "none";
+        lookup.style.display = "block";
+        const err = document.getElementById("lookupErr");
+        err.textContent = "Unable to connect right now. Please refresh and try again.";
+        err.style.display = "block";
+      }
+    }
+
+    async function submitOnlineEnquiry(ev) {
+      ev.preventDefault();
+      const errEl = document.getElementById("formErr");
+      errEl.style.display = "none";
+
+      const name = document.getElementById("fName").value.trim();
+      const mobile = document.getElementById("fMobile").value.trim();
+      const digits = mobile.replace(/\D/g, "");
+      if (!name || digits.length < 10) {
+        errEl.textContent = "Valid Student Name aur 10-digit Mobile number dalein.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "Submitting...";
+
+      const id = "ENQ_" + Date.now();
+      const father = document.getElementById("fFather").value.trim();
+      const parentMobile = document.getElementById("fParentMob").value.trim();
+      const course = document.getElementById("fCourse").value;
+      const timing = document.getElementById("fTiming").value;
+      const rawNote = document.getElementById("fNote").value.trim();
+      const note = [father ? `Father: ${father}` : "", parentMobile ? `Parent: ${parentMobile}` : "", `Timing: ${timing}`, rawNote].filter(Boolean).join(" | ");
+      const today = new Date().toISOString().slice(0, 10);
+
+      try {
+        await db.ref(`edusaas_tenants/${activeTenantId}/enquiries/${id}`).set({
+          id,
+          name,
+          mobile,
+          parentMobile,
+          father,
+          course,
+          note,
+          followUpDate: today,
+          source: "Online Form",
+          status: "Hot Lead",
+          date: today,
+          ts: Date.now()
+        });
+
+        document.getElementById("formView").style.display = "none";
+        document.getElementById("successView").style.display = "block";
+        document.getElementById("succInstName").textContent = activeMeta?.name || "Institute";
+        document.getElementById("succRef").textContent = `Reference ID: ${id}`;
+
+        const instPhone = String(activeMeta?.mobile || "").replace(/\D/g, "").slice(-10);
+        if (instPhone.length === 10) {
+          const waBtn = document.getElementById("succWaBtn");
+          const msg = encodeURIComponent(`Namaste ${activeMeta.name}, maine online admission enquiry submit ki hai. Name: ${name}, Course: ${course}, Ref: ${id}.`);
+          waBtn.href = `https://wa.me/91${instPhone}?text=${msg}`;
+          waBtn.style.display = "inline-flex";
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Submit Admission Enquiry";
+        errEl.textContent = "Submission failed: " + (err.message || "Please try again");
+        errEl.style.display = "block";
+      }
+    }
+
+    const params = new URLSearchParams(location.search);
+    const tid = (params.get("t") || params.get("tenant") || "").trim().toUpperCase();
+    loadInstitute(tid);
+  </script>
+</body>
+</html>

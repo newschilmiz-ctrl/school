@@ -54,6 +54,8 @@ window.StudentsMod = {
         </div>
         <div class="form-group"><label>Total Fees (₹)</label><input type="number" class="input" id="smFee" value="${defaultFee}" /></div>
         <div class="form-group"><label>Discount / Concession (₹)</label><input type="number" class="input" id="smDiscount" value="${s ? Number(s.discount || 0) : 0}" /></div>
+        <div class="form-group"><label>Next Fee Due Date (Installment)</label><input type="date" class="input" id="smDueDate" value="${EduSaaS.esc(s ? (s.nextFeeDueDate || '') : '')}" /></div>
+        <div class="form-group"><label>Date of Birth (Birthday Wish)</label><input type="date" class="input" id="smDob" value="${EduSaaS.esc(s ? (s.dob || '') : '')}" /></div>
         <div class="form-group"><label>Student App Access</label>
           <select id="smAppAccess">
             <option value="Enabled" ${!s || (s.appAccess || 'Enabled') === 'Enabled' ? 'selected' : ''}>Enabled</option>
@@ -106,6 +108,8 @@ window.StudentsMod = {
       admDate: existingStu?.admDate || EduSaaS.today(),
       totalFee: Number(document.getElementById("smFee").value || 0),
       discount: Number(document.getElementById("smDiscount").value || 0),
+      nextFeeDueDate: document.getElementById("smDueDate")?.value || "",
+      dob: document.getElementById("smDob")?.value || "",
       paidFee: existingStu ? Number(existingStu.paidFee || 0) : 0,
       status: existingStu?.status || "Active",
       appAccess: document.getElementById("smAppAccess").value,
@@ -266,9 +270,152 @@ window.StudentsMod = {
     const rows = list.map(s => {
       const net = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
       const due = Math.max(0, net - Number(s.paidFee || 0));
-      return [s.admNo, s.name, s.gender || "Male", s.father || "", s.mobile, s.parentMobile || "", s.course, s.batch, s.admDate, s.totalFee || 0, s.discount || 0, s.paidFee || 0, due, s.status, s.appAccess || "Enabled"];
+      return [s.admNo, s.name, s.gender || "Male", s.dob || "", s.father || "", s.mobile, s.parentMobile || "", s.course, s.batch, s.admDate, s.totalFee || 0, s.discount || 0, s.paidFee || 0, due, s.nextFeeDueDate || "", s.status, s.appAccess || "Enabled"];
     });
-    EduSaaS.downloadCSV(`students_${EduSaaS.today()}.csv`, ["Roll No","Name","Gender","Father","Mobile","Parent Mobile","Course","Batch","Adm Date","Total Fee","Discount","Paid","Due","Status","App Access"], rows);
+    EduSaaS.downloadCSV(`students_${EduSaaS.today()}.csv`, ["Roll No","Name","Gender","DOB","Father","Mobile","Parent Mobile","Course","Batch","Adm Date","Total Fee","Discount","Paid","Due","Next Due Date","Status","App Access"], rows);
+  },
+
+  downloadSampleImportCSV() {
+    const courses = Object.values(EduSaaS.data.courses || {});
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const defCourse = courses[0]?.name || "Class 12th Science";
+    const defBatch = batches[0]?.name || "Morning Batch";
+    EduSaaS.downloadCSV("students_import_template.csv",
+      ["Name", "Mobile", "Parent Mobile", "Father", "Gender", "DOB", "Course", "Batch", "Total Fee", "Discount", "Next Due Date"],
+      [
+        ["Rahul Kumar", "9876543210", "9876543211", "Suresh Kumar", "Male", "2008-05-14", defCourse, defBatch, "6000", "0", EduSaaS.today()],
+        ["Priya Sharma", "9876543220", "9876543221", "Manoj Sharma", "Female", "2008-09-22", defCourse, defBatch, "6000", "500", EduSaaS.today()]
+      ]
+    );
+  },
+
+  parseCSVLine(line) {
+    const out = [];
+    let cur = "", inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = !inQuotes;
+      } else if (ch === "," && !inQuotes) {
+        out.push(cur.trim()); cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  },
+
+  openBulkImportModal() {
+    if (!EduSaaS.canWrite()) return;
+    const activeCnt = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active").length;
+    const limit = EduSaaS.getStudentLimit();
+    const remaining = Math.max(0, limit - activeCnt);
+    EduSaaS.modal("Bulk Import Students (Excel / CSV)", `
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+        Ek saath 50–500 students upload karein. Serial Roll Numbers (<b>1, 2, 3...</b>) automatically assign ho jayenge.<br/>
+        Plan remaining capacity: <b>${remaining} students</b> (${activeCnt}/${limit} used).
+      </p>
+      <div style="margin-bottom:12px;">
+        <button class="btn btn-outline btn-sm" onclick="StudentsMod.downloadSampleImportCSV()">⬇ Download Sample CSV Template</button>
+      </div>
+      <div class="form-group">
+        <label>Select CSV File (.csv)</label>
+        <input type="file" id="bulkCsvFile" accept=".csv,text/csv" class="input" />
+      </div>
+      <div id="bulkImportStatus" style="font-size:12px;color:var(--primary);font-weight:600;margin-top:6px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="StudentsMod.runBulkImport()">Import Students Now</button>
+      </div>
+    `, "520px");
+  },
+
+  runBulkImport() {
+    if (!EduSaaS.canWrite()) return;
+    const inp = document.getElementById("bulkCsvFile");
+    if (!inp || !inp.files || !inp.files[0]) return EduSaaS.toast("Pehle CSV file select karein");
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const text = String(e.target.result || "").replace(/^\uFEFF/, "");
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) return EduSaaS.toast("CSV file me kam se kam 1 student row honi chahiye");
+
+      const header = this.parseCSVLine(lines[0]).map(h => h.toLowerCase());
+      const col = (names) => header.findIndex(h => names.some(n => h.includes(n)));
+      const idxName = col(["name"]);
+      const idxMob = col(["mobile", "phone"]);
+      const idxPMob = col(["parent"]);
+      const idxFather = col(["father"]);
+      const idxGender = col(["gender"]);
+      const idxDob = col(["dob", "birth"]);
+      const idxCourse = col(["course", "class"]);
+      const idxBatch = col(["batch"]);
+      const idxFee = col(["total fee", "fee"]);
+      const idxDisc = col(["discount", "concession"]);
+      const idxDueDate = col(["due date", "installment"]);
+
+      if (idxName < 0 || idxMob < 0) return EduSaaS.toast("CSV me 'Name' aur 'Mobile' column zaroori hain");
+
+      const activeCnt = Object.values(EduSaaS.data.students || {}).filter(s => s.status === "Active").length;
+      const limit = EduSaaS.getStudentLimit();
+      const maxCanAdd = Math.max(0, limit - activeCnt);
+      if (maxCanAdd <= 0) return EduSaaS.toast(`Student Limit Reached (${activeCnt}/${limit})`);
+
+      const courses = Object.values(EduSaaS.data.courses || {});
+      const batches = Object.values(EduSaaS.data.batches || {});
+      const defaultCourse = courses[0]?.name || "General";
+      const defaultBatch = batches[0]?.name || "Morning Batch";
+
+      let nextRoll = Number(EduSaaS.generateRollNo()) || 1;
+      const updates = {};
+      let imported = 0;
+      const baseTs = Date.now();
+
+      for (let i = 1; i < lines.length && imported < maxCanAdd; i++) {
+        const cols = this.parseCSVLine(lines[i]);
+        const name = (cols[idxName] || "").trim();
+        const mobile = (cols[idxMob] || "").trim();
+        if (!name || !mobile) continue;
+
+        const course = (idxCourse >= 0 && cols[idxCourse]) ? cols[idxCourse] : defaultCourse;
+        const batch = (idxBatch >= 0 && cols[idxBatch]) ? cols[idxBatch] : defaultBatch;
+        const totalFee = (idxFee >= 0 && cols[idxFee] !== "") ? Number(cols[idxFee] || 0) : this.getCourseFee(course);
+        const id = `STU_${baseTs}_${i}`;
+        updates[id] = {
+          id,
+          admNo: String(nextRoll++),
+          name,
+          mobile,
+          parentMobile: idxPMob >= 0 ? (cols[idxPMob] || "") : "",
+          father: idxFather >= 0 ? (cols[idxFather] || "") : "",
+          gender: (idxGender >= 0 && cols[idxGender]) ? cols[idxGender] : "Male",
+          dob: idxDob >= 0 ? (cols[idxDob] || "") : "",
+          course,
+          batch,
+          branch: "Main Branch",
+          admDate: EduSaaS.today(),
+          totalFee,
+          discount: idxDisc >= 0 ? Number(cols[idxDisc] || 0) : 0,
+          nextFeeDueDate: idxDueDate >= 0 ? (cols[idxDueDate] || "") : "",
+          paidFee: 0,
+          status: "Active",
+          appAccess: "Enabled",
+          photoUrl: ""
+        };
+        imported++;
+      }
+
+      if (!imported) return EduSaaS.toast("Koi valid student row nahi mili");
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students`).update(updates);
+      EduSaaS.syncCountsToSuperAdmin();
+      EduSaaS.log("BULK_CSV_IMPORT", `Imported ${imported} students via CSV`);
+      EduSaaS.closeModal();
+      EduSaaS.toast(`${imported} students successfully import ho gaye!`);
+    };
+    reader.readAsText(inp.files[0]);
   }
 };
 
@@ -293,6 +440,7 @@ EduSaaS.registerModule({
         <div class="card-header">
           <div class="card-title">Students & Serial Roll Numbers (${list.length})</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="StudentsMod.openBulkImportModal()">Bulk Import CSV</button>
             <button class="btn btn-outline btn-sm" onclick="StudentsMod.exportCSV()">Export CSV</button>
             <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPromoteModal()">Promote Batch</button>
             <button class="btn btn-outline btn-sm" onclick="StudentsMod.openDefaulterLockModal()">Auto-Lock Defaulters</button>

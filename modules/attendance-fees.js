@@ -2,7 +2,7 @@
    MODULE PACK 2: ATTENDANCE (STUDENT QR/MANUAL + MONTHLY + TEACHER) & FEES
    ========================================================================= */
 window.AttFeeMod = {
-  attSubTab: "daily", // daily | monthly | teacher
+  attSubTab: "daily", // daily | monthly | teacher | leaves
   attBatch: "",
   attDate: EduSaaS.today(),
   attMonth: EduSaaS.today().slice(0, 7),
@@ -10,7 +10,7 @@ window.AttFeeMod = {
 
   feeSearch: "",
   feeBatch: "ALL",
-  feeFilter: "ALL", // ALL | DUE | PAID
+  feeFilter: "ALL", // ALL | OVERDUE | DUE | PAID
 
   getNetFee(s) {
     return Math.max(0, Number(s?.totalFee || 0) - Number(s?.discount || 0));
@@ -98,6 +98,33 @@ window.AttFeeMod = {
     }).then(() => EduSaaS.toast(`Teacher marked ${status}`));
   },
 
+  async decideTeacherLeave(leaveId, decision) {
+    if (!EduSaaS.canWrite()) return;
+    const lv = (EduSaaS.data.teacherLeaves || {})[leaveId];
+    if (!lv) return;
+    const tid = EduSaaS.session.tenantId;
+    const updates = {};
+    updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/status`] = decision;
+    updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/decidedBy`] = EduSaaS.session.staffName || EduSaaS.session.role;
+    updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/decidedAt`] = EduSaaS.nowStamp();
+
+    // If Approved, mark Leave on teacherAttendance for fromDate..toDate (up to 15 days safely)
+    if (decision === "Approved" && lv.teacherId && lv.fromDate) {
+      const start = new Date(lv.fromDate);
+      const end = new Date(lv.toDate || lv.fromDate);
+      let guard = 0;
+      for (let d = new Date(start); d <= end && guard < 15; d.setDate(d.getDate() + 1), guard++) {
+        const iso = d.toISOString().slice(0, 10);
+        updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherAttendance/${lv.teacherId}/${iso}`] = {
+          status: "Leave", checkIn: "", markedBy: "Leave Approval", date: iso
+        };
+      }
+    }
+    await EduSaaS.db.ref().update(updates);
+    EduSaaS.log("TEACHER_LEAVE_" + decision.toUpperCase(), `${lv.teacherName || lv.teacherId} (${lv.fromDate})`);
+    EduSaaS.toast(`Leave ${decision}!`);
+  },
+
   getMonthlyStats(batch, monthPrefix) {
     const allAtt = EduSaaS.data.attendance || {};
     const stus = Object.values(EduSaaS.data.students || {})
@@ -158,8 +185,9 @@ window.AttFeeMod = {
       <div class="form-grid">
         <div class="form-group"><label>Amount Paying (₹) *</label><input type="number" class="input" id="fmAmt" value="${defaultDue > 0 ? defaultDue : 1000}" /></div>
         <div class="form-group"><label>Payment Mode</label><select id="fmMode"><option value="Cash">Cash</option><option value="UPI">UPI / QR</option><option value="Bank">Bank</option></select></div>
-        <div class="form-group"><label>Date</label><input type="date" class="input" id="fmDate" value="${EduSaaS.today()}" /></div>
-        <div class="form-group"><label>Note</label><input class="input" id="fmNote" value="Fee Installment" /></div>
+        <div class="form-group"><label>Payment Date</label><input type="date" class="input" id="fmDate" value="${EduSaaS.today()}" /></div>
+        <div class="form-group"><label>Next Installment Due Date</label><input type="date" class="input" id="fmNextDue" value="${EduSaaS.esc(selectedStu.nextFeeDueDate || '')}" /></div>
+        <div class="form-group full"><label>Note / Installment Label</label><input class="input" id="fmNote" value="Fee Installment" /></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
@@ -176,14 +204,16 @@ window.AttFeeMod = {
     if (!s || amt <= 0) return EduSaaS.toast("Valid amount dalein");
     const recId = "REC-" + Math.floor(100000 + Math.random() * 900000);
     const newPaid = Number(s.paidFee || 0) + amt;
+    const remDue = Math.max(0, this.getNetFee(s) - newPaid);
+    const nextDue = remDue > 0 ? (document.getElementById("fmNextDue")?.value || s.nextFeeDueDate || "") : "";
 
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/feePayments/${recId}`).set({
       id: recId, studentId: stuId, studentName: s.name, admNo: s.admNo,
       amount: amt, mode: document.getElementById("fmMode").value,
       date: document.getElementById("fmDate").value, note: document.getElementById("fmNote").value, status: "Paid"
     }).then(() => {
-      const updates = { paidFee: newPaid };
-      if (this.getNetFee(s) <= newPaid && s.appAccess === "Disabled") updates.appAccess = "Enabled";
+      const updates = { paidFee: newPaid, nextFeeDueDate: nextDue };
+      if (remDue <= 0 && s.appAccess === "Disabled") updates.appAccess = "Enabled";
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${stuId}`).update(updates);
       EduSaaS.log("FEE_COLLECTED", `₹${amt} from ${s.name} [${recId}]`);
       EduSaaS.closeModal();
@@ -225,7 +255,8 @@ window.AttFeeMod = {
     if (!s) return;
     const due = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
     const phone = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
-    const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (Roll ${s.admNo}) ki ₹${due} course fee due hai. Kripya samay par jama karein.`);
+    const duePart = s.nextFeeDueDate ? ` (Due Date: ${EduSaaS.formatDMY(s.nextFeeDueDate)})` : "";
+    const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (Roll ${s.admNo}) ki ₹${due} course fee due hai${duePart}. Kripya samay par jama karein.`);
     window.open(`https://wa.me/91${phone}?text=${msg}`, "_blank");
   },
 
@@ -290,14 +321,17 @@ EduSaaS.registerModule({
       .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
     const qrUnlocked = app.hasFeature("qr_attendance");
     const teachers = Object.values(app.data.teachers || {}).filter(t => t.status !== "Inactive");
+    const allLeaves = Object.values(app.data.teacherLeaves || {}).reverse();
+    const pendingLeaves = allLeaves.filter(l => (l.status || "Pending") === "Pending").length;
 
     el.innerHTML = `<div class="card">
       <div class="card-header">
-        <div class="card-title">Attendance Manager (QR + Manual + Teacher)</div>
+        <div class="card-title">Attendance & Teacher Leave Manager</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn ${AttFeeMod.attSubTab === 'daily' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='daily';app.renderAll()">1. Daily Student</button>
           <button class="btn ${AttFeeMod.attSubTab === 'monthly' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='monthly';app.renderAll()">2. Monthly Report</button>
           <button class="btn ${AttFeeMod.attSubTab === 'teacher' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='teacher';app.renderAll()">3. Teacher Attendance</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'leaves' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='leaves';app.renderAll()">4. Leave Requests ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
         </div>
       </div>
 
@@ -311,12 +345,14 @@ EduSaaS.registerModule({
             <span class="material-icons-round">qr_code_scanner</span> ${qrUnlocked ? 'Scan QR ID' : 'QR Scan (Growth)'}
           </button>
           <button class="btn btn-success btn-sm" onclick="AttFeeMod.markAllPresent()">All Present</button>
-          <button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendAbsentWhatsApp()">WhatsApp Absent</button>
+          <button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendAbsentWhatsApp()">WhatsApp Absent List</button>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Roll No</th><th>Student</th><th>Status</th><th>Mark Today</th></tr></thead>
+          <thead><tr><th>Roll No</th><th>Student</th><th>Status</th><th>Mark Today & Parent Alert</th></tr></thead>
           <tbody>${stus.map(s => {
             const st = saved[s.id] || "Not Marked";
+            const pMob = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+            const absMsg = encodeURIComponent(`Namaste, *${app.tenantMeta.name}* se suchna: Aapka ward *${s.name}* (Roll ${s.admNo}, Batch: ${batch}) aaj (${app.formatDMY(AttFeeMod.attDate)}) class me ABSENT raha. Kripya dhyan dein.`);
             return `<tr>
               <td><b>${app.esc(s.admNo)}</b></td><td>${app.esc(s.name)}</td>
               <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${st}</span></td>
@@ -324,6 +360,7 @@ EduSaaS.registerModule({
                 <button class="btn btn-success btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Present')">Present</button>
                 <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Absent')">Absent</button>
                 <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Late')">Late</button>
+                ${st === 'Absent' && pMob ? `<a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(pMob)}?text=${absMsg}">Parent Alert</a>` : ''}
               </td>
             </tr>`;
           }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No active students in this batch</td></tr>`}</tbody>
@@ -347,7 +384,7 @@ EduSaaS.registerModule({
             <td><span class="badge ${r.pct >= 75 ? 'b-paid' : 'b-due'}">${r.pct}%</span></td>
           </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students in this batch</td></tr>`}</tbody>
         </table></div>
-      ` : `
+      ` : AttFeeMod.attSubTab === "teacher" ? `
         <div class="toolbar">
           <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;app.renderAll()" />
         </div>
@@ -367,6 +404,28 @@ EduSaaS.registerModule({
             </tr>`;
           }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No active teachers</td></tr>`}</tbody>
         </table></div>
+      ` : `
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Teacher App se bheji gayi leave applications yaha Approve/Reject karein. Approve karne par un dates par Teacher Attendance me automatically "Leave" mark ho jayega.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Teacher</th><th>Leave Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${allLeaves.map(lv => {
+            const st = lv.status || "Pending";
+            const tName = lv.teacherName || ((app.data.teachers || {})[lv.teacherId]?.name) || "Teacher";
+            return `<tr>
+              <td><b>${app.esc(tName)}</b></td>
+              <td><span class="badge b-blue">${app.esc(lv.type || 'Leave')}</span></td>
+              <td>${app.formatDMY(lv.fromDate)}${lv.toDate && lv.toDate !== lv.fromDate ? ' → ' + app.formatDMY(lv.toDate) : ''}</td>
+              <td style="max-width:240px;white-space:normal;">${app.esc(lv.reason || '—')}</td>
+              <td><span class="badge ${st === 'Approved' ? 'b-paid' : st === 'Rejected' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
+              <td style="white-space:nowrap;">
+                ${st === 'Pending' ? `
+                  <button class="btn btn-success btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Approved')">Approve</button>
+                  <button class="btn btn-danger btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Rejected')">Reject</button>
+                ` : `<span style="font-size:11.5px;color:var(--muted);">By ${app.esc(lv.decidedBy || 'Admin')}</span>`}
+              </td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi teacher leave request nahi hai.</td></tr>`}</tbody>
+        </table></div>
       `}
     </div>`;
   }
@@ -376,12 +435,19 @@ EduSaaS.registerModule({
   id: "fees", title: "Fees & Receipts", shortTitle: "Fees", icon: "payments", featureKey: "fee_whatsapp", order: 9,
   render(el, app) {
     const batches = Object.values(app.data.batches || {});
-    const stus = Object.values(app.data.students || {})
-      .filter(s => s.status === "Active")
+    const todayIso = app.today();
+    const allActive = Object.values(app.data.students || {}).filter(s => s.status === "Active");
+    const overdueCount = allActive.filter(s => {
+      const due = Math.max(0, AttFeeMod.getNetFee(s) - Number(s.paidFee || 0));
+      return due > 0 && s.nextFeeDueDate && s.nextFeeDueDate <= todayIso;
+    }).length;
+
+    const stus = allActive
       .filter(s => AttFeeMod.feeBatch === "ALL" || s.batch === AttFeeMod.feeBatch)
       .filter(s => `${s.name} ${s.admNo} ${s.mobile}`.toLowerCase().includes(AttFeeMod.feeSearch))
       .filter(s => {
         const due = Math.max(0, AttFeeMod.getNetFee(s) - Number(s.paidFee || 0));
+        if (AttFeeMod.feeFilter === "OVERDUE") return due > 0 && s.nextFeeDueDate && s.nextFeeDueDate <= todayIso;
         if (AttFeeMod.feeFilter === "DUE") return due > 0;
         if (AttFeeMod.feeFilter === "PAID") return due === 0;
         return true;
@@ -393,8 +459,9 @@ EduSaaS.registerModule({
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Student Fee Ledger & WhatsApp Due Recovery</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div class="card-title">Student Fee Ledger, Installment Due Dates & WhatsApp Recovery</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${overdueCount > 0 ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.feeFilter='OVERDUE';app.renderAll()">Overdue Today: ${overdueCount}</button>` : ''}
             <button class="btn btn-outline btn-sm" onclick="AttFeeMod.exportFeeCSV()">Export Fee CSV</button>
             <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal()">+ Collect Fee</button>
           </div>
@@ -407,21 +474,26 @@ EduSaaS.registerModule({
           </select>
           <select onchange="AttFeeMod.feeFilter=this.value;app.renderAll()">
             <option value="ALL" ${AttFeeMod.feeFilter === 'ALL' ? 'selected' : ''}>All Status</option>
-            <option value="DUE" ${AttFeeMod.feeFilter === 'DUE' ? 'selected' : ''}>Due Pending Only</option>
+            <option value="OVERDUE" ${AttFeeMod.feeFilter === 'OVERDUE' ? 'selected' : ''}>Overdue Installments (${overdueCount})</option>
+            <option value="DUE" ${AttFeeMod.feeFilter === 'DUE' ? 'selected' : ''}>All Due Pending</option>
             <option value="PAID" ${AttFeeMod.feeFilter === 'PAID' ? 'selected' : ''}>Fully Paid</option>
           </select>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Roll</th><th>Student</th><th>Net Fee</th><th>Paid</th><th>Due</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Roll</th><th>Student</th><th>Net Fee</th><th>Paid</th><th>Due & Due Date</th><th>Actions</th></tr></thead>
           <tbody>${stus.map(s => {
             const net = AttFeeMod.getNetFee(s);
             const due = Math.max(0, net - Number(s.paidFee || 0));
+            const isOverdue = due > 0 && s.nextFeeDueDate && s.nextFeeDueDate <= todayIso;
             return `<tr>
               <td><b>${app.esc(s.admNo)}</b></td>
               <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
               <td>₹${net}${Number(s.discount || 0) > 0 ? `<div style="font-size:10px;color:var(--muted);">Disc: ₹${s.discount}</div>` : ''}</td>
               <td style="color:var(--success);font-weight:700;">₹${s.paidFee || 0}</td>
-              <td style="color:${due > 0 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">₹${due}</td>
+              <td>
+                <span style="color:${due > 0 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">₹${due}</span>
+                ${due > 0 && s.nextFeeDueDate ? `<div style="font-size:10.5px;margin-top:2px;"><span class="badge ${isOverdue ? 'b-due' : 'b-info'}">${isOverdue ? 'Overdue: ' : 'Due: '}${app.formatDMY(s.nextFeeDueDate)}</span></div>` : ''}
+              </td>
               <td style="white-space:nowrap;">
                 <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
                 ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp Due</button>` : ""}

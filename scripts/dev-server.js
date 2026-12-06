@@ -63,6 +63,8 @@ const server = http.createServer((req, res) => {
   let normalizedPath = pathname === '/' ? '/index.html' : pathname;
   if (pathname === '/portal' || pathname === '/portal/' || pathname === '/coaching-admin' || pathname === '/coaching-admin/') {
     normalizedPath = '/portal.html';
+  } else if (pathname === '/admission' || pathname === '/admission/') {
+    normalizedPath = '/admission.html';
   }
   const candidate = path.resolve(ROOT_DIR, '.' + normalizedPath);
 

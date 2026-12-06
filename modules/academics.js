@@ -16,6 +16,17 @@
 
 window.AcadMod = {
   teaSearch: "",
+  ttBatchFilter: "ALL",
+
+  formatTime12(val) {
+    if (!val || !String(val).includes(":")) return val || "—";
+    const [hRaw, mRaw] = String(val).split(":");
+    const h = parseInt(hRaw, 10);
+    if (Number.isNaN(h)) return val;
+    const ampm = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 || 12;
+    return `${String(h12).padStart(2, "0")}:${(mRaw || "00").slice(0, 2)} ${ampm}`;
+  },
 
   getSubjectsPool() {
     const set = new Set(["Hindi", "English", "Mathematics", "Reasoning", "GK / GS", "History", "Political Science", "Geography", "Physics", "Chemistry", "Biology"]);
@@ -248,6 +259,167 @@ window.AcadMod = {
     });
   },
 
+  buildBatchTimetableA4Page(batchName, rows, batchMeta, m, isPreview = false) {
+    const logo = m.logoUrl
+      ? `<img src="${EduSaaS.esc(m.logoUrl)}" referrerpolicy="no-referrer" alt="Logo" style="width:58px;height:58px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1;background:#fff;flex-shrink:0;" />`
+      : `<div style="width:58px;height:58px;border-radius:10px;background:#0f172a;color:#ffffff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;flex-shrink:0;">${EduSaaS.esc((m.name || "YN").slice(0, 2).toUpperCase())}</div>`;
+
+    const sorted = [...rows].sort((a, b) => String(a.start || "").localeCompare(String(b.start || "")));
+    const metaLine = [
+      m.city ? EduSaaS.esc(m.city) : "",
+      m.mobile ? `Mob: ${EduSaaS.esc(m.mobile)}` : "",
+      m.email ? EduSaaS.esc(m.email) : ""
+    ].filter(Boolean).join(" &nbsp;·&nbsp; ");
+
+    const minH = isPreview ? "680px" : "265mm";
+
+    return `
+      <div class="a4-page-break" style="border:1.8px solid #0f172a;padding:3mm;background:#ffffff;box-sizing:border-box;font-family:'Plus Jakarta Sans','Noto Sans Devanagari',sans-serif;color:#0f172a;">
+        <div style="border:0.7px solid #cbd5e1;padding:6.5mm 8.5mm 6mm;min-height:${minH};display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;">
+          <div>
+            <div style="height:3.5px;background:#0f172a;border-radius:1px;"></div>
+            <div style="height:1.5px;background:#1d4ed8;margin-top:1.5px;margin-bottom:5mm;"></div>
+
+            <div style="display:flex;align-items:center;gap:14px;padding-bottom:4.5mm;border-bottom:1.2px solid #0f172a;">
+              ${logo}
+              <div style="flex:1;min-width:0;text-align:center;">
+                <h1 style="margin:0;font-size:21px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.02em;line-height:1.2;">${EduSaaS.esc(m.name || "Coaching Institute")}</h1>
+                ${metaLine ? `<div style="font-size:11px;color:#475569;margin-top:4px;font-variant-numeric:tabular-nums;">${metaLine}</div>` : ""}
+              </div>
+              <div style="text-align:right;flex-shrink:0;border:1px solid #cbd5e1;border-radius:6px;padding:5px 10px;background:#f8fafc;">
+                <div style="font-size:9px;font-weight:800;color:#0f172a;letter-spacing:0.1em;">TIMETABLE</div>
+                <div style="font-size:10px;font-weight:700;color:#1d4ed8;margin-top:1px;">समय-सारणी</div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin:5mm 0 5.5mm;font-size:11.5px;font-variant-numeric:tabular-nums;">
+              <div>
+                <div style="font-size:9.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Batch Name</div>
+                <div style="font-weight:800;color:#0f172a;margin-top:2px;">${EduSaaS.esc(batchName)}</div>
+              </div>
+              <div>
+                <div style="font-size:9.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Course</div>
+                <div style="font-weight:700;color:#1e293b;margin-top:2px;">${EduSaaS.esc(batchMeta?.course || "General")}</div>
+              </div>
+              <div>
+                <div style="font-size:9.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Batch Timing</div>
+                <div style="font-weight:700;color:#1e293b;margin-top:2px;">${EduSaaS.esc(batchMeta?.timing || (sorted[0] ? `${this.formatTime12(sorted[0].start)} – ${this.formatTime12(sorted[sorted.length - 1].end)}` : "As Scheduled"))}</div>
+              </div>
+              <div>
+                <div style="font-size:9.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Issued Date</div>
+                <div style="font-weight:700;color:#1e293b;margin-top:2px;">${EduSaaS.formatDMY(EduSaaS.today())}</div>
+              </div>
+            </div>
+
+            <table style="width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;">
+              <thead>
+                <tr style="background:#0f172a;color:#ffffff;">
+                  <th style="border:1px solid #0f172a;padding:8px 7px;text-align:center;width:40px;font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#ffffff;background:#0f172a;">#</th>
+                  <th style="border:1px solid #0f172a;padding:8px 9px;text-align:left;width:142px;font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#ffffff;background:#0f172a;">Time Slot</th>
+                  <th style="border:1px solid #0f172a;padding:8px 9px;text-align:left;width:110px;font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#ffffff;background:#0f172a;">Days / Schedule</th>
+                  <th style="border:1px solid #0f172a;padding:8px 9px;text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#ffffff;background:#0f172a;">Subject</th>
+                  <th style="border:1px solid #0f172a;padding:8px 9px;text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#ffffff;background:#0f172a;">Faculty / Teacher</th>
+                  <th style="border:1px solid #0f172a;padding:8px 9px;text-align:center;width:82px;font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#ffffff;background:#0f172a;">Room</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sorted.map((r, idx) => `
+                  <tr style="background:${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};">
+                    <td style="border:1px solid #cbd5e1;padding:9px 7px;text-align:center;font-weight:700;color:#475569;">${idx + 1}</td>
+                    <td style="border:1px solid #cbd5e1;padding:9px 9px;font-weight:800;color:#0f172a;white-space:nowrap;">${EduSaaS.esc(this.formatTime12(r.start))} – ${EduSaaS.esc(this.formatTime12(r.end))}</td>
+                    <td style="border:1px solid #cbd5e1;padding:9px 9px;font-weight:600;color:#334155;">${EduSaaS.esc(r.date || "Mon - Sat")}</td>
+                    <td style="border:1px solid #cbd5e1;padding:9px 9px;font-weight:800;color:#1e3a8a;">${EduSaaS.esc(r.subject)}</td>
+                    <td style="border:1px solid #cbd5e1;padding:9px 9px;color:#0f172a;font-weight:600;">${EduSaaS.esc(r.teacher || "—")}</td>
+                    <td style="border:1px solid #cbd5e1;padding:9px 9px;text-align:center;font-weight:700;color:#334155;">${EduSaaS.esc(r.room || "—")}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+
+            <div style="margin-top:6mm;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:11px;color:#334155;line-height:1.65;">
+              <b style="color:#0f172a;">Important Instructions / आवश्यक निर्देश:</b>
+              <div style="margin-top:3px;">1. सभी विद्यार्थियों को क्लास शुरू होने से 10 मिनट पहले ID Card के साथ उपस्थित होना अनिवार्य है।</div>
+              <div>2. किसी भी समय परिवर्तन या अतिरिक्त टेस्ट की सूचना Student App एवं Notice Board पर दी जाएगी।</div>
+            </div>
+          </div>
+
+          <div style="margin-top:8mm;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;padding-top:5mm;border-top:1px dashed #cbd5e1;">
+              <div style="font-size:10.5px;color:#475569;font-variant-numeric:tabular-nums;">
+                <div><b>Total Classes:</b> ${sorted.length}</div>
+                ${batchMeta?.teacher ? `<div style="margin-top:2px;"><b>Lead Teacher:</b> ${EduSaaS.esc(batchMeta.teacher)}</div>` : ""}
+              </div>
+              <div style="text-align:center;">
+                <div style="min-width:48mm;border-top:1.2px solid #0f172a;padding-top:4px;">
+                  <div style="font-size:11.5px;font-weight:800;color:#0f172a;">Director / Academic Head</div>
+                  <div style="font-size:10px;color:#475569;margin-top:1px;">${EduSaaS.esc(m.name || "")}</div>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:4mm;padding-top:2.5mm;border-top:0.7px solid #e2e8f0;display:flex;justify-content:space-between;font-size:9.5px;color:#64748b;font-variant-numeric:tabular-nums;">
+              <span>${EduSaaS.esc(m.name || "Coaching ERP")}${m.mobile ? " · Helpline: " + EduSaaS.esc(m.mobile) : ""}</span>
+              <span>Batch Timetable · ${EduSaaS.esc(batchName)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  buildTimetableSheets(targetBatch = "ALL", isPreview = false) {
+    const allRows = Object.values(EduSaaS.data.timetable || {});
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const m = EduSaaS.tenantMeta || {};
+
+    const grouped = {};
+    allRows.forEach(r => {
+      const bName = (r.batch || "General Batch").trim();
+      if (targetBatch !== "ALL" && bName !== targetBatch) return;
+      if (!grouped[bName]) grouped[bName] = [];
+      grouped[bName].push(r);
+    });
+
+    const batchNames = Object.keys(grouped).sort((a, b) => a.localeCompare(b));
+    if (!batchNames.length) return { html: "", count: 0 };
+
+    const html = batchNames.map(bName => {
+      const bMeta = batches.find(b => b.name === bName) || null;
+      return this.buildBatchTimetableA4Page(bName, grouped[bName], bMeta, m, isPreview);
+    }).join(isPreview ? `<div style="height:16px;"></div>` : "");
+
+    return { html, count: batchNames.length };
+  },
+
+  previewBatchTimetable(batchName = "") {
+    const target = batchName || this.ttBatchFilter || "ALL";
+    const { html, count } = this.buildTimetableSheets(target, true);
+    if (!count) return EduSaaS.toast(target === "ALL" ? "Koi class timetable scheduled nahi hai." : `"${target}" batch me abhi koi class scheduled nahi hai.`);
+
+    EduSaaS.modal(
+      target === "ALL" ? `A4 Timetable Preview — All Batches (${count} Sheets)` : `A4 Timetable Preview — ${target}`,
+      `
+        <div style="background:#f1f5f9;padding:12px;border-radius:10px;overflow-x:auto;">
+          <div style="max-width:700px;margin:0 auto;">${html}</div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
+          <button class="btn btn-primary" onclick="EduSaaS.closeModal();AcadMod.printBatchTimetable('${EduSaaS.esc(target).replace(/'/g, "\\'")}')">
+            <span class="material-icons-round">download</span> Download / Print A4 PDF
+          </button>
+        </div>
+      `,
+      "780px"
+    );
+  },
+
+  printBatchTimetable(batchName = "") {
+    const target = batchName || this.ttBatchFilter || "ALL";
+    const { html, count } = this.buildTimetableSheets(target, false);
+    if (!count) return EduSaaS.toast(target === "ALL" ? "Koi class timetable scheduled nahi hai." : `"${target}" batch me abhi koi class scheduled nahi hai.`);
+    const title = target === "ALL" ? "Timetable-All-Batches" : `Timetable-${target}`;
+    EduSaaS.printA4(html, title);
+  },
+
   del(col, id) {
     if (!EduSaaS.canWrite()) return;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/${col}/${id}`).remove().then(() => {
@@ -335,13 +507,64 @@ EduSaaS.registerModule({
 EduSaaS.registerModule({
   id: "timetable", title: "Timetable", shortTitle: "Schedule", icon: "schedule", featureKey: null, order: 7,
   render(el, app) {
-    const list = Object.values(app.data.timetable || {});
+    const allList = Object.values(app.data.timetable || {});
+    const batchSet = new Set(Object.values(app.data.batches || {}).map(b => b.name).filter(Boolean));
+    allList.forEach(t => { if (t.batch) batchSet.add(t.batch); });
+    const batchNames = Array.from(batchSet).sort((a, b) => a.localeCompare(b));
+
+    if (AcadMod.ttBatchFilter !== "ALL" && !batchNames.includes(AcadMod.ttBatchFilter)) {
+      AcadMod.ttBatchFilter = "ALL";
+    }
+    const selBatch = AcadMod.ttBatchFilter;
+    const filtered = allList
+      .filter(t => selBatch === "ALL" || t.batch === selBatch)
+      .sort((a, b) => String(a.batch || "").localeCompare(String(b.batch || "")) || String(a.start || "").localeCompare(String(b.start || "")));
+
     el.innerHTML = `<div class="card">
-      <div class="card-header"><div class="card-title">Class Schedule & Timetable</div><button class="btn btn-primary btn-sm" onclick="AcadMod.openTimetableModal()">+ Schedule Class</button></div>
+      <div class="card-header">
+        <div class="card-title">Class Schedule &amp; Batch-Wise Timetable</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="AcadMod.previewBatchTimetable()">
+            <span class="material-icons-round">visibility</span> Preview A4
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="AcadMod.printBatchTimetable()">
+            <span class="material-icons-round">download</span> Download A4 PDF ${selBatch === "ALL" ? "(All Batches)" : `(${app.esc(selBatch)})`}
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="AcadMod.openTimetableModal()">+ Schedule Class</button>
+        </div>
+      </div>
+
+      <div class="toolbar" style="align-items:center;justify-content:space-between;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select style="min-width:220px;" onchange="AcadMod.ttBatchFilter=this.value;EduSaaS.renderAll()">
+            <option value="ALL" ${selBatch === "ALL" ? "selected" : ""}>All Batches (${allList.length} Classes)</option>
+            ${batchNames.map(bName => {
+              const cnt = allList.filter(x => x.batch === bName).length;
+              return `<option value="${app.esc(bName)}" ${selBatch === bName ? "selected" : ""}>${app.esc(bName)} (${cnt})</option>`;
+            }).join("")}
+          </select>
+          <span style="font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;">
+            ${filtered.length} Class${filtered.length === 1 ? "" : "es"} · ${selBatch === "ALL" ? "Each batch downloads on its own clean A4 page" : `Ready for ${app.esc(selBatch)} A4 PDF`}
+          </span>
+        </div>
+      </div>
+
       <div class="table-wrap"><table>
-        <thead><tr><th>Day/Date</th><th>Time</th><th>Batch</th><th>Subject</th><th>Teacher</th><th>Room</th><th>Action</th></tr></thead>
-        <tbody>${list.map(t => `<tr><td><b>${app.esc(t.date)}</b></td><td>${app.esc(t.start)} - ${app.esc(t.end)}</td><td>${app.esc(t.batch)}</td><td>${app.esc(t.subject)}</td><td>${app.esc(t.teacher)}</td><td>${app.esc(t.room || "—")}</td>
-        <td><button class="btn btn-outline btn-sm" onclick="AcadMod.openTimetableModal('${t.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="AcadMod.del('timetable','${t.id}')">Del</button></td></tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No classes scheduled</td></tr>`}</tbody>
-      </table></div></div>`;
+        <thead><tr><th>Day / Schedule</th><th>Time Slot</th><th>Batch</th><th>Subject</th><th>Teacher</th><th>Room</th><th>Action</th></tr></thead>
+        <tbody>${filtered.map(t => `<tr>
+          <td><b>${app.esc(t.date)}</b></td>
+          <td style="font-variant-numeric:tabular-nums;font-weight:600;">${app.esc(AcadMod.formatTime12(t.start))} – ${app.esc(AcadMod.formatTime12(t.end))}</td>
+          <td><b>${app.esc(t.batch)}</b></td>
+          <td><b>${app.esc(t.subject)}</b></td>
+          <td>${app.esc(t.teacher)}</td>
+          <td>${app.esc(t.room || "—")}</td>
+          <td style="display:flex;gap:6px;">
+            <button class="btn btn-outline btn-sm" title="Download this Batch A4 Timetable" onclick="AcadMod.printBatchTimetable('${app.esc(t.batch).replace(/'/g, "\\'")}')">A4 PDF</button>
+            <button class="btn btn-outline btn-sm" onclick="AcadMod.openTimetableModal('${t.id}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="AcadMod.del('timetable','${t.id}')">Del</button>
+          </td>
+        </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No classes scheduled${selBatch !== "ALL" ? ` for ${app.esc(selBatch)}` : ""} yet.</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
   }
 });

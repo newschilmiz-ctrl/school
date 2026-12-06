@@ -17,12 +17,42 @@ window.BizExamMod = {
     const id = "ENQ_" + Date.now();
     const course = document.getElementById("eqCourse").value.trim();
     const note = (document.getElementById("eqNote")?.value || "").trim();
+    const followUpDate = document.getElementById("eqFollowDate")?.value || "";
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/enquiries/${id}`).set({
-      id, name, mobile: mob, course, note, status: "Hot Lead", date: EduSaaS.today(), ts: Date.now()
+      id, name, mobile: mob, course, note, followUpDate, source: "Office", status: "Hot Lead", date: EduSaaS.today(), ts: Date.now()
     }).then(() => {
       EduSaaS.log("Add Enquiry", `${name} (${course || "General"})`);
       EduSaaS.toast("Enquiry lead saved!");
     });
+  },
+
+  openShareAdmissionModal() {
+    const tid = EduSaaS.session.tenantId;
+    const url = `${location.origin}/admission?t=${encodeURIComponent(tid)}`;
+    EduSaaS.modal("Shareable Online Admission & Enquiry Form", `
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
+        Is link ya QR code ko WhatsApp Status, Instagram Bio ya coaching pamphlet par lagayein. Student jab form bharega to lead seedha aapke <b>Admission Enquiries CRM</b> me aa jayegi!
+      </p>
+      <div class="form-group">
+        <label>Your Institute's Public Form Link</label>
+        <div style="display:flex;gap:8px;">
+          <input class="input" id="pubAdmLink" value="${EduSaaS.esc(url)}" readonly />
+          <button class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('pubAdmLink').value).then(()=>EduSaaS.toast('Link copied!'))">Copy Link</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;padding:14px;background:#f8fafc;border:1px solid var(--border);border-radius:12px;margin:12px 0;">
+        <div id="admFormQrBox"></div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">Scan to open Online Admission Form for <b>${EduSaaS.esc(EduSaaS.tenantMeta.name)}</b></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="${EduSaaS.esc(url)}">Open Form Preview</a>
+        <button class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal()">Done</button>
+      </div>
+    `, "500px");
+    setTimeout(() => {
+      const box = document.getElementById("admFormQrBox");
+      if (box && typeof QRCode !== "undefined") new QRCode(box, { text: url, width: 150, height: 150 });
+    }, 60);
   },
 
   updateEnquiryStatus(id, status) {
@@ -263,7 +293,15 @@ window.BizExamMod = {
         <b>Month:</b> ${EduSaaS.esc(month)} &nbsp;|&nbsp; <b>Attendance Present:</b> ${presentDays} days &nbsp;|&nbsp; <b>Base Monthly Salary:</b> ₹${baseSalary}
       </div>
       <div class="form-grid">
-        <div class="form-group"><label>Basic Salary (₹)</label><input type="number" class="input" id="salBase" value="${baseSalary}" oninput="BizExamMod.recalcSalaryNet()" /></div>
+        <div class="form-group full"><label>Salary Calculation Mode</label>
+          <select id="salCalcType" onchange="BizExamMod.toggleSalMode(${baseSalary})">
+            <option value="monthly">Fixed Monthly Salary</option>
+            <option value="lecture">Per-Lecture / Per-Class Basis</option>
+          </select>
+        </div>
+        <div class="form-group" id="salLecCountWrap" style="display:none;"><label>Total Lectures Taken</label><input type="number" class="input" id="salLectures" value="${presentDays}" oninput="BizExamMod.recalcSalaryNet()" /></div>
+        <div class="form-group" id="salLecRateWrap" style="display:none;"><label>Rate Per Lecture (₹)</label><input type="number" class="input" id="salLecRate" value="300" oninput="BizExamMod.recalcSalaryNet()" /></div>
+        <div class="form-group"><label>Basic / Calculated Salary (₹)</label><input type="number" class="input" id="salBase" value="${baseSalary}" oninput="BizExamMod.recalcSalaryNet()" /></div>
         <div class="form-group"><label>Bonus / Extra Class (₹)</label><input type="number" class="input" id="salBonus" value="0" oninput="BizExamMod.recalcSalaryNet()" /></div>
         <div class="form-group"><label>Deduction / Leave Cut (₹)</label><input type="number" class="input" id="salDed" value="0" oninput="BizExamMod.recalcSalaryNet()" /></div>
         <div class="form-group"><label>Net Payable (₹) *</label><input type="number" class="input" id="salNet" value="${baseSalary}" style="font-weight:800;color:var(--success);" /></div>
@@ -274,13 +312,32 @@ window.BizExamMod = {
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-success" onclick="BizExamMod.confirmPaySalary('${teacherId}')">Pay & Record Expense</button>
+        <button class="btn btn-success" onclick="BizExamMod.confirmPaySalary('${teacherId}')">Pay &amp; Record Expense</button>
       </div>
-    `, "560px");
+    `, "580px");
+  },
+
+  toggleSalMode(defaultBase) {
+    const mode = document.getElementById("salCalcType")?.value || "monthly";
+    const isLec = mode === "lecture";
+    const w1 = document.getElementById("salLecCountWrap");
+    const w2 = document.getElementById("salLecRateWrap");
+    if (w1) w1.style.display = isLec ? "block" : "none";
+    if (w2) w2.style.display = isLec ? "block" : "none";
+    const baseEl = document.getElementById("salBase");
+    if (!isLec && baseEl) baseEl.value = defaultBase;
+    this.recalcSalaryNet();
   },
 
   recalcSalaryNet() {
-    const base = Number(document.getElementById("salBase")?.value || 0);
+    const mode = document.getElementById("salCalcType")?.value || "monthly";
+    const baseEl = document.getElementById("salBase");
+    if (mode === "lecture" && baseEl) {
+      const cnt = Number(document.getElementById("salLectures")?.value || 0);
+      const rate = Number(document.getElementById("salLecRate")?.value || 0);
+      baseEl.value = cnt * rate;
+    }
+    const base = Number(baseEl?.value || 0);
     const bonus = Number(document.getElementById("salBonus")?.value || 0);
     const ded = Number(document.getElementById("salDed")?.value || 0);
     const netEl = document.getElementById("salNet");
@@ -441,6 +498,23 @@ window.BizExamMod = {
       document.getElementById("supMsg").value = "";
       EduSaaS.toast(`Ticket ${id} Super Admin ko bhej diya gaya!`);
     });
+  },
+
+  downloadFullBackupJSON() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      tenantId: EduSaaS.session.tenantId,
+      institute: EduSaaS.tenantMeta,
+      data: EduSaaS.data
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `younex-backup-${EduSaaS.session.tenantId}-${EduSaaS.today()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    EduSaaS.log("DATA_BACKUP", "Downloaded full institute JSON backup");
+    EduSaaS.toast("Full coaching data backup download ho gaya!");
   }
 };
 
@@ -463,10 +537,16 @@ EduSaaS.registerModule({
     const hotCnt = all.filter(e => (e.status || "Hot Lead") === "Hot Lead").length;
     const demoCnt = all.filter(e => e.status === "Demo Done").length;
     const convCnt = all.filter(e => e.status === "Converted").length;
+    const todayIso = app.today();
+    const followTodayCnt = all.filter(e => e.followUpDate && e.followUpDate <= todayIso && e.status !== "Converted" && e.status !== "Closed").length;
 
     const list = all.filter(e => {
       const st = e.status || "Hot Lead";
-      const okSt = fStatus === "All" || st === fStatus;
+      const okSt = fStatus === "All"
+        ? true
+        : fStatus === "TODAY_FOLLOWUP"
+          ? (e.followUpDate && e.followUpDate <= todayIso && st !== "Converted" && st !== "Closed")
+          : st === fStatus;
       const okQ = !q || (e.name || "").toLowerCase().includes(q) || (e.mobile || "").includes(q) || (e.course || "").toLowerCase().includes(q);
       return okSt && okQ;
     });
@@ -474,11 +554,12 @@ EduSaaS.registerModule({
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Admission Enquiry & Demo Class CRM</div>
+          <div class="card-title">Admission Enquiry &amp; Demo Class CRM</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="badge b-red">Hot: ${hotCnt}</span>
             <span class="badge b-yellow">Demo: ${demoCnt}</span>
             <span class="badge b-green">Converted: ${convCnt}</span>
+            <button class="btn btn-primary btn-sm" onclick="BizExamMod.openShareAdmissionModal()">Share Online Form &amp; QR</button>
             <button class="btn btn-outline btn-sm" onclick="BizExamMod.exportEnquiriesCSV()">Export CSV</button>
           </div>
         </div>
@@ -487,13 +568,15 @@ EduSaaS.registerModule({
           <input class="input" id="eqMob" placeholder="Mobile Number *" />
           <input class="input" id="eqCourse" list="eqCourseList" placeholder="Interested Course" />
           <datalist id="eqCourseList">${courses.map(c => `<option value="${app.esc(c.name)}"></option>`).join("")}</datalist>
+          <input type="date" class="input" id="eqFollowDate" title="Next Follow-up Date" />
           <input class="input" id="eqNote" placeholder="Follow-up Note (Optional)" />
           <button class="btn btn-primary" onclick="BizExamMod.addEnquiry()">+ Add Lead</button>
         </div>
         <div class="toolbar">
           <input class="input" style="max-width:260px;" placeholder="Search leads..." value="${app.esc(BizExamMod.enqSearch)}" oninput="BizExamMod.enqSearch=this.value;EduSaaS.renderAll();" />
-          <select style="max-width:190px;" onchange="BizExamMod.enqStatusFilter=this.value;EduSaaS.renderAll();">
+          <select style="max-width:220px;" onchange="BizExamMod.enqStatusFilter=this.value;EduSaaS.renderAll();">
             <option value="All" ${fStatus === "All" ? "selected" : ""}>All Status (${all.length})</option>
+            <option value="TODAY_FOLLOWUP" ${fStatus === "TODAY_FOLLOWUP" ? "selected" : ""}>Follow-up Due Today (${followTodayCnt})</option>
             <option value="Hot Lead" ${fStatus === "Hot Lead" ? "selected" : ""}>Hot Lead</option>
             <option value="Demo Done" ${fStatus === "Demo Done" ? "selected" : ""}>Demo Done</option>
             <option value="Converted" ${fStatus === "Converted" ? "selected" : ""}>Converted</option>
@@ -501,12 +584,16 @@ EduSaaS.registerModule({
           </select>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Student</th><th>Mobile</th><th>Course & Note</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Date &amp; Follow-up</th><th>Student</th><th>Mobile</th><th>Course &amp; Note</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>${list.map(e => {
             const st = e.status || "Hot Lead";
             const waText = encodeURIComponent(`Namaste ${e.name}, ${app.tenantMeta.name || "humare institute"} me ${e.course || "aapke course"} ke new batch ki jankari ke liye call/message karein.`);
             return `<tr>
-              <td>${app.formatDMY(e.date)}</td>
+              <td>
+                ${app.formatDMY(e.date)}
+                ${e.source === "Online Form" ? `<div><span class="badge b-blue">Online Form</span></div>` : ""}
+                ${e.followUpDate && st !== "Converted" && st !== "Closed" ? `<div style="font-size:10.5px;margin-top:2px;"><span class="badge ${e.followUpDate <= todayIso ? 'b-red' : 'b-yellow'}">Call: ${app.formatDMY(e.followUpDate)}</span></div>` : ""}
+              </td>
               <td><b>${app.esc(e.name)}</b></td>
               <td>${app.esc(e.mobile)}</td>
               <td>${app.esc(e.course || "-")}${e.note ? `<div style="font-size:11px;color:var(--muted);">${app.esc(e.note)}</div>` : ""}</td>
@@ -768,6 +855,17 @@ EduSaaS.registerModule({
         </div>
         <div class="form-group"><label>Message for Super Admin *</label><textarea id="supMsg" rows="3" placeholder="Apni request ya payment reference details likhein..."></textarea></div>
         <button class="btn btn-primary" onclick="BizExamMod.submitSupportTicket()">Send Request to Super Admin</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">4. Coaching Data Backup (1-Click Full JSON Export)</div>
+          <span class="badge b-blue">Safe Local Copy</span>
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+          Apne institute ke saare Students, Fees, Receipts, Attendance, Exams, Notices aur Staff records ka complete backup ek click me JSON file me download karein.
+        </p>
+        <button class="btn btn-outline" onclick="BizExamMod.downloadFullBackupJSON()"><span class="material-icons-round" style="font-size:17px;">download</span> Download Full Institute Backup (.json)</button>
       </div>`;
   }
 });
