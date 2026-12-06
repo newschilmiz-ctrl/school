@@ -1,5 +1,5 @@
 /* =========================================================================
-   MODULE: FULL EXAM CONTROLLER + SET-WISE PAPER + MALE/FEMALE OMR + OMR SCANNER
+   MODULE: FULL EXAM CONTROLLER + SET-WISE PAPER + MALE/FEMALE OMR + AUTO OMR SCANNER
    File: modules/full-exam-system.js
    ========================================================================= */
 window.FullExamMod = {
@@ -14,17 +14,19 @@ window.FullExamMod = {
   SHEET_WIDTH: 1000,
   SHEET_HEIGHT: 1414,
 
-  // Built-in Optical OMR Scanner State
+  // Built-in Optical OMR Image Upload & Auto-Scanner State
   scanState: {
     img: null,
-    corners: null,      // [{x,y}, {x,y}, {x,y}, {x,y}] -> TL, TR, BR, BL in image px
+    fileName: "",
+    corners: null,       // [{x,y}, {x,y}, {x,y}, {x,y}] -> TL, TR, BR, BL in image px
     draggingIdx: -1,
-    threshold: 0.36,    // Darkness ratio threshold for filled bubble
+    threshold: 0.36,     // Darkness ratio threshold for filled bubble
     detectedSet: "A",
     detectedAnswers: {},
     selectedStuId: "",
     warpedDataUrl: "",
     lastResult: null,
+    scanning: false,
     qrScanner: null
   },
 
@@ -33,7 +35,6 @@ window.FullExamMod = {
      ========================================================================= */
   getAllExams() {
     const map = {};
-    // Read unified exams from fullExams, mcqTests, and exams
     Object.values(EduSaaS.data.fullExams || {}).forEach(e => { map[e.id] = { ...e }; });
     Object.values(EduSaaS.data.mcqTests || {}).forEach(e => {
       if (!map[e.id]) map[e.id] = { ...e, examMode: e.examMode || "CBT" };
@@ -48,8 +49,7 @@ window.FullExamMod = {
 
   getActiveExam() {
     if (!this.activeExamId) return null;
-    const all = this.getAllExams();
-    return all.find(x => x.id === this.activeExamId) || null;
+    return this.getAllExams().find(x => x.id === this.activeExamId) || null;
   },
 
   /* Fetch ONLY subjects belonging to the selected Batch */
@@ -72,7 +72,6 @@ window.FullExamMod = {
       addSubs(batchObj.subjects);
       addSubs(batchObj.subject);
 
-      // Linked Course subjects of this batch
       if (batchObj.course) {
         const courses = Object.values(EduSaaS.data.courses || {});
         const linkedCourse = courses.find(c => c.name === batchObj.course || c.id === batchObj.courseId);
@@ -80,12 +79,10 @@ window.FullExamMod = {
       }
     }
 
-    // Timetable subjects assigned to this specific batch
     Object.values(EduSaaS.data.timetable || {}).forEach(t => {
       if (t.batch === batchName && t.subject) addSubs(t.subject);
     });
 
-    // Active students in this batch who have individual subjects
     Object.values(EduSaaS.data.students || {}).forEach(s => {
       if (s.batch === batchName && s.status !== "Archived" && s.status !== "Inactive") {
         addSubs(s.subjects);
@@ -104,7 +101,6 @@ window.FullExamMod = {
       if (s.status === "Archived" || s.status === "Inactive") return false;
       if (exam.batch && s.batch !== exam.batch) return false;
 
-      // If student has explicit subject list, strictly match the selected subject
       if (s.subjects && String(s.subjects).trim().length > 0) {
         const list = Array.isArray(s.subjects)
           ? s.subjects.map(x => String(x).trim().toLowerCase())
@@ -116,7 +112,6 @@ window.FullExamMod = {
       return true;
     });
 
-    // Sort alphabetically by Name / Roll for clean serial numbering
     active.sort((a, b) => String(a.admNo || a.name || "").localeCompare(String(b.admNo || b.name || "")));
 
     const male = [];
@@ -132,7 +127,7 @@ window.FullExamMod = {
 
     const maleWithSerial = male.map((s, i) => ({
       ...s,
-      _genderLabel: "Female" === s.gender ? "Female" : "Male",
+      _genderLabel: "Male",
       _serialNum: i + 1,
       _serialCode: `M-${String(i + 1).padStart(3, "0")}`,
       _autoSet: setLetters[i % 4]
@@ -306,7 +301,6 @@ window.FullExamMod = {
     ]).then(() => {
       EduSaaS.log("EXAM_CREATED", `${name} (${batch} - ${subject})`);
       EduSaaS.closeModal();
-      // Immediately open the new dedicated Exam Control Screen!
       this.openExamWorkspace(id, "omr");
       EduSaaS.toast("Exam Created! OMR Sheets auto-generated.");
     });
@@ -316,11 +310,19 @@ window.FullExamMod = {
     this.activeExamId = examId;
     this.workspaceTab = tab;
     this.view = "workspace";
+    this.resetScanState();
+    EduSaaS.renderAll();
+  },
+
+  resetScanState() {
+    this.stopQrScannerOnly();
     this.scanState.img = null;
+    this.scanState.fileName = "";
     this.scanState.corners = null;
     this.scanState.lastResult = null;
     this.scanState.warpedDataUrl = "";
-    EduSaaS.renderAll();
+    this.scanState.detectedAnswers = {};
+    this.scanState.scanning = false;
   },
 
   backToExamList() {
@@ -434,7 +436,7 @@ window.FullExamMod = {
   async renderExactOmrCanvas(canvas, exam, stu, options = {}) {
     const W = this.SHEET_WIDTH;
     const H = this.SHEET_HEIGHT;
-    const scale = 2.2;
+    const scale = options.scale || 2.2;
     canvas.width = Math.round(W * scale);
     canvas.height = Math.round(H * scale);
 
@@ -447,7 +449,6 @@ window.FullExamMod = {
     const serialCode = stu?._serialCode || options.serialCode || "M-001";
     const genderTxt = stu?._genderLabel || stu?.gender || "Male";
 
-    // White background
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, W, H);
 
@@ -515,7 +516,6 @@ window.FullExamMod = {
     ctx.fillText(`3. विषय कोड:- ${exam.subjectCode || "320"}`, startX, textYStart + 2 * lineSpacing);
     ctx.fillText(`4. विषय:- ${String(exam.subject || "").toUpperCase()}`, startX, textYStart + 3 * lineSpacing);
 
-    // 2D Barcode
     ctx.strokeStyle = "#000000";
     ctx.lineWidth = 1.5;
     this.drawCornerBrackets(ctx, col2X - 5, 105, 210, 70, 15);
@@ -528,7 +528,6 @@ window.FullExamMod = {
     ctx.fillText(`6. पाली:- ${exam.shift || "FIRST"}`, col2X, textYStart + lineSpacing);
     ctx.fillText(`7. परीक्षा की तिथि:- ${dateStr}`, col2X, textYStart + 2 * lineSpacing);
 
-    // Photo Box
     ctx.strokeStyle = "#000000";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(col3X, 110, 110, 140);
@@ -543,13 +542,11 @@ window.FullExamMod = {
       ctx.fillText("<<photo>>", col3X + 55, 185);
     }
 
-    // Left & Right Vertical Barcodes
     this.drawCornerBrackets(ctx, col3X - 70, 110, 50, 140, 15);
     this.drawCornerBrackets(ctx, col3X + 130, 110, 50, 140, 15);
     ctx.save(); ctx.translate(col3X - 60, 240); ctx.rotate(-Math.PI / 2); this.drawBarcodePattern(ctx, rollNoText, 0, 0, 120, 30, false); ctx.restore();
     ctx.save(); ctx.translate(col3X + 140, 240); ctx.rotate(-Math.PI / 2); this.drawBarcodePattern(ctx, rollNoText, 0, 0, 120, 30, false); ctx.restore();
 
-    // QR Code (encodes Exam ID + Student ID + Serial + Gender)
     const qrPayload = `OMR:${exam.id}|STU:${stu?.id || "BLANK"}|SR:${serialCode}|GEN:${genderTxt}`;
     const qrImg = await this.generateQrImage(qrPayload, 90);
     if (qrImg) ctx.drawImage(qrImg, col3X + 55 - 45, 270, 90, 90);
@@ -659,8 +656,9 @@ window.FullExamMod = {
         <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;">
           <canvas id="feOmrPrevCanvas" style="width:100%;height:auto;display:block;"></canvas>
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
+          <button class="btn btn-success" onclick="FullExamMod.downloadSampleFilledPng('${stu.id}')">Download Filled PNG (Test)</button>
           <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printOmrGroup('single','${stu.id}')">Print Full A4</button>
         </div>
       </div>
@@ -670,6 +668,30 @@ window.FullExamMod = {
       const c = document.getElementById("feOmrPrevCanvas");
       if (c) this.renderExactOmrCanvas(c, exam, stu);
     }, 60);
+  },
+
+  /* Download a filled OMR PNG so Admin can directly test Image Upload Scanner */
+  async downloadSampleFilledPng(stuId = "") {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const split = this.getEligibleStudentsSplit(exam);
+    const stu = split.all.find(s => s.id === stuId) || split.all[0] || { id: "STU_DEMO", name: "DEMO STUDENT", admNo: "26001", _serialCode: "M-001", _genderLabel: "Male" };
+    const setCode = this.activeSet || "A";
+    const keyMap = ((exam.answerKeys || {})[setCode]) || {};
+    const sampleAns = {};
+    const opts = ["A", "B", "C", "D"];
+    const total = Object.keys(keyMap).length || 20;
+    for (let i = 1; i <= total; i++) {
+      sampleAns[i] = keyMap[i] || opts[i % 4];
+    }
+
+    const c = document.createElement("canvas");
+    await this.renderExactOmrCanvas(c, exam, stu, { scale: 1.5, filledSet: setCode, filledAnswers: sampleAns });
+    const a = document.createElement("a");
+    a.href = c.toDataURL("image/png");
+    a.download = `OMR_${stu._serialCode}_SET-${setCode}.png`;
+    a.click();
+    EduSaaS.toast("Filled OMR PNG downloaded — ab Evaluation tab me upload karke test karein!");
   },
 
   async printOmrGroup(groupType = "all", singleStuId = "") {
@@ -720,7 +742,7 @@ window.FullExamMod = {
   },
 
   /* =========================================================================
-     TAB 2: SET-WISE QUESTION PAPER BUILDER (SET-A, B, C, D + AUTO-SHUFFLE)
+     TAB 2: SET-WISE QUESTION PAPER BUILDER + QUICK ANSWER KEY GRID
      ========================================================================= */
   getSetQuestions(exam, setCode) {
     if (!exam) return [];
@@ -773,6 +795,17 @@ window.FullExamMod = {
     updates[`fullExams/${examId}/sets/${setCode}`] = qArray;
     updates[`fullExams/${examId}/answerKeys/${setCode}`] = keyMap;
     return EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}`).update(updates);
+  },
+
+  /* Direct Quick Answer Key Toggle (for fast OMR checking even without typing full questions) */
+  toggleQuickAnswerKey(qNum, opt) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const setCode = this.activeSet;
+    const cur = (((exam.answerKeys || {})[setCode]) || {})[qNum];
+    const path = `${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/answerKeys/${setCode}/${qNum}`;
+    EduSaaS.db.ref(path).set(cur === opt ? null : opt);
   },
 
   autoShuffleSetsFromA() {
@@ -854,23 +887,37 @@ window.FullExamMod = {
   },
 
   /* =========================================================================
-     TAB 3: BUILT-IN REAL OPTICAL OMR SCANNER (HOMOGRAPHY WARP + BUBBLE READER)
+     TAB 3: IMAGE UPLOAD -> INSTANT AUTO-SCAN OMR ENGINE (HOMOGRAPHY + BUBBLES)
      ========================================================================= */
-  handleOmrPhotoUpload(file) {
+  handleOmrImageInput(inputEl) {
+    const file = inputEl && inputEl.files ? inputEl.files[0] : null;
     if (!file) return;
+
+    this.scanState.fileName = file.name || "OMR_Image";
+    this.scanState.scanning = true;
+    this.scanState.lastResult = null;
+    this.scanState.warpedDataUrl = "";
+    EduSaaS.toast("OMR Image uploaded! Auto-scanning bubbles...");
+    EduSaaS.renderAll();
+
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
         this.scanState.img = img;
-        this.scanState.lastResult = null;
-        this.scanState.warpedDataUrl = "";
-        // Auto-detect 4 black corner registration squares
+        // 1. Auto-detect 4 black corner registration squares
         this.scanState.corners = this.autoDetectFourCorners(img);
-        EduSaaS.renderAll();
-        setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
-        // Try reading QR code directly from the uploaded OMR photo!
+        // 2. Immediately run optical perspective warp & bubble scan!
+        this.runOpticalOmrScan(true);
+        // 3. Also decode QR code from the uploaded image in background
         this.tryDecodeQrFromFile(file);
+        // Reset file input so user can upload next image immediately
+        try { inputEl.value = ""; } catch (_) {}
+      };
+      img.onerror = () => {
+        this.scanState.scanning = false;
+        EduSaaS.toast("Image load nahi ho saki. Valid JPG/PNG image select karein.");
+        EduSaaS.renderAll();
       };
       img.src = e.target.result;
     };
@@ -890,19 +937,19 @@ window.FullExamMod = {
         decodedText.split("|").forEach(p => { const [k, v] = p.split(":"); if (k && v) parts[k] = v; });
         if (parts.STU) {
           this.scanState.selectedStuId = parts.STU;
-          EduSaaS.toast(`QR Detected! Student Auto-Selected (${parts.SR || parts.STU})`);
+          EduSaaS.toast(`QR Verified: Student Auto-Selected (${parts.SR || parts.STU})`);
           EduSaaS.renderAll();
           setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
         }
       }
     } catch (_) {
-      // QR optional; teacher can select student manually or scan QR button
+      // Optional if QR not legible in low-res image; manual student selector remains available
     }
   },
 
-  /* Find dark corner registration square centers in each of the 4 outer quadrants */
+  /* Smart 4-Corner Registration Square Detector (Works on Digital PNG + Camera Photos) */
   autoDetectFourCorners(img) {
-    const maxS = 500;
+    const maxS = 540;
     const ratio = Math.min(maxS / img.width, maxS / img.height, 1);
     const sw = Math.round(img.width * ratio);
     const sh = Math.round(img.height * ratio);
@@ -920,32 +967,79 @@ window.FullExamMod = {
       gray[p] = g;
       sum += g;
     }
-    const thresh = Math.max(55, Math.min(130, (sum / gray.length) * 0.55));
+    const meanG = sum / Math.max(1, gray.length);
+    const thresh = Math.max(60, Math.min(135, meanG * 0.52));
+
+    // Expected square size on 1000px sheet is 40px -> ~4% of width
+    const win = Math.max(10, Math.round(sw * 0.036));
 
     const findQuadCorner = (x0, y0, x1, y1, defX, defY) => {
-      const win = Math.max(8, Math.round(sw * 0.032));
-      let bestScore = 0, bestX = defX, bestY = defY;
-      for (let y = y0; y <= y1 - win; y += 3) {
-        for (let x = x0; x <= x1 - win; x += 3) {
-          let dark = 0;
+      let bestScore = -1e9;
+      let bestX = defX;
+      let bestY = defY;
+
+      for (let y = y0; y <= y1 - win; y += 2) {
+        for (let x = x0; x <= x1 - win; x += 2) {
+          let darkInside = 0, totalInside = 0;
           for (let dy = 0; dy < win; dy += 2) {
-            const rowOff = (y + dy) * sw;
+            const rOff = (y + dy) * sw;
             for (let dx = 0; dx < win; dx += 2) {
-              if (gray[rowOff + x + dx] < thresh) dark++;
+              totalInside++;
+              if (gray[rOff + x + dx] < thresh) darkInside++;
             }
           }
-          if (dark > bestScore) {
-            bestScore = dark;
+          const insideRatio = darkInside / Math.max(1, totalInside);
+          if (insideRatio < 0.72) continue;
+
+          // Check bright white border around the square (avoids dark table background)
+          const pad = Math.max(4, Math.round(win * 0.35));
+          let lightRing = 0, totalRing = 0;
+          const samples = [
+            [x - pad, y + win / 2], [x + win + pad, y + win / 2],
+            [x + win / 2, y - pad], [x + win / 2, y + win + pad]
+          ];
+          samples.forEach(([rx, ry]) => {
+            const px = Math.round(rx), py = Math.round(ry);
+            if (px >= 0 && px < sw && py >= 0 && py < sh) {
+              totalRing++;
+              if (gray[py * sw + px] > thresh + 35) lightRing++;
+            }
+          });
+
+          const score = insideRatio * 100 + (totalRing ? (lightRing / totalRing) * 60 : 0);
+          if (score > bestScore) {
+            bestScore = score;
             bestX = x + win / 2;
             bestY = y + win / 2;
           }
         }
       }
+
+      // Refine exact centroid of dark square pixels around bestX, bestY
+      if (bestScore > 0) {
+        const rad = Math.round(win * 0.75);
+        let sxSum = 0, sySum = 0, cnt = 0;
+        const minY = Math.max(0, Math.round(bestY - rad));
+        const maxY = Math.min(sh - 1, Math.round(bestY + rad));
+        const minX = Math.max(0, Math.round(bestX - rad));
+        const maxX = Math.min(sw - 1, Math.round(bestX + rad));
+        for (let y = minY; y <= maxY; y++) {
+          const rOff = y * sw;
+          for (let x = minX; x <= maxX; x++) {
+            if (gray[rOff + x] < thresh) { sxSum += x; sySum += y; cnt++; }
+          }
+        }
+        if (cnt > 20) {
+          bestX = sxSum / cnt;
+          bestY = sySum / cnt;
+        }
+      }
+
       return { x: bestX / ratio, y: bestY / ratio };
     };
 
-    const qW = Math.round(sw * 0.30);
-    const qH = Math.round(sh * 0.22);
+    const qW = Math.round(sw * 0.28);
+    const qH = Math.round(sh * 0.20);
     return [
       findQuadCorner(2, 2, qW, qH, sw * 0.05, sh * 0.035),                     // TL
       findQuadCorner(sw - qW, 2, sw - 2, qH, sw * 0.95, sh * 0.035),           // TR
@@ -961,7 +1055,7 @@ window.FullExamMod = {
     const pts = this.scanState.corners;
     if (!canvas || !img || !pts) return;
 
-    const dispW = Math.min(440, canvas.parentElement ? canvas.parentElement.clientWidth - 4 : 400);
+    const dispW = Math.min(440, canvas.parentElement ? canvas.parentElement.clientWidth - 4 : 380);
     const dispH = Math.round(dispW * (img.height / img.width));
     canvas.width = dispW;
     canvas.height = dispH;
@@ -972,7 +1066,6 @@ window.FullExamMod = {
     const sx = dispW / img.width;
     const sy = dispH / img.height;
 
-    // Draw green boundary quadrilateral
     ctx.strokeStyle = "#10b981";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -983,13 +1076,12 @@ window.FullExamMod = {
     ctx.closePath();
     ctx.stroke();
 
-    // Draw 4 draggable handles
     const labels = ["TL", "TR", "BR", "BL"];
     pts.forEach((p, idx) => {
       const cx = p.x * sx, cy = p.y * sy;
       ctx.beginPath();
       ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(16, 185, 129, 0.85)";
+      ctx.fillStyle = "rgba(16, 185, 129, 0.88)";
       ctx.fill();
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
@@ -1000,7 +1092,6 @@ window.FullExamMod = {
       ctx.fillText(labels[idx], cx, cy + 3);
     });
 
-    // Attach drag events once
     if (!canvas.dataset.bound) {
       canvas.dataset.bound = "1";
       const getPos = (ev) => {
@@ -1014,7 +1105,7 @@ window.FullExamMod = {
       };
       const onDown = (ev) => {
         const pos = getPos(ev);
-        const hitR = this.scanState.img.width * 0.08;
+        const hitR = this.scanState.img.width * 0.085;
         let best = -1, bestD = hitR;
         this.scanState.corners.forEach((p, idx) => {
           const d = Math.hypot(p.x - pos.x, p.y - pos.y);
@@ -1043,17 +1134,15 @@ window.FullExamMod = {
     }
   },
 
-  /* 8-DOF Projective Homography Solver: Maps Warped (1000x1414) -> Source Photo */
+  /* 8-DOF Projective Homography Solver */
   computeHomography(dstPts, srcPts) {
-    const A = [];
-    const b = [];
+    const A = [], b = [];
     for (let i = 0; i < 4; i++) {
       const x = dstPts[i].x, y = dstPts[i].y;
       const u = srcPts[i].x, v = srcPts[i].y;
       A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
       A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
     }
-    // Gaussian Elimination with partial pivoting
     const n = 8;
     for (let i = 0; i < n; i++) {
       let maxRow = i;
@@ -1073,14 +1162,13 @@ window.FullExamMod = {
     return [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 1];
   },
 
-  /* Execute Optical Warp & Read All Set + Question Bubbles */
-  runOpticalOmrScan() {
+  /* Execute Optical Perspective Warp & Read All Set + 1..100 Question Bubbles */
+  runOpticalOmrScan(autoTriggered = false) {
     const exam = this.getActiveExam();
     const img = this.scanState.img;
     const srcPts = this.scanState.corners;
-    if (!exam || !img || !srcPts) return EduSaaS.toast("Pehle filled OMR photo upload/capture karein");
+    if (!exam || !img || !srcPts) return EduSaaS.toast("Pehle OMR sheet image upload karein");
 
-    // Source pixel buffer
     const srcC = document.createElement("canvas");
     srcC.width = img.width; srcC.height = img.height;
     const srcCtx = srcC.getContext("2d");
@@ -1105,7 +1193,6 @@ window.FullExamMod = {
     const out = outImg.data;
     const grayBuf = new Uint8Array(W * Ht);
 
-    // Perspective Warp to exact 1000 x 1414
     for (let y = 0; y < Ht; y++) {
       for (let x = 0; x < W; x++) {
         const denom = H[6] * x + H[7] * y + 1;
@@ -1125,10 +1212,9 @@ window.FullExamMod = {
     }
     warpCtx.putImageData(outImg, 0, 0);
 
-    // Adaptive local darkness sampler inside a circle (ignoring outer border ring)
+    // Local adaptive darkness sampler inside each bubble
     const sampleBubbleDarkness = (cx, cy, radius) => {
-      const innerR = Math.max(4, radius - 2.5);
-      // Sample local white reference in a ring outside the bubble
+      const innerR = Math.max(4, radius - 2.3);
       let bgSum = 0, bgCnt = 0;
       for (let dy = -radius - 6; dy <= radius + 6; dy += 3) {
         for (let dx = -radius - 6; dx <= radius + 6; dx += 3) {
@@ -1139,8 +1225,8 @@ window.FullExamMod = {
           }
         }
       }
-      const localBg = bgCnt ? (bgSum / bgCnt) : 220;
-      const darkCut = localBg * 0.68;
+      const localBg = bgCnt ? (bgSum / bgCnt) : 230;
+      const darkCut = Math.min(185, localBg * 0.70);
 
       let darkPx = 0, totalPx = 0;
       for (let dy = -innerR; dy <= innerR; dy++) {
@@ -1157,30 +1243,29 @@ window.FullExamMod = {
       return totalPx ? (darkPx / totalPx) : 0;
     };
 
-    // 1. Auto-Detect Set Code (SET-A to SET-D / J)
+    // 1. Auto-Detect Set Code (SET-A to SET-J)
     const setLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
-    let bestSet = this.scanState.detectedSet || "A", bestSetDark = 0.25;
+    let bestSet = this.scanState.detectedSet || "A", bestSetDark = 0.28;
     setLetters.forEach((lt, i) => {
       const d = sampleBubbleDarkness(215, 590 + i * 60, 13);
       if (d > bestSetDark) { bestSetDark = d; bestSet = lt; }
     });
     this.scanState.detectedSet = ["A", "B", "C", "D"].includes(bestSet) ? bestSet : "A";
 
-    // Draw highlight on detected Set bubble
     const detSetIdx = setLetters.indexOf(bestSet);
     if (detSetIdx >= 0) {
       warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 4;
       warpCtx.beginPath(); warpCtx.arc(215, 590 + detSetIdx * 60, 16, 0, Math.PI * 2); warpCtx.stroke();
     }
 
-    // 2. Read Objective Questions (1..maxQ) & Compare with Set Answer Key
+    // 2. Read Objective Questions (1..maxQ) & Highlight Every Detected Bubble
     const keyMap = ((exam.answerKeys || {})[this.scanState.detectedSet]) || {};
     const maxQ = Number(exam.qCount || 100);
     const optLetters = ["A", "B", "C", "D"];
     const detectedAnswers = {};
     const thresh = Number(this.scanState.threshold || 0.36);
 
-    let correct = 0, wrong = 0, unattempted = 0, doubleMarked = 0;
+    let detectedCount = 0, correct = 0, wrong = 0, unattempted = 0, doubleMarked = 0;
 
     for (let qNum = 1; qNum <= maxQ; qNum++) {
       const col = Math.floor((qNum - 1) / 20);
@@ -1197,16 +1282,20 @@ window.FullExamMod = {
       if (filled.length === 1) {
         chosen = filled[0].lt;
       } else if (filled.length > 1) {
-        // If top bubble is significantly darker than 2nd, pick top; else mark DOUBLE
-        if (filled[0].dark - filled[1].dark > 0.18) chosen = filled[0].lt;
+        if (filled[0].dark - filled[1].dark > 0.16) chosen = filled[0].lt;
         else { chosen = "MULTI"; doubleMarked++; }
       }
 
-      if (chosen && chosen !== "MULTI") detectedAnswers[qNum] = chosen;
+      if (chosen && chosen !== "MULTI") {
+        detectedAnswers[qNum] = chosen;
+        detectedCount++;
+      }
 
       const key = keyMap[qNum] || "";
+      const chosenObj = scores.find(s => s.lt === chosen);
+      const keyObj = scores.find(s => s.lt === key);
+
       if (key) {
-        const keyObj = scores.find(s => s.lt === key);
         if (!chosen) {
           unattempted++;
           if (keyObj) {
@@ -1215,11 +1304,12 @@ window.FullExamMod = {
           }
         } else if (chosen === key) {
           correct++;
-          warpCtx.strokeStyle = "#10b981"; warpCtx.lineWidth = 3.5;
-          warpCtx.beginPath(); warpCtx.arc(keyObj.cx, cy, 12, 0, Math.PI * 2); warpCtx.stroke();
+          if (keyObj) {
+            warpCtx.strokeStyle = "#10b981"; warpCtx.lineWidth = 3.5;
+            warpCtx.beginPath(); warpCtx.arc(keyObj.cx, cy, 12, 0, Math.PI * 2); warpCtx.stroke();
+          }
         } else {
           wrong++;
-          const chosenObj = scores.find(s => s.lt === chosen);
           if (chosenObj) {
             warpCtx.strokeStyle = "#dc2626"; warpCtx.lineWidth = 3.5;
             warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, cy, 12, 0, Math.PI * 2); warpCtx.stroke();
@@ -1229,39 +1319,49 @@ window.FullExamMod = {
             warpCtx.beginPath(); warpCtx.arc(keyObj.cx, cy, 11, 0, Math.PI * 2); warpCtx.stroke();
           }
         }
+      } else if (chosenObj) {
+        // Answer Key not set yet -> still visually circle detected bubble in purple!
+        warpCtx.strokeStyle = "#7c3aed"; warpCtx.lineWidth = 3;
+        warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, cy, 11.5, 0, Math.PI * 2); warpCtx.stroke();
       }
     }
 
-    const totalKeyQs = Object.keys(keyMap).length || maxQ;
-    const markPerQ = Number(exam.totalMarks || 100) / Math.max(1, totalKeyQs);
+    const totalKeyQs = Object.keys(keyMap).length;
+    const markPerQ = totalKeyQs ? (Number(exam.totalMarks || 100) / totalKeyQs) : 1;
     const neg = Number(exam.negativeMark || 0);
-    const rawScore = (correct * markPerQ) - (wrong * neg);
+    const rawScore = totalKeyQs ? ((correct * markPerQ) - (wrong * neg)) : 0;
     const finalScore = Math.max(0, Math.round(rawScore * 100) / 100);
 
+    this.scanState.scanning = false;
     this.scanState.detectedAnswers = detectedAnswers;
-    this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.85);
+    this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.88);
     this.scanState.lastResult = {
       set: this.scanState.detectedSet,
-      correct, wrong, unattempted, doubleMarked,
+      detectedCount, correct, wrong, unattempted, doubleMarked,
       totalKeyQs, finalScore
     };
 
-    EduSaaS.toast(`OMR Scanned! Set-${this.scanState.detectedSet} | Score: ${finalScore}/${exam.totalMarks}`);
+    if (totalKeyQs === 0) {
+      EduSaaS.toast(`Scanned ${detectedCount} bubbles (SET-${this.scanState.detectedSet})! Score ke liye Tab 2 me Answer Key set karein.`);
+    } else {
+      EduSaaS.toast(`${autoTriggered ? 'Auto-' : ''}Scan Done! SET-${this.scanState.detectedSet} | Score: ${finalScore}/${exam.totalMarks}`);
+    }
     EduSaaS.renderAll();
     setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
   },
 
-  /* Recompute score if teacher manually toggles a bubble or changes Set after scan */
   recalculateScannedScore() {
     const exam = this.getActiveExam();
     if (!exam) return;
     const setCode = this.scanState.detectedSet || "A";
     const keyMap = ((exam.answerKeys || {})[setCode]) || {};
-    const totalKeyQs = Object.keys(keyMap).length || Number(exam.qCount || 100);
-    const markPerQ = Number(exam.totalMarks || 100) / Math.max(1, totalKeyQs);
+    const totalKeyQs = Object.keys(keyMap).length;
+    const markPerQ = totalKeyQs ? (Number(exam.totalMarks || 100) / totalKeyQs) : 1;
     const neg = Number(exam.negativeMark || 0);
 
     let correct = 0, wrong = 0, unattempted = 0;
+    const detectedCount = Object.values(this.scanState.detectedAnswers || {}).filter(Boolean).length;
+
     Object.entries(keyMap).forEach(([qNum, key]) => {
       const given = this.scanState.detectedAnswers[qNum];
       if (!given) unattempted++;
@@ -1269,11 +1369,12 @@ window.FullExamMod = {
       else wrong++;
     });
 
-    const finalScore = Math.max(0, Math.round(((correct * markPerQ) - (wrong * neg)) * 100) / 100);
+    const finalScore = totalKeyQs ? Math.max(0, Math.round(((correct * markPerQ) - (wrong * neg)) * 100) / 100) : 0;
     this.scanState.lastResult = {
-      set: setCode, correct, wrong, unattempted, doubleMarked: 0, totalKeyQs, finalScore
+      set: setCode, detectedCount, correct, wrong, unattempted, doubleMarked: 0, totalKeyQs, finalScore
     };
     EduSaaS.renderAll();
+    setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
   },
 
   toggleManualScanBubble(qNum, opt) {
@@ -1559,7 +1660,7 @@ EduSaaS.registerModule({
           <div class="card-header">
             <div>
               <div class="card-title">Exam Full Control Center</div>
-              <div style="font-size:12px;color:var(--muted);">Create Exam → Auto Male/Female OMR Sheets → Set-Wise Paper Builder → Optical OMR Scanner → Result Publish</div>
+              <div style="font-size:12px;color:var(--muted);">Create Exam → Auto Male/Female OMR Sheets → Set-Wise Paper Builder → OMR Image Upload Scanner → Result Publish</div>
             </div>
             <button class="btn btn-primary" onclick="FullExamMod.openCreateExamModal()">
               <span class="material-icons-round">add_circle</span> Create Exam
@@ -1587,10 +1688,11 @@ EduSaaS.registerModule({
       return;
     }
 
-    /* ---------- SCREEN 2: DEDICATED EXAM WORKSPACE (NEW SCREEN) ---------- */
+    /* ---------- SCREEN 2: DEDICATED EXAM WORKSPACE ---------- */
     const exam = FullExamMod.getActiveExam();
     const split = FullExamMod.getEligibleStudentsSplit(exam);
     const curSetQs = FullExamMod.getSetQuestions(exam, FullExamMod.activeSet);
+    const curKeyMap = ((exam.answerKeys || {})[FullExamMod.activeSet]) || {};
     const merit = FullExamMod.buildMeritList(exam);
     const filteredMerit = FullExamMod.resultGenderFilter === "MALE"
       ? merit.filter(r => r.stu._genderLabel === "Male")
@@ -1627,7 +1729,7 @@ EduSaaS.registerModule({
       <!-- 4 Main Sections inside Exam Workspace -->
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
         <button class="btn ${FullExamMod.workspaceTab === 'omr' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="FullExamMod.workspaceTab='omr';app.renderAll()">1. OMR Section (Auto Male/Female)</button>
-        <button class="btn ${FullExamMod.workspaceTab === 'paper' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="FullExamMod.workspaceTab='paper';app.renderAll()">2. Question Paper Builder (Set-Wise)</button>
+        <button class="btn ${FullExamMod.workspaceTab === 'paper' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="FullExamMod.workspaceTab='paper';app.renderAll()">2. Question Paper & Key (Set-Wise)</button>
         <button class="btn ${FullExamMod.workspaceTab === 'evaluate' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="FullExamMod.workspaceTab='evaluate';app.renderAll()">3. Evaluation & OMR Scanner</button>
         <button class="btn ${FullExamMod.workspaceTab === 'results' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="FullExamMod.workspaceTab='results';app.renderAll()">4. Result Published Control</button>
       </div>
@@ -1648,7 +1750,6 @@ EduSaaS.registerModule({
           </div>
 
           <div class="grid-2">
-            <!-- MALE SEPARATE SERIAL LIST -->
             <div style="border:1px solid var(--border);border-radius:12px;padding:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                 <b style="color:var(--primary);">Male Students — Separate Serial (${split.male.length})</b>
@@ -1669,7 +1770,6 @@ EduSaaS.registerModule({
               </table></div>
             </div>
 
-            <!-- FEMALE SEPARATE SERIAL LIST -->
             <div style="border:1px solid var(--border);border-radius:12px;padding:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                 <b style="color:var(--purple);">Female Students — Separate Serial (${split.female.length})</b>
@@ -1693,25 +1793,25 @@ EduSaaS.registerModule({
         </div>
 
       ` : FullExamMod.workspaceTab === "paper" ? `
-        <!-- ================= SECTION 2: SET-WISE QUESTION PAPER BUILDER ================= -->
+        <!-- ================= SECTION 2: SET-WISE QUESTION PAPER BUILDER & ANSWER KEY ================= -->
         <div class="card">
           <div class="card-header">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <span style="font-weight:700;font-size:13px;">Select Set:</span>
               ${["A", "B", "C", "D"].map(sc => {
                 const cnt = FullExamMod.getSetQuestions(exam, sc).length;
-                return `<button class="btn btn-sm ${FullExamMod.activeSet === sc ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.activeSet='${sc}';app.renderAll()">SET-${sc} (${cnt})</button>`;
+                const keyCnt = Object.keys(((exam.answerKeys || {})[sc]) || {}).length;
+                return `<button class="btn btn-sm ${FullExamMod.activeSet === sc ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.activeSet='${sc}';app.renderAll()">SET-${sc} (${cnt}Q / ${keyCnt}K)</button>`;
               }).join("")}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-warning btn-sm" onclick="FullExamMod.autoShuffleSetsFromA()">Auto-Generate Set B,C,D from Set-A</button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.printSetQuestionPaper(false)">Print A4 Paper (SET-${FullExamMod.activeSet})</button>
               <button class="btn btn-success btn-sm" onclick="FullExamMod.printSetQuestionPaper(true)">Print Paper + Key</button>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.printOmrGroup('key')">Print Filled Key OMR</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.printOmrGroup('key')">Print Key OMR</button>
             </div>
           </div>
 
-          <!-- Inline MCQ Question Adder -->
           <div style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:14px;">
             <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Add MCQ Question to SET-${FullExamMod.activeSet}</div>
             <div class="form-grid">
@@ -1728,7 +1828,25 @@ EduSaaS.registerModule({
             <button class="btn btn-primary btn-sm" onclick="FullExamMod.addMcqToCurrentSet()">+ Add Question to SET-${FullExamMod.activeSet}</button>
           </div>
 
-          <!-- Added Questions List -->
+          <!-- Quick Answer Key Tap Grid (For Direct OMR Checking without typing questions) -->
+          <details style="margin-bottom:14px;border:1px solid var(--border);border-radius:10px;padding:10px;">
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--primary);">
+              Quick OMR Answer Key Grid — SET-${FullExamMod.activeSet} (${Object.keys(curKeyMap).length}/${exam.qCount} Set)
+            </summary>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:6px;max-height:280px;overflow-y:auto;margin-top:10px;">
+              ${Array.from({ length: Number(exam.qCount || 100) }).map((_, i) => {
+                const qNum = i + 1;
+                const k = curKeyMap[qNum] || "";
+                return `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 7px;border:1px solid var(--border);border-radius:8px;font-size:11.5px;">
+                  <b>Q.${qNum}</b>
+                  <div style="display:flex;gap:3px;">
+                    ${["A", "B", "C", "D"].map(opt => `<button class="btn btn-sm ${k === opt ? 'btn-primary' : 'btn-outline'}" style="padding:2px 6px;" onclick="FullExamMod.toggleQuickAnswerKey(${qNum},'${opt}')">${opt}</button>`).join("")}
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+          </details>
+
           <div class="table-wrap"><table>
             <thead><tr><th>Q.No</th><th>Question & 4 Options (SET-${FullExamMod.activeSet})</th><th>Key</th><th>Marks</th><th>Del</th></tr></thead>
             <tbody>${curSetQs.map((q, i) => `<tr>
@@ -1740,88 +1858,129 @@ EduSaaS.registerModule({
               <td><span class="badge b-active">${app.esc(q.ans)}</span></td>
               <td>${q.marks || 1}</td>
               <td><button class="btn btn-danger btn-sm" onclick="FullExamMod.removeQuestionFromSet(${i})">✕</button></td>
-            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">SET-${FullExamMod.activeSet} me abhi koi question nahi hai.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">SET-${FullExamMod.activeSet} me abhi koi MCQ question add nahi hai.</td></tr>`}</tbody>
           </table></div>
         </div>
 
       ` : FullExamMod.workspaceTab === "evaluate" ? `
-        <!-- ================= SECTION 3: EVALUATION + BUILT-IN OPTICAL OMR SCANNER ================= -->
+        <!-- ================= SECTION 3: OMR IMAGE UPLOAD & INSTANT AUTO-SCANNER ================= -->
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Optical OMR Auto-Scanner & Evaluation</div>
-              <div style="font-size:12px;color:var(--muted);">Filled OMR photo khinchein → 4 black corners match karein → Auto Set & Bubble Evaluation → Save Score</div>
+              <div class="card-title">OMR Sheet Image Upload & Instant Auto-Scanner</div>
+              <div style="font-size:12px;color:var(--muted);">OMR Sheet ki Image upload karte hi automatic 4-corner warp, QR student match, SET detection aur score calculate ho jayega</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-warning btn-sm" onclick="FullExamMod.openQrCameraModal()"><span class="material-icons-round">qr_code_scanner</span> Scan OMR QR</button>
+              <!-- Primary: Gallery / File Upload (NO capture attribute!) -->
               <label class="btn btn-primary btn-sm" style="cursor:pointer;">
-                <span class="material-icons-round">photo_camera</span> Capture / Upload OMR Photo
-                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="FullExamMod.handleOmrPhotoUpload(this.files[0])" />
+                <span class="material-icons-round">upload_file</span> Upload OMR Image
+                <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
+              <!-- Secondary: Direct Mobile Camera Capture -->
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                <span class="material-icons-round">photo_camera</span> Camera Photo
+                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
+              </label>
+              <button class="btn btn-warning btn-sm" onclick="FullExamMod.openQrCameraModal()">
+                <span class="material-icons-round">qr_code_scanner</span> QR Scan
+              </button>
             </div>
           </div>
 
           <div class="toolbar">
             <select style="flex:1;min-width:210px;" onchange="FullExamMod.scanState.selectedStuId=this.value;app.renderAll()">
-              <option value="">-- Select Student (ya QR Scan karein) --</option>
+              <option value="">-- Select Student (ya OMR image QR se auto-select hoga) --</option>
               ${split.all.map(s => `<option value="${s.id}" ${st.selectedStuId === s.id ? 'selected' : ''}>${s._serialCode} | ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
             </select>
             <select onchange="FullExamMod.scanState.detectedSet=this.value;FullExamMod.recalculateScannedScore()">
               ${["A", "B", "C", "D"].map(sc => `<option value="${sc}" ${st.detectedSet === sc ? 'selected' : ''}>Answer Key: SET-${sc}</option>`).join("")}
             </select>
             <div style="display:flex;align-items:center;gap:6px;font-size:12px;">
-              <span>Sensitivity:</span>
-              <input type="range" min="0.20" max="0.60" step="0.02" value="${st.threshold}" onchange="FullExamMod.scanState.threshold=Number(this.value);if(FullExamMod.scanState.img)FullExamMod.runOpticalOmrScan()" />
+              <span>Bubble Darkness:</span>
+              <input type="range" min="0.20" max="0.60" step="0.02" value="${st.threshold}" onchange="FullExamMod.scanState.threshold=Number(this.value);if(FullExamMod.scanState.img)FullExamMod.runOpticalOmrScan(false)" />
+              <b>${Math.round(st.threshold * 100)}%</b>
             </div>
           </div>
 
-          ${st.img ? `
-            <div class="grid-2">
-              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center;">
-                <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Step 1: 4 Green Dots ko Black Corner Boxes par set karein</div>
-                <canvas id="omrCornerCanvas" style="max-width:100%;border-radius:8px;touch-action:none;cursor:crosshair;"></canvas>
-                <button class="btn btn-success" style="width:100%;margin-top:8px;" onclick="FullExamMod.runOpticalOmrScan()">
-                  <span class="material-icons-round">document_scanner</span> Scan & Auto-Evaluate OMR Sheet
-                </button>
-              </div>
-
-              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;">
-                <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Step 2: Scanned Result Overlay (Green = Correct, Red = Wrong, Blue = Key)</div>
-                ${st.warpedDataUrl ? `<img src="${st.warpedDataUrl}" style="width:100%;border-radius:8px;border:1px solid var(--border);" />` : `<div style="padding:40px 10px;text-align:center;color:var(--muted);font-size:12.5px;">Left side par <b>"Scan & Auto-Evaluate OMR Sheet"</b> button dabayein.</div>`}
-              </div>
+          ${!st.img ? `
+            <!-- Big Clickable Drop / Upload Zone -->
+            <label style="display:block;background:#f8fafc;border:2px dashed #93c5fd;border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;margin-bottom:14px;">
+              <span class="material-icons-round" style="font-size:42px;color:var(--primary);">cloud_upload</span>
+              <div style="font-size:15px;font-weight:800;margin-top:6px;color:var(--text);">Yahan Click Karke OMR Sheet Image Upload Karein</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">JPG / PNG Gallery Image select karte hi automatic scan aur score calculate ho jayega</div>
+              <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
+            </label>
+            <div style="text-align:center;margin-bottom:10px;">
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadSampleFilledPng()">
+                <span class="material-icons-round">download</span> Download Sample Filled OMR PNG (Test Karne Ke Liye)
+              </button>
             </div>
           ` : `
-            <div style="background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;padding:24px;text-align:center;margin-bottom:14px;">
-              <span class="material-icons-round" style="font-size:36px;color:var(--primary);">document_scanner</span>
-              <div style="font-weight:700;margin-top:6px;">Camera ya Gallery se bhari hui OMR Sheet ki Photo upload karein</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:3px;">Scanner apne-aap 4 corner markers se sheet seedhi karega aur SET + 1–100 bubbles auto-check karega.</div>
+            ${st.lastResult ? `
+              <div class="kpi-grid" style="margin-bottom:12px;">
+                <div class="kpi-card"><div class="kpi-label">Detected Set</div><div class="kpi-val">SET-${st.lastResult.set}</div><div class="kpi-sub">${st.lastResult.detectedCount} Bubbles Read</div></div>
+                <div class="kpi-card"><div class="kpi-label">Correct ✓</div><div class="kpi-val" style="color:var(--success);">${st.lastResult.correct}</div><div class="kpi-sub">Key Qs: ${st.lastResult.totalKeyQs}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Wrong ✕</div><div class="kpi-val" style="color:var(--danger);">${st.lastResult.wrong}</div><div class="kpi-sub">Unattempted: ${st.lastResult.unattempted}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Calculated Score</div><div class="kpi-val" style="color:var(--primary);">${st.lastResult.finalScore} / ${exam.totalMarks}</div><div class="kpi-sub">Neg: -${exam.negativeMark || 0}</div></div>
+              </div>
+
+              ${st.lastResult.totalKeyQs === 0 ? `
+                <div class="banner warn">
+                  <span><b>Answer Key Khali Hai:</b> Scanner ne <b>${st.lastResult.detectedCount} bubbles</b> read kar liye hain. Score nikalne ke liye Tab 2 me SET-${st.lastResult.set} ki Answer Key set karein.</span>
+                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.activeSet='${st.lastResult.set}';FullExamMod.workspaceTab='paper';app.renderAll()">Set Answer Key →</button>
+                </div>
+              ` : ""}
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="FullExamMod.saveEvaluatedOmrScore()">
+                  <span class="material-icons-round">save</span> Save Score to Student Record
+                </button>
+                <label class="btn btn-success" style="cursor:pointer;">
+                  <span class="material-icons-round">upload_file</span> Upload Next OMR
+                  <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
+                </label>
+                <button class="btn btn-outline" onclick="FullExamMod.resetScanState();app.renderAll()">Clear</button>
+              </div>
+            ` : ""}
+
+            <div class="grid-2">
+              <!-- Right-away Auto-Scanned Visual Result -->
+              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;">
+                <div style="font-size:12px;font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+                  <span>Auto-Scanned OMR Result Overlay</span>
+                  <span class="badge b-active">${app.esc(st.fileName)}</span>
+                </div>
+                <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">
+                  <b style="color:#10b981;">Green</b>=Correct • <b style="color:#dc2626;">Red</b>=Wrong • <b style="color:#2563eb;">Blue</b>=Key • <b style="color:#7c3aed;">Purple</b>=Detected
+                </div>
+                ${st.warpedDataUrl ? `<img src="${st.warpedDataUrl}" style="width:100%;border-radius:8px;border:1px solid var(--border);" />` : `<div style="padding:30px;text-align:center;color:var(--muted);">Scanning...</div>`}
+              </div>
+
+              <!-- Optional 4-Corner Fine-Tune Box -->
+              <div style="border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center;">
+                <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Corner Alignment (Agar Photo Tirchi Ho To Dots Drag Karein)</div>
+                <canvas id="omrCornerCanvas" style="max-width:100%;border-radius:8px;touch-action:none;cursor:crosshair;"></canvas>
+                <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.runOpticalOmrScan(false)">
+                  <span class="material-icons-round">refresh</span> Re-Scan After Adjusting Corners
+                </button>
+              </div>
             </div>
           `}
 
-          ${st.lastResult ? `
-            <div class="kpi-grid" style="margin-top:12px;">
-              <div class="kpi-card"><div class="kpi-label">Detected Set</div><div class="kpi-val">SET-${st.lastResult.set}</div></div>
-              <div class="kpi-card"><div class="kpi-label">Correct ✓</div><div class="kpi-val" style="color:var(--success);">${st.lastResult.correct}</div></div>
-              <div class="kpi-card"><div class="kpi-label">Wrong ✕</div><div class="kpi-val" style="color:var(--danger);">${st.lastResult.wrong}</div></div>
-              <div class="kpi-card"><div class="kpi-label">Final Score</div><div class="kpi-val" style="color:var(--primary);">${st.lastResult.finalScore} / ${exam.totalMarks}</div></div>
-            </div>
-            <button class="btn btn-primary" style="width:100%;margin-bottom:12px;" onclick="FullExamMod.saveEvaluatedOmrScore()">
-              <span class="material-icons-round">save</span> Save Evaluated Score to Student Record
-            </button>
-          ` : ""}
-
-          <!-- Manual Bubble Verification / Rapid Tap Fallback -->
-          <details style="margin-top:8px;">
-            <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--primary);">Manual Bubble Review / Tap-to-Check Override (1–${Object.keys(((exam.answerKeys || {})[st.detectedSet]) || {}).length || exam.qCount})</summary>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:7px;max-height:300px;overflow-y:auto;margin-top:10px;">
-              ${Array.from({ length: Object.keys(((exam.answerKeys || {})[st.detectedSet]) || {}).length || Number(exam.qCount || 100) }).map((_, i) => {
+          <!-- Detected Answers Grid (Verify or Edit Any Bubble Manually) -->
+          <details style="margin-top:12px;border:1px solid var(--border);border-radius:10px;padding:10px;" ${st.lastResult ? 'open' : ''}>
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--primary);">
+              Scanned Bubbles List & Manual Override (SET-${st.detectedSet})
+            </summary>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:6px;max-height:290px;overflow-y:auto;margin-top:10px;">
+              ${Array.from({ length: Number(exam.qCount || 100) }).map((_, i) => {
                 const qNum = i + 1;
                 const marked = st.detectedAnswers[qNum] || "";
                 const key = (((exam.answerKeys || {})[st.detectedSet]) || {})[qNum] || "";
                 return `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 7px;border:1px solid var(--border);border-radius:8px;font-size:11.5px;">
                   <b>Q.${qNum}${key ? `<span style="color:var(--muted);font-weight:500;">(${key})</span>` : ""}</b>
                   <div style="display:flex;gap:3px;">
-                    ${["A", "B", "C", "D"].map(opt => `<button class="btn btn-sm ${marked === opt ? (opt === key ? 'btn-success' : 'btn-danger') : 'btn-outline'}" style="padding:2px 6px;" onclick="FullExamMod.toggleManualScanBubble(${qNum},'${opt}')">${opt}</button>`).join("")}
+                    ${["A", "B", "C", "D"].map(opt => `<button class="btn btn-sm ${marked === opt ? (!key ? 'btn-primary' : (opt === key ? 'btn-success' : 'btn-danger')) : 'btn-outline'}" style="padding:2px 6px;" onclick="FullExamMod.toggleManualScanBubble(${qNum},'${opt}')">${opt}</button>`).join("")}
                   </div>
                 </div>`;
               }).join("")}
@@ -1831,7 +1990,7 @@ EduSaaS.registerModule({
         </div>
 
       ` : `
-        <!-- ================= SECTION 4: RESULT PUBLISHED CONTROL (PEHLE WALA) ================= -->
+        <!-- ================= SECTION 4: RESULT PUBLISHED CONTROL ================= -->
         <div class="card">
           <div class="card-header">
             <div class="card-title">Result Published Control & Merit List</div>
@@ -1864,7 +2023,7 @@ EduSaaS.registerModule({
                   <button class="btn btn-success btn-sm" onclick="FullExamMod.shareResultWhatsApp('${r.stu.id}')">WhatsApp</button>
                 </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Abhi kisi student ka OMR evaluate nahi hua hai. Section 3 (Evaluation & OMR Scanner) me scan/save karein.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Abhi kisi student ka OMR evaluate nahi hua hai. Section 3 (Evaluation & OMR Scanner) me image upload karke scan aur save karein.</td></tr>`}</tbody>
           </table></div>
         </div>
       `}
