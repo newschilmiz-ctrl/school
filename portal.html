@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>You Nex — Coaching Admin ERP</title>
+  <script>
+    if (location.hostname === 'admin.sarkarisetu.site') {
+      location.replace('/super-admin/');
+    }
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Firebase v10, QRCode & Camera QR Scanner -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body>
+
+  <!-- Original Clean Single-Card Login Screen -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo"><span class="material-icons-round" style="font-size:28px;">school</span></div>
+      <h2 style="font-size:19px;font-weight:800;">Coaching Admin Login</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">You Nex Multi-Tenant Coaching ERP • Live Firebase</p>
+
+      <div style="margin-top:16px;">
+        <div class="form-group">
+          <label>Coaching Tenant ID *</label>
+          <input class="input" id="loginTenantId" value="TEN-7060" placeholder="e.g., TEN-7060" />
+        </div>
+        <div class="form-group">
+          <label>Registered Mobile or Email *</label>
+          <input class="input" id="loginIdentity" placeholder="Enter Mobile or Email" />
+        </div>
+        <div class="form-group">
+          <label>Staff Role</label>
+          <select id="loginRole">
+            <option value="Owner Admin">Owner Admin</option>
+            <option value="Branch Manager">Branch Manager</option>
+            <option value="Accountant">Accountant</option>
+            <option value="Teacher">Teacher</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="EduSaaS.login()">
+          <span class="material-icons-round">login</span> Open Coaching Panel
+        </button>
+
+        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="EduSaaS.demoSetupAndLogin()">
+          <span class="material-icons-round">auto_awesome</span> First-Time Demo Setup (TEN-1001)
+        </button>
+
+        <div style="text-align:center;margin-top:12px;">
+          <a href="/" style="font-size:12.5px;color:var(--primary);text-decoration:none;font-weight:600;">← Back to You Nex Plans &amp; Overview</a>
+        </div>
+
+        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell">
+    <div class="overlay" id="overlay" onclick="EduSaaS.toggleSidebar(false)"></div>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
+        <div style="min-width:0;">
+          <div id="brandCoachingName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching ERP</div>
+          <div id="brandTenantMeta" style="font-size:11px;color:#94a3b8;">TEN-7060</div>
+        </div>
+      </div>
+      <nav class="nav-list" id="dynamicSidebarNav"></nav>
+      <div class="sidebar-foot">
+        <span id="activeRoleBadge">Owner Admin</span>
+        <button class="btn btn-danger btn-sm" onclick="EduSaaS.logout()">Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
+          <div class="page-title" id="topTitle">Dashboard</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="pill" id="subTopPill">Active</span>
+        </div>
+      </header>
+
+      <div class="content">
+        <div id="subLockBanner" class="banner danger" style="display:none;"></div>
+        <div id="dynamicSectionsHost"></div>
+      </div>
+    </div>
+
+    <nav class="bottom-nav" id="dynamicBottomNav"></nav>
+  </div>
+
+  <!-- Universal Reusable Modal -->
+  <div class="modal-backdrop" id="universalModal">
+    <div class="modal" id="universalModalBox">
+      <div class="modal-head">
+        <h3 id="uModalTitle">Modal</h3>
+        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal()">✕</button>
+      </div>
+      <div id="uModalBody"></div>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+  <div class="toast" id="toast"></div>
+
+  <!-- 1. Core Engine -->
+  <script src="core.js"></script>
+
+  <!-- 2. All Feature Modules -->
+  <script src="modules/dashboard.js"></script>
+  <script src="modules/students.js"></script>
+  <script src="modules/academics.js"></script>
+  <script src="modules/attendance-fees.js"></script>
+  <script src="modules/print-studio.js"></script>
+  <script src="modules/omr-exam.js"></script>
+  <script src="modules/exams-business.js"></script>
+  <script src="modules/full-exam-system.js"></script>
+  
+</body>
+</html>

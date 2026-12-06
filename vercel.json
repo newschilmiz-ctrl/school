@@ -26,6 +26,10 @@
       "dest": "/super-admin/index.html"
     },
     {
+      "src": "^/(portal|coaching-admin)/?$",
+      "dest": "/portal.html"
+    },
+    {
       "src": "^/(student-app|teacher-app|super-admin)$",
       "status": 308,
       "headers": {

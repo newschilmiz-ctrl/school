@@ -60,7 +60,10 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const normalizedPath = pathname === '/' ? '/index.html' : pathname;
+  let normalizedPath = pathname === '/' ? '/index.html' : pathname;
+  if (pathname === '/portal' || pathname === '/portal/' || pathname === '/coaching-admin' || pathname === '/coaching-admin/') {
+    normalizedPath = '/portal.html';
+  }
   const candidate = path.resolve(ROOT_DIR, '.' + normalizedPath);
 
   // Prevent directory traversal outside ROOT_DIR

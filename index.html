@@ -1,130 +1,998 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Coaching Admin ERP — Modular Portal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>You Nex — Coaching Institute ERP, OMR Exams &amp; Learning SaaS</title>
+  <meta name="description" content="You Nex is a multi-tenant SaaS platform for coaching institutes featuring serial student admissions, fee receipts, QR attendance, OMR exams, and dedicated Teacher and Student apps." />
   <script>
     if (location.hostname === 'admin.sarkarisetu.site') {
       location.replace('/super-admin/');
     }
   </script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
-
-  <!-- Firebase v10, QRCode & Camera QR Scanner -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="landing.css" />
 </head>
 <body>
 
-  <!-- Original Clean Single-Card Login Screen -->
-  <div id="authScreen">
-    <div class="auth-card">
-      <div class="auth-logo"><span class="material-icons-round" style="font-size:28px;">school</span></div>
-      <h2 style="font-size:19px;font-weight:800;">Coaching Admin Login</h2>
-      <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">Multi-Tenant Coaching ERP • Live Firebase</p>
+  <!-- ================= TOP BAR (3-ZONE CONTRACT) ================= -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand-link" aria-label="You Nex Home">
+        <img
+          src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+          alt="You Nex — Learn, Practice, Grow"
+          class="brand-logo"
+          referrerpolicy="no-referrer"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
+        />
+        <span style="display:none;font-family:var(--font-display);font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
+      </a>
 
-      <div style="margin-top:16px;">
-        <div class="form-group">
-          <label>Coaching Tenant ID *</label>
-          <input class="input" id="loginTenantId" value="TEN-7060" placeholder="e.g., TEN-7060" />
-        </div>
-        <div class="form-group">
-          <label>Registered Mobile or Email *</label>
-          <input class="input" id="loginIdentity" placeholder="Enter Mobile or Email" />
-        </div>
-        <div class="form-group">
-          <label>Staff Role</label>
-          <select id="loginRole">
-            <option value="Owner Admin">Owner Admin</option>
-            <option value="Branch Manager">Branch Manager</option>
-            <option value="Accountant">Accountant</option>
-            <option value="Teacher">Teacher</option>
-          </select>
-        </div>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#features">Features</a>
+        <a href="#portals">Portals</a>
+        <a href="#plans">Plans</a>
+        <a href="#contact">Contact</a>
+      </nav>
 
-        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="EduSaaS.login()">
-          <span class="material-icons-round">login</span> Open Coaching Panel
+      <div class="header-cta">
+        <a href="/portal" class="btn btn-primary">Coaching Login</a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="3" y1="6" x2="17" y2="6"></line>
+            <line x1="3" y1="10" x2="17" y2="10"></line>
+            <line x1="3" y1="14" x2="17" y2="14"></line>
+          </svg>
         </button>
-
-        <button class="btn btn-outline" style="width:100%;margin-top:8px;" onclick="EduSaaS.demoSetupAndLogin()">
-          <span class="material-icons-round">auto_awesome</span> First-Time Demo Setup (TEN-1001)
-        </button>
-
-        <div id="authError" style="margin-top:10px;font-size:12px;color:var(--danger);font-weight:600;display:none;"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main App Shell -->
-  <div id="appShell">
-    <div class="overlay" id="overlay" onclick="EduSaaS.toggleSidebar(false)"></div>
-
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
-        <div style="min-width:0;">
-          <div id="brandCoachingName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching ERP</div>
-          <div id="brandTenantMeta" style="font-size:11px;color:#94a3b8;">TEN-7060</div>
-        </div>
-      </div>
-      <nav class="nav-list" id="dynamicSidebarNav"></nav>
-      <div class="sidebar-foot">
-        <span id="activeRoleBadge">Owner Admin</span>
-        <button class="btn btn-danger btn-sm" onclick="EduSaaS.logout()">Logout</button>
-      </div>
-    </aside>
-
-    <div class="main">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="icon-btn menu-btn" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
-          <div class="page-title" id="topTitle">Dashboard</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="pill" id="subTopPill">Active</span>
-        </div>
-      </header>
-
-      <div class="content">
-        <div id="subLockBanner" class="banner danger" style="display:none;"></div>
-        <div id="dynamicSectionsHost"></div>
       </div>
     </div>
 
-    <nav class="bottom-nav" id="dynamicBottomNav"></nav>
-  </div>
-
-  <!-- Universal Reusable Modal -->
-  <div class="modal-backdrop" id="universalModal">
-    <div class="modal" id="universalModalBox">
-      <div class="modal-head">
-        <h3 id="uModalTitle">Modal</h3>
-        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal()">✕</button>
+    <div class="mobile-drawer" id="mobileDrawer">
+      <div class="mobile-drawer-links">
+        <a href="#features" onclick="YouNexLanding.toggleMenu(false)">Features</a>
+        <a href="#portals" onclick="YouNexLanding.toggleMenu(false)">Portals</a>
+        <a href="#plans" onclick="YouNexLanding.toggleMenu(false)">Plans</a>
+        <a href="#contact" onclick="YouNexLanding.toggleMenu(false)">Contact</a>
       </div>
-      <div id="uModalBody"></div>
+      <a href="/portal" class="btn btn-primary" style="width:100%;">Coaching Login</a>
     </div>
-  </div>
+  </header>
 
-  <div id="printArea"></div>
-  <div class="toast" id="toast"></div>
+  <!-- ================= HERO SECTION ================= -->
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <div class="kicker">
+              <span>You Nex</span>
+              <span aria-hidden="true">·</span>
+              <span>Learn · Practice · Grow</span>
+              <span aria-hidden="true">·</span>
+              <span>Multi-Tenant Coaching ERP</span>
+            </div>
+            <h1 class="hero-title">Run admissions, fees, attendance, and OMR exams in one system.</h1>
+            <p class="hero-desc">
+              Built for Class 9th–12th boards and competitive coaching institutes. Give your office, teachers, and students dedicated portals synced in real time—without spreadsheets or paper registers.
+            </p>
+            <div class="hero-actions">
+              <a href="#plans" class="btn btn-accent">View SaaS Plans</a>
+              <a href="/portal" class="btn-link">Open Demo Panel →</a>
+            </div>
+            <div class="hero-meta-line">
+              <span>Serial Roll Numbers (1, 2, 3...)</span>
+              <span aria-hidden="true">·</span>
+              <span>Hindi &amp; English Student App</span>
+              <span aria-hidden="true">·</span>
+              <span>A4 OMR, Receipts &amp; ID Cards</span>
+            </div>
+          </div>
 
-  <!-- 1. Core Engine -->
-  <script src="core.js"></script>
+          <!-- Interactive Workspace Preview -->
+          <div class="preview-shell" aria-label="Interactive You Nex Platform Preview">
+            <div class="preview-topbar">
+              <div class="segmented" role="tablist" aria-label="Portal preview switch">
+                <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-preview="admin" onclick="YouNexLanding.setPreview('admin')">Admin ERP</button>
+                <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preview="omr" onclick="YouNexLanding.setPreview('omr')">OMR &amp; CBT</button>
+                <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preview="student" onclick="YouNexLanding.setPreview('student')">Student App</button>
+              </div>
+              <span class="preview-tenant-meta tabular">TEN-7060 · Live Sync</span>
+            </div>
 
-  <!-- 2. All Feature Modules -->
-  <script src="modules/dashboard.js"></script>
-  <script src="modules/students.js"></script>
-  <script src="modules/academics.js"></script>
-  <script src="modules/attendance-fees.js"></script>
-  <script src="modules/print-studio.js"></script>
-  <script src="modules/omr-exam.js"></script>
-  <script src="modules/exams-business.js"></script>
-  <script src="modules/full-exam-system.js"></script>
-  
+            <div class="preview-canvas">
+              <!-- Panel 1: Admin ERP -->
+              <div class="preview-panel active" id="pv-admin">
+                <div class="pv-head">
+                  <span class="pv-title">Student Admissions &amp; Fee Ledger</span>
+                  <span class="pv-sub">Batch: Class 12th Science</span>
+                </div>
+                <div class="pv-metrics">
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Active Students</div>
+                    <div class="pv-metric-val tabular">342</div>
+                  </div>
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Today Attendance</div>
+                    <div class="pv-metric-val tabular">94.2%</div>
+                  </div>
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Monthly Collection</div>
+                    <div class="pv-metric-val tabular">₹1,84,500</div>
+                  </div>
+                </div>
+                <table class="pv-table">
+                  <thead>
+                    <tr>
+                      <th>Roll</th>
+                      <th>Student</th>
+                      <th>Batch</th>
+                      <th>Fee Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="tabular">1</td>
+                      <td>Rahul Kumar</td>
+                      <td>Morning Target</td>
+                      <td class="status-paid">Paid · ₹3,500</td>
+                    </tr>
+                    <tr>
+                      <td class="tabular">2</td>
+                      <td>Anjali Kumari</td>
+                      <td>Morning Target</td>
+                      <td class="status-paid">Paid · ₹3,500</td>
+                    </tr>
+                    <tr>
+                      <td class="tabular">3</td>
+                      <td>Rohan Raj</td>
+                      <td>Evening Board</td>
+                      <td class="status-due">Due · ₹1,200</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Panel 2: OMR & CBT -->
+              <div class="preview-panel" id="pv-omr">
+                <div class="pv-head">
+                  <span class="pv-title">A4 OMR Generator &amp; Auto Merit Ranker</span>
+                  <span class="pv-sub">Sets A–D · 20 / 50 / 100 Qs</span>
+                </div>
+                <div class="pv-metrics">
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">OMR Sheets Ready</div>
+                    <div class="pv-metric-val tabular">120</div>
+                  </div>
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Top Score</div>
+                    <div class="pv-metric-val tabular">96 / 100</div>
+                  </div>
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Pass Rate</div>
+                    <div class="pv-metric-val tabular">88.5%</div>
+                  </div>
+                </div>
+                <div class="omr-preview-grid">
+                  <div class="omr-row">
+                    <span class="tabular">Q01</span>
+                    <div class="omr-bubbles"><span class="omr-b">A</span><span class="omr-b filled">B</span><span class="omr-b">C</span><span class="omr-b">D</span></div>
+                  </div>
+                  <div class="omr-row">
+                    <span class="tabular">Q02</span>
+                    <div class="omr-bubbles"><span class="omr-b filled">A</span><span class="omr-b">B</span><span class="omr-b">C</span><span class="omr-b">D</span></div>
+                  </div>
+                  <div class="omr-row">
+                    <span class="tabular">Q03</span>
+                    <div class="omr-bubbles"><span class="omr-b">A</span><span class="omr-b">B</span><span class="omr-b filled">C</span><span class="omr-b">D</span></div>
+                  </div>
+                  <div class="omr-row">
+                    <span class="tabular">Q04</span>
+                    <div class="omr-bubbles"><span class="omr-b">A</span><span class="omr-b">B</span><span class="omr-b">C</span><span class="omr-b filled">D</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel 3: Student App -->
+              <div class="preview-panel" id="pv-student">
+                <div class="pv-head">
+                  <span class="pv-title">Student Portal · छात्र ऐप</span>
+                  <span class="pv-sub">Roll No: 1 · Hindi / EN</span>
+                </div>
+                <div class="pv-metrics">
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Attendance</div>
+                    <div class="pv-metric-val tabular">91%</div>
+                  </div>
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Latest Rank</div>
+                    <div class="pv-metric-val tabular">#2</div>
+                  </div>
+                  <div class="pv-metric">
+                    <div class="pv-metric-label">Fee Paid</div>
+                    <div class="pv-metric-val tabular">₹3,500</div>
+                  </div>
+                </div>
+                <table class="pv-table">
+                  <thead>
+                    <tr>
+                      <th>Module</th>
+                      <th>Available Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Digital QR ID Card</td>
+                      <td>Instant gate scan &amp; A4 print</td>
+                    </tr>
+                    <tr>
+                      <td>Homework &amp; Study PDFs</td>
+                      <td>Chapter notes &amp; doubt replies</td>
+                    </tr>
+                    <tr>
+                      <td>Exam Marksheet</td>
+                      <td>Verified QR marksheet download</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Column Full-Width Proof Strip -->
+        <div class="proof-strip">
+          <div class="proof-item">
+            <span class="proof-val tabular">4</span>
+            <span class="proof-label">Dedicated portals: Admin, Teacher, Student &amp; Control</span>
+          </div>
+          <div class="proof-item">
+            <span class="proof-val tabular">12</span>
+            <span class="proof-label">Integrated ERP, Print Studio, CRM &amp; Exam modules</span>
+          </div>
+          <div class="proof-item">
+            <span class="proof-val tabular">20–100 Qs</span>
+            <span class="proof-label">Printable A4 OMR sheets with automated rank lists</span>
+          </div>
+          <div class="proof-item">
+            <span class="proof-val tabular">₹299/mo</span>
+            <span class="proof-label">Starting subscription for growing coaching batches</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CORE FEATURES (ASYMMETRIC BENTO) ================= -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="kicker"><span>Platform Capabilities</span></div>
+            <h2 class="section-title">Everything a modern coaching institute runs every day.</h2>
+          </div>
+          <p class="section-desc">
+            Every workflow connects to one tenant database—when a student is admitted or takes an exam, attendance, receipts, ID cards, and mobile apps update immediately.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide">
+            <div>
+              <div class="bento-meta"><span>01. Core Admissions &amp; Fees</span><span aria-hidden="true">·</span><span>Launch Tier &amp; Above</span></div>
+              <h3 class="bento-title">Serial student roll numbers, fee ledgers, and one-tap WhatsApp reminders.</h3>
+              <p class="bento-text">
+                Generate clean serial roll numbers starting from 1, store compressed passport photos, track batch-wise paid and due balances, and print branded A4 receipts with QR verification codes.
+              </p>
+            </div>
+            <ul class="bento-points">
+              <li>Auto serial roll numbers (1, 2, 3...)</li>
+              <li>A4 institute-logo fee receipts</li>
+              <li>Instant WhatsApp fee-due alerts</li>
+            </ul>
+          </article>
+
+          <article class="bento-card bento-narrow bento-card-dark">
+            <div>
+              <div class="bento-meta"><span>02. Smart Attendance</span><span aria-hidden="true">·</span><span>Manual &amp; Camera QR</span></div>
+              <h3 class="bento-title">Scan student QR ID cards at the gate in seconds.</h3>
+              <p class="bento-text">
+                Mark daily attendance manually by batch or scan printed QR ID cards straight from any phone or webcam, with instant absent-student summaries.
+              </p>
+            </div>
+            <ul class="bento-points">
+              <li>Student &amp; teacher logs</li>
+              <li>CSV attendance export</li>
+            </ul>
+          </article>
+
+          <article class="bento-card bento-narrow">
+            <div>
+              <div class="bento-meta"><span>03. A4 Print Studio</span><span aria-hidden="true">·</span><span>Ready-to-Print Layouts</span></div>
+              <h3 class="bento-title">Batch ID cards, desk slips, notices, and topper certificates.</h3>
+              <p class="bento-text">
+                Eliminate graphic design fees. Print crisp A4 sheets of QR-coded student ID cards, exam seat slips, coaching notices, and 1-click completion certificates with your own institute logo.
+              </p>
+            </div>
+            <ul class="bento-points">
+              <li>Custom institute branding</li>
+              <li>QR-verified certificates</li>
+            </ul>
+          </article>
+
+          <article class="bento-card bento-wide">
+            <div>
+              <div class="bento-meta"><span>04. Exams, OMR &amp; CBT</span><span aria-hidden="true">·</span><span>Growth &amp; Pro Tiers</span></div>
+              <h3 class="bento-title">Full A4 OMR sheet studio, online MCQ tests, and automated rank merit lists.</h3>
+              <p class="bento-text">
+                Create 20, 50, or 100-question OMR sheets across Question Sets A–D with barcode roll numbers, run timed online MCQ tests inside the Student App, and share verified marksheets on WhatsApp.
+              </p>
+            </div>
+            <ul class="bento-points">
+              <li>20 / 50 / 100-question OMR</li>
+              <li>Online CBT with instant rank</li>
+              <li>QR-verified A4 marksheets</li>
+            </ul>
+          </article>
+
+          <article class="bento-card bento-half">
+            <div>
+              <div class="bento-meta"><span>05. Business &amp; CRM</span><span aria-hidden="true">·</span><span>Basic Tier &amp; Above</span></div>
+              <h3 class="bento-title">Admission enquiry pipeline, expenses, and teacher salary ledger.</h3>
+              <p class="bento-text">
+                Follow up on walk-in enquiries and demo classes until conversion, while tracking rent, electricity, printing expenses, and monthly faculty payroll in one ledger.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-half">
+            <div>
+              <div class="bento-meta"><span>06. Pro Automation</span><span aria-hidden="true">·</span><span>Pro Tier</span></div>
+              <h3 class="bento-title">Fee-defaulter app auto-lock and multi-branch supervision.</h3>
+              <p class="bento-text">
+                Automatically pause Student App access when fees remain overdue and oversee multiple coaching branches, staff roles, and audit trails from one owner login.
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <!-- Interactive 12-Module Directory -->
+        <div class="directory-block">
+          <div class="directory-bar">
+            <h3 class="directory-title">All 12 SaaS Modules by Category</h3>
+            <div class="segmented" id="moduleFilterBar" role="tablist" aria-label="Filter modules by category">
+              <button type="button" class="seg-btn active" data-cat="All" onclick="YouNexLanding.filterModules('All')">All (12)</button>
+              <button type="button" class="seg-btn" data-cat="Core Management" onclick="YouNexLanding.filterModules('Core Management')">Core</button>
+              <button type="button" class="seg-btn" data-cat="A4 Print Studio" onclick="YouNexLanding.filterModules('A4 Print Studio')">Print Studio</button>
+              <button type="button" class="seg-btn" data-cat="Exams & CBT" onclick="YouNexLanding.filterModules('Exams & CBT')">Exams &amp; OMR</button>
+              <button type="button" class="seg-btn" data-cat="Business & CRM" onclick="YouNexLanding.filterModules('Business & CRM')">CRM &amp; Pro</button>
+            </div>
+          </div>
+          <div class="module-list" id="moduleDirectoryGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DEDICATED PORTALS ================= -->
+    <section class="section section-subtle" id="portals">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="kicker"><span>Connected Ecosystem</span></div>
+            <h2 class="section-title">Three purpose-built portals for every role in your institute.</h2>
+          </div>
+          <p class="section-desc">
+            Every portal runs in the browser on phones, tablets, and desktops with zero Play Store wait times and instant tenant isolation.
+          </p>
+        </div>
+
+        <div class="portals-grid">
+          <article class="portal-card">
+            <div class="portal-role">Owners · Managers · Accountants</div>
+            <h3 class="portal-name">Coaching Admin ERP</h3>
+            <p class="portal-desc">Central office console for admissions, serial roll numbers, fee collection, OMR exam printing, expenses, and staff permissions.</p>
+            <ul class="portal-features">
+              <li>Live fee collection &amp; due reports</li>
+              <li>A4 ID card, receipt &amp; OMR print studio</li>
+              <li>Role-based access for staff</li>
+            </ul>
+            <a href="/portal" class="btn-link">Open Coaching Admin →</a>
+          </article>
+
+          <article class="portal-card">
+            <div class="portal-role">Subject Teachers · Faculty</div>
+            <h3 class="portal-name">Teacher Faculty App</h3>
+            <p class="portal-desc">Streamlined mobile workspace for daily batch attendance, uploading chapter PDFs, assigning homework, and resolving student doubts.</p>
+            <ul class="portal-features">
+              <li>1-tap batch attendance marking</li>
+              <li>Homework, notes &amp; doubt desk</li>
+              <li>Exam marks &amp; question paper tools</li>
+            </ul>
+            <a href="/teacher-app/" class="btn-link">Open Teacher App →</a>
+          </article>
+
+          <article class="portal-card">
+            <div class="portal-role">Students · Parents (Hindi &amp; English)</div>
+            <h3 class="portal-name">Student Learning App</h3>
+            <p class="portal-desc">Bilingual classroom portal where students log in with their Roll No or mobile to view notes, attempt MCQ tests, and download receipts.</p>
+            <ul class="portal-features">
+              <li>Digital QR ID card &amp; attendance %</li>
+              <li>Online MCQ tests &amp; verified marksheets</li>
+              <li>Fee history &amp; WhatsApp progress card</li>
+            </ul>
+            <a href="/student-app/" class="btn-link">Open Student App →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PRICING & PLANS ================= -->
+    <section class="section" id="plans">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="kicker"><span>Transparent Subscription Plans</span><span aria-hidden="true">·</span><span id="planSyncLabel">Synced with You Nex Control</span></div>
+            <h2 class="section-title">Choose a plan sized for your active student count.</h2>
+          </div>
+          <div class="pricing-controls">
+            <div class="segmented" role="tablist" aria-label="Billing cycle">
+              <button type="button" class="seg-btn" id="btnMonthly" onclick="YouNexLanding.setBilling('Monthly')">Monthly</button>
+              <button type="button" class="seg-btn active" id="btnYearly" onclick="YouNexLanding.setBilling('Yearly')">Yearly</button>
+            </div>
+            <span class="savings-note" id="savingsNote">Save up to 2 months on Yearly billing</span>
+          </div>
+        </div>
+
+        <div class="plans-grid" id="plansGrid"></div>
+
+        <!-- Complete Plan Feature Matrix -->
+        <div class="matrix-wrap">
+          <table class="matrix-table" aria-label="Plan feature comparison">
+            <thead>
+              <tr>
+                <th>SaaS Module &amp; Capability</th>
+                <th>Launch</th>
+                <th>Basic</th>
+                <th>Growth</th>
+                <th>Pro</th>
+              </tr>
+            </thead>
+            <tbody id="comparisonMatrixBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ONBOARDING & CONTACT ================= -->
+    <section class="section section-subtle" id="contact">
+      <div class="container">
+        <div class="contact-grid">
+          <div>
+            <div class="kicker"><span>Institute Onboarding</span></div>
+            <h2 class="section-title">Launch your coaching portal in under 15 minutes.</h2>
+            <p class="section-desc" style="margin-top:14px;">
+              Share your institute details and preferred plan. Our onboarding team creates your dedicated Tenant ID, applies your coaching logo, and activates your Admin, Teacher, and Student portals.
+            </p>
+
+            <div class="contact-info-list">
+              <div class="contact-info-row">
+                <span class="contact-info-label">Sales &amp; Onboarding Support</span>
+                <span class="contact-info-val tabular" id="contactPhoneText">+91 9800000000</span>
+              </div>
+              <div class="contact-info-row">
+                <span class="contact-info-label">Support Email</span>
+                <span class="contact-info-val" id="contactEmailText">support@younex.in</span>
+              </div>
+            </div>
+
+            <div class="faq-mini">
+              <div class="faq-item">
+                <h4>Can we upgrade our plan as admissions grow?</h4>
+                <p>Yes. You can start on Launch or Basic and switch to Growth or Pro anytime without losing student data, fee history, or roll numbers.</p>
+              </div>
+              <div class="faq-item">
+                <h4>Does the Student App work in Hindi and English?</h4>
+                <p>Yes. Students can toggle between Hindi and English in one tap inside the Student App and log in using their serial Roll No or mobile number.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-card">
+            <h3 style="font-family:var(--font-display);font-size:20px;font-weight:700;margin-bottom:6px;">Request Coaching Setup or Demo</h3>
+            <p style="font-size:14px;color:var(--muted);margin-bottom:22px;">Your request goes directly to our You Nex onboarding desk.</p>
+
+            <form id="onboardingForm" novalidate>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="fInstitute">Coaching / Institute Name *</label>
+                  <input type="text" id="fInstitute" placeholder="e.g., Target Science Classes" required />
+                </div>
+                <div class="field">
+                  <label for="fOwner">Owner / Director Name *</label>
+                  <input type="text" id="fOwner" placeholder="e.g., Sumit Kumar" required />
+                </div>
+                <div class="field">
+                  <label for="fMobile">WhatsApp / Mobile Number *</label>
+                  <input type="tel" id="fMobile" placeholder="10-digit mobile number" required />
+                </div>
+                <div class="field">
+                  <label for="fCity">City &amp; State *</label>
+                  <input type="text" id="fCity" placeholder="e.g., Patna, Bihar" required />
+                </div>
+                <div class="field">
+                  <label for="fStudents">Active Students</label>
+                  <select id="fStudents">
+                    <option value="Up to 100">Up to 100 students</option>
+                    <option value="100 - 300">100 – 300 students</option>
+                    <option value="300 - 500">300 – 500 students</option>
+                    <option value="500 - 1000+">500 – 1,000+ students</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fPlan">Selected Plan</label>
+                  <select id="fPlan">
+                    <option value="Launch Yearly">Launch Yearly (₹2,999/yr)</option>
+                    <option value="Basic Yearly">Basic Yearly (₹5,999/yr)</option>
+                    <option value="Growth Yearly" selected>Growth Yearly (₹9,999/yr)</option>
+                    <option value="Pro Yearly">Pro Yearly (₹14,999/yr)</option>
+                    <option value="Launch Monthly">Launch Monthly (₹299/mo)</option>
+                    <option value="Basic Monthly">Basic Monthly (₹599/mo)</option>
+                    <option value="Growth Monthly">Growth Monthly (₹999/mo)</option>
+                    <option value="Pro Monthly">Pro Monthly (₹1,499/mo)</option>
+                  </select>
+                </div>
+                <div class="field field-full">
+                  <label for="fNotes">Specific Requirements (Optional)</label>
+                  <textarea id="fNotes" rows="3" placeholder="Mention boards/batches (Class 9–12, JEE/NEET, SSC) or any custom setup needs..."></textarea>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-accent" id="submitLeadBtn">Submit Onboarding Request</button>
+                <a href="#" id="directWaBtn" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Chat on WhatsApp</a>
+              </div>
+
+              <div id="formStatus" class="form-status" role="status" aria-live="polite"></div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= QUIET FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <img
+            src="/public/assets/aistudio/file_00000000d32c82118192730a02849b34_f5f84541.png"
+            alt="You Nex"
+            class="footer-logo"
+            referrerpolicy="no-referrer"
+            onerror="this.style.display='none';"
+          />
+          <p class="footer-note">Learn · Practice · Grow — Cloud ERP, OMR examination suite, and mobile learning portals for coaching institutes.</p>
+        </div>
+
+        <div class="footer-cols">
+          <div class="footer-col">
+            <h4>Platform</h4>
+            <ul>
+              <li><a href="#features">SaaS Features</a></li>
+              <li><a href="#portals">Role Portals</a></li>
+              <li><a href="#plans">Plans &amp; Pricing</a></li>
+              <li><a href="#contact">Request Demo</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Portals</h4>
+            <ul>
+              <li><a href="/portal">Coaching Admin Login</a></li>
+              <li><a href="/teacher-app/">Teacher Faculty App</a></li>
+              <li><a href="/student-app/">Student Learning App</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 You Nex. All rights reserved.</span>
+        <span>Multi-Tenant Coaching SaaS</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const DB_URL = "https://coinapp-aba24-default-rtdb.firebaseio.com/edusaas_v1";
+
+      const FEATURE_CATALOG = [
+        { key: "core_admissions",     label: "Auto Serial Roll No & Student Admissions", category: "Core Management", minTier: "Launch" },
+        { key: "manual_attendance",   label: "Manual Student & Teacher Attendance", category: "Core Management", minTier: "Launch" },
+        { key: "fee_whatsapp",        label: "Fee Ledger, A4 Logo Receipts & WhatsApp Due", category: "Core Management", minTier: "Launch" },
+        { key: "notice_maker",        label: "A4 Notice Maker, Study Notes & Homework", category: "Core Management", minTier: "Launch" },
+        { key: "id_card_studio",      label: "A4 Batch Student ID Cards & Desk Slips", category: "A4 Print Studio", minTier: "Basic" },
+        { key: "enquiry_crm",         label: "Admission Enquiry & Demo Class CRM", category: "Business & CRM", minTier: "Basic" },
+        { key: "expense_payroll",     label: "Coaching Expense & Teacher Salary Ledger", category: "Business & CRM", minTier: "Basic" },
+        { key: "qr_attendance",       label: "Camera QR Code Instant Gate Attendance", category: "Smart Attendance", minTier: "Growth" },
+        { key: "online_mcq",          label: "Full Online MCQ / CBT Test + Auto Ranker", category: "Exams & CBT", minTier: "Growth" },
+        { key: "omr_generator",       label: "Printable A4 OMR Sheet (20/50/100 Qs)", category: "Exams & CBT", minTier: "Growth" },
+        { key: "topper_certificates", label: "1-Click A4 Topper & Completion Certificates", category: "A4 Print Studio", minTier: "Pro" },
+        { key: "fee_defaulter_lock",  label: "Fee-Defaulter Auto-Lock & Multi-Branch", category: "Pro Automation", minTier: "Pro" }
+      ];
+
+      const TIER_FEATURES = {
+        launch: {
+          core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+          id_card_studio: false, enquiry_crm: false, expense_payroll: false, qr_attendance: false,
+          online_mcq: false, omr_generator: false, topper_certificates: false, fee_defaulter_lock: false
+        },
+        basic: {
+          core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+          id_card_studio: true, enquiry_crm: true, expense_payroll: true, qr_attendance: false,
+          online_mcq: false, omr_generator: false, topper_certificates: false, fee_defaulter_lock: false
+        },
+        growth: {
+          core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+          id_card_studio: true, enquiry_crm: true, expense_payroll: true, qr_attendance: true,
+          online_mcq: true, omr_generator: true, topper_certificates: false, fee_defaulter_lock: false
+        },
+        pro: {
+          core_admissions: true, manual_attendance: true, fee_whatsapp: true, notice_maker: true,
+          id_card_studio: true, enquiry_crm: true, expense_payroll: true, qr_attendance: true,
+          online_mcq: true, omr_generator: true, topper_certificates: true, fee_defaulter_lock: true
+        }
+      };
+
+      const FALLBACK_PLANS = {
+        plan_launch_m: { id: "plan_launch_m", tier: "launch", name: "Launch", billingCycle: "Monthly", price: 299,   limit: 100,  storageGB: 2,  desc: "Core admissions, manual attendance & A4 fee receipts.", features: { ...TIER_FEATURES.launch } },
+        plan_basic_m:  { id: "plan_basic_m",  tier: "basic",  name: "Basic",  billingCycle: "Monthly", price: 599,   limit: 300,  storageGB: 5,  desc: "Adds A4 ID cards, enquiry CRM & teacher payroll.", features: { ...TIER_FEATURES.basic } },
+        plan_growth_m: { id: "plan_growth_m", tier: "growth", name: "Growth", billingCycle: "Monthly", price: 999,   limit: 500,  storageGB: 15, desc: "Adds QR gate attendance, OMR sheets & online MCQ.", features: { ...TIER_FEATURES.growth } },
+        plan_pro_m:    { id: "plan_pro_m",    tier: "pro",    name: "Pro",    billingCycle: "Monthly", price: 1499,  limit: 1000, storageGB: 50, desc: "Complete suite with certificates, auto-lock & branches.", features: { ...TIER_FEATURES.pro } },
+        plan_launch:   { id: "plan_launch",   tier: "launch", name: "Launch", billingCycle: "Yearly",  price: 2999,  limit: 100,  storageGB: 2,  desc: "Core admissions, manual attendance & A4 fee receipts.", features: { ...TIER_FEATURES.launch } },
+        plan_basic:    { id: "plan_basic",    tier: "basic",  name: "Basic",  billingCycle: "Yearly",  price: 5999,  limit: 300,  storageGB: 5,  desc: "Adds A4 ID cards, enquiry CRM & teacher payroll.", features: { ...TIER_FEATURES.basic } },
+        plan_growth:   { id: "plan_growth",   tier: "growth", name: "Growth", billingCycle: "Yearly",  price: 9999,  limit: 500,  storageGB: 15, desc: "Adds QR gate attendance, OMR sheets & online MCQ.", features: { ...TIER_FEATURES.growth } },
+        plan_pro:      { id: "plan_pro",      tier: "pro",    name: "Pro",    billingCycle: "Yearly",  price: 14999, limit: 1000, storageGB: 50, desc: "Complete suite with certificates, auto-lock & branches.", features: { ...TIER_FEATURES.pro } }
+      };
+
+      const state = {
+        billing: "Yearly",
+        moduleFilter: "All",
+        plans: { ...FALLBACK_PLANS },
+        settings: {
+          supportPhone: "+91 9800000000",
+          supportEmail: "support@younex.in"
+        }
+      };
+
+      function esc(str) {
+        return String(str ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+      }
+
+      function formatINR(num) {
+        return "₹" + Number(num || 0).toLocaleString("en-IN");
+      }
+
+      function inferTierKey(plan) {
+        const s = `${plan.id || ""} ${plan.name || ""}`.toLowerCase();
+        if (s.includes("pro")) return "pro";
+        if (s.includes("growth")) return "growth";
+        if (s.includes("basic")) return "basic";
+        return "launch";
+      }
+
+      function getPlansForCycle(cycle) {
+        const all = Object.values(state.plans || {});
+        const filtered = all.filter(p => (p.billingCycle || "Yearly").toLowerCase() === cycle.toLowerCase());
+        const tierOrder = { launch: 1, basic: 2, growth: 3, pro: 4 };
+        return filtered.sort((a, b) => (tierOrder[inferTierKey(a)] || 9) - (tierOrder[inferTierKey(b)] || 9));
+      }
+
+      function renderModules() {
+        const host = document.getElementById("moduleDirectoryGrid");
+        if (!host) return;
+        const list = FEATURE_CATALOG.filter(item => {
+          if (state.moduleFilter === "All") return true;
+          if (state.moduleFilter === "Business & CRM") {
+            return item.category === "Business & CRM" || item.category === "Pro Automation" || item.category === "Smart Attendance";
+          }
+          return item.category === state.moduleFilter;
+        });
+
+        host.innerHTML = list.map((item, idx) => `
+          <div class="module-cell">
+            <span class="module-cat">${String(idx + 1).padStart(2, "0")}. ${esc(item.category)}</span>
+            <span class="module-name">${esc(item.label)}</span>
+            <span class="module-tier">Included from ${esc(item.minTier)}</span>
+          </div>
+        `).join("");
+      }
+
+      function renderPlans() {
+        const grid = document.getElementById("plansGrid");
+        if (!grid) return;
+
+        const list = getPlansForCycle(state.billing);
+        const suffix = state.billing === "Monthly" ? "/ month" : "/ year";
+
+        grid.innerHTML = list.map(p => {
+          const tierKey = inferTierKey(p);
+          const isRec = tierKey === "growth";
+          const displayName = (p.name || tierKey).replace(/\s*(Monthly|Yearly)\s*/gi, "").trim();
+          const feats = p.features || TIER_FEATURES[tierKey] || TIER_FEATURES.launch;
+          const selectVal = `${displayName} ${state.billing}`;
+
+          const keyFeats = FEATURE_CATALOG.slice(0, 8);
+          const extraCount = FEATURE_CATALOG.slice(8).filter(f => feats[f.key]).length;
+
+          return `
+            <article class="plan-card ${isRec ? "recommended" : ""}">
+              <div class="plan-top">
+                <span class="plan-meta">${isRec ? "Most Popular · " : ""}${esc(state.billing)} Subscription</span>
+                <h3 class="plan-name">${esc(displayName)}</h3>
+                <p class="plan-desc">${esc(p.desc || FALLBACK_PLANS["plan_" + tierKey]?.desc || "")}</p>
+              </div>
+
+              <div class="plan-price-row">
+                <div>
+                  <span class="plan-price">${formatINR(p.price)}</span>
+                  <span class="plan-cycle">${suffix}</span>
+                </div>
+                <div class="plan-quota tabular">Up to ${Number(p.limit || 100).toLocaleString("en-IN")} students · ${Number(p.storageGB || 2)} GB cloud</div>
+              </div>
+
+              <ul class="plan-checklist">
+                ${keyFeats.map(f => {
+                  const has = Boolean(feats[f.key]);
+                  return `<li class="${has ? "" : "locked"}">
+                    <span class="chk-mark ${has ? "chk-yes" : "chk-no"}" aria-hidden="true">${has ? "✓" : "—"}</span>
+                    <span>${esc(f.label)}</span>
+                  </li>`;
+                }).join("")}
+                ${extraCount > 0 ? `<li><span class="chk-mark chk-yes" aria-hidden="true">+</span><span><b>${extraCount} additional Exam, OMR &amp; Pro modules</b></span></li>` : ""}
+              </ul>
+
+              <button type="button" class="btn ${isRec ? "btn-accent" : "btn-outline"}" onclick="YouNexLanding.choosePlan('${esc(selectVal)}')">
+                Select ${esc(displayName)}
+              </button>
+            </article>
+          `;
+        }).join("");
+
+        renderMatrix();
+        syncPlanSelectOptions();
+      }
+
+      function renderMatrix() {
+        const tbody = document.getElementById("comparisonMatrixBody");
+        if (!tbody) return;
+
+        const cyclePlans = getPlansForCycle(state.billing);
+        const byTier = {};
+        cyclePlans.forEach(p => { byTier[inferTierKey(p)] = p; });
+
+        const tiers = ["launch", "basic", "growth", "pro"];
+        const limitRow = `
+          <tr>
+            <td><strong>Active Student Capacity</strong><span class="matrix-cat-label">Per coaching tenant</span></td>
+            ${tiers.map(t => `<td class="tabular"><strong>${Number(byTier[t]?.limit || FALLBACK_PLANS["plan_" + t].limit).toLocaleString("en-IN")}</strong></td>`).join("")}
+          </tr>
+          <tr>
+            <td><strong>Cloud Storage Quota</strong><span class="matrix-cat-label">Photos, PDFs, OMR &amp; marksheets</span></td>
+            ${tiers.map(t => `<td class="tabular">${Number(byTier[t]?.storageGB || FALLBACK_PLANS["plan_" + t].storageGB)} GB</td>`).join("")}
+          </tr>
+        `;
+
+        const featureRows = FEATURE_CATALOG.map(f => `
+          <tr>
+            <td>${esc(f.label)}<span class="matrix-cat-label">${esc(f.category)}</span></td>
+            ${tiers.map(t => {
+              const feats = byTier[t]?.features || TIER_FEATURES[t];
+              const included = Boolean(feats[f.key]);
+              return `<td aria-label="${included ? "Included" : "Not included"}">
+                <span class="${included ? "chk-yes" : "chk-no"}" style="font-weight:700;">${included ? "Included" : "—"}</span>
+              </td>`;
+            }).join("")}
+          </tr>
+        `).join("");
+
+        tbody.innerHTML = limitRow + featureRows;
+      }
+
+      function syncPlanSelectOptions() {
+        const sel = document.getElementById("fPlan");
+        if (!sel) return;
+        const current = sel.value;
+        const allPlans = [...getPlansForCycle("Yearly"), ...getPlansForCycle("Monthly")];
+        if (!allPlans.length) return;
+        sel.innerHTML = allPlans.map(p => {
+          const base = (p.name || inferTierKey(p)).replace(/\s*(Monthly|Yearly)\s*/gi, "").trim();
+          const val = `${base} ${p.billingCycle || "Yearly"}`;
+          const unit = p.billingCycle === "Monthly" ? "/mo" : "/yr";
+          return `<option value="${esc(val)}">${esc(val)} (${formatINR(p.price)}${unit})</option>`;
+        }).join("");
+        if ([...sel.options].some(o => o.value === current)) sel.value = current;
+      }
+
+      function updateContactLinks() {
+        const phoneEl = document.getElementById("contactPhoneText");
+        const emailEl = document.getElementById("contactEmailText");
+        const waBtn = document.getElementById("directWaBtn");
+        const phone = state.settings.supportPhone || "+91 9800000000";
+        const email = state.settings.supportEmail || "support@younex.in";
+
+        if (phoneEl) phoneEl.textContent = phone;
+        if (emailEl) emailEl.textContent = email;
+
+        const digits = phone.replace(/\D/g, "").slice(-10);
+        if (waBtn) {
+          const msg = encodeURIComponent("Hello You Nex Team, I would like to see a demo and activate a coaching ERP plan.");
+          waBtn.href = `https://wa.me/91${digits}?text=${msg}`;
+        }
+      }
+
+      async function loadLiveSaaSConfig() {
+        try {
+          const [plansRes, settingsRes] = await Promise.all([
+            fetch(`${DB_URL}/plans.json`),
+            fetch(`${DB_URL}/settings.json`)
+          ]);
+          if (plansRes.ok) {
+            const livePlans = await plansRes.json();
+            if (livePlans && typeof livePlans === "object" && Object.keys(livePlans).length > 0) {
+              state.plans = livePlans;
+              const lbl = document.getElementById("planSyncLabel");
+              if (lbl) lbl.textContent = "Live Pricing from You Nex Control";
+            }
+          }
+          if (settingsRes.ok) {
+            const liveSettings = await settingsRes.json();
+            if (liveSettings && typeof liveSettings === "object") {
+              if (liveSettings.supportPhone) state.settings.supportPhone = liveSettings.supportPhone;
+              if (liveSettings.supportEmail) state.settings.supportEmail = liveSettings.supportEmail;
+            }
+          }
+        } catch (_) {
+          // Gracefully keep default fallback plans if network is restricted
+        } finally {
+          renderPlans();
+          updateContactLinks();
+        }
+      }
+
+      async function submitOnboarding(e) {
+        e.preventDefault();
+        const statusEl = document.getElementById("formStatus");
+        const btn = document.getElementById("submitLeadBtn");
+
+        const institute = document.getElementById("fInstitute").value.trim();
+        const owner = document.getElementById("fOwner").value.trim();
+        const mobile = document.getElementById("fMobile").value.trim();
+        const city = document.getElementById("fCity").value.trim();
+        const students = document.getElementById("fStudents").value;
+        const plan = document.getElementById("fPlan").value;
+        const notes = document.getElementById("fNotes").value.trim();
+
+        const digits = mobile.replace(/\D/g, "");
+        if (!institute || !owner || !city || digits.length < 10) {
+          statusEl.className = "form-status error";
+          statusEl.textContent = "Please enter Institute Name, Owner Name, City, and a valid 10-digit mobile number.";
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Submitting...";
+        statusEl.className = "form-status";
+        statusEl.textContent = "";
+
+        const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+        const leadId = "LEAD-" + Math.floor(100000 + Math.random() * 899999);
+        const payload = {
+          id: leadId,
+          coachingId: "NEW-INQUIRY",
+          coachingName: institute,
+          subject: `New SaaS Plan Inquiry: ${plan}`,
+          priority: "High",
+          status: "Open",
+          createdAt: now,
+          replies: [{
+            sender: `${owner} (${mobile})`,
+            text: `Institute: ${institute} | City: ${city} | Students: ${students} | Plan: ${plan}${notes ? " | Notes: " + notes : ""}`,
+            time: now,
+            isAdmin: false
+          }]
+        };
+
+        try {
+          const res = await fetch(`${DB_URL}/tickets/${leadId}.json`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error("Unable to submit inquiry right now.");
+
+          statusEl.className = "form-status success";
+          statusEl.innerHTML = `Request <strong>${esc(leadId)}</strong> received for <strong>${esc(institute)}</strong> (${esc(plan)}). Our team will reach out on <strong>${esc(mobile)}</strong> shortly.`;
+          document.getElementById("onboardingForm").reset();
+          syncPlanSelectOptions();
+        } catch (err) {
+          statusEl.className = "form-status error";
+          statusEl.textContent = "Could not send online right now. Please tap 'Chat on WhatsApp' to connect immediately.";
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Submit Onboarding Request";
+        }
+      }
+
+      window.YouNexLanding = {
+        toggleMenu(force) {
+          const drawer = document.getElementById("mobileDrawer");
+          const btn = document.getElementById("mobileMenuBtn");
+          const next = typeof force === "boolean" ? force : !drawer.classList.contains("open");
+          drawer.classList.toggle("open", next);
+          btn.setAttribute("aria-expanded", String(next));
+        },
+        setPreview(tab) {
+          document.querySelectorAll("[data-preview]").forEach(b => {
+            const active = b.dataset.preview === tab;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-selected", String(active));
+          });
+          document.querySelectorAll(".preview-panel").forEach(p => {
+            p.classList.toggle("active", p.id === "pv-" + tab);
+          });
+        },
+        filterModules(cat) {
+          state.moduleFilter = cat;
+          document.querySelectorAll("#moduleFilterBar .seg-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.cat === cat);
+          });
+          renderModules();
+        },
+        setBilling(cycle) {
+          state.billing = cycle;
+          document.getElementById("btnMonthly").classList.toggle("active", cycle === "Monthly");
+          document.getElementById("btnYearly").classList.toggle("active", cycle === "Yearly");
+          const note = document.getElementById("savingsNote");
+          if (note) {
+            note.textContent = cycle === "Yearly"
+              ? "Save up to 2 months on Yearly billing"
+              : "Switch to Yearly billing to save up to 2 months";
+          }
+          renderPlans();
+        },
+        choosePlan(planValue) {
+          const sel = document.getElementById("fPlan");
+          if (sel) {
+            if (![...sel.options].some(o => o.value === planValue)) {
+              const opt = document.createElement("option");
+              opt.value = planValue;
+              opt.textContent = planValue;
+              sel.appendChild(opt);
+            }
+            sel.value = planValue;
+          }
+          const target = document.getElementById("contact");
+          if (target) target.scrollIntoView({ behavior: "smooth" });
+          const input = document.getElementById("fInstitute");
+          if (input) setTimeout(() => input.focus({ preventScroll: true }), 450);
+        }
+      };
+
+      document.addEventListener("DOMContentLoaded", () => {
+        const menuBtn = document.getElementById("mobileMenuBtn");
+        if (menuBtn) menuBtn.addEventListener("click", () => YouNexLanding.toggleMenu());
+        const form = document.getElementById("onboardingForm");
+        if (form) form.addEventListener("submit", submitOnboarding);
+
+        renderModules();
+        renderPlans();
+        updateContactLinks();
+        loadLiveSaaSConfig();
+      });
+    })();
+  </script>
 </body>
 </html>
