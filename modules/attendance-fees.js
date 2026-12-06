@@ -1,13 +1,24 @@
 /* =========================================================================
-   MODULE PACK 2: DUAL ATTENDANCE (CAMERA QR + MANUAL) & FEES + WHATSAPP
+   MODULE PACK 2: ATTENDANCE (STUDENT QR/MANUAL + MONTHLY + TEACHER) & FEES
    ========================================================================= */
 window.AttFeeMod = {
+  attSubTab: "daily", // daily | monthly | teacher
   attBatch: "",
   attDate: EduSaaS.today(),
+  attMonth: EduSaaS.today().slice(0, 7),
   qrScanner: null,
 
-  /* ---------------- ATTENDANCE (QR + MANUAL) ---------------- */
+  feeSearch: "",
+  feeBatch: "ALL",
+  feeFilter: "ALL", // ALL | DUE | PAID
+
+  getNetFee(s) {
+    return Math.max(0, Number(s?.totalFee || 0) - Number(s?.discount || 0));
+  },
+
+  /* ---------------- ATTENDANCE (QR + MANUAL + TEACHER) ---------------- */
   startQrGateScanner() {
+    if (!EduSaaS.canWrite()) return;
     if (!EduSaaS.hasFeature("qr_attendance")) {
       return EduSaaS.toast("Camera QR Attendance Growth/Pro Plan me available hai!");
     }
@@ -16,46 +27,46 @@ window.AttFeeMod = {
       <div id="qrReaderBox" style="width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--border);"></div>
       <div id="qrScanResult" style="margin-top:10px;font-size:13px;font-weight:700;color:var(--success);text-align:center;"></div>
       <div style="display:flex;justify-content:flex-end;margin-top:12px;">
-        <button class="btn btn-danger btn-sm" onclick="AttFeeMod.stopQrScanner()">Stop Camera & Close</button>
+        <button class="btn btn-danger btn-sm" onclick="AttFeeMod.stopQrScanner(true)">Stop Camera & Close</button>
       </div>
-    `, "440px");
+    `, "440px", () => this.stopQrScanner(false));
 
     setTimeout(() => {
+      const resultEl = document.getElementById("qrScanResult");
       if (typeof Html5Qrcode === "undefined") {
-        document.getElementById("qrScanResult").textContent = "QR Scanner library loading...";
+        if (resultEl) resultEl.textContent = "QR Scanner library loading...";
         return;
       }
       this.qrScanner = new Html5Qrcode("qrReaderBox");
       this.qrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 220 }, (decodedText) => {
         this.handleQrDecoded(decodedText);
       }).catch(err => {
-        document.getElementById("qrScanResult").textContent = "Camera Permission Error: " + err;
+        if (resultEl) resultEl.textContent = "Camera Permission Error: " + err;
       });
     }, 250);
   },
 
-  stopQrScanner() {
+  stopQrScanner(shouldCloseModal = false) {
     if (this.qrScanner) {
-      this.qrScanner.stop().catch(() => {});
+      const scanner = this.qrScanner;
       this.qrScanner = null;
+      scanner.stop().catch(() => {});
     }
-    EduSaaS.closeModal();
+    if (shouldCloseModal) EduSaaS.closeModal();
   },
 
   handleQrDecoded(code) {
-    // Expected QR format: STU:STU_123|ROLL:2026-SSC-001
     const stuId = code.includes("STU:") ? code.split("STU:")[1].split("|")[0] : code.trim();
-    const stu = (EduSaaS.data.students || {})[stuId] || Object.values(EduSaaS.data.students || {}).find(s => s.admNo === code.trim());
+    const stu = (EduSaaS.data.students || {})[stuId] || Object.values(EduSaaS.data.students || {}).find(s => String(s.admNo) === code.trim());
+    const resEl = document.getElementById("qrScanResult");
     if (!stu) {
-      document.getElementById("qrScanResult").style.color = "var(--danger)";
-      document.getElementById("qrScanResult").textContent = "Invalid ID Card QR!";
+      if (resEl) { resEl.style.color = "var(--danger)"; resEl.textContent = "Invalid ID Card QR!"; }
       return;
     }
     const dt = EduSaaS.today();
     const batch = stu.batch || "Morning Batch";
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${dt}/${batch}/${stu.id}`).set("Present");
-    document.getElementById("qrScanResult").style.color = "var(--success)";
-    document.getElementById("qrScanResult").textContent = `✓ PRESENT: ${stu.name} (${stu.admNo})`;
+    if (resEl) { resEl.style.color = "var(--success)"; resEl.textContent = `✓ PRESENT: ${stu.name} (Roll ${stu.admNo})`; }
   },
 
   setManualAtt(stuId, status) {
@@ -73,7 +84,48 @@ window.AttFeeMod = {
     const map = {};
     stus.forEach(s => { map[s.id] = "Present"; });
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}`).set(map)
-      .then(() => EduSaaS.toast("All students marked Present!"));
+      .then(() => {
+        EduSaaS.log("ATTENDANCE_ALL_PRESENT", `${batch} (${this.attDate})`);
+        EduSaaS.toast("All students marked Present!");
+      });
+  },
+
+  setTeacherAtt(teaId, status) {
+    if (!EduSaaS.canWrite()) return;
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/teacherAttendance/${teaId}/${this.attDate}`).set({
+      status, checkIn: status === "Present" ? nowTime : "", markedBy: EduSaaS.session.role, date: this.attDate
+    }).then(() => EduSaaS.toast(`Teacher marked ${status}`));
+  },
+
+  getMonthlyStats(batch, monthPrefix) {
+    const allAtt = EduSaaS.data.attendance || {};
+    const stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.batch === batch && s.status === "Active")
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+
+    const dates = Object.keys(allAtt).filter(dt => dt.startsWith(monthPrefix) && allAtt[dt] && allAtt[dt][batch]);
+    return stus.map(s => {
+      let present = 0, absent = 0, late = 0;
+      dates.forEach(dt => {
+        const st = allAtt[dt][batch][s.id];
+        if (st === "Present") present++;
+        else if (st === "Absent") absent++;
+        else if (st === "Late") late++;
+      });
+      const total = present + absent + late;
+      const pct = total ? Math.round(((present + late) / total) * 100) : 0;
+      return { stu: s, present, absent, late, total, pct };
+    });
+  },
+
+  exportMonthlyAttCSV() {
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
+    const rows = this.getMonthlyStats(batch, this.attMonth).map(r => [
+      r.stu.admNo, r.stu.name, batch, this.attMonth, r.present, r.late, r.absent, r.total, r.pct + "%"
+    ]);
+    EduSaaS.downloadCSV(`attendance_${batch}_${this.attMonth}.csv`, ["Roll No","Student","Batch","Month","Present","Late","Absent","Total Days","Attendance %"], rows);
   },
 
   sendAbsentWhatsApp() {
@@ -82,21 +134,29 @@ window.AttFeeMod = {
     const rec = ((EduSaaS.data.attendance || {})[this.attDate] || {})[batch] || {};
     const abs = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && rec[s.id] === "Absent");
     if (!abs.length) return EduSaaS.toast("Koi bhi student Absent nahi hai!");
-    const names = abs.map(s => `${s.name} (${s.admNo})`).join(", ");
+    const names = abs.map(s => `${s.name} (Roll ${s.admNo})`).join(", ");
     window.open(`https://wa.me/?text=${encodeURIComponent(`*${EduSaaS.tenantMeta.name} — Absent Alert (${EduSaaS.formatDMY(this.attDate)})*\nBatch: ${batch}\nAbsent Students: ${names}`)}`, "_blank");
   },
 
   /* ---------------- FEES & A4 LOGO RECEIPTS ---------------- */
   openCollectFeeModal(stuId = "") {
     if (!EduSaaS.canWrite()) return;
-    const stus = Object.values(EduSaaS.data.students || {});
-    if (!stus.length) return EduSaaS.toast("Pehle student add karein");
+    const stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.status === "Active" || s.id === stuId)
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    if (!stus.length) return EduSaaS.toast("Pehle active student add karein");
+    const selectedStu = stus.find(s => s.id === stuId) || stus[0];
+    const defaultDue = Math.max(0, this.getNetFee(selectedStu) - Number(selectedStu.paidFee || 0));
+
     EduSaaS.modal("Collect Student Fee", `
-      <div class="form-group"><label>Select Student</label>
-        <select id="fmStu">${stus.map(s => `<option value="${EduSaaS.esc(s.id)}" ${s.id === stuId ? 'selected' : ''}>${EduSaaS.esc(s.admNo)} — ${EduSaaS.esc(s.name)} (Due: ₹${Math.max(0,(s.totalFee||0)-(s.paidFee||0))})</option>`).join("")}</select>
+      <div class="form-group"><label>Select Active Student</label>
+        <select id="fmStu">${stus.map(s => {
+          const d = Math.max(0, AttFeeMod.getNetFee(s) - Number(s.paidFee || 0));
+          return `<option value="${EduSaaS.esc(s.id)}" ${s.id === stuId ? 'selected' : ''}>Roll ${EduSaaS.esc(s.admNo)} — ${EduSaaS.esc(s.name)} (Due: ₹${d})</option>`;
+        }).join("")}</select>
       </div>
       <div class="form-grid">
-        <div class="form-group"><label>Amount Paying (₹) *</label><input type="number" class="input" id="fmAmt" value="1000" /></div>
+        <div class="form-group"><label>Amount Paying (₹) *</label><input type="number" class="input" id="fmAmt" value="${defaultDue > 0 ? defaultDue : 1000}" /></div>
         <div class="form-group"><label>Payment Mode</label><select id="fmMode"><option value="Cash">Cash</option><option value="UPI">UPI / QR</option><option value="Bank">Bank</option></select></div>
         <div class="form-group"><label>Date</label><input type="date" class="input" id="fmDate" value="${EduSaaS.today()}" /></div>
         <div class="form-group"><label>Note</label><input class="input" id="fmNote" value="Fee Installment" /></div>
@@ -109,6 +169,7 @@ window.AttFeeMod = {
   },
 
   saveFee() {
+    if (!EduSaaS.canWrite()) return;
     const stuId = document.getElementById("fmStu").value;
     const s = (EduSaaS.data.students || {})[stuId];
     const amt = Number(document.getElementById("fmAmt").value || 0);
@@ -121,20 +182,63 @@ window.AttFeeMod = {
       amount: amt, mode: document.getElementById("fmMode").value,
       date: document.getElementById("fmDate").value, note: document.getElementById("fmNote").value, status: "Paid"
     }).then(() => {
-      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${stuId}/paidFee`).set(newPaid);
+      const updates = { paidFee: newPaid };
+      if (this.getNetFee(s) <= newPaid && s.appAccess === "Disabled") updates.appAccess = "Enabled";
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${stuId}`).update(updates);
       EduSaaS.log("FEE_COLLECTED", `₹${amt} from ${s.name} [${recId}]`);
       EduSaaS.closeModal();
       EduSaaS.toast("Fee collected!");
     });
   },
 
+  voidReceipt(recId) {
+    if (!EduSaaS.canWrite()) return;
+    const p = (EduSaaS.data.feePayments || {})[recId];
+    if (!p || p.status === "Cancelled") return;
+    EduSaaS.modal("Cancel / Void Receipt", `
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+        Receipt <b>${EduSaaS.esc(recId)}</b> (₹${p.amount} — ${EduSaaS.esc(p.studentName)}) cancel kar diya jayega aur student ka Paid balance adjust ho jayega.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Back</button>
+        <button class="btn btn-danger" onclick="AttFeeMod.confirmVoidReceipt('${recId}')">Confirm Cancel</button>
+      </div>
+    `, "420px");
+  },
+
+  async confirmVoidReceipt(recId) {
+    const p = (EduSaaS.data.feePayments || {})[recId];
+    if (!p) return EduSaaS.closeModal();
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/feePayments/${recId}/status`).set("Cancelled");
+    const s = (EduSaaS.data.students || {})[p.studentId];
+    if (s) {
+      const adjusted = Math.max(0, Number(s.paidFee || 0) - Number(p.amount || 0));
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${p.studentId}/paidFee`).set(adjusted);
+    }
+    EduSaaS.log("FEE_RECEIPT_CANCELLED", `${recId} (₹${p.amount})`);
+    EduSaaS.closeModal();
+    EduSaaS.toast("Receipt cancelled & balance updated");
+  },
+
   sendWhatsAppDue(stuId) {
     const s = (EduSaaS.data.students || {})[stuId];
     if (!s) return;
-    const due = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
-    const phone = (s.parentMobile || s.mobile || "").replace(/\D/g, "");
-    const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (${s.admNo}) ki ₹${due} course fee due hai. Kripya samay par jama karein.`);
+    const due = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+    const phone = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+    const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (Roll ${s.admNo}) ki ₹${due} course fee due hai. Kripya samay par jama karein.`);
     window.open(`https://wa.me/91${phone}?text=${msg}`, "_blank");
+  },
+
+  exportFeeCSV() {
+    const stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.status === "Active")
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    const rows = stus.map(s => {
+      const net = this.getNetFee(s);
+      const due = Math.max(0, net - Number(s.paidFee || 0));
+      return [s.admNo, s.name, s.mobile, s.parentMobile || "", s.course, s.batch, s.totalFee || 0, s.discount || 0, net, s.paidFee || 0, due];
+    });
+    EduSaaS.downloadCSV(`fee_ledger_${EduSaaS.today()}.csv`, ["Roll No","Student","Mobile","Parent Mobile","Course","Batch","Total Fee","Discount","Net Fee","Paid","Due"], rows);
   },
 
   printReceipt(recId) {
@@ -142,7 +246,7 @@ window.AttFeeMod = {
     if (!p) return;
     const s = (EduSaaS.data.students || {})[p.studentId] || {};
     const m = EduSaaS.tenantMeta;
-    const due = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+    const due = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
     const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;" />` : "";
 
     EduSaaS.printA4(`
@@ -155,12 +259,13 @@ window.AttFeeMod = {
           <div style="text-align:right;"><div style="font-weight:800;color:#1a56db;">FEE RECEIPT</div><div style="font-size:12px;">Receipt #: <b>${EduSaaS.esc(p.id)}</b></div><div style="font-size:12px;">Date: <b>${EduSaaS.formatDMY(p.date)}</b></div></div>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:16px;font-size:13px;line-height:1.7;">
-          <div><div><b>Student:</b> ${EduSaaS.esc(p.studentName)}</div><div><b>Roll No:</b> ${EduSaaS.esc(p.admNo)}</div><div><b>Course/Batch:</b> ${EduSaaS.esc(s.course || '')} (${EduSaaS.esc(s.batch || '')})</div><div><b>Mode:</b> ${EduSaaS.esc(p.mode)}</div></div>
+          <div><div><b>Student:</b> ${EduSaaS.esc(p.studentName)}</div><div><b>Roll No:</b> ${EduSaaS.esc(p.admNo)}</div><div><b>Course/Batch:</b> ${EduSaaS.esc(s.course || '')} (${EduSaaS.esc(s.batch || '')})</div><div><b>Mode:</b> ${EduSaaS.esc(p.mode)} ${p.status === 'Cancelled' ? '(CANCELLED)' : ''}</div></div>
           <div id="recQrDiv"></div>
         </div>
         <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
           <tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Particulars</th><th style="border:1px solid #cbd5e1;padding:8px;text-align:right;">Amount (₹)</th></tr>
           <tr><td style="border:1px solid #cbd5e1;padding:9px;">Course Tuition Fee Received (${EduSaaS.esc(p.note || 'Installment')})</td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;"><b>₹${p.amount}.00</b></td></tr>
+          ${Number(s.discount || 0) > 0 ? `<tr><td style="border:1px solid #cbd5e1;padding:9px;">Fee Discount / Concession Applied</td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;">₹${s.discount}.00</td></tr>` : ""}
           <tr><td style="border:1px solid #cbd5e1;padding:9px;"><b>Remaining Balance Due</b></td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;color:#dc2626;"><b>₹${due}.00</b></td></tr>
         </table>
         <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;"><span>Thank you!</span><span style="border-top:1px solid #000;padding-top:4px;">Authorized Signatory</span></div>
@@ -174,79 +279,169 @@ window.AttFeeMod = {
 };
 
 EduSaaS.registerModule({
-  id: "attendance", title: "Attendance (QR+Manual)", shortTitle: "Attend.", icon: "fact_check", featureKey: "manual_attendance", order: 7,
+  id: "attendance", title: "Attendance (Stu + Tea)", shortTitle: "Attend.", icon: "fact_check", featureKey: "manual_attendance", order: 8,
   render(el, app) {
     const batches = Object.values(app.data.batches || {});
     if (!AttFeeMod.attBatch && batches[0]) AttFeeMod.attBatch = batches[0].name;
     const batch = AttFeeMod.attBatch || "Morning Batch";
     const saved = ((app.data.attendance || {})[AttFeeMod.attDate] || {})[batch] || {};
-    const stus = Object.values(app.data.students || {}).filter(s => s.batch === batch && s.status === "Active");
+    const stus = Object.values(app.data.students || {})
+      .filter(s => s.batch === batch && s.status === "Active")
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
     const qrUnlocked = app.hasFeature("qr_attendance");
+    const teachers = Object.values(app.data.teachers || {}).filter(t => t.status !== "Inactive");
 
     el.innerHTML = `<div class="card">
       <div class="card-header">
-        <div class="card-title">Attendance (Camera QR Scan + Manual)</div>
+        <div class="card-title">Attendance Manager (QR + Manual + Teacher)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn ${AttFeeMod.attSubTab === 'daily' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='daily';app.renderAll()">1. Daily Student</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'monthly' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='monthly';app.renderAll()">2. Monthly Report</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'teacher' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='teacher';app.renderAll()">3. Teacher Attendance</button>
+        </div>
+      </div>
+
+      ${AttFeeMod.attSubTab === "daily" ? `
+        <div class="toolbar">
+          <select onchange="AttFeeMod.attBatch=this.value;app.renderAll()">
+            ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
+          </select>
+          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;app.renderAll()" />
           <button class="btn ${qrUnlocked ? 'btn-primary' : 'btn-warning'} btn-sm" onclick="AttFeeMod.startQrGateScanner()">
-            <span class="material-icons-round">qr_code_scanner</span> ${qrUnlocked ? 'Scan QR ID Card' : 'QR Scan (Growth Plan)'}
+            <span class="material-icons-round">qr_code_scanner</span> ${qrUnlocked ? 'Scan QR ID' : 'QR Scan (Growth)'}
           </button>
           <button class="btn btn-success btn-sm" onclick="AttFeeMod.markAllPresent()">All Present</button>
           <button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendAbsentWhatsApp()">WhatsApp Absent</button>
         </div>
-      </div>
-      <div class="toolbar">
-        <select onchange="AttFeeMod.attBatch=this.value;app.renderAll()">
-          ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
-        </select>
-        <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;app.renderAll()" />
-      </div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Roll No</th><th>Student</th><th>Status</th><th>Mark Today</th></tr></thead>
-        <tbody>${stus.map(s => {
-          const st = saved[s.id] || "Not Marked";
-          return `<tr>
-            <td><b>${app.esc(s.admNo)}</b></td><td>${app.esc(s.name)}</td>
-            <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${st}</span></td>
-            <td>
-              <button class="btn btn-success btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Present')">Present</button>
-              <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Absent')">Absent</button>
-              <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Late')">Late</button>
-            </td>
-          </tr>`;
-        }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No active students in this batch</td></tr>`}</tbody>
-      </table></div></div>`;
+        <div class="table-wrap"><table>
+          <thead><tr><th>Roll No</th><th>Student</th><th>Status</th><th>Mark Today</th></tr></thead>
+          <tbody>${stus.map(s => {
+            const st = saved[s.id] || "Not Marked";
+            return `<tr>
+              <td><b>${app.esc(s.admNo)}</b></td><td>${app.esc(s.name)}</td>
+              <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${st}</span></td>
+              <td style="white-space:nowrap;">
+                <button class="btn btn-success btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Present')">Present</button>
+                <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Absent')">Absent</button>
+                <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Late')">Late</button>
+              </td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No active students in this batch</td></tr>`}</tbody>
+        </table></div>
+      ` : AttFeeMod.attSubTab === "monthly" ? `
+        <div class="toolbar">
+          <select onchange="AttFeeMod.attBatch=this.value;app.renderAll()">
+            ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
+          </select>
+          <input type="month" class="input" value="${AttFeeMod.attMonth}" onchange="AttFeeMod.attMonth=this.value;app.renderAll()" />
+          <button class="btn btn-primary btn-sm" onclick="AttFeeMod.exportMonthlyAttCSV()">Export Monthly CSV</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Roll</th><th>Student</th><th>Present</th><th>Late</th><th>Absent</th><th>Total Days</th><th>Attendance %</th></tr></thead>
+          <tbody>${AttFeeMod.getMonthlyStats(batch, AttFeeMod.attMonth).map(r => `<tr>
+            <td><b>${app.esc(r.stu.admNo)}</b></td><td>${app.esc(r.stu.name)}</td>
+            <td style="color:var(--success);font-weight:700;">${r.present}</td>
+            <td>${r.late}</td>
+            <td style="color:var(--danger);font-weight:700;">${r.absent}</td>
+            <td>${r.total}</td>
+            <td><span class="badge ${r.pct >= 75 ? 'b-paid' : 'b-due'}">${r.pct}%</span></td>
+          </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students in this batch</td></tr>`}</tbody>
+        </table></div>
+      ` : `
+        <div class="toolbar">
+          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;app.renderAll()" />
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Status (${app.formatDMY(AttFeeMod.attDate)})</th><th>Mark</th></tr></thead>
+          <tbody>${teachers.map(t => {
+            const rec = ((app.data.teacherAttendance || {})[t.id] || {})[AttFeeMod.attDate] || {};
+            const st = rec.status || "Not Marked";
+            return `<tr>
+              <td><b>${app.esc(t.name)}</b></td><td>${app.esc(t.mobile)}</td><td>${app.esc(t.subjects || '—')}</td>
+              <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
+              <td style="white-space:nowrap;">
+                <button class="btn btn-success btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Present')">Present</button>
+                <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Leave')">Leave</button>
+                <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Absent')">Absent</button>
+              </td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No active teachers</td></tr>`}</tbody>
+        </table></div>
+      `}
+    </div>`;
   }
 });
 
 EduSaaS.registerModule({
-  id: "fees", title: "Fees & Receipts", shortTitle: "Fees", icon: "payments", featureKey: "fee_whatsapp", order: 8,
+  id: "fees", title: "Fees & Receipts", shortTitle: "Fees", icon: "payments", featureKey: "fee_whatsapp", order: 9,
   render(el, app) {
-    const stus = Object.values(app.data.students || {});
+    const batches = Object.values(app.data.batches || {});
+    const stus = Object.values(app.data.students || {})
+      .filter(s => s.status === "Active")
+      .filter(s => AttFeeMod.feeBatch === "ALL" || s.batch === AttFeeMod.feeBatch)
+      .filter(s => `${s.name} ${s.admNo} ${s.mobile}`.toLowerCase().includes(AttFeeMod.feeSearch))
+      .filter(s => {
+        const due = Math.max(0, AttFeeMod.getNetFee(s) - Number(s.paidFee || 0));
+        if (AttFeeMod.feeFilter === "DUE") return due > 0;
+        if (AttFeeMod.feeFilter === "PAID") return due === 0;
+        return true;
+      })
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+
     const pays = Object.values(app.data.feePayments || {}).reverse();
+
     el.innerHTML = `
       <div class="card">
-        <div class="card-header"><div class="card-title">Student Fee Ledger & WhatsApp Due Recovery</div><button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal()">+ Collect Fee</button></div>
+        <div class="card-header">
+          <div class="card-title">Student Fee Ledger & WhatsApp Due Recovery</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="AttFeeMod.exportFeeCSV()">Export Fee CSV</button>
+            <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal()">+ Collect Fee</button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <input class="input" placeholder="Search roll, name, mobile..." value="${app.esc(AttFeeMod.feeSearch)}" oninput="AttFeeMod.feeSearch=this.value.toLowerCase();app.renderAll()" style="flex:1;min-width:170px;" />
+          <select onchange="AttFeeMod.feeBatch=this.value;app.renderAll()">
+            <option value="ALL">All Batches</option>
+            ${batches.map(b => `<option value="${app.esc(b.name)}" ${AttFeeMod.feeBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+          </select>
+          <select onchange="AttFeeMod.feeFilter=this.value;app.renderAll()">
+            <option value="ALL" ${AttFeeMod.feeFilter === 'ALL' ? 'selected' : ''}>All Status</option>
+            <option value="DUE" ${AttFeeMod.feeFilter === 'DUE' ? 'selected' : ''}>Due Pending Only</option>
+            <option value="PAID" ${AttFeeMod.feeFilter === 'PAID' ? 'selected' : ''}>Fully Paid</option>
+          </select>
+        </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Roll No</th><th>Student</th><th>Total</th><th>Paid</th><th>Due</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Roll</th><th>Student</th><th>Net Fee</th><th>Paid</th><th>Due</th><th>Actions</th></tr></thead>
           <tbody>${stus.map(s => {
-            const due = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+            const net = AttFeeMod.getNetFee(s);
+            const due = Math.max(0, net - Number(s.paidFee || 0));
             return `<tr>
-              <td><b>${app.esc(s.admNo)}</b></td><td>${app.esc(s.name)}</td><td>₹${s.totalFee || 0}</td><td style="color:var(--success);font-weight:700;">₹${s.paidFee || 0}</td>
+              <td><b>${app.esc(s.admNo)}</b></td>
+              <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
+              <td>₹${net}${Number(s.discount || 0) > 0 ? `<div style="font-size:10px;color:var(--muted);">Disc: ₹${s.discount}</div>` : ''}</td>
+              <td style="color:var(--success);font-weight:700;">₹${s.paidFee || 0}</td>
               <td style="color:${due > 0 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">₹${due}</td>
-              <td>
+              <td style="white-space:nowrap;">
                 <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
                 ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp Due</button>` : ""}
               </td>
             </tr>`;
-          }).join("")}</tbody>
+          }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No matching students</td></tr>`}</tbody>
         </table></div>
       </div>
       <div class="card">
         <div class="card-header"><div class="card-title">Fee Receipts (With Institute Logo)</div></div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Receipt #</th><th>Date</th><th>Student</th><th>Mode</th><th>Amount</th><th>Print</th></tr></thead>
-          <tbody>${pays.map(p => `<tr><td><b>${app.esc(p.id)}</b></td><td>${app.formatDMY(p.date)}</td><td>${app.esc(p.studentName)}</td><td>${app.esc(p.mode)}</td><td><b>₹${p.amount}</b></td>
-          <td><button class="btn btn-outline btn-sm" onclick="AttFeeMod.printReceipt('${p.id}')">A4 Receipt</button></td></tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No receipts yet</td></tr>`}</tbody>
+          <thead><tr><th>Receipt #</th><th>Date</th><th>Student</th><th>Mode</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${pays.map(p => `<tr>
+            <td><b>${app.esc(p.id)}</b></td><td>${app.formatDMY(p.date)}</td><td>${app.esc(p.studentName)} (Roll ${app.esc(p.admNo)})</td><td>${app.esc(p.mode)}</td><td><b>₹${p.amount}</b></td>
+            <td><span class="badge ${p.status === 'Cancelled' ? 'b-due' : 'b-paid'}">${app.esc(p.status || 'Paid')}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-outline btn-sm" onclick="AttFeeMod.printReceipt('${p.id}')">A4 Receipt</button>
+              ${p.status !== 'Cancelled' ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.voidReceipt('${p.id}')">Cancel</button>` : ''}
+            </td>
+          </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No receipts yet</td></tr>`}</tbody>
         </table></div>
       </div>`;
   }

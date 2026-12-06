@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev-server.js",
     "start": "node scripts/dev-server.js",
-    "build": "node --check core.js && node --check modules/students.js",
-    "lint": "node --check scripts/dev-server.js && node --check core.js && node --check modules/students.js"
+    "build": "node --check scripts/dev-server.js && node --check core.js && node --check modules/dashboard.js && node --check modules/academics.js && node --check modules/students.js && node --check modules/attendance-fees.js && node --check modules/full-exam-system.js && node --check modules/omr-exam.js && node --check modules/content-ops.js && node --check modules/print-studio.js && node --check modules/exams-business.js",
+    "lint": "node --check scripts/dev-server.js && node --check core.js && node --check modules/dashboard.js && node --check modules/academics.js && node --check modules/students.js && node --check modules/attendance-fees.js && node --check modules/full-exam-system.js && node --check modules/omr-exam.js && node --check modules/content-ops.js && node --check modules/print-studio.js && node --check modules/exams-business.js"
   }
 }

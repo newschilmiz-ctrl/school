@@ -1,5 +1,5 @@
 /* =========================================================================
-   MODULE PACK 1: TEACHERS (SUBJECT-WISE), COURSES, BATCHES & TIMETABLE
+   MODULE PACK 1: COURSES (3), BATCHES (4), TEACHERS (5) & TIMETABLE (7)
    ========================================================================= */
 (function () {
   const style = document.createElement("style");
@@ -16,7 +16,6 @@
 
 window.AcadMod = {
   teaSearch: "",
-  teaSubFilter: "ALL",
 
   getSubjectsPool() {
     const set = new Set(["Hindi", "English", "Mathematics", "Reasoning", "GK / GS", "History", "Political Science", "Geography", "Physics", "Chemistry", "Biology"]);
@@ -27,6 +26,92 @@ window.AcadMod = {
       (t.subjectsList || (t.subjects || "").split(",")).map(x => x.trim()).filter(Boolean).forEach(s => set.add(s));
     });
     return Array.from(set);
+  },
+
+  /* ---------------- COURSES ---------------- */
+  openCourseModal(editId = "") {
+    if (!EduSaaS.canWrite()) return;
+    const c = editId ? (EduSaaS.data.courses || {})[editId] : null;
+    EduSaaS.modal(c ? "Edit Course" : "Create Course", `
+      <input type="hidden" id="cmId" value="${EduSaaS.esc(editId)}" />
+      <div class="form-grid">
+        <div class="form-group"><label>Course Name *</label><input class="input" id="cmName" value="${EduSaaS.esc(c ? c.name : '')}" placeholder="SSC GD / Class 12th" /></div>
+        <div class="form-group"><label>Duration</label><input class="input" id="cmDur" value="${EduSaaS.esc(c ? c.duration : '1 Year')}" /></div>
+        <div class="form-group"><label>Course Fee (₹)</label><input type="number" class="input" id="cmFee" value="${c ? c.fee : 3500}" /></div>
+        <div class="form-group"><label>Status</label>
+          <select id="cmStatus">
+            <option value="Active" ${!c || c.status === 'Active' ? 'selected' : ''}>Active</option>
+            <option value="Inactive" ${c && c.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+          </select>
+        </div>
+        <div class="form-group full"><label>Subjects (comma separated)</label><input class="input" id="cmSubs" value="${EduSaaS.esc(c ? c.subjects : 'Hindi, GK / GS, Mathematics, Reasoning')}" /></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="AcadMod.saveCourse()">Save Course</button>
+      </div>
+    `);
+  },
+
+  saveCourse() {
+    if (!EduSaaS.canWrite()) return;
+    const name = document.getElementById("cmName").value.trim();
+    if (!name) return EduSaaS.toast("Course name zaroori hai");
+    const id = document.getElementById("cmId").value || "CRS_" + Date.now();
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/courses/${id}`).set({
+      id, name, duration: document.getElementById("cmDur").value.trim(),
+      fee: Number(document.getElementById("cmFee").value || 0),
+      subjects: document.getElementById("cmSubs").value.trim(),
+      status: document.getElementById("cmStatus").value
+    }).then(() => {
+      EduSaaS.log("COURSE_SAVED", name);
+      EduSaaS.closeModal();
+      EduSaaS.toast("Course saved!");
+    });
+  },
+
+  /* ---------------- BATCHES ---------------- */
+  openBatchModal(editId = "") {
+    if (!EduSaaS.canWrite()) return;
+    const b = editId ? (EduSaaS.data.batches || {})[editId] : null;
+    const courses = Object.values(EduSaaS.data.courses || {});
+    const teachers = Object.values(EduSaaS.data.teachers || {});
+    const branches = Object.values(EduSaaS.data.branches || {});
+    EduSaaS.modal(b ? "Edit Batch" : "Create Batch", `
+      <input type="hidden" id="bmId" value="${EduSaaS.esc(editId)}" />
+      <div class="form-grid">
+        <div class="form-group"><label>Batch Name *</label><input class="input" id="bmName" value="${EduSaaS.esc(b ? b.name : '')}" placeholder="Morning Target Batch" /></div>
+        <div class="form-group"><label>Course</label><select id="bmCourse">${courses.map(c => `<option value="${EduSaaS.esc(c.name)}" ${b && b.course === c.name ? 'selected' : ''}>${EduSaaS.esc(c.name)}</option>`).join("") || '<option value="General">General</option>'}</select></div>
+        <div class="form-group"><label>Timing *</label><input class="input" id="bmTime" value="${EduSaaS.esc(b ? b.timing : '07:00 AM - 09:00 AM')}" /></div>
+        <div class="form-group"><label>Lead Teacher</label><select id="bmTea">${teachers.map(t => `<option value="${EduSaaS.esc(t.name)}" ${b && b.teacher === t.name ? 'selected' : ''}>${EduSaaS.esc(t.name)}</option>`).join("") || '<option value="Staff">Staff</option>'}</select></div>
+        <div class="form-group"><label>Start Date</label><input type="date" class="input" id="bmStart" value="${b ? b.start : EduSaaS.today()}" /></div>
+        <div class="form-group"><label>Capacity</label><input type="number" class="input" id="bmCap" value="${b ? b.capacity : 60}" /></div>
+        ${branches.length ? `<div class="form-group full"><label>Branch</label><select id="bmBranch"><option value="Main Branch">Main Branch</option>${branches.map(br => `<option value="${EduSaaS.esc(br.name)}" ${b && b.branch === br.name ? 'selected' : ''}>${EduSaaS.esc(br.name)}</option>`).join("")}</select></div>` : `<input type="hidden" id="bmBranch" value="${EduSaaS.esc(b ? (b.branch || 'Main Branch') : 'Main Branch')}" />`}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="AcadMod.saveBatch()">Save Batch</button>
+      </div>
+    `);
+  },
+
+  saveBatch() {
+    if (!EduSaaS.canWrite()) return;
+    const name = document.getElementById("bmName").value.trim();
+    if (!name) return EduSaaS.toast("Batch name zaroori hai");
+    const id = document.getElementById("bmId").value || "BAT_" + Date.now();
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/batches/${id}`).set({
+      id, name, course: document.getElementById("bmCourse").value,
+      timing: document.getElementById("bmTime").value.trim(),
+      teacher: document.getElementById("bmTea").value,
+      start: document.getElementById("bmStart").value,
+      capacity: Number(document.getElementById("bmCap").value || 60),
+      branch: document.getElementById("bmBranch")?.value || "Main Branch"
+    }).then(() => {
+      EduSaaS.log("BATCH_SAVED", name);
+      EduSaaS.closeModal();
+      EduSaaS.toast("Batch saved!");
+    });
   },
 
   /* ---------------- TEACHERS ---------------- */
@@ -47,6 +132,7 @@ window.AcadMod = {
         <div class="form-group"><label>Teacher Name *</label><input class="input" id="tmName" value="${EduSaaS.esc(t ? t.name : '')}" placeholder="Vikash Sir" /></div>
         <div class="form-group"><label>Mobile *</label><input class="input" id="tmMobile" value="${EduSaaS.esc(t ? t.mobile : '')}" placeholder="98XXXXXXXX" /></div>
         <div class="form-group"><label>Email</label><input class="input" id="tmEmail" value="${EduSaaS.esc(t ? t.email : '')}" /></div>
+        <div class="form-group"><label>Monthly Salary (₹)</label><input type="number" class="input" id="tmSalary" value="${t ? (t.monthlySalary || 0) : 12000}" /></div>
         <div class="form-group"><label>Status</label>
           <select id="tmStatus">
             <option value="Active" ${!t || t.status === 'Active' ? 'selected' : ''}>Active</option>
@@ -96,6 +182,7 @@ window.AcadMod = {
   },
 
   saveTeacher() {
+    if (!EduSaaS.canWrite()) return;
     const name = document.getElementById("tmName").value.trim();
     const mobile = document.getElementById("tmMobile").value.trim();
     const subjectsList = Array.from(document.querySelectorAll(".tm-sub:checked")).map(x => x.value);
@@ -106,6 +193,7 @@ window.AcadMod = {
     const id = document.getElementById("tmId").value || "TEA_" + Date.now();
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/teachers/${id}`).set({
       id, name, mobile, email: document.getElementById("tmEmail").value.trim(),
+      monthlySalary: Number(document.getElementById("tmSalary").value || 0),
       status: document.getElementById("tmStatus").value,
       subjectsList, subjects: subjectsList.join(", "),
       assignedCourses, assignedBatches, batches: assignedBatches.join(", ")
@@ -117,88 +205,22 @@ window.AcadMod = {
     });
   },
 
-  /* ---------------- COURSES ---------------- */
-  openCourseModal(editId = "") {
-    if (!EduSaaS.canWrite()) return;
-    const c = editId ? (EduSaaS.data.courses || {})[editId] : null;
-    EduSaaS.modal(c ? "Edit Course" : "Create Course", `
-      <input type="hidden" id="cmId" value="${EduSaaS.esc(editId)}" />
-      <div class="form-grid">
-        <div class="form-group"><label>Course Name *</label><input class="input" id="cmName" value="${EduSaaS.esc(c ? c.name : '')}" placeholder="SSC GD / Class 12th" /></div>
-        <div class="form-group"><label>Duration</label><input class="input" id="cmDur" value="${EduSaaS.esc(c ? c.duration : '1 Year')}" /></div>
-        <div class="form-group"><label>Course Fee (₹)</label><input type="number" class="input" id="cmFee" value="${c ? c.fee : 3500}" /></div>
-        <div class="form-group"><label>Status</label><select id="cmStatus"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
-        <div class="form-group full"><label>Subjects (comma separated)</label><input class="input" id="cmSubs" value="${EduSaaS.esc(c ? c.subjects : 'Hindi, GK / GS, Mathematics, Reasoning')}" /></div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="AcadMod.saveCourse()">Save Course</button>
-      </div>
-    `);
-  },
-
-  saveCourse() {
-    const name = document.getElementById("cmName").value.trim();
-    if (!name) return EduSaaS.toast("Course name zaroori hai");
-    const id = document.getElementById("cmId").value || "CRS_" + Date.now();
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/courses/${id}`).set({
-      id, name, duration: document.getElementById("cmDur").value.trim(),
-      fee: Number(document.getElementById("cmFee").value || 0),
-      subjects: document.getElementById("cmSubs").value.trim(),
-      status: document.getElementById("cmStatus").value
-    }).then(() => { EduSaaS.closeModal(); EduSaaS.toast("Course saved!"); });
-  },
-
-  /* ---------------- BATCHES ---------------- */
-  openBatchModal(editId = "") {
-    if (!EduSaaS.canWrite()) return;
-    const b = editId ? (EduSaaS.data.batches || {})[editId] : null;
-    const courses = Object.values(EduSaaS.data.courses || {});
-    const teachers = Object.values(EduSaaS.data.teachers || {});
-    EduSaaS.modal(b ? "Edit Batch" : "Create Batch", `
-      <input type="hidden" id="bmId" value="${EduSaaS.esc(editId)}" />
-      <div class="form-grid">
-        <div class="form-group"><label>Batch Name *</label><input class="input" id="bmName" value="${EduSaaS.esc(b ? b.name : '')}" placeholder="Morning Target Batch" /></div>
-        <div class="form-group"><label>Course</label><select id="bmCourse">${courses.map(c => `<option value="${EduSaaS.esc(c.name)}" ${b && b.course === c.name ? 'selected' : ''}>${EduSaaS.esc(c.name)}</option>`).join("") || '<option value="General">General</option>'}</select></div>
-        <div class="form-group"><label>Timing *</label><input class="input" id="bmTime" value="${EduSaaS.esc(b ? b.timing : '07:00 AM - 09:00 AM')}" /></div>
-        <div class="form-group"><label>Lead Teacher</label><select id="bmTea">${teachers.map(t => `<option value="${EduSaaS.esc(t.name)}" ${b && b.teacher === t.name ? 'selected' : ''}>${EduSaaS.esc(t.name)}</option>`).join("") || '<option value="Staff">Staff</option>'}</select></div>
-        <div class="form-group"><label>Start Date</label><input type="date" class="input" id="bmStart" value="${b ? b.start : EduSaaS.today()}" /></div>
-        <div class="form-group"><label>Capacity</label><input type="number" class="input" id="bmCap" value="${b ? b.capacity : 60}" /></div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="AcadMod.saveBatch()">Save Batch</button>
-      </div>
-    `);
-  },
-
-  saveBatch() {
-    const name = document.getElementById("bmName").value.trim();
-    if (!name) return EduSaaS.toast("Batch name zaroori hai");
-    const id = document.getElementById("bmId").value || "BAT_" + Date.now();
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/batches/${id}`).set({
-      id, name, course: document.getElementById("bmCourse").value,
-      timing: document.getElementById("bmTime").value.trim(),
-      teacher: document.getElementById("bmTea").value,
-      start: document.getElementById("bmStart").value,
-      capacity: Number(document.getElementById("bmCap").value || 60)
-    }).then(() => { EduSaaS.closeModal(); EduSaaS.toast("Batch saved!"); });
-  },
-
   /* ---------------- TIMETABLE ---------------- */
-  openTimetableModal() {
+  openTimetableModal(editId = "") {
     if (!EduSaaS.canWrite()) return;
+    const tt = editId ? (EduSaaS.data.timetable || {})[editId] : null;
     const batches = Object.values(EduSaaS.data.batches || {});
     const teachers = Object.values(EduSaaS.data.teachers || {});
-    EduSaaS.modal("Schedule Class", `
+    EduSaaS.modal(tt ? "Edit Class Schedule" : "Schedule Class", `
+      <input type="hidden" id="ttmId" value="${EduSaaS.esc(editId)}" />
       <div class="form-grid">
-        <div class="form-group"><label>Batch</label><select id="ttmBatch">${batches.map(b => `<option value="${EduSaaS.esc(b.name)}">${EduSaaS.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}</select></div>
-        <div class="form-group"><label>Teacher</label><select id="ttmTea">${teachers.map(t => `<option value="${EduSaaS.esc(t.name)}">${EduSaaS.esc(t.name)}</option>`).join("") || '<option value="Teacher">Teacher</option>'}</select></div>
-        <div class="form-group"><label>Subject *</label><input class="input" id="ttmSub" placeholder="Mathematics / Polity" /></div>
-        <div class="form-group"><label>Day / Date *</label><input class="input" id="ttmDate" value="Mon - Sat" /></div>
-        <div class="form-group"><label>Start Time</label><input type="time" class="input" id="ttmStart" value="07:00" /></div>
-        <div class="form-group"><label>End Time</label><input type="time" class="input" id="ttmEnd" value="08:00" /></div>
-        <div class="form-group full"><label>Room No</label><input class="input" id="ttmRoom" placeholder="Hall 1" /></div>
+        <div class="form-group"><label>Batch</label><select id="ttmBatch">${batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${tt && tt.batch === b.name ? 'selected' : ''}>${EduSaaS.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}</select></div>
+        <div class="form-group"><label>Teacher</label><select id="ttmTea">${teachers.map(t => `<option value="${EduSaaS.esc(t.name)}" ${tt && tt.teacher === t.name ? 'selected' : ''}>${EduSaaS.esc(t.name)}</option>`).join("") || '<option value="Teacher">Teacher</option>'}</select></div>
+        <div class="form-group"><label>Subject *</label><input class="input" id="ttmSub" value="${EduSaaS.esc(tt ? tt.subject : '')}" placeholder="Mathematics / Polity" /></div>
+        <div class="form-group"><label>Day / Date *</label><input class="input" id="ttmDate" value="${EduSaaS.esc(tt ? tt.date : 'Mon - Sat')}" /></div>
+        <div class="form-group"><label>Start Time</label><input type="time" class="input" id="ttmStart" value="${EduSaaS.esc(tt ? tt.start : '07:00')}" /></div>
+        <div class="form-group"><label>End Time</label><input type="time" class="input" id="ttmEnd" value="${EduSaaS.esc(tt ? tt.end : '08:00')}" /></div>
+        <div class="form-group full"><label>Room No</label><input class="input" id="ttmRoom" value="${EduSaaS.esc(tt ? tt.room : '')}" placeholder="Hall 1" /></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
@@ -208,9 +230,10 @@ window.AcadMod = {
   },
 
   saveTimetable() {
+    if (!EduSaaS.canWrite()) return;
     const subject = document.getElementById("ttmSub").value.trim();
     if (!subject) return EduSaaS.toast("Subject likhein");
-    const id = "TT_" + Date.now();
+    const id = document.getElementById("ttmId").value || "TT_" + Date.now();
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/timetable/${id}`).set({
       id, batch: document.getElementById("ttmBatch").value,
       teacher: document.getElementById("ttmTea").value, subject,
@@ -218,20 +241,62 @@ window.AcadMod = {
       start: document.getElementById("ttmStart").value,
       end: document.getElementById("ttmEnd").value,
       room: document.getElementById("ttmRoom").value.trim(), status: "Scheduled"
-    }).then(() => { EduSaaS.closeModal(); EduSaaS.toast("Class scheduled!"); });
+    }).then(() => {
+      EduSaaS.log("TIMETABLE_SAVED", `${subject} (${document.getElementById("ttmBatch").value})`);
+      EduSaaS.closeModal();
+      EduSaaS.toast("Class scheduled!");
+    });
   },
 
   del(col, id) {
+    if (!EduSaaS.canWrite()) return;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/${col}/${id}`).remove().then(() => {
       EduSaaS.syncCountsToSuperAdmin();
+      EduSaaS.log("RECORD_DELETED", `${col}/${id}`);
       EduSaaS.toast("Deleted");
     });
   }
 };
 
-/* Register 4 Navigation Tabs */
+/* Register in Clean Logical Sequence: Courses (3) -> Batches (4) -> Teachers (5) -> [Students (6)] -> Timetable (7) */
 EduSaaS.registerModule({
-  id: "teachers", title: "Teachers", shortTitle: "Teachers", icon: "person_pin", featureKey: null, order: 3,
+  id: "courses", title: "Courses & Subjects", shortTitle: "Courses", icon: "menu_book", featureKey: null, order: 3,
+  render(el, app) {
+    const list = Object.values(app.data.courses || {});
+    el.innerHTML = `<div class="card">
+      <div class="card-header"><div class="card-title">Courses & Subjects</div><button class="btn btn-primary btn-sm" onclick="AcadMod.openCourseModal()">+ Create Course</button></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Course</th><th>Duration</th><th>Fee</th><th>Subjects</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>${list.map(c => `<tr>
+          <td><b>${app.esc(c.name)}</b></td><td>${app.esc(c.duration)}</td><td><b>₹${c.fee}</b></td>
+          <td style="white-space:normal;">${(c.subjects || "").split(",").filter(Boolean).map(s => `<span class="mini-tag blue">${app.esc(s.trim())}</span>`).join("")}</td>
+          <td><span class="badge b-${(c.status || 'active').toLowerCase()}">${app.esc(c.status || 'Active')}</span></td>
+          <td><button class="btn btn-outline btn-sm" onclick="AcadMod.openCourseModal('${c.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="AcadMod.del('courses','${c.id}')">Del</button></td>
+        </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No courses yet</td></tr>`}</tbody>
+      </table></div></div>`;
+  }
+});
+
+EduSaaS.registerModule({
+  id: "batches", title: "Batches", shortTitle: "Batches", icon: "layers", featureKey: null, order: 4,
+  render(el, app) {
+    const stus = Object.values(app.data.students || {});
+    const list = Object.values(app.data.batches || {});
+    el.innerHTML = `<div class="card">
+      <div class="card-header"><div class="card-title">Batches & Timings</div><button class="btn btn-primary btn-sm" onclick="AcadMod.openBatchModal()">+ Create Batch</button></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Batch</th><th>Course</th><th>Timing</th><th>Lead Teacher</th><th>Students</th><th>Action</th></tr></thead>
+        <tbody>${list.map(b => {
+          const cnt = stus.filter(s => s.batch === b.name && s.status === "Active").length;
+          return `<tr><td><b>${app.esc(b.name)}</b>${b.branch && b.branch !== 'Main Branch' ? `<div style="font-size:10.5px;color:var(--muted);">${app.esc(b.branch)}</div>` : ''}</td><td>${app.esc(b.course)}</td><td>${app.esc(b.timing)}</td><td>${app.esc(b.teacher)}</td><td><b>${cnt}</b> / ${b.capacity || 60}</td>
+          <td><button class="btn btn-outline btn-sm" onclick="AcadMod.openBatchModal('${b.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="AcadMod.del('batches','${b.id}')">Del</button></td></tr>`;
+        }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No batches yet</td></tr>`}</tbody>
+      </table></div></div>`;
+  }
+});
+
+EduSaaS.registerModule({
+  id: "teachers", title: "Teachers", shortTitle: "Teachers", icon: "person_pin", featureKey: null, order: 5,
   render(el, app) {
     const list = Object.values(app.data.teachers || {}).filter(t => `${t.name} ${t.mobile} ${t.subjects}`.toLowerCase().includes(AcadMod.teaSearch));
     el.innerHTML = `
@@ -244,18 +309,17 @@ EduSaaS.registerModule({
           <input class="input" placeholder="Search teacher or subject..." value="${app.esc(AcadMod.teaSearch)}" oninput="AcadMod.teaSearch=this.value.toLowerCase();app.renderAll()" style="flex:1;" />
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Courses</th><th>Batches</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Batches</th><th>Salary</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>
             ${list.map(t => {
               const subs = t.subjectsList || (t.subjects || "").split(",").map(x => x.trim()).filter(Boolean);
-              const crs = t.assignedCourses || [];
               const bts = t.assignedBatches || (t.batches || "").split(",").map(x => x.trim()).filter(Boolean);
               return `<tr>
                 <td><b>${app.esc(t.name)}</b></td><td>${app.esc(t.mobile)}</td>
                 <td style="white-space:normal;">${subs.map(s => `<span class="mini-tag blue">${app.esc(s)}</span>`).join("")}</td>
-                <td style="white-space:normal;">${crs.map(c => `<span class="mini-tag purple">${app.esc(c)}</span>`).join("") || "—"}</td>
                 <td style="white-space:normal;">${bts.map(b => `<span class="mini-tag">${app.esc(b)}</span>`).join("") || "—"}</td>
-                <td><span class="badge b-active">${app.esc(t.status || "Active")}</span></td>
+                <td><b>₹${Number(t.monthlySalary || 0).toLocaleString("en-IN")}</b></td>
+                <td><span class="badge b-${(t.status || 'active').toLowerCase() === 'active' ? 'active' : 'due'}">${app.esc(t.status || "Active")}</span></td>
                 <td>
                   <button class="btn btn-outline btn-sm" onclick="AcadMod.openTeacherModal('${t.id}')">Edit</button>
                   <button class="btn btn-danger btn-sm" onclick="AcadMod.del('teachers','${t.id}')">Del</button>
@@ -269,42 +333,7 @@ EduSaaS.registerModule({
 });
 
 EduSaaS.registerModule({
-  id: "courses", title: "Courses & Subjects", shortTitle: "Courses", icon: "menu_book", featureKey: null, order: 4,
-  render(el, app) {
-    const list = Object.values(app.data.courses || {});
-    el.innerHTML = `<div class="card">
-      <div class="card-header"><div class="card-title">Courses & Subjects</div><button class="btn btn-primary btn-sm" onclick="AcadMod.openCourseModal()">+ Create Course</button></div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Course</th><th>Duration</th><th>Fee</th><th>Subjects</th><th>Action</th></tr></thead>
-        <tbody>${list.map(c => `<tr>
-          <td><b>${app.esc(c.name)}</b></td><td>${app.esc(c.duration)}</td><td><b>₹${c.fee}</b></td>
-          <td style="white-space:normal;">${(c.subjects || "").split(",").map(s => `<span class="mini-tag blue">${app.esc(s.trim())}</span>`).join("")}</td>
-          <td><button class="btn btn-outline btn-sm" onclick="AcadMod.openCourseModal('${c.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="AcadMod.del('courses','${c.id}')">Del</button></td>
-        </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No courses yet</td></tr>`}</tbody>
-      </table></div></div>`;
-  }
-});
-
-EduSaaS.registerModule({
-  id: "batches", title: "Batches", shortTitle: "Batches", icon: "layers", featureKey: null, order: 5,
-  render(el, app) {
-    const stus = Object.values(app.data.students || {});
-    const list = Object.values(app.data.batches || {});
-    el.innerHTML = `<div class="card">
-      <div class="card-header"><div class="card-title">Batches & Timings</div><button class="btn btn-primary btn-sm" onclick="AcadMod.openBatchModal()">+ Create Batch</button></div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Batch</th><th>Course</th><th>Timing</th><th>Lead Teacher</th><th>Students</th><th>Action</th></tr></thead>
-        <tbody>${list.map(b => {
-          const cnt = stus.filter(s => s.batch === b.name && s.status === "Active").length;
-          return `<tr><td><b>${app.esc(b.name)}</b></td><td>${app.esc(b.course)}</td><td>${app.esc(b.timing)}</td><td>${app.esc(b.teacher)}</td><td><b>${cnt}</b> / ${b.capacity || 60}</td>
-          <td><button class="btn btn-outline btn-sm" onclick="AcadMod.openBatchModal('${b.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="AcadMod.del('batches','${b.id}')">Del</button></td></tr>`;
-        }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No batches yet</td></tr>`}</tbody>
-      </table></div></div>`;
-  }
-});
-
-EduSaaS.registerModule({
-  id: "timetable", title: "Timetable", shortTitle: "Schedule", icon: "schedule", featureKey: null, order: 6,
+  id: "timetable", title: "Timetable", shortTitle: "Schedule", icon: "schedule", featureKey: null, order: 7,
   render(el, app) {
     const list = Object.values(app.data.timetable || {});
     el.innerHTML = `<div class="card">
@@ -312,7 +341,7 @@ EduSaaS.registerModule({
       <div class="table-wrap"><table>
         <thead><tr><th>Day/Date</th><th>Time</th><th>Batch</th><th>Subject</th><th>Teacher</th><th>Room</th><th>Action</th></tr></thead>
         <tbody>${list.map(t => `<tr><td><b>${app.esc(t.date)}</b></td><td>${app.esc(t.start)} - ${app.esc(t.end)}</td><td>${app.esc(t.batch)}</td><td>${app.esc(t.subject)}</td><td>${app.esc(t.teacher)}</td><td>${app.esc(t.room || "—")}</td>
-        <td><button class="btn btn-danger btn-sm" onclick="AcadMod.del('timetable','${t.id}')">Del</button></td></tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No classes scheduled</td></tr>`}</tbody>
+        <td><button class="btn btn-outline btn-sm" onclick="AcadMod.openTimetableModal('${t.id}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="AcadMod.del('timetable','${t.id}')">Del</button></td></tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No classes scheduled</td></tr>`}</tbody>
       </table></div></div>`;
   }
 });

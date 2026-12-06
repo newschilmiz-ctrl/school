@@ -1677,6 +1677,7 @@ EduSaaS.registerModule({
   title: "Exam Full Control",
   shortTitle: "Exams",
   icon: "assignment_turned_in",
+  featureKey: "omr_generator",
   order: 10,
 
   render(el, app) {
