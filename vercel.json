@@ -1,33 +1,39 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
+  "version": 2,
   "framework": null,
   "buildCommand": null,
   "outputDirectory": ".",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/",
+      "src": "^/$",
       "has": [
         {
           "type": "host",
           "value": "admin.sarkarisetu.site"
         }
       ],
-      "destination": "/super-admin/index"
+      "dest": "/super-admin/index.html"
     },
     {
-      "source": "/((?!super-admin).*)",
+      "src": "^/(?!super-admin)(.*)$",
       "has": [
         {
           "type": "host",
           "value": "admin.sarkarisetu.site"
         }
       ],
-      "destination": "/super-admin/index"
+      "dest": "/super-admin/index.html"
     },
     {
-      "source": "/",
-      "destination": "/coaching-admin"
+      "src": "^/(student-app|teacher-app|super-admin)$",
+      "status": 308,
+      "headers": {
+        "Location": "/$1/"
+      }
+    },
+    {
+      "handle": "filesystem"
     }
   ]
 }
