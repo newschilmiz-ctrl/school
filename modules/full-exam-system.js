@@ -129,7 +129,7 @@ window.FullExamMod = {
       return true;
     });
 
-    active.sort((a, b) => String(a.admNo || a.name || "").localeCompare(String(b.admNo || b.name || "")));
+    active.sort((a, b) => String(a.admNo || a.name || "").localeCompare(String(b.admNo || b.name || ""), undefined, { numeric: true }));
 
     const male = [];
     const female = [];

@@ -78,17 +78,24 @@ window.EduSaaS = {
     return true;
   },
 
-  /* --- 3. AUTO ROLL NUMBER GENERATOR --- */
-  generateRollNo(courseName, batchName) {
-    const yr = new Date().getFullYear();
-    const code = (courseName || "GEN").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4) || "GEN";
+  /* --- 3. AUTO ROLL NUMBER GENERATOR (Serial: 1, 2, 3...) --- */
+  generateRollNo() {
     const existing = Object.values(this.data.students || {});
+    const usedNums = new Set();
     let maxSeq = 0;
     existing.forEach(s => {
-      const m = String(s.admNo || "").match(/(\d+)$/);
-      if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
+      const raw = String(s.admNo ?? "").trim();
+      if (/^\d+$/.test(raw)) {
+        const n = parseInt(raw, 10);
+        if (n > 0) {
+          usedNums.add(n);
+          if (n > maxSeq) maxSeq = n;
+        }
+      }
     });
-    return `${yr}-${code}-${String(maxSeq + 1).padStart(3, "0")}`;
+    let next = maxSeq + 1;
+    while (usedNums.has(next)) next++;
+    return String(next);
   },
 
   /* --- 4. HELPERS & CLOUDINARY ~35KB COMPRESSION --- */

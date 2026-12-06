@@ -267,7 +267,7 @@ window.StudentApp = {
       let first = Object.values(students)[0];
       if (!first) {
         first = {
-          id: "STU_1", admNo: "2026-GEN-001", name: "Rahul Kumar", mobile: "9123400001",
+          id: "STU_1", admNo: "1", name: "Rahul Kumar", mobile: "9123400001",
           father: "Manoj Singh", parentMobile: "9123400011", course: "Class 12th – Science",
           batch: "Morning Target Batch", admDate: "2026-04-01", totalFee: 3500, paidFee: 2000,
           status: "Active", appAccess: "Enabled", photoUrl: ""

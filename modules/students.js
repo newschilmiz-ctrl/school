@@ -9,18 +9,17 @@ window.StudentsMod = {
 
     const courses = Object.values(EduSaaS.data.courses || {});
     const batches = Object.values(EduSaaS.data.batches || {});
-    const defaultCourse = courses[0] ? courses[0].name : "General";
-    const autoRoll = EduSaaS.generateRollNo(defaultCourse, "");
+    const autoRoll = EduSaaS.generateRollNo();
 
     EduSaaS.modal("New Student Admission (Auto Roll No)", `
       <div class="form-grid">
-        <div class="form-group"><label>Auto Roll Number *</label><input class="input" id="smRoll" value="${EduSaaS.esc(autoRoll)}" /></div>
+        <div class="form-group"><label>Auto Roll Number (Serial) *</label><input class="input" id="smRoll" value="${EduSaaS.esc(autoRoll)}" placeholder="1, 2, 3..." /></div>
         <div class="form-group"><label>Student Name *</label><input class="input" id="smName" placeholder="Rahul Kumar" /></div>
         <div class="form-group"><label>Mobile Number *</label><input class="input" id="smMobile" placeholder="98XXXXXXXX" /></div>
         <div class="form-group"><label>Father Name</label><input class="input" id="smFather" /></div>
         <div class="form-group">
           <label>Course</label>
-          <select id="smCourse" onchange="document.getElementById('smRoll').value=EduSaaS.generateRollNo(this.value,'')">
+          <select id="smCourse">
             ${courses.length ? courses.map(c => `<option value="${EduSaaS.esc(c.name)}">${EduSaaS.esc(c.name)}</option>`).join("") : `<option value="General">General</option>`}
           </select>
         </div>
@@ -45,6 +44,14 @@ window.StudentsMod = {
     const mobile = document.getElementById("smMobile").value.trim();
     if (!name || !mobile) return EduSaaS.toast("Name aur Mobile zaroori hain");
 
+    const admNo = document.getElementById("smRoll").value.trim() || EduSaaS.generateRollNo();
+    const duplicate = Object.values(EduSaaS.data.students || {}).find(
+      s => String(s.admNo ?? "").trim() === admNo
+    );
+    if (duplicate) {
+      return EduSaaS.toast(`Roll No "${admNo}" pehle se ${duplicate.name} ko assigned hai`);
+    }
+
     let photoUrl = "";
     const fileInp = document.getElementById("smPhoto");
     if (fileInp.files && fileInp.files[0]) {
@@ -53,7 +60,6 @@ window.StudentsMod = {
     }
 
     const id = "STU_" + Date.now();
-    const admNo = document.getElementById("smRoll").value.trim() || EduSaaS.generateRollNo("GEN", "");
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set({
       id, admNo, name, mobile,
       father: document.getElementById("smFather").value.trim(),
@@ -65,9 +71,48 @@ window.StudentsMod = {
     });
 
     EduSaaS.syncCountsToSuperAdmin();
-    EduSaaS.log("STUDENT_ADMITTED", `${name} (${admNo})`);
+    EduSaaS.log("STUDENT_ADMITTED", `${name} (Roll No: ${admNo})`);
     EduSaaS.closeModal();
     EduSaaS.toast(`Admitted with Roll No: ${admNo}`);
+  },
+
+  openRenumberModal() {
+    if (!EduSaaS.canWrite()) return;
+    const students = Object.values(EduSaaS.data.students || {});
+    if (!students.length) return EduSaaS.toast("Koi student nahi hai");
+
+    EduSaaS.modal("Serial Roll No Reset (1, 2, 3...)", `
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+        Sabhi <b>${students.length}</b> students ke Roll Number admission order ke hisaab se serial me <b>1, 2, 3...</b> set ho jayenge.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="StudentsMod.renumberSerial()">Confirm Serial (1 se)</button>
+      </div>
+    `, "420px");
+  },
+
+  async renumberSerial() {
+    const students = Object.values(EduSaaS.data.students || {}).sort((a, b) => {
+      const aDate = String(a.admDate || "");
+      const bDate = String(b.admDate || "");
+      if (aDate !== bDate) return aDate.localeCompare(bDate);
+      return String(a.id || "").localeCompare(String(b.id || ""), undefined, { numeric: true });
+    });
+
+    const updates = {};
+    students.forEach((s, idx) => {
+      if (s && s.id) {
+        updates[`${s.id}/admNo`] = String(idx + 1);
+      }
+    });
+
+    if (Object.keys(updates).length) {
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students`).update(updates);
+      EduSaaS.log("ROLL_SERIAL_RESET", `Assigned serial roll numbers 1 to ${students.length}`);
+      EduSaaS.toast(`Serial Roll Numbers 1 se ${students.length} tak set ho gaye`);
+    }
+    EduSaaS.closeModal();
   },
 
   archive(id) {
@@ -87,15 +132,18 @@ EduSaaS.registerModule({
   order: 2,
 
   render(el, app) {
-    const list = Object.values(app.data.students || {}).filter(s =>
-      `${s.name} ${s.admNo} ${s.mobile}`.toLowerCase().includes(StudentsMod.search)
-    );
+    const list = Object.values(app.data.students || {})
+      .filter(s => `${s.name} ${s.admNo} ${s.mobile}`.toLowerCase().includes(StudentsMod.search))
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
 
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
           <div class="card-title">Students & Auto Roll Numbers</div>
-          <button class="btn btn-primary btn-sm" onclick="StudentsMod.openAddModal()">+ New Admission</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="StudentsMod.openRenumberModal()">Serial Roll (1,2,3...)</button>
+            <button class="btn btn-primary btn-sm" onclick="StudentsMod.openAddModal()">+ New Admission</button>
+          </div>
         </div>
         <div class="toolbar">
           <input class="input" placeholder="Search name, roll no, mobile..." value="${app.esc(StudentsMod.search)}"
