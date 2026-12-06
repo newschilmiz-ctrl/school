@@ -4,12 +4,9 @@
   "private": true,
   "description": "Multi-Tenant Coaching ERP with Admin, Teacher, Student, and Super Admin Portals",
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
-    "build": "node --check server.js",
-    "lint": "node --check server.js && node --check core.js && node --check modules/students.js"
-  },
-  "dependencies": {
-    "express": "^4.21.2"
+    "dev": "node scripts/dev-server.js",
+    "start": "node scripts/dev-server.js",
+    "build": "node --check core.js && node --check modules/students.js",
+    "lint": "node --check scripts/dev-server.js && node --check core.js && node --check modules/students.js"
   }
 }

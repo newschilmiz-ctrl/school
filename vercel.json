@@ -1,5 +1,9 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": ".",
   "rewrites": [
     {
       "source": "/",
@@ -9,7 +13,17 @@
           "value": "admin.sarkarisetu.site"
         }
       ],
-      "destination": "/super-admin/admin.html"
+      "destination": "/super-admin/index"
+    },
+    {
+      "source": "/((?!super-admin).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "admin.sarkarisetu.site"
+        }
+      ],
+      "destination": "/super-admin/index"
     }
   ]
 }
