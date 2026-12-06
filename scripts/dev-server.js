@@ -60,7 +60,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const normalizedPath = pathname === '/' ? '/index.html' : pathname;
+  const normalizedPath = pathname === '/' ? '/coaching-admin.html' : pathname;
   const candidate = path.resolve(ROOT_DIR, '.' + normalizedPath);
 
   // Prevent directory traversal outside ROOT_DIR
@@ -83,8 +83,8 @@ const server = http.createServer((req, res) => {
     return sendFile(res, candidate + '.html');
   }
 
-  // Fallback to root index.html
-  sendFile(res, path.join(ROOT_DIR, 'index.html'));
+  // Fallback to coaching-admin.html
+  sendFile(res, path.join(ROOT_DIR, 'coaching-admin.html'));
 });
 
 server.listen(PORT, HOST, () => {

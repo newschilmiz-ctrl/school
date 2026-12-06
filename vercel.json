@@ -24,6 +24,10 @@
         }
       ],
       "destination": "/super-admin/index"
+    },
+    {
+      "source": "/",
+      "destination": "/coaching-admin"
     }
   ]
 }

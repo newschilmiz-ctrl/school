@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Coaching Admin ERP — Modular Portal</title>
+  <script>
+    if (location.hostname === 'admin.sarkarisetu.site') {
+      location.replace('/super-admin/');
+    }
+  </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
@@ -119,7 +124,7 @@
   <script src="modules/print-studio.js"></script>
   <script src="modules/omr-exam.js"></script>
   <script src="modules/exams-business.js"></script>
-    <script src="modules/full-exam-system.js"></script>
+  <script src="modules/full-exam-system.js"></script>
   
 </body>
 </html>
