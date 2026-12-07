@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" width="360" height="96" role="img" aria-label="You Nex — Learn, Practice, Grow">
+  <!-- Outer broken concentric rings -->
+  <path d="M 5.3 37.4 A 44 44 0 0 1 90.7 37.4" fill="none" stroke="#0b0d12" stroke-width="3.8" stroke-linecap="butt"/>
+  <path d="M 90.7 58.6 A 44 44 0 0 1 5.3 58.6" fill="none" stroke="#0b0d12" stroke-width="3.8" stroke-linecap="butt"/>
+
+  <!-- Solid inner medallion -->
+  <circle cx="48" cy="48" r="37.2" fill="#0b0d12"/>
+
+  <!-- Y & N serif monogram -->
+  <text x="20.5" y="50.5" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="38">Y</text>
+  <text x="44.5" y="75.5" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="37">N</text>
+
+  <!-- Diagonal curved white swoosh -->
+  <path d="M 16.5 69.5 C 31.5 51, 55 34.5, 80.5 31.5 C 58 38.5, 36.5 56, 20.5 72.5 Z" fill="#ffffff"/>
+
+  <!-- Sweeping crescent arc above Nex -->
+  <path d="M 248 27.5 C 276 6, 322 1, 351 16.5 C 321 6.5, 278 13, 250 29 Z" fill="#0b0d12"/>
+
+  <!-- Bold You Nex wordmark -->
+  <text x="106" y="61" fill="#0b0d12" font-family="'Plus Jakarta Sans', 'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="800" font-size="52" letter-spacing="-1.6">You Nex</text>
+
+  <!-- LEARN • PRACTICE • GROW tagline -->
+  <line x1="108" y1="78" x2="128" y2="78" stroke="#0b0d12" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="224" y="81.8" text-anchor="middle" fill="#0b0d12" font-family="'Plus Jakarta Sans', 'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="700" font-size="10.8" letter-spacing="2.1">LEARN • PRACTICE • GROW</text>
+  <line x1="320" y1="78" x2="340" y2="78" stroke="#0b0d12" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

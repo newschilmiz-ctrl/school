@@ -104,9 +104,11 @@ button, input, select, textarea {
 }
 
 .brand-logo {
-  height: 40px;
+  height: 44px;
   width: auto;
   object-fit: contain;
+  display: block;
+  flex-shrink: 0;
 }
 
 .nav-links {
@@ -1302,9 +1304,10 @@ button, input, select, textarea {
 }
 
 .footer-logo {
-  height: 36px;
+  height: 40px;
   width: auto;
   object-fit: contain;
+  display: block;
   align-self: flex-start;
 }
 
@@ -1637,7 +1640,7 @@ body.has-studio-hero .header-cta .btn-primary:hover {
     gap: 16px;
   }
   .brand-logo {
-    height: 32px;
+    height: 36px;
   }
   .nav-links,
   .header-cta .btn {
