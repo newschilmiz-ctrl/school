@@ -36,6 +36,8 @@
 html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -44,7 +46,8 @@ body {
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.6;
-  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 img {
@@ -369,6 +372,14 @@ button, input, select, textarea {
   padding: 4px;
   background: #eaecef;
   border-radius: var(--radius-sm);
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.segmented::-webkit-scrollbar {
+  display: none;
 }
 
 .preview-shell .segmented {
@@ -425,6 +436,8 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .preview-panel {
@@ -760,6 +773,8 @@ button, input, select, textarea {
   margin-top: 56px;
   padding-top: 48px;
   border-top: 1px solid var(--border);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .directory-bar {
@@ -769,6 +784,8 @@ button, input, select, textarea {
   gap: 16px;
   margin-bottom: 24px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .directory-title {
@@ -1635,9 +1652,15 @@ body.has-studio-hero .header-cta .btn-primary:hover {
 }
 
 @media (max-width: 768px) {
+  .container {
+    padding: 0 16px;
+  }
+  .site-header {
+    width: 100%;
+  }
   .header-inner {
     height: 64px;
-    gap: 16px;
+    gap: 12px;
   }
   .brand-logo {
     height: 36px;
@@ -1648,6 +1671,10 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   }
   .mobile-menu-btn {
     display: inline-flex;
+  }
+  .seg-btn {
+    padding: 7px 11px;
+    font-size: 12.5px;
   }
   .hero-studio {
     padding-top: 24px;
@@ -1686,6 +1713,18 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   .bento-half {
     grid-column: span 12;
   }
+  .bento-card,
+  .module-cell,
+  .portal-card,
+  .plan-card {
+    min-width: 0;
+  }
+  .preview-shell {
+    padding: 12px;
+  }
+  .preview-canvas {
+    padding: 14px;
+  }
   .module-list,
   .plans-grid,
   .pv-metrics,
@@ -1693,7 +1732,7 @@ body.has-studio-hero .header-cta .btn-primary:hover {
     grid-template-columns: 1fr;
   }
   .form-card {
-    padding: 22px;
+    padding: 20px;
   }
   .form-grid {
     grid-template-columns: 1fr;
