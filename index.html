@@ -714,6 +714,22 @@
       </div>
     </section>
 
+    <!-- ================= LEADERSHIP (FOUNDER & CO-FOUNDER — SHOWN ONLY WHEN IMAGE UPLOADED) ================= -->
+    <section class="section" id="leadership" style="display:none;" aria-labelledby="leadershipTitle">
+      <div class="container">
+        <div class="section-header" style="margin-bottom:32px;">
+          <div>
+            <div class="kicker"><span>You Nex Leadership</span></div>
+            <h2 class="section-title" id="leadershipTitle">Meet the team behind You Nex.</h2>
+          </div>
+          <p class="section-desc" style="max-width:44ch;">
+            Dedicated to giving coaching directors, teachers, and students across India reliable, fast, and affordable digital infrastructure.
+          </p>
+        </div>
+        <div class="leadership-grid" id="leadershipGrid"></div>
+      </div>
+    </section>
+
     <!-- ================= ONBOARDING & CONTACT ================= -->
     <section class="section section-subtle" id="contact">
       <div class="container">
@@ -940,7 +956,8 @@
         plans: { ...FALLBACK_PLANS },
         settings: {
           supportPhone: "+91 9800000000",
-          supportEmail: "support@younex.in"
+          supportEmail: "support@younex.in",
+          leadership: {}
         }
       };
 
@@ -1110,6 +1127,55 @@
         }
       }
 
+      function renderLeadership() {
+        const sec = document.getElementById("leadership");
+        const grid = document.getElementById("leadershipGrid");
+        if (!sec || !grid) return;
+
+        const lead = state.settings.leadership || {};
+        const items = [];
+        const founder = lead.founder || {};
+        const coFounder = lead.coFounder || {};
+
+        if (founder.photoUrl && String(founder.photoUrl).trim()) {
+          items.push({
+            photoUrl: String(founder.photoUrl).trim(),
+            name: (founder.name && String(founder.name).trim()) || "Founder",
+            role: (founder.role && String(founder.role).trim()) || "Founder",
+            bio: (founder.bio && String(founder.bio).trim()) || ""
+          });
+        }
+        if (coFounder.photoUrl && String(coFounder.photoUrl).trim()) {
+          items.push({
+            photoUrl: String(coFounder.photoUrl).trim(),
+            name: (coFounder.name && String(coFounder.name).trim()) || "Co-Founder",
+            role: (coFounder.role && String(coFounder.role).trim()) || "Co-Founder",
+            bio: (coFounder.bio && String(coFounder.bio).trim()) || ""
+          });
+        }
+
+        if (!items.length) {
+          sec.style.display = "none";
+          grid.innerHTML = "";
+          return;
+        }
+
+        grid.className = `leadership-grid${items.length === 1 ? " single-leader" : ""}`;
+        grid.innerHTML = items.map(person => `
+          <article class="leader-card">
+            <div class="leader-photo-wrap">
+              <img src="${esc(person.photoUrl)}" alt="${esc(person.name)} — ${esc(person.role)}" loading="lazy" referrerpolicy="no-referrer" />
+            </div>
+            <div class="leader-info">
+              <span class="leader-role">${esc(person.role)}</span>
+              <h3 class="leader-name">${esc(person.name)}</h3>
+              ${person.bio ? `<p class="leader-bio">${esc(person.bio)}</p>` : ""}
+            </div>
+          </article>
+        `).join("");
+        sec.style.display = "block";
+      }
+
       async function loadLiveSaaSConfig() {
         try {
           const [plansRes, settingsRes] = await Promise.all([
@@ -1129,6 +1195,9 @@
             if (liveSettings && typeof liveSettings === "object") {
               if (liveSettings.supportPhone) state.settings.supportPhone = liveSettings.supportPhone;
               if (liveSettings.supportEmail) state.settings.supportEmail = liveSettings.supportEmail;
+              if (liveSettings.leadership && typeof liveSettings.leadership === "object") {
+                state.settings.leadership = liveSettings.leadership;
+              }
             }
           }
         } catch (_) {
@@ -1136,6 +1205,7 @@
         } finally {
           renderPlans();
           updateContactLinks();
+          renderLeadership();
         }
       }
 

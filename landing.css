@@ -1188,6 +1188,76 @@ button, input, select, textarea {
   color: var(--muted);
 }
 
+/* ================= LEADERSHIP (FOUNDER & CO-FOUNDER) ================= */
+.leadership-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+}
+
+.leadership-grid.single-leader {
+  grid-template-columns: minmax(0, 620px);
+}
+
+.leader-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  gap: 22px;
+  align-items: center;
+}
+
+.leader-photo-wrap {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.leader-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
+.leader-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.leader-role {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.leader-name {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.leader-bio {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
 /* ================= RESPONSIVE ================= */
 @media (max-width: 1080px) {
   .hero-grid {
@@ -1197,7 +1267,8 @@ button, input, select, textarea {
   .plans-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .portals-grid {
+  .portals-grid,
+  .leadership-grid {
     grid-template-columns: 1fr;
   }
   .module-list {
@@ -1253,6 +1324,13 @@ button, input, select, textarea {
   }
   .field-full {
     grid-column: span 1;
+  }
+  .leader-card {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .leader-photo-wrap {
+    max-width: 220px;
   }
 }
 
