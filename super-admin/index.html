@@ -1141,8 +1141,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">badge</span>Homepage Leadership — Founder &amp; Co-Founder</div>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Jiska image upload hoga, main homepage par sirf uska hi card show hoga. Image remove karne par homepage se turant hide ho jayega.</div>
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">badge</span>Homepage Leadership — Founder &amp; Co-Founder (Transparent PNG Cutout)</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Background-removed transparent PNG upload karein — Founder photo main homepage ke top Hero par seamless studio cutout style me show hogi. Jiska photo nahi hoga wo automatically hidden rahega.</div>
               </div>
               <button class="btn btn-primary btn-sm" onclick="saveLeadershipSettings()">
                 <span class="material-icons-round">save</span> Save Leadership Details
@@ -1153,19 +1153,20 @@
               <!-- Founder Box -->
               <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:#f6f7f9;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
-                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:14px;">Founder Profile</div>
+                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:14px;">Founder Profile (Top Hero Cutout)</div>
                   <span class="badge b-pending" id="founderVisBadge">Hidden (No Image)</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-                  <div id="founderPreviewBox" style="width:72px;height:86px;border-radius:8px;border:1px solid var(--border-strong);background:#ffffff;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted);">
-                    <span class="material-icons-round">person</span>
+                  <div id="founderPreviewBox" style="width:76px;height:90px;border-radius:8px;border:1px solid var(--border-strong);background:linear-gradient(135deg,#f3f4f7,#e5e8ef);overflow:hidden;display:flex;align-items:flex-end;justify-content:center;flex-shrink:0;color:var(--muted);padding-top:4px;">
+                    <span class="material-icons-round" style="margin:auto;">person</span>
                   </div>
                   <div style="flex:1;min-width:0;">
-                    <input type="file" id="founderPhotoFile" accept="image/*" class="input" style="width:100%;margin-bottom:6px;" onchange="uploadLeaderPhoto('founder', this)" />
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <input type="file" id="founderPhotoFile" accept="image/png,image/webp,image/*" class="input" style="width:100%;margin-bottom:6px;" onchange="uploadLeaderPhoto('founder', this)" />
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                       <button type="button" class="btn btn-danger btn-sm" id="removeFounderPhotoBtn" style="display:none;" onclick="removeLeaderPhoto('founder')">
                         <span class="material-icons-round">delete</span> Remove Photo
                       </button>
+                      <span style="font-size:11px;color:var(--muted);">Transparent PNG recommended</span>
                     </div>
                   </div>
                 </div>
@@ -1178,27 +1179,28 @@
                   <input class="input" id="setFounderRole" placeholder="Founder &amp; CEO" />
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
-                  <label>Short Bio / Message (Optional)</label>
-                  <textarea class="input" id="setFounderBio" rows="2" placeholder="Building cloud ERP &amp; digital tools for coaching institutes across India."></textarea>
+                  <label>Hero Subtitle / Short Bio (Optional)</label>
+                  <textarea class="input" id="setFounderBio" rows="2" placeholder="Helping coaching institutes automate admissions, fees, attendance &amp; OMR exams."></textarea>
                 </div>
               </div>
 
               <!-- Co-Founder Box -->
               <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:#f6f7f9;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
-                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:14px;">Co-Founder Profile</div>
+                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:14px;">Co-Founder Profile (Cutout Spotlight)</div>
                   <span class="badge b-pending" id="coFounderVisBadge">Hidden (No Image)</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-                  <div id="coFounderPreviewBox" style="width:72px;height:86px;border-radius:8px;border:1px solid var(--border-strong);background:#ffffff;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted);">
-                    <span class="material-icons-round">person</span>
+                  <div id="coFounderPreviewBox" style="width:76px;height:90px;border-radius:8px;border:1px solid var(--border-strong);background:linear-gradient(135deg,#f3f4f7,#e5e8ef);overflow:hidden;display:flex;align-items:flex-end;justify-content:center;flex-shrink:0;color:var(--muted);padding-top:4px;">
+                    <span class="material-icons-round" style="margin:auto;">person</span>
                   </div>
                   <div style="flex:1;min-width:0;">
-                    <input type="file" id="coFounderPhotoFile" accept="image/*" class="input" style="width:100%;margin-bottom:6px;" onchange="uploadLeaderPhoto('coFounder', this)" />
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <input type="file" id="coFounderPhotoFile" accept="image/png,image/webp,image/*" class="input" style="width:100%;margin-bottom:6px;" onchange="uploadLeaderPhoto('coFounder', this)" />
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                       <button type="button" class="btn btn-danger btn-sm" id="removeCoFounderPhotoBtn" style="display:none;" onclick="removeLeaderPhoto('coFounder')">
                         <span class="material-icons-round">delete</span> Remove Photo
                       </button>
+                      <span style="font-size:11px;color:var(--muted);">Transparent PNG recommended</span>
                     </div>
                   </div>
                 </div>
@@ -3252,12 +3254,12 @@
       const fBadge = document.getElementById("founderVisBadge");
       const fRem = document.getElementById("removeFounderPhotoBtn");
       if (f.photoUrl) {
-        fBox.innerHTML = `<img src="${esc(f.photoUrl)}" alt="Founder" style="width:100%;height:100%;object-fit:cover;object-position:top center;" />`;
+        fBox.innerHTML = `<img src="${esc(f.photoUrl)}" alt="Founder" style="width:100%;height:100%;object-fit:contain;object-position:bottom center;" />`;
         fBadge.className = "badge b-active";
-        fBadge.textContent = "Visible on Homepage";
+        fBadge.textContent = "Live on Top Hero";
         fRem.style.display = "inline-flex";
       } else {
-        fBox.innerHTML = `<span class="material-icons-round">person</span>`;
+        fBox.innerHTML = `<span class="material-icons-round" style="margin:auto;">person</span>`;
         fBadge.className = "badge b-pending";
         fBadge.textContent = "Hidden (No Image)";
         fRem.style.display = "none";
@@ -3270,12 +3272,12 @@
       const cfBadge = document.getElementById("coFounderVisBadge");
       const cfRem = document.getElementById("removeCoFounderPhotoBtn");
       if (cf.photoUrl) {
-        cfBox.innerHTML = `<img src="${esc(cf.photoUrl)}" alt="Co-Founder" style="width:100%;height:100%;object-fit:cover;object-position:top center;" />`;
+        cfBox.innerHTML = `<img src="${esc(cf.photoUrl)}" alt="Co-Founder" style="width:100%;height:100%;object-fit:contain;object-position:bottom center;" />`;
         cfBadge.className = "badge b-active";
         cfBadge.textContent = "Visible on Homepage";
         cfRem.style.display = "inline-flex";
       } else {
-        cfBox.innerHTML = `<span class="material-icons-round">person</span>`;
+        cfBox.innerHTML = `<span class="material-icons-round" style="margin:auto;">person</span>`;
         cfBadge.className = "badge b-pending";
         cfBadge.textContent = "Hidden (No Image)";
         cfRem.style.display = "none";

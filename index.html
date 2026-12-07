@@ -282,6 +282,7 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#leadership" id="navLeadershipLink" style="display:none;">Leadership</a>
         <a href="#features">Features</a>
         <a href="#portals">Portals</a>
         <a href="#plans">Plans</a>
@@ -302,6 +303,7 @@
 
     <div class="mobile-drawer" id="mobileDrawer">
       <div class="mobile-drawer-links">
+        <a href="#leadership" id="mobileLeadershipLink" style="display:none;" onclick="YouNexLanding.toggleMenu(false)">Leadership</a>
         <a href="#features" onclick="YouNexLanding.toggleMenu(false)">Features</a>
         <a href="#portals" onclick="YouNexLanding.toggleMenu(false)">Portals</a>
         <a href="#plans" onclick="YouNexLanding.toggleMenu(false)">Plans</a>
@@ -313,10 +315,64 @@
 
   <!-- ================= HERO SECTION ================= -->
   <main id="top">
-    <section class="hero">
+    <!-- FLAGSHIP STUDIO CUTOUT HERO (SHOWN AUTOMATICALLY WHEN FOUNDER / CO-FOUNDER PNG IS UPLOADED) -->
+    <section class="hero-studio" id="founderStudioHero" style="display:none;" aria-labelledby="studioHeroTitle">
       <div class="container">
-        <div class="hero-grid">
-          <div class="hero-copy">
+        <div class="studio-hero-grid">
+          <div class="studio-cutout-col">
+            <img
+              id="studioFounderImg"
+              src=""
+              alt="Founder — You Nex"
+              class="studio-cutout-img"
+              loading="eager"
+              referrerpolicy="no-referrer"
+            />
+          </div>
+
+          <div class="studio-copy-col">
+            <div class="studio-kicker" id="studioFounderMeta">Founder · You Nex</div>
+            <h1 class="studio-title" id="studioHeroTitle">Run coaching with clarity.</h1>
+            <p class="studio-subtitle" id="studioFounderBio">
+              Helping Indian coaching institutes automate admissions, fees, QR attendance, and A4 OMR exams.
+            </p>
+            <div class="studio-actions">
+              <a href="#plans" class="btn-studio">Explore plans <span aria-hidden="true">→</span></a>
+              <a href="/portal" class="btn-link">Open Coaching Portal →</a>
+            </div>
+            <div class="studio-trust-row" aria-label="You Nex Suite">
+              <span>Admin ERP</span>
+              <span>A4 OMR Studio</span>
+              <span>Teacher App</span>
+              <span>Student App</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CO-FOUNDER STUDIO CUTOUT BAND (SHOWN ONLY WHEN BOTH FOUNDER & CO-FOUNDER PNGS ARE UPLOADED) -->
+    <section class="section-cofounder-studio" id="leadership" style="display:none;" aria-labelledby="leadershipTitle">
+      <div class="container">
+        <div id="leadershipGrid"></div>
+      </div>
+    </section>
+
+    <!-- DEFAULT HERO / LIVE WORKSPACE PREVIEW BAND -->
+    <section class="hero" id="defaultHero">
+      <div class="container">
+        <div class="preview-band-header" id="previewBandHeader" style="display:none;">
+          <div>
+            <div class="kicker"><span>Interactive Platform Preview</span><span aria-hidden="true">·</span><span>Real-Time Multi-Tenant Cloud</span></div>
+            <h2 class="section-title">Explore the live You Nex workspace before onboarding.</h2>
+          </div>
+          <p class="section-desc">
+            Switch between the Coaching Admin ERP, A4 OMR Exam Studio, and Bilingual Student App right here.
+          </p>
+        </div>
+
+        <div class="hero-grid" id="defaultHeroGrid">
+          <div class="hero-copy" id="defaultHeroCopy">
             <div class="kicker">
               <span>You Nex</span>
               <span aria-hidden="true">·</span>
@@ -624,22 +680,25 @@
       </div>
     </section>
 
-    <!-- ================= DEDICATED PORTALS ================= -->
-    <section class="section section-subtle" id="portals">
+    <!-- ================= DEDICATED PORTALS (OBSIDIAN SHOWCASE BAND) ================= -->
+    <section class="section section-dark" id="portals">
       <div class="container">
         <div class="section-header">
           <div>
-            <div class="kicker"><span>Connected Ecosystem</span></div>
+            <div class="kicker"><span>Connected Ecosystem</span><span aria-hidden="true">·</span><span>Real-Time Multi-Tenant Sync</span></div>
             <h2 class="section-title">Three purpose-built portals for every role in your institute.</h2>
           </div>
           <p class="section-desc">
-            Every portal runs in the browser on phones, tablets, and desktops with zero Play Store wait times and instant tenant isolation.
+            Every portal runs directly in the browser on phones, tablets, and desktops with zero Play Store wait times and strict tenant isolation.
           </p>
         </div>
 
         <div class="portals-grid">
           <article class="portal-card">
-            <div class="portal-role">Owners · Managers · Accountants</div>
+            <div class="portal-top-meta">
+              <span class="portal-index tabular">01</span>
+              <span class="portal-role">Owners · Managers · Accountants</span>
+            </div>
             <h3 class="portal-name">Coaching Admin ERP</h3>
             <p class="portal-desc">Central office console for admissions, serial roll numbers, fee collection, OMR exam printing, expenses, and staff permissions.</p>
             <ul class="portal-features">
@@ -647,11 +706,14 @@
               <li>A4 ID card, receipt &amp; OMR print studio</li>
               <li>Role-based access for staff</li>
             </ul>
-            <a href="/portal" class="btn-link">Open Coaching Admin →</a>
+            <a href="/portal" class="portal-cta">Open Coaching Admin →</a>
           </article>
 
           <article class="portal-card">
-            <div class="portal-role">Subject Teachers · Faculty</div>
+            <div class="portal-top-meta">
+              <span class="portal-index tabular">02</span>
+              <span class="portal-role">Subject Teachers · Faculty</span>
+            </div>
             <h3 class="portal-name">Teacher Faculty App</h3>
             <p class="portal-desc">Streamlined mobile workspace for daily batch attendance, uploading chapter PDFs, assigning homework, and resolving student doubts.</p>
             <ul class="portal-features">
@@ -659,11 +721,14 @@
               <li>Homework, notes &amp; doubt desk</li>
               <li>Exam marks &amp; question paper tools</li>
             </ul>
-            <a href="/teacher-app/" class="btn-link">Open Teacher App →</a>
+            <a href="/teacher-app/" class="portal-cta">Open Teacher App →</a>
           </article>
 
           <article class="portal-card">
-            <div class="portal-role">Students · Parents (Hindi &amp; English)</div>
+            <div class="portal-top-meta">
+              <span class="portal-index tabular">03</span>
+              <span class="portal-role">Students · Parents (Hindi &amp; English)</span>
+            </div>
             <h3 class="portal-name">Student Learning App</h3>
             <p class="portal-desc">Bilingual classroom portal where students log in with their Roll No or mobile to view notes, attempt MCQ tests, and download receipts.</p>
             <ul class="portal-features">
@@ -671,7 +736,7 @@
               <li>Online MCQ tests &amp; verified marksheets</li>
               <li>Fee history &amp; WhatsApp progress card</li>
             </ul>
-            <a href="/student-app/" class="btn-link">Open Student App →</a>
+            <a href="/student-app/" class="portal-cta">Open Student App →</a>
           </article>
         </div>
       </div>
@@ -714,22 +779,6 @@
       </div>
     </section>
 
-    <!-- ================= LEADERSHIP (FOUNDER & CO-FOUNDER — SHOWN ONLY WHEN IMAGE UPLOADED) ================= -->
-    <section class="section" id="leadership" style="display:none;" aria-labelledby="leadershipTitle">
-      <div class="container">
-        <div class="section-header" style="margin-bottom:32px;">
-          <div>
-            <div class="kicker"><span>You Nex Leadership</span></div>
-            <h2 class="section-title" id="leadershipTitle">Meet the team behind You Nex.</h2>
-          </div>
-          <p class="section-desc" style="max-width:44ch;">
-            Dedicated to giving coaching directors, teachers, and students across India reliable, fast, and affordable digital infrastructure.
-          </p>
-        </div>
-        <div class="leadership-grid" id="leadershipGrid"></div>
-      </div>
-    </section>
-
     <!-- ================= ONBOARDING & CONTACT ================= -->
     <section class="section section-subtle" id="contact">
       <div class="container">
@@ -753,30 +802,30 @@
             </div>
 
             <div class="faq-mini" id="faq">
-              <div class="faq-item">
-                <h4>Can we upgrade our You Nex coaching plan as admissions grow?</h4>
+              <details class="faq-item" open>
+                <summary>Can we upgrade our You Nex coaching plan as admissions grow?</summary>
                 <p>Yes. You can start on Launch or Basic and upgrade to Growth or Pro anytime without losing student data, fee history, attendance logs, or serial roll numbers.</p>
-              </div>
-              <div class="faq-item">
-                <h4>Does the You Nex Student App work in Hindi and English?</h4>
+              </details>
+              <details class="faq-item">
+                <summary>Does the You Nex Student App work in Hindi and English?</summary>
                 <p>Yes. Students can toggle between Hindi and English in one tap inside the Student App and log in using their serial Roll No or registered mobile number.</p>
-              </div>
-              <div class="faq-item">
-                <h4>Can we print A4 OMR sheets, Portrait Student ID Cards, and Batch Timetables?</h4>
+              </details>
+              <details class="faq-item">
+                <summary>Can we print A4 OMR sheets, Portrait Student ID Cards, and Batch Timetables?</summary>
                 <p>Yes. You Nex includes an integrated A4 Print Studio for CR80 Portrait Student ID Cards (9 per sheet), 20/50/100-question OMR sheets (Sets A–D), official bilingual A4 Notices, batch-wise A4 Timetables, Admit Cards, and PTM Report Cards with your coaching logo.</p>
-              </div>
-              <div class="faq-item">
-                <h4>How do parents receive fee due alerts and absent notifications?</h4>
+              </details>
+              <details class="faq-item">
+                <summary>How do parents receive fee due alerts and absent notifications?</summary>
                 <p>Coaching admins can send 1-click WhatsApp Fee Due reminders with installment due dates, instant absent alerts to parents, and shareable A4 fee receipts directly from the Coaching Admin ERP.</p>
-              </div>
-              <div class="faq-item">
-                <h4>Do students and teachers need to download an app from the Play Store?</h4>
+              </details>
+              <details class="faq-item">
+                <summary>Do students and teachers need to download an app from the Play Store?</summary>
                 <p>No Play Store delay is required. You Nex Admin, Teacher, and Student portals run smoothly in any mobile or desktop browser with instant real-time Firebase sync.</p>
-              </div>
-              <div class="faq-item">
-                <h4>Can we collect online admission enquiries from students using a QR code?</h4>
+              </details>
+              <details class="faq-item">
+                <summary>Can we collect online admission enquiries from students using a QR code?</summary>
                 <p>Yes. Every coaching institute gets a dedicated Online Admission Form link and scannable QR code that feeds enquiries directly into your Enquiry CRM with 1-click conversion into active admissions.</p>
-              </div>
+              </details>
             </div>
           </div>
 
@@ -1127,10 +1176,31 @@
         }
       }
 
+      const LEADERSHIP_CACHE_KEY = "younex_landing_leadership_v1";
+
+      function readCachedLeadership() {
+        try {
+          const raw = localStorage.getItem(LEADERSHIP_CACHE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") return parsed;
+          }
+        } catch (_) {}
+        return null;
+      }
+
       function renderLeadership() {
+        const studioHero = document.getElementById("founderStudioHero");
+        const studioImg = document.getElementById("studioFounderImg");
+        const studioMeta = document.getElementById("studioFounderMeta");
+        const studioBio = document.getElementById("studioFounderBio");
+        const defaultHero = document.getElementById("defaultHero");
+        const previewBandHeader = document.getElementById("previewBandHeader");
         const sec = document.getElementById("leadership");
         const grid = document.getElementById("leadershipGrid");
-        if (!sec || !grid) return;
+        const navLink = document.getElementById("navLeadershipLink");
+        const mobileNavLink = document.getElementById("mobileLeadershipLink");
+        if (!studioHero || !sec || !grid) return;
 
         const lead = state.settings.leadership || {};
         const items = [];
@@ -1139,6 +1209,7 @@
 
         if (founder.photoUrl && String(founder.photoUrl).trim()) {
           items.push({
+            key: "founder",
             photoUrl: String(founder.photoUrl).trim(),
             name: (founder.name && String(founder.name).trim()) || "Founder",
             role: (founder.role && String(founder.role).trim()) || "Founder",
@@ -1147,6 +1218,7 @@
         }
         if (coFounder.photoUrl && String(coFounder.photoUrl).trim()) {
           items.push({
+            key: "coFounder",
             photoUrl: String(coFounder.photoUrl).trim(),
             name: (coFounder.name && String(coFounder.name).trim()) || "Co-Founder",
             role: (coFounder.role && String(coFounder.role).trim()) || "Co-Founder",
@@ -1155,25 +1227,78 @@
         }
 
         if (!items.length) {
+          studioHero.style.display = "none";
           sec.style.display = "none";
           grid.innerHTML = "";
+          if (defaultHero) defaultHero.classList.remove("hero-preview-only");
+          if (previewBandHeader) previewBandHeader.style.display = "none";
+          if (navLink) navLink.style.display = "none";
+          if (mobileNavLink) mobileNavLink.style.display = "none";
+          document.body.classList.remove("has-studio-hero");
           return;
         }
 
-        grid.className = `leadership-grid${items.length === 1 ? " single-leader" : ""}`;
-        grid.innerHTML = items.map(person => `
-          <article class="leader-card">
-            <div class="leader-photo-wrap">
-              <img src="${esc(person.photoUrl)}" alt="${esc(person.name)} — ${esc(person.role)}" loading="lazy" referrerpolicy="no-referrer" />
+        // Primary Leader (Founder if present, else Co-Founder) takes the top Studio Cutout Hero
+        const primary = items[0];
+        if (studioImg) {
+          studioImg.src = primary.photoUrl;
+          studioImg.alt = `${primary.name} — ${primary.role}, You Nex`;
+        }
+        if (studioMeta) {
+          studioMeta.innerHTML = `${esc(primary.name)} <span aria-hidden="true">·</span> ${esc(primary.role)}, You Nex`;
+        }
+        if (studioBio) {
+          studioBio.textContent = primary.bio || "Helping Indian coaching institutes automate admissions, fees, QR attendance, and A4 OMR exams.";
+        }
+        studioHero.style.display = "block";
+        document.body.classList.add("has-studio-hero");
+        if (defaultHero) defaultHero.classList.add("hero-preview-only");
+        if (previewBandHeader) previewBandHeader.style.display = "flex";
+
+        // Secondary Leader (Co-Founder when BOTH are uploaded) renders in matching seamless Studio Cutout Band
+        if (items.length > 1) {
+          const secondary = items[1];
+          grid.innerHTML = `
+            <div class="cofounder-studio-grid">
+              <div class="cofounder-copy-col">
+                <div class="studio-kicker">${esc(secondary.role)} <span aria-hidden="true">·</span> You Nex Leadership</div>
+                <h2 class="cofounder-name" id="leadershipTitle">${esc(secondary.name)}</h2>
+                <p class="cofounder-bio">
+                  ${esc(secondary.bio || "Leading institute onboarding, operations, and long-term coaching partner success across India.")}
+                </p>
+                <div class="cofounder-actions">
+                  <a href="#contact" class="btn-studio btn-studio-sm">Book an Onboarding Call <span aria-hidden="true">→</span></a>
+                </div>
+              </div>
+              <div class="cofounder-cutout-col">
+                <img
+                  src="${esc(secondary.photoUrl)}"
+                  alt="${esc(secondary.name)} — ${esc(secondary.role)}, You Nex"
+                  class="cofounder-cutout-img"
+                  loading="eager"
+                  referrerpolicy="no-referrer"
+                />
+              </div>
             </div>
-            <div class="leader-info">
-              <span class="leader-role">${esc(person.role)}</span>
-              <h3 class="leader-name">${esc(person.name)}</h3>
-              ${person.bio ? `<p class="leader-bio">${esc(person.bio)}</p>` : ""}
-            </div>
-          </article>
-        `).join("");
-        sec.style.display = "block";
+          `;
+          sec.style.display = "block";
+          if (navLink) {
+            navLink.href = "#leadership";
+            navLink.style.display = "";
+          }
+          if (mobileNavLink) {
+            mobileNavLink.href = "#leadership";
+            mobileNavLink.style.display = "";
+          }
+        } else {
+          sec.style.display = "none";
+          grid.innerHTML = "";
+          if (navLink) {
+            navLink.href = "#top";
+            navLink.style.display = "none";
+          }
+          if (mobileNavLink) mobileNavLink.style.display = "none";
+        }
       }
 
       async function loadLiveSaaSConfig() {
@@ -1197,6 +1322,10 @@
               if (liveSettings.supportEmail) state.settings.supportEmail = liveSettings.supportEmail;
               if (liveSettings.leadership && typeof liveSettings.leadership === "object") {
                 state.settings.leadership = liveSettings.leadership;
+                try { localStorage.setItem(LEADERSHIP_CACHE_KEY, JSON.stringify(liveSettings.leadership)); } catch (_) {}
+              } else {
+                state.settings.leadership = {};
+                try { localStorage.removeItem(LEADERSHIP_CACHE_KEY); } catch (_) {}
               }
             }
           }
@@ -1334,6 +1463,11 @@
         const form = document.getElementById("onboardingForm");
         if (form) form.addEventListener("submit", submitOnboarding);
 
+        const cachedLead = readCachedLeadership();
+        if (cachedLead) {
+          state.settings.leadership = cachedLead;
+          renderLeadership();
+        }
         renderModules();
         renderPlans();
         updateContactLinks();
