@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SSC GD Mission Hub — Personal Preparation &amp; Weak-Math Rescue</title>
+  <title>SSC GD &amp; All-Exam Mission Hub — 8-Subject Chapter-Wise Study System</title>
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="googlebot" content="noindex, nofollow, noarchive" />
   <meta name="theme-color" content="#0b0d12" />
@@ -25,7 +25,7 @@
         <div class="brand-mark">GD</div>
         <div class="brand-text">
           <div class="brand-name">SSC GD Mission</div>
-          <div class="brand-sub">PERSONAL PREP HUB</div>
+          <div class="brand-sub">8-SUBJECT STUDY HUB</div>
         </div>
       </div>
 
@@ -34,17 +34,17 @@
           <span class="material-icons-round">space_dashboard</span>
           <span>Today &amp; Roadmap</span>
         </button>
-        <button type="button" class="nav-item" data-tab="math" onclick="SSCGD.switchTab('math')">
-          <span class="material-icons-round">calculate</span>
-          <span>Zero-to-Hero Math</span>
+        <button type="button" class="nav-item" data-tab="library" onclick="SSCGD.switchTab('library')">
+          <span class="material-icons-round">library_books</span>
+          <span>8-Subject Syllabus</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="bookmarks" onclick="SSCGD.switchTab('bookmarks')">
+          <span class="material-icons-round">bookmark</span>
+          <span>Revision Bookmarks</span>
         </button>
         <button type="button" class="nav-item" data-tab="gym" onclick="SSCGD.switchTab('gym')">
           <span class="material-icons-round">bolt</span>
           <span>Speed Math Gym</span>
-        </button>
-        <button type="button" class="nav-item" data-tab="syllabus" onclick="SSCGD.switchTab('syllabus')">
-          <span class="material-icons-round">checklist</span>
-          <span>4-Subject Syllabus</span>
         </button>
         <button type="button" class="nav-item" data-tab="quiz" onclick="SSCGD.switchTab('quiz')">
           <span class="material-icons-round">quiz</span>
@@ -87,32 +87,19 @@
             <span class="material-icons-round" style="font-size:15px;">local_fire_department</span>
             <span id="topStreakText">0 Day Streak</span>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="SSCGD.switchTab('gym')">
-            <span class="material-icons-round">bolt</span> 10-Min Math Drill
+          <button type="button" class="btn btn-primary btn-sm" onclick="SSCGD.switchTab('library')">
+            <span class="material-icons-round">library_books</span> Open Syllabus
           </button>
         </div>
       </header>
 
       <main class="content">
-        <!-- 1. DASHBOARD & ROADMAP -->
         <section class="section active" id="sec-dashboard"></section>
-
-        <!-- 2. ZERO-TO-HERO MATH RESCUE -->
-        <section class="section" id="sec-math"></section>
-
-        <!-- 3. DAILY 10-MIN SPEED MATH GYM -->
+        <section class="section" id="sec-library"></section>
+        <section class="section" id="sec-bookmarks"></section>
         <section class="section" id="sec-gym"></section>
-
-        <!-- 4. 4-SUBJECT SYLLABUS TRACKER -->
-        <section class="section" id="sec-syllabus"></section>
-
-        <!-- 5. CBT PRACTICE QUIZ -->
         <section class="section" id="sec-quiz"></section>
-
-        <!-- 6. FORMULAS & TABLES CHEAT SHEET -->
         <section class="section" id="sec-formulas"></section>
-
-        <!-- 7. MOCK SCORE & PHYSICAL RUNNING TRACKER -->
         <section class="section" id="sec-tracker"></section>
       </main>
     </div>
@@ -124,9 +111,9 @@
       <span class="material-icons-round">space_dashboard</span>
       <span>Today</span>
     </button>
-    <button type="button" class="bnav-item" data-btab="math" onclick="SSCGD.switchTab('math')">
-      <span class="material-icons-round">calculate</span>
-      <span>Math</span>
+    <button type="button" class="bnav-item" data-btab="library" onclick="SSCGD.switchTab('library')">
+      <span class="material-icons-round">library_books</span>
+      <span>Syllabus</span>
     </button>
     <button type="button" class="bnav-item" data-btab="gym" onclick="SSCGD.switchTab('gym')">
       <span class="material-icons-round">bolt</span>
@@ -144,6 +131,9 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="/ssc-gd/data-math-reasoning.js"></script>
+  <script src="/ssc-gd/data-gs-science-polity.js"></script>
+  <script src="/ssc-gd/data-history-geo-static.js"></script>
   <script src="/ssc-gd/app.js"></script>
 </body>
 </html>

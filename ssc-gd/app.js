@@ -1,315 +1,113 @@
 /* ==========================================================================
-   SSC GD Mission Hub — Personal Preparation & Weak-Math Rescue Engine
-   All personal progress auto-saves locally in browser localStorage.
+   SSC GD & All-Exam Mission Hub — 8-Subject Chapter/Topic Study Engine
+   Subjects: Arithmetic, Advance Math, Reasoning, Science, Polity, History,
+             Geography, Static GK — all with Hindi/Hinglish Concepts & Tricks
    ========================================================================== */
 
-const STORAGE_KEY = "sscgd_personal_prep_v1";
+const STORAGE_KEY = "sscgd_personal_prep_v2";
 
 const DAILY_TASKS = [
   { id: "d_calc", title: "15 Min: Calculation Warmup (Tables 12–20 + Squares 1–30)", meta: "Subah uthte hi Speed Math Gym me 20 sawal solve karo. Weak Math ka 50% darr isi se khatam hoga.", slot: "Morning" },
-  { id: "d_math", title: "1.5 Hour: Zero-to-Hero Math (Sirf 1 Topic + 15 Easy Sawal)", meta: "Bina haste hue 1 chapter ke basic concepts aur solved examples samjho, phir copy par khud banao.", slot: "Math Focus" },
-  { id: "d_reas", title: "45 Min: Reasoning Practice (20 Qs Timed)", meta: "Reasoning SSC GD ka sabse easy scoring subject hai — target 18–20/20.", slot: "High Score" },
-  { id: "d_hindi", title: "45 Min: Hindi Grammar + 1 Gadyansh (20 Qs)", meta: "Vilom, Paryayvachi, Muhavare aur Vartani roz 15-15 revise karo. Target 18+/20.", slot: "High Score" },
-  { id: "d_gk", title: "45 Min: Static GK + Current Affairs (Lucent / PYQ)", meta: "Dance, Festivals, Articles, History dates aur pichle 6 mahine ke current affairs.", slot: "GK/GS" },
-  { id: "d_run", title: "30 Min: Physical Fitness (Running / Stamina)", meta: "Male: 5 km in 24 min | Female: 1.6 km in 8.5 min. Roz thoda daudna aadat banao.", slot: "PET Prep" }
-];
-
-const MATH_CHAPTERS = [
-  {
-    id: "m_bodmas",
-    num: "01",
-    level: "Week 1 · Sabse Aasan",
-    weight: "2–3 Qs",
-    title: "BODMAS & Simplification (Saralikaran)",
-    concept: "Sabse pehle yahan se start karo! Isme koi mushkil concept nahi — sirf sahi order me jod, ghatav, guna, bhag karna hota hai: B = Bracket (), O = Of (का), D = Divide (÷), M = Multiply (×), A = Add (+), S = Subtract (-). Galti hamesha order todne se hoti hai.",
-    formula: "Order: ( )  →  Of (का)  →  ÷  →  ×  →  +  →  -\nTip: Pehle bracket ke andar ka solve karo, phir divide, phir multiply!",
-    examples: [
-      { q: "Q1: 48 ÷ 6 × 4 + 12 - 5 = ?", sol: "Step 1: 48 ÷ 6 = 8\nStep 2: 8 × 4 = 32\nStep 3: 32 + 12 - 5 = 39 (Answer: 39)" },
-      { q: "Q2: (15 + 9) ÷ 4 + 3 × 5 = ?", sol: "Step 1: Bracket (15 + 9) = 24\nStep 2: 24 ÷ 4 = 6 aur 3 × 5 = 15\nStep 3: 6 + 15 = 21 (Answer: 21)" }
-    ]
-  },
-  {
-    id: "m_lcm",
-    num: "02",
-    level: "Week 1 · Foundation",
-    weight: "1–2 Qs",
-    title: "LCM & HCF (Lasapa aur Masapa)",
-    concept: "LCM matlab sabse chhoti sankhya jo di gayi sabhi sankhyaon se kat jaye. HCF matlab sabse badi sankhya jo sabhi sankhyaon ko kaat de. SSC GD me 90% sawal sirf ek golden formula par aate hain.",
-    formula: "First Number × Second Number = LCM × HCF\nBhinno (Fractions) ka LCM = (Ansh ka LCM) / (Har ka HCF)",
-    examples: [
-      { q: "Q1: Do sankhyaon ka LCM 120 aur HCF 6 hai. Ek sankhya 24 hai to doosri kya hogi?", sol: "24 × x = 120 × 6\nx = (120 × 6) / 24 = 5 × 6 = 30 (Answer: 30)" },
-      { q: "Q2: 12, 15 aur 20 ka LCM nikalo.", sol: "20 ka pahada padho: 20, 40, 60.\n60 teenon (12, 15, 20) se poora kat ta hai! (Answer: 60)" }
-    ]
-  },
-  {
-    id: "m_perc",
-    num: "03",
-    level: "Week 2 · Math Ki Jaan",
-    weight: "2–3 Qs",
-    title: "Percentage (Pratishat) — Sabse Zaroori Chapter",
-    concept: "Agar Percentage samajh gaye to Profit/Loss, Discount, SI, CI sab aasan ho jayega! '%' ka matlab bas '100 me se' hota hai. 10% nikalne ke liye aakhiri zero hata do (ya 1 ank baad decimal lagao).",
-    formula: "x% of y = (x × y) / 100\n% Badhotri / Kami = (Antar / Purani Value) × 100\nSuccessive Change = a + b + (a×b)/100",
-    examples: [
-      { q: "Q1: 450 ka 20% kitna hoga?", sol: "10% of 450 = 45.\nTo 20% = 45 × 2 = 90! (Bina pen chalaye answer: 90)" },
-      { q: "Q2: Ek vastu ka daam ₹500 se badhkar ₹600 ho gaya. Kitne % badha?", sol: "Antar = 600 - 500 = 100.\n% Badhotri = (100 / 500) × 100 = 20% (Answer: 20%)" }
-    ]
-  },
-  {
-    id: "m_ratio",
-    num: "04",
-    level: "Week 2 · Easy Scoring",
-    weight: "2–3 Qs",
-    title: "Ratio & Proportion (Anupat aur Samanupat)",
-    concept: "Ratio matlab kisi cheez ko hisson (parts) me baantna. Agar A:B = 2:3 aur kul ₹500 hain, to kul hisse = 2+3 = 5. 1 hissa = 500/5 = ₹100. A = ₹200, B = ₹300.",
-    formula: "A:B aur B:C diya ho to ulta N (Z-trick) se A:B:C nikalo.\nMadhyanupati (Mean Proportion) = √(a × b)\nTritiyanupati (Third Proportion) = b² / a",
-    examples: [
-      { q: "Q1: ₹1200 ko Ram aur Shyam me 3:5 ke anupat me baanto. Ram ko kitna milega?", sol: "Kul hisse = 3 + 5 = 8.\n1 hissa = 1200 / 8 = 150.\nRam (3 hisse) = 3 × 150 = ₹450." },
-      { q: "Q2: 9 aur 16 ka Madhyanupati (Mean Proportion) kya hoga?", sol: "√(9 × 16) = √144 = 12 (Answer: 12)" }
-    ]
-  },
-  {
-    id: "m_avg",
-    num: "05",
-    level: "Week 2 · Guaranteed Marks",
-    weight: "1–2 Qs",
-    title: "Average (Ausat)",
-    concept: "Average ka matlab sabko barabar baantna hota hai. Agar 5 doston ke paas alag-alag paise hain, sabko jod kar 5 se bhag de do — wahi Average hai.",
-    formula: "Average = (Sabhi sankhyaon ka Yog) / (Kul Sankhya)\nKul Yog = Average × Kul Sankhya\nLagatar sankhyaon ka Average = (Pehli + Aakhiri) / 2",
-    examples: [
-      { q: "Q1: 12, 18, 24, 30 aur 36 ka Average kya hoga?", sol: "Ye barabar antar (+6) wali sankhyaen hain.\nSeedha beech wali sankhya = 24 ya (12+36)/2 = 24!" },
-      { q: "Q2: 5 sankhyaon ka ausat 20 hai. Ek nayi sankhya aane se ausat 22 ho gaya. Nayi sankhya kya hai?", sol: "Pehle yog = 5 × 20 = 100.\nNaya yog = 6 × 22 = 132.\nNayi sankhya = 132 - 100 = 32." }
-    ]
-  },
-  {
-    id: "m_pl",
-    num: "06",
-    level: "Week 3 · High Weightage",
-    weight: "2–3 Qs",
-    title: "Profit & Loss (Labh aur Hani)",
-    concept: "CP = Kharid Mulya (Cost Price), SP = Bikri Mulya (Selling Price). Hamesha yaad rakho: Profit% aur Loss% dono hamesha CP (Kharid Mulya) par hi nikala jata hai!",
-    formula: "Profit% = ((SP - CP) / CP) × 100\nLoss% = ((CP - SP) / CP) × 100\nSP = CP × (100 + Profit%) / 100",
-    examples: [
-      { q: "Q1: ₹400 me kharid kar ₹500 me becha. Profit % kitna?", sol: "Profit = 500 - 400 = ₹100.\nProfit% = (100 / 400) × 100 = 25%." },
-      { q: "Q2: ₹800 ki vastu par 20% labh kamane ke liye kitne me bechna hoga?", sol: "10% of 800 = 80 → 20% = 160.\nSP = 800 + 160 = ₹960." }
-    ]
-  },
-  {
-    id: "m_disc",
-    num: "07",
-    level: "Week 3 · Direct Formula",
-    weight: "1–2 Qs",
-    title: "Discount (Batta / Chhoot)",
-    concept: "Discount hamesha MP (Ankit Mulya / MRP) par milta hai. SSC GD me do lagatar discount (Successive Discount) ka 1 sawal har shift me aata hai.",
-    formula: "SP = MP × (100 - Discount%) / 100\nDo lagatar chhoot (x% aur y%) ka ekal batta = x + y - (x × y) / 100",
-    examples: [
-      { q: "Q1: 20% aur 10% ki do lagatar chhoot kis ek chhoot ke barabar hai?", sol: "20 + 10 - (20 × 10)/100 = 30 - 2 = 28% (Answer: 28%)" },
-      { q: "Q2: ₹1500 MRP wali shirt par 20% discount hai. Daam kitna hoga?", sol: "20% of 1500 = 300.\nSP = 1500 - 300 = ₹1200." }
-    ]
-  },
-  {
-    id: "m_si",
-    num: "08",
-    level: "Week 3 · Easy Formula",
-    weight: "1–2 Qs",
-    title: "Simple Interest (Sadharan Byaj)",
-    concept: "Sadharan byaj har saal ek jaisa milta hai. Agar rate 10% hai aur time 3 saal, to seedha 10 × 3 = 30% byaj milega!",
-    formula: "SI = (P × R × T) / 100\nTotal Amount (Mishradhan) = P + SI\nShortcut: Total Byaj % = R × T",
-    examples: [
-      { q: "Q1: ₹5000 par 8% warshik dar se 3 saal ka SI kitna hoga?", sol: "SI = (5000 × 8 × 3) / 100 = 50 × 24 = ₹1200." },
-      { q: "Q2: Kitne samay me ₹2000 par 10% dar se ₹600 byaj milega?", sol: "T = (SI × 100) / (P × R) = (600 × 100) / (2000 × 10) = 3 saal." }
-    ]
-  },
-  {
-    id: "m_ci",
-    num: "09",
-    level: "Week 3 · Smart Trick",
-    weight: "1–2 Qs",
-    title: "Compound Interest (Chakravriddhi Byaj)",
-    concept: "CI matlab 'byaj par bhi byaj'. SSC GD me zyada tar 2 saal ya 3 saal ka aasan sawal aata hai. 2 saal ke liye 'Effective Rate Trick' sabse fast hai!",
-    formula: "2 Saal ka Effective CI% = 2R + (R² / 100)\n2 Saal ka (CI - SI) Antar = P × (R / 100)²",
-    examples: [
-      { q: "Q1: ₹10,000 par 10% dar se 2 saal ka CI kitna hoga?", sol: "2 saal CI% = 2(10) + (100/100) = 21%.\n21% of 10,000 = ₹2,100!" },
-      { q: "Q2: ₹5000 par 10% dar se 2 saal ke CI aur SI ka antar?", sol: "Antar = 5000 × (10/100)² = 5000 × 1/100 = ₹50." }
-    ]
-  },
-  {
-    id: "m_tw",
-    num: "10",
-    level: "Week 4 · Super Scoring",
-    weight: "2 Qs",
-    title: "Time & Work (Samay aur Karya)",
-    concept: "Bas LCM method seekh lo — sabse easy chapter ban jayega! Dono ke dino ka LCM = Total Work maan lo. Ek din ka kaam = Total Work / Din.",
-    formula: "A = x din, B = y din → Dono milkar = (x × y) / (x + y) din\nMDH Formula: (M₁ × D₁ × H₁) / W₁ = (M₂ × D₂ × H₂) / W₂",
-    examples: [
-      { q: "Q1: A ek kaam 10 din me aur B 15 din me karta hai. Dono milkar kitne din me karenge?", sol: "Shortcut: (10 × 15) / (10 + 15) = 150 / 25 = 6 din!" },
-      { q: "Q2: 12 aadmi ek kaam 8 din me karte hain to 16 aadmi kitne din me karenge?", sol: "12 × 8 = 16 × D₂ → D₂ = 96 / 16 = 6 din." }
-    ]
-  },
-  {
-    id: "m_tsd",
-    num: "11",
-    level: "Week 4 · Important",
-    weight: "2 Qs",
-    title: "Time, Speed & Distance + Train",
-    concept: "Sirf unit conversion yaad rakho: km/h ko m/s me badalne ke liye 5/18 se guna karo, aur m/s ko km/h ke liye 18/5 se.",
-    formula: "Speed = Distance / Time\nkm/h → m/s : × (5/18)   |   m/s → km/h : × (18/5)\nAverage Speed (same distance) = (2 × S₁ × S₂) / (S₁ + S₂)",
-    examples: [
-      { q: "Q1: 72 km/h ki speed ko m/s me badlo.", sol: "72 × (5 / 18) = 4 × 5 = 20 m/s." },
-      { q: "Q2: 150m lambi train 54 km/h se ek khambhe ko kitne second me paar karegi?", sol: "Speed = 54 × 5/18 = 15 m/s.\nTime = 150 / 15 = 10 seconds." }
-    ]
-  },
-  {
-    id: "m_mens",
-    num: "12",
-    level: "Week 4 · Formula Direct",
-    weight: "2 Qs",
-    title: "Mensuration 2D & 3D (Kshetramiti)",
-    concept: "Weak Math walon ke liye ye FREE ke 4 marks hain kyunki SSC GD me iske sawal 100% seedhe formula par aate hain — koi ghumav nahi hota!",
-    formula: "Rectangle Area = l × b  |  Square Area = a²  |  Circle Area = πr²\nCube Volume = a³  |  Cylinder Volume = πr²h  |  Sphere Volume = (4/3)πr³",
-    examples: [
-      { q: "Q1: Ek vritt (Circle) ki trijya (r) 7 cm hai. Kshetrafal (Area) nikalo.", sol: "Area = πr² = (22/7) × 7 × 7 = 22 × 7 = 154 cm²." },
-      { q: "Q2: Ek ghan (Cube) ki bhuja 5 cm hai. Aayatan (Volume) kya hoga?", sol: "Volume = a³ = 5 × 5 × 5 = 125 cm³." }
-    ]
-  }
-];
-
-const SYLLABUS_DATA = [
-  {
-    id: "hindi",
-    title: "General Hindi (20 Qs · 40 Marks)",
-    target: "Target: 18+ Qs (Sabse Aasan)",
-    topics: [
-      "Vilom Shabd (विलोम शब्द)",
-      "Paryayvachi Shabd (पर्यायवाची)",
-      "Muhavare aur Lokoktiyan (मुहावरे)",
-      "Vakyansh ke liye Ek Shabd",
-      "Vartani Shuddhi (वर्तनी शुद्धि)",
-      "Vakya Shuddhi (वाक्य त्रुटि)",
-      "Rikth Sthan Purti (Fill in the Blanks)",
-      "Gadyansh / Cloze Test (5 Qs Guaranteed!)"
-    ]
-  },
-  {
-    id: "reasoning",
-    title: "General Intelligence & Reasoning (20 Qs · 40 Marks)",
-    target: "Target: 18+ Qs (High Speed)",
-    topics: [
-      "Coding - Decoding (2–3 Qs)",
-      "Number Series & Letter Series (2–3 Qs)",
-      "Analogy & Classification (2 Qs)",
-      "Mathematical Operations (BODMAS Signs)",
-      "Syllogism (कथन और निष्कर्ष)",
-      "Blood Relation & Dictionary Order",
-      "Sitting Arrangement (Circular / Linear)",
-      "Mirror Image, Paper Folding & Embedded Figure"
-    ]
-  },
-  {
-    id: "math",
-    title: "Elementary Mathematics (20 Qs · 40 Marks)",
-    target: "Target: 12–15 Qs (Weak Math Safe Plan)",
-    topics: [
-      "BODMAS & Simplification (2–3 Qs)",
-      "LCM & HCF (1–2 Qs)",
-      "Percentage (2–3 Qs)",
-      "Ratio & Proportion (2–3 Qs)",
-      "Average (1–2 Qs)",
-      "Profit, Loss & Discount (3–4 Qs)",
-      "Simple & Compound Interest (2 Qs)",
-      "Time & Work / Pipe & Cistern (2 Qs)",
-      "Time, Speed, Distance & Train (2 Qs)",
-      "Mensuration 2D & 3D Formulas (2 Qs)"
-    ]
-  },
-  {
-    id: "gk",
-    title: "General Knowledge & Awareness (20 Qs · 40 Marks)",
-    target: "Target: 11–13 Qs (Smart Study)",
-    topics: [
-      "Static GK: Folk Dances, Festivals & Temples",
-      "Static GK: Sports, Awards, Books & Authors",
-      "Indian Polity: Constitution, Fundamental Rights & Articles",
-      "Indian History: Ancient, Medieval & Modern (1857–1947)",
-      "Indian Geography: Rivers, National Parks, States & Capitals",
-      "Economics: 5-Year Plans, Census 2011 (Janaganana)",
-      "General Science: Vitamins, Diseases, SI Units & Formulas",
-      "Current Affairs (Last 6 Months: Appointments, Sports, Schemes)"
-    ]
-  }
+  { id: "d_math", title: "1.5 Hour: Arithmetic / Advance Math (1 Chapter + Concepts)", meta: "8-Subject Syllabus me Arithmetic ke 1 chapter ke saare topics aur solved examples copy par banao.", slot: "Math Focus" },
+  { id: "d_reas", title: "45 Min: Reasoning (1 Topic + 20 Qs Timed)", meta: "Reasoning sabse fast full-marks subject hai — target 18–20/20.", slot: "High Score" },
+  { id: "d_gs", title: "1 Hour: Science / Polity / History / Geography (1 Chapter)", meta: "Roz 1 GS chapter ke topics padho aur tricky points ko Bookmark (★) kar lo.", slot: "GS Core" },
+  { id: "d_static", title: "30 Min: Static GK + Hindi Revision", meta: "Dance, Festivals, Temples, Articles, Vilom/Muhavare roz revise karo.", slot: "Bonus Marks" },
+  { id: "d_run", title: "30 Min: Physical Fitness (5 km Running Prep)", meta: "Male: 5 km in 24 min | Female: 1.6 km in 8.5 min.", slot: "PET Prep" }
 ];
 
 const QUIZ_SETS = {
-  math_easy: {
-    title: "Weak-Math Starter CBT (10 Qs)",
+  arithmetic: {
+    title: "Arithmetic Math CBT (10 Qs)",
     minutes: 10,
     questions: [
-      { q: "36 ÷ 6 × 3 + 8 - 4 ka maan kya hoga?", opts: ["20", "22", "24", "18"], ans: 1, exp: "BODMAS: 36÷6 = 6 → 6×3 = 18 → 18+8-4 = 22." },
-      { q: "600 ka 15% kitna hoga?", opts: ["75", "80", "90", "95"], ans: 2, exp: "10% of 600 = 60, 5% = 30. Total 15% = 60 + 30 = 90." },
-      { q: "Ek vastu ₹500 me kharid kar ₹625 me bechi gayi. Labh % kitna hai?", opts: ["20%", "25%", "15%", "30%"], ans: 1, exp: "Labh = 625 - 500 = 125. Labh% = (125 / 500) × 100 = 25%." },
-      { q: "20% aur 10% ki do lagatar chhoot kis ek chhoot ke barabar hai?", opts: ["30%", "28%", "27%", "25%"], ans: 1, exp: "Formula: 20 + 10 - (20×10)/100 = 30 - 2 = 28%." },
-      { q: "A ek kaam 12 din me aur B 24 din me karta hai. Dono milkar kitne din me karenge?", opts: ["6 din", "8 din", "9 din", "10 din"], ans: 1, exp: "(12 × 24) / (12 + 24) = 288 / 36 = 8 din." },
-      { q: "Do sankhyaon ka LCM 90 aur HCF 5 hai. Ek sankhya 15 hai to doosri kya hogi?", opts: ["25", "30", "35", "45"], ans: 1, exp: "15 × x = 90 × 5 → x = 450 / 15 = 30." },
-      { q: "₹4000 par 5% dar se 3 saal ka Sadharan Byaj (SI) kitna hoga?", opts: ["₹500", "₹600", "₹650", "₹750"], ans: 1, exp: "SI = (4000 × 5 × 3) / 100 = 40 × 15 = ₹600." },
-      { q: "90 km/h ki chaal ko m/s me badalne par kya aayega?", opts: ["20 m/s", "25 m/s", "30 m/s", "15 m/s"], ans: 1, exp: "90 × (5/18) = 5 × 5 = 25 m/s." },
-      { q: "10, 20, 30, 40 aur 50 ka Ausat (Average) kya hoga?", opts: ["25", "30", "35", "28"], ans: 1, exp: "Lagatar barabar antar hai, isliye beech wali sankhya 30 hi ausat hai." },
-      { q: "Ek vritt (Circle) ki trijya 7 cm hai. Uska kshetrafal (Area) kya hoga?", opts: ["144 cm²", "154 cm²", "164 cm²", "132 cm²"], ans: 1, exp: "Area = (22/7) × 7 × 7 = 154 cm²." }
+      { q: "36 ÷ 4 of 3 + 5 × 2 ka maan kya hoga?", opts: ["13", "28", "19", "16"], ans: 0, exp: "VBODMAS: Pehle '4 of 3' = 12 → 36÷12 = 3 → 3 + 10 = 13." },
+      { q: "Cheeni ka daam 25% badh gaya. Khapat kitne % kam karein ki kharch na badhe?", opts: ["25%", "20%", "16.67%", "15%"], ans: 1, exp: "AB-Rule: [25 / (100+25)] × 100 = (25/125)×100 = 20%." },
+      { q: "15 kalam ka CP, 12 kalam ke SP ke barabar hai. Labh % kya hoga?", opts: ["20%", "25%", "15%", "30%"], ans: 1, exp: "CP=12, SP=15 → Labh = 3 → (3/12)×100 = 25%." },
+      { q: "20% aur 10% ki do lagatar chhoot kis ekal batte (Single Discount) ke barabar hai?", opts: ["30%", "28%", "27%", "25%"], ans: 1, exp: "20 + 10 - (20×10)/100 = 30 - 2 = 28%." },
+      { q: "A ek kaam 12 din me aur B 24 din me karta hai. Dono milkar kitne din me karenge?", opts: ["6 din", "8 din", "9 din", "10 din"], ans: 1, exp: "(12×24)/(12+24) = 288/36 = 8 din." },
+      { q: "Do sankhyaon ka LCM 90 aur HCF 5 hai. Ek sankhya 15 hai to doosri?", opts: ["25", "30", "35", "45"], ans: 1, exp: "15 × x = 90 × 5 → x = 30." },
+      { q: "₹8000 par 5% dar se 2 saal ke CI aur SI ka antar kitna hoga?", opts: ["₹15", "₹20", "₹25", "₹40"], ans: 1, exp: "2-Yr (CI-SI) = 8000 × (5/100)² = 8000 / 400 = ₹20." },
+      { q: "Ek car 40 km/h se jati hai aur 60 km/h se wapas aati hai. Average Speed?", opts: ["50 km/h", "48 km/h", "45 km/h", "52 km/h"], ans: 1, exp: "(2×40×60)/(40+60) = 4800/100 = 48 km/h." },
+      { q: "Naav dhara ke saath 14 km/h aur vipreet 8 km/h chalti hai. Shant jal me naav ki chaal?", opts: ["10 km/h", "11 km/h", "12 km/h", "9 km/h"], ans: 1, exp: "Boat Speed = (14 + 8) / 2 = 11 km/h." },
+      { q: "4 aur 16 ka Madhyanupati (Mean Proportion) kya hoga?", opts: ["6", "8", "10", "12"], ans: 1, exp: "Mean Proportion = √(4 × 16) = √64 = 8." }
     ]
   },
-  hindi_score: {
-    title: "Hindi Scoring CBT (8 Qs)",
-    minutes: 6,
+  advance: {
+    title: "Advance Math CBT (8 Qs)",
+    minutes: 8,
     questions: [
-      { q: "'आलोक' शब्द का सही विलोम (Antonym) क्या होगा?", opts: ["प्रकाश", "अंधकार", "उजाला", "दिन"], ans: 1, exp: "आलोक का अर्थ प्रकाश होता है, इसलिए इसका विलोम 'अंधकार' या 'तिमिर' होता है।" },
-      { q: "'नौ दो ग्यारह होना' मुहावरे का सही अर्थ है:", opts: ["जोड़ना", "भाग जाना", "गिनती करना", "छुप जाना"], ans: 1, exp: "'नौ दो ग्यारह होना' का अर्थ तुरंत भाग जाना होता है।" },
-      { q: "निम्नलिखित में से शुद्ध वर्तनी (Correct Spelling) चुनिए:", opts: ["कवयत्री", "कवयित्री", "कविइत्री", "कवियित्री"], ans: 1, exp: "सही शुद्ध वर्तनी 'कवयित्री' होती है (SSC GD में बार-बार पूछा जाता है)।" },
-      { q: "'जिसके समान कोई दूसरा न हो' — वाक्यांश के लिए एक शब्द:", opts: ["अद्वितीय", "अमर", "अदृश्य", "अतुलनीय"], ans: 0, exp: "जिसके समान कोई दूसरा न हो उसे 'अद्वितीय' कहते हैं।" },
-      { q: "'कमल' शब्द का पर्यायवाची निम्न में से कौन सा नहीं है?", opts: ["पंकज", "नीरज", "जलज", "जलद"], ans: 3, exp: "'जलद' (द = देने वाला) बादल का पर्यायवाची है, जबकि पंकज, नीरज, जलज कमल के हैं।" },
-      { q: "'आँख का तारा होना' मुहावरे का अर्थ है:", opts: ["बहुत प्यारा होना", "धोखा देना", "नींद आना", "गुस्सा होना"], ans: 0, exp: "आँख का तारा होना = अत्यंत प्रिय / बहुत प्यारा होना।" },
-      { q: "'स्थावर' शब्द का विलोम शब्द क्या है?", opts: ["स्थिर", "जंगम", "अचल", "कठोर"], ans: 1, exp: "स्थावर (जो एक जगह स्थिर हो) का विलोम 'जंगम' (जो चल सके) होता है।" },
-      { q: "'जो सब कुछ जानता हो' उसे क्या कहते हैं?", opts: ["अल्पज्ञ", "सर्वज्ञ", "मर्मज्ञ", "विशेषज्ञ"], ans: 1, exp: "सब कुछ जानने वाला = सर्वज्ञ।" }
+      { q: "14 cm trijya (Radius) wale vritt (Circle) ka kshetrafal kya hoga?", opts: ["154 cm²", "308 cm²", "616 cm²", "440 cm²"], ans: 2, exp: "r=7 par Area=154. Yahan r dugna (14) hai → Area = 154 × 4 = 616 cm²." },
+      { q: "Agar x + 1/x = 5 hai, to x² + 1/x² ka maan kya hoga?", opts: ["25", "23", "27", "21"], ans: 1, exp: "Formula: k² - 2 = 5² - 2 = 23." },
+      { q: "6 cm trijya wale gole (Sphere) ko pighla kar 2 cm trijya ki kitni goliyan banengi?", opts: ["9", "18", "27", "36"], ans: 2, exp: "Sankhya = R³/r³ = 6³/2³ = 216/8 = 27." },
+      { q: "Ek samchaturbhuj (Rhombus) ke vikarna 12 cm aur 16 cm hain. Kshetrafal?", opts: ["96 cm²", "192 cm²", "84 cm²", "64 cm²"], ans: 0, exp: "Area = ½ × d₁ × d₂ = ½ × 12 × 16 = 96 cm²." },
+      { q: "Ashtbhuj (Octagon, n=8) me kul kitne vikarna (Diagonals) hote hain?", opts: ["16", "20", "24", "14"], ans: 1, exp: "n(n-3)/2 = 8×5/2 = 20." },
+      { q: "tan 20° × tan 70° + sin²30° + cos²30° ka maan kya hoga?", opts: ["1", "2", "0", "3"], ans: 1, exp: "tan20°×tan70° = 1 (20+70=90°) aur sin²30°+cos²30° = 1 → 1+1 = 2." },
+      { q: "Pehli 15 visham (Odd) sankhyaon ka yog kitna hoga?", opts: ["210", "225", "240", "195"], ans: 1, exp: "Pehli n odd numbers ka yog = n² = 15² = 225." },
+      { q: "Ek ghan (Cube) ki bhuja 5 cm hai. Uska sampurna prishthiya kshetrafal (TSA)?", opts: ["125 cm²", "150 cm²", "100 cm²", "175 cm²"], ans: 1, exp: "Cube TSA = 6a² = 6 × 25 = 150 cm²." }
     ]
   },
-  reasoning_fast: {
-    title: "Reasoning Speed CBT (8 Qs)",
+  reasoning: {
+    title: "Reasoning Full-Speed CBT (8 Qs)",
     minutes: 7,
     questions: [
-      { q: "Series poori karo: 4, 9, 16, 25, 36, ?", opts: ["42", "45", "49", "64"], ans: 2, exp: "Ye lagatar Squares hain: 2², 3², 4², 5², 6², agla 7² = 49." },
-      { q: "Agar CAT = 24 aur DOG = 26, to BAT = ?", opts: ["21", "23", "25", "22"], ans: 1, exp: "Alphabet position jod do: B(2) + A(1) + T(20) = 23." },
-      { q: "Bharat : Nayi Dilli :: Japan : ?", opts: ["Beijing", "Tokyo", "Seoul", "Bangkok"], ans: 1, exp: "Bharat ki rajdhani Nayi Dilli hai, Japan ki rajdhani Tokyo hai." },
-      { q: "Series: 5, 11, 23, 47, ?", opts: ["94", "95", "96", "92"], ans: 1, exp: "Pattern hai (×2 + 1): 5×2+1=11, 11×2+1=23, 23×2+1=47, 47×2+1 = 95." },
-      { q: "Bejod (Odd One Out) chuno: 27, 64, 125, 144", opts: ["27", "64", "125", "144"], ans: 3, exp: "27(3³), 64(4³), 125(5³) cubes hain, jabki 144 (12²) square hai." },
-      { q: "Agar '+' ka matlab '×' aur '÷' ka matlab '+' ho, to: 12 ÷ 4 + 3 = ?", opts: ["24", "48", "20", "19"], ans: 0, exp: "Naye chinnh: 12 + 4 × 3 = 12 + 12 = 24 (BODMAS lagao!)." },
-      { q: "Ek ladke ki or ishara karte hue Ram ne kaha 'Wah mere pita ke iklaute bete ka beta hai'. Ladka Ram ka kaun hai?", opts: ["Bhai", "Beta", "Bhatija", "Chacha"], ans: 1, exp: "Mere pita ka iklauta beta = khud Ram. Uska beta = Ram ka Beta!" },
-      { q: "Letter Series: B, E, H, K, ?", opts: ["M", "N", "O", "P"], ans: 1, exp: "Har baar +3 ho raha hai: B(2)→E(5)→H(8)→K(11)→N(14)." }
+      { q: "Series poori karo: 2, 6, 12, 20, 30, ?", opts: ["38", "40", "42", "44"], ans: 2, exp: "Gap: +4, +6, +8, +10, agla +12 → 30 + 12 = 42." },
+      { q: "Agar PEN = 35, to HEN = ?", opts: ["25", "27", "29", "31"], ans: 1, exp: "H(8) + E(5) + N(14) = 27." },
+      { q: "3 bajkar 20 minute par ghadi ki suiyon ke beech kitne degree ka kon hoga?", opts: ["15°", "20°", "25°", "30°"], ans: 1, exp: "|30H - 5.5M| = |90 - 110| = 20°." },
+      { q: "Ek line me Ravi upar se 12ve aur neeche se 19ve number par hai. Kul log?", opts: ["29", "30", "31", "32"], ans: 1, exp: "Total = 12 + 19 - 1 = 30." },
+      { q: "Ram 3 km North gaya phir Right mud kar 4 km chala. Shuruat se sidhi doori?", opts: ["7 km", "5 km", "6 km", "4 km"], ans: 1, exp: "3-4-5 Pythagoras triplet → 5 km." },
+      { q: "Odd One Out chuno: 27, 64, 125, 144", opts: ["27", "64", "125", "144"], ans: 3, exp: "27(3³), 64(4³), 125(5³) cubes hain, jabki 144 (12²) square hai." },
+      { q: "Series: 5, 11, 23, 47, ?", opts: ["94", "95", "96", "92"], ans: 1, exp: "Pattern (×2 + 1): 47 × 2 + 1 = 95." },
+      { q: "Letter Series: B, E, H, K, ?", opts: ["M", "N", "O", "P"], ans: 1, exp: "+3 gap: K(11) + 3 = N(14)." }
     ]
   },
-  gk_static: {
-    title: "GK/GS Static PYQ CBT (8 Qs)",
-    minutes: 5,
+  science_polity: {
+    title: "Science + Polity PYQ CBT (10 Qs)",
+    minutes: 7,
     questions: [
-      { q: "Bharatiya Samvidhan ke kis Article me 'Asprishyata ka Ant' (Untouchability) diya gaya hai?", opts: ["Article 14", "Article 17", "Article 19", "Article 21"], ans: 1, exp: "Article 17 = Untouchability (छुआछूत का अंत). SSC GD ka favorite sawal!" },
-      { q: "'Bihu' kis rajya ka pramukh lok-nritya aur tyohar hai?", opts: ["Bihar", "Assam", "Odisha", "Punjab"], ans: 1, exp: "Bihu Assam rajya ka sabse pramukh tyohar aur nritya hai." },
-      { q: "2011 ki Janaganana (Census) ke anusaar Bharat me sabse adhik saksharta (Literacy) wala rajya?", opts: ["Goa", "Kerala", "Maharashtra", "Mizoram"], ans: 1, exp: "Census 2011: Sabse zyada literacy Kerala (~94%) aur sabse kam Bihar." },
-      { q: "Vitamin C ki kami se kaun sa rog hota hai?", opts: ["Rickets", "Scurvy", "Beri-Beri", "Night Blindness"], ans: 1, exp: "Vitamin A=Ratondhi, B=Beri-Beri, C=Scurvy, D=Rickets." },
-      { q: "Bharat ki sabse lambi nadi kaun si hai?", opts: ["Yamuna", "Ganga", "Godavari", "Brahmaputra"], ans: 1, exp: "Ganga (2525 km) Bharat ki sabse lambi nadi hai." },
-      { q: "Kuchipudi shastriya nritya kis rajya se sambandhit hai?", opts: ["Tamil Nadu", "Andhra Pradesh", "Kerala", "Karnataka"], ans: 1, exp: "Kuchipudi = Andhra Pradesh, Bharatnatyam = Tamil Nadu, Kathakali = Kerala." },
-      { q: "Paniyat ka Pratham Yuddha (First Battle of Panipat) kab hua tha?", opts: ["1526", "1556", "1761", "1576"], ans: 0, exp: "1526 me Babur aur Ibrahim Lodi ke beech hua tha." },
-      { q: "Bal (Force) ka SI matrak (Unit) kya hota hai?", opts: ["Joule", "Watt", "Newton", "Pascal"], ans: 2, exp: "Force = Newton, Work/Energy = Joule, Power = Watt, Pressure = Pascal." }
+      { q: "Gaadiyon ke Side/Rear-View Mirror me kaun sa darpan lagta hai?", opts: ["Concave", "Convex", "Plane", "Cylindrical"], ans: 1, exp: "Convex Mirror (उत्तल दर्पण) bada area seedha aur chhota dikhata hai." },
+      { q: "Peetal (Brass) kin do dhatuon ka mishran hai?", opts: ["Cu + Sn", "Cu + Zn", "Pb + Sn", "Fe + Cr"], ans: 1, exp: "Trick 'पिताजी' = पीतल = तांबा (Cu) + जिंक (Zn)." },
+      { q: "Rakt ka thakka (Blood Clotting) na jamna kis Vitamin ki kami se hota hai?", opts: ["Vitamin A", "Vitamin C", "Vitamin D", "Vitamin K"], ans: 3, exp: "Vitamin K (Phylloquinone) ki kami se blood clotting ruk jati hai." },
+      { q: "Koshika ka Powerhouse kise kaha jata hai?", opts: ["Ribosome", "Lysosome", "Mitochondria", "Golgi Body"], ans: 2, exp: "Mitochondria ko Powerhouse of Cell aur Lysosome ko Suicidal Bag kehte hain." },
+      { q: "Khane ka soda (Baking Soda) ka chemical formula kya hai?", opts: ["Na₂CO₃", "NaHCO₃", "CaOCl₂", "NaOH"], ans: 1, exp: "Baking Soda = Sodium Bicarbonate (NaHCO₃)." },
+      { q: "Dr. B.R. Ambedkar ne kis Article ko 'Samvidhan ki Aatma' kaha?", opts: ["Article 14", "Article 17", "Article 21", "Article 32"], ans: 3, exp: "Article 32 (Right to Constitutional Remedies)." },
+      { q: "Voting ki umra 21 se 18 saal kis samvidhan sanshodhan se ki gayi?", opts: ["42nd", "44th", "61st", "73rd"], ans: 2, exp: "61st Constitutional Amendment Act (1989)." },
+      { q: "Gram Panchayat ka gathan kis Article me diya gaya hai?", opts: ["Article 36", "Article 40", "Article 44", "Article 50"], ans: 1, exp: "Article 40 (DPSP) me Gram Panchayat ka gathan hai." },
+      { q: "Dal-Badal kanoon (Anti-Defection Law) kis Schedule me hai?", opts: ["8th", "9th", "10th", "11th"], ans: 2, exp: "10th Schedule (52nd Amendment 1985)." },
+      { q: "Joint Sitting (Art 108) ki adhyakshta kaun karta hai?", opts: ["President", "Prime Minister", "Lok Sabha Speaker", "Vice President"], ans: 2, exp: "Bulata President hai, par Adhyakshta Lok Sabha Speaker karta hai." }
+    ]
+  },
+  hist_geo_static: {
+    title: "History + Geography + Static GK CBT (10 Qs)",
+    minutes: 7,
+    questions: [
+      { q: "Sindhu Ghati Sabhyata ka pramukh Bandargah (Dockyard) kahan mila?", opts: ["Harappa", "Mohenjodaro", "Lothal", "Kalibangan"], ans: 2, exp: "Lothal (Gujarat, Bhogwa nadi ke kinare)." },
+      { q: "1857 ki kranti me Bihar (Jagdishpur) se netritva kisne kiya?", opts: ["Nana Saheb", "Veer Kunwar Singh", "Tatya Tope", "Mangal Pandey"], ans: 1, exp: "Jagdishpur (Bihar) se Veer Kunwar Singh ne netritva kiya." },
+      { q: "Mahatma Gandhi ka Bharat me pehla Satyagraha kaun sa tha?", opts: ["Kheda", "Champaran", "Ahmedabad", "Dandi"], ans: 1, exp: "Champaran Satyagraha, Bihar (1917)." },
+      { q: "Bharat ki sabse lambi antarrashtriya seema kis desh se lagti hai?", opts: ["China", "Pakistan", "Bangladesh", "Nepal"], ans: 2, exp: "Bangladesh (4,096 km) — Trick 'बचपन में MBA'." },
+      { q: "Duniya ka ekmatra Floating National Park (Keibul Lamjao) kahan hai?", opts: ["Assam", "Manipur", "Sikkim", "Odisha"], ans: 1, exp: "Keibul Lamjao National Park, Loktak Lake, Manipur." },
+      { q: "Census 2011 ke anusaar sabse adhik jansankhya ghanatva (Density) wala rajya?", opts: ["UP", "West Bengal", "Bihar", "Kerala"], ans: 2, exp: "Bihar (1,106 person/sq.km) sabse zyada density wala rajya hai." },
+      { q: "'Sattriya' shastriya nritya kis rajya se sambandhit hai?", opts: ["Manipur", "Assam", "Odisha", "Kerala"], ans: 1, exp: "Sattriya Assam ka classical dance hai (Srimanta Sankardev)." },
+      { q: "'Hornbill Festival' kis rajya me manaya jata hai?", opts: ["Mizoram", "Nagaland", "Meghalaya", "Tripura"], ans: 1, exp: "Hornbill Festival Nagaland (1–10 Dec) me manaya jata hai." },
+      { q: "Ustad Bismillah Khan ka sambandh kis vadyayantra se tha?", opts: ["Tabla", "Sitar", "Shehnai", "Santoor"], ans: 2, exp: "Ustad Bismillah Khan = Shehnai (Bharat Ratna 2001)." },
+      { q: "UNESCO ka mukhyalaya (Headquarters) kahan sthit hai?", opts: ["Geneva", "New York", "Paris", "Vienna"], ans: 2, exp: "UNESCO HQ = Paris (France)." }
     ]
   }
 };
 
 const SSCGD = {
   activeTab: "dashboard",
+  activeSubjectId: "arithmetic",
+  searchQuery: "",
+  statusFilter: "all", // all | pending | done
+  openChapterMap: { arithmetic: "ar_num" },
+  library: [],
   state: {
-    dailyLog: {},         // { "2026-12-06": ["d_calc", ...] }
-    masteredMath: [],     // ["m_bodmas", ...]
-    syllabusDone: [],     // ["hindi::0", ...]
+    dailyLog: {},
+    topicsDone: [],
+    bookmarks: [],
     gymStats: { solved: 0, correct: 0 },
-    mocks: [],            // [{ id, date, name, math, reas, hindi, gk, total }]
-    runs: [],             // [{ id, date, km, mins }]
-    openChapter: "m_bodmas",
-    targetExamDate: ""
+    mocks: [],
+    runs: []
   },
   drillMode: "tables",
   currentDrill: null,
@@ -318,10 +116,7 @@ const SSCGD = {
 
   today() {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   },
 
   esc(s) {
@@ -330,15 +125,13 @@ const SSCGD = {
 
   loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("sscgd_personal_prep_v1");
       if (raw) {
         const parsed = JSON.parse(raw);
         this.state = {
-          ...this.state,
-          ...parsed,
           dailyLog: parsed.dailyLog || {},
-          masteredMath: parsed.masteredMath || [],
-          syllabusDone: parsed.syllabusDone || [],
+          topicsDone: parsed.topicsDone || [],
+          bookmarks: parsed.bookmarks || [],
           gymStats: parsed.gymStats || { solved: 0, correct: 0 },
           mocks: parsed.mocks || [],
           runs: parsed.runs || []
@@ -374,16 +167,49 @@ const SSCGD = {
     document.querySelectorAll(".section").forEach(s => s.classList.toggle("active", s.id === "sec-" + tabId));
     const titles = {
       dashboard: "Today & 90-Day Roadmap",
-      math: "Zero-to-Hero Math Rescue",
+      library: "8-Subject Chapter & Topic Full Syllabus",
+      bookmarks: "Quick Revision Bookmarks",
       gym: "Daily 10-Min Speed Math Gym",
-      syllabus: "4-Subject SSC GD Syllabus",
-      quiz: "SSC GD CBT Practice Test",
+      quiz: "SSC GD & All-Exam CBT Tests",
       formulas: "Formulas, Tables & Tricks",
       tracker: "Mock Score & 5km Running Tracker"
     };
     document.getElementById("topTitle").textContent = titles[tabId] || "SSC GD Mission";
     this.toggleSidebar(false);
     this.renderAll();
+  },
+
+  openSubject(subjectId) {
+    this.activeSubjectId = subjectId;
+    const sub = this.library.find(s => s.id === subjectId);
+    if (sub && sub.chapters.length && !this.openChapterMap[subjectId]) {
+      this.openChapterMap[subjectId] = sub.chapters[0].id;
+    }
+    this.searchQuery = "";
+    this.switchTab("library");
+  },
+
+  getSubjectStats(sub) {
+    const doneSet = new Set(this.state.topicsDone);
+    let total = 0, done = 0;
+    sub.chapters.forEach(ch => {
+      ch.topics.forEach(tp => {
+        total++;
+        if (doneSet.has(tp.id)) done++;
+      });
+    });
+    return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
+  },
+
+  getOverallStats() {
+    let total = 0, done = 0, chapters = 0;
+    this.library.forEach(sub => {
+      chapters += sub.chapters.length;
+      const st = this.getSubjectStats(sub);
+      total += st.total;
+      done += st.done;
+    });
+    return { total, done, chapters, pct: total ? Math.round((done / total) * 100) : 0 };
   },
 
   getStreak() {
@@ -414,31 +240,45 @@ const SSCGD = {
     this.renderAll();
   },
 
-  toggleChapterOpen(chId) {
-    this.state.openChapter = this.state.openChapter === chId ? "" : chId;
-    this.renderMath();
-  },
-
-  toggleChapterMastered(chId, ev) {
-    if (ev) ev.stopPropagation();
-    const s = new Set(this.state.masteredMath);
-    if (s.has(chId)) s.delete(chId);
+  toggleTopicDone(topicId) {
+    const s = new Set(this.state.topicsDone);
+    if (s.has(topicId)) s.delete(topicId);
     else {
-      s.add(chId);
-      this.toast("Badhiya! Ek aur Math chapter complete ho gaya.");
+      s.add(topicId);
+      this.toast("Topic complete mark ho gaya!");
     }
-    this.state.masteredMath = Array.from(s);
+    this.state.topicsDone = Array.from(s);
     this.saveState();
     this.renderAll();
   },
 
-  toggleSyllabusTopic(key) {
-    const s = new Set(this.state.syllabusDone);
-    if (s.has(key)) s.delete(key);
-    else s.add(key);
-    this.state.syllabusDone = Array.from(s);
+  toggleBookmark(topicId) {
+    const s = new Set(this.state.bookmarks);
+    if (s.has(topicId)) {
+      s.delete(topicId);
+      this.toast("Revision bookmark hata diya gaya.");
+    } else {
+      s.add(topicId);
+      this.toast("Quick Revision Bookmarks me save ho gaya!");
+    }
+    this.state.bookmarks = Array.from(s);
     this.saveState();
     this.renderAll();
+  },
+
+  toggleChapter(subId, chId) {
+    this.openChapterMap[subId] = this.openChapterMap[subId] === chId ? "" : chId;
+    this.renderLibrary();
+  },
+
+  setSearch(val) {
+    this.searchQuery = val;
+    this.renderLibrary();
+  },
+
+  setStatusFilter(val) {
+    this.statusFilter = val;
+    this.renderLibrary();
   },
 
   /* ================= SPEED MATH GYM ================= */
@@ -456,54 +296,47 @@ const SSCGD = {
     const m = this.drillMode;
     let q = "", ans = 0, hint = "";
     if (m === "tables") {
-      const a = this.rand(12, 20);
-      const b = this.rand(3, 9);
+      const a = this.rand(12, 20), b = this.rand(3, 9);
       q = `${a} × ${b} = ?`;
       ans = a * b;
-      hint = `Break karo: (${a - 10} × ${b}) + (10 × ${b}) = ${(a - 10) * b} + ${10 * b} = ${ans}`;
+      hint = `(${a - 10} × ${b}) + (10 × ${b}) = ${(a - 10) * b} + ${10 * b} = ${ans}`;
     } else if (m === "squares") {
       const n = this.rand(11, 30);
       q = `${n}² = ?`;
       ans = n * n;
       hint = `${n} × ${n} = ${ans}`;
     } else if (m === "percent") {
-      const pcts = [10, 20, 25, 50, 15, 30];
+      const pcts = [10, 15, 20, 25, 30, 50];
       const p = pcts[this.rand(0, pcts.length - 1)];
       const base = this.rand(2, 18) * 20;
       q = `${p}% of ${base} = ?`;
       ans = (p * base) / 100;
-      hint = `10% of ${base} = ${base / 10}. Isse ${p}% = (${p} × ${base}) / 100 = ${ans}`;
+      hint = `(${p} × ${base}) / 100 = ${ans}`;
     } else if (m === "bodmas") {
-      const div = this.rand(2, 9);
-      const quot = this.rand(3, 12);
-      const mul = this.rand(2, 6);
-      const add = this.rand(4, 25);
+      const div = this.rand(2, 9), quot = this.rand(3, 12), mul = this.rand(2, 6), add = this.rand(4, 25);
       q = `${div * quot} ÷ ${div} × ${mul} + ${add} = ?`;
       ans = quot * mul + add;
-      hint = `Pehle divide: ${div * quot}÷${div}=${quot}, phir multiply: ${quot}×${mul}=${quot * mul}, phir +${add} = ${ans}`;
+      hint = `${div * quot}÷${div}=${quot}, phir ×${mul}=${quot * mul}, phir +${add} = ${ans}`;
     } else {
       const pick = this.rand(1, 3);
       if (pick === 1) {
-        const cp = this.rand(2, 10) * 100;
-        const p = [10, 20, 25][this.rand(0, 2)];
+        const cp = this.rand(2, 10) * 100, p = [10, 20, 25][this.rand(0, 2)];
         q = `CP ₹${cp}, Profit ${p}% → SP = ?`;
         ans = cp + (cp * p) / 100;
-        hint = `${p}% of ${cp} = ${(cp * p) / 100}. SP = ${cp} + ${(cp * p) / 100} = ${ans}`;
+        hint = `${p}% of ${cp} = ${(cp * p) / 100}. SP = ${ans}`;
       } else if (pick === 2) {
         const kmh = [18, 36, 54, 72, 90, 108][this.rand(0, 5)];
         q = `${kmh} km/h = ? m/s`;
         ans = (kmh * 5) / 18;
         hint = `${kmh} × (5/18) = ${ans} m/s`;
       } else {
-        const a = this.rand(10, 40);
-        const b = this.rand(10, 40);
-        const c = a + b;
-        q = `${a} + ${b} + 15 = ?`;
-        ans = c + 15;
-        hint = `${a} + ${b} = ${c}, phir + 15 = ${ans}`;
+        const k = this.rand(3, 12);
+        q = `x + 1/x = ${k} → x² + 1/x² = ?`;
+        ans = k * k - 2;
+        hint = `k² - 2 = ${k}² - 2 = ${ans}`;
       }
     }
-    this.currentDrill = { q, ans, hint, checked: false, ok: false };
+    this.currentDrill = { q, ans, hint };
   },
 
   checkDrill() {
@@ -511,8 +344,7 @@ const SSCGD = {
     if (!inp || !this.currentDrill) return;
     const raw = inp.value.trim();
     if (!raw) return;
-    const userVal = Number(raw);
-    const ok = Math.abs(userVal - this.currentDrill.ans) < 0.01;
+    const ok = Math.abs(Number(raw) - this.currentDrill.ans) < 0.01;
     this.state.gymStats.solved++;
     if (ok) this.state.gymStats.correct++;
     this.saveState();
@@ -522,7 +354,7 @@ const SSCGD = {
     if (ok) {
       fb.style.background = "var(--success-bg)";
       fb.style.color = "var(--success)";
-      fb.textContent = `Bilkul Sahi! Answer = ${this.currentDrill.ans}. Agla sawal load ho raha hai...`;
+      fb.textContent = `Bilkul Sahi! Answer = ${this.currentDrill.ans}. Agla sawal...`;
       setTimeout(() => {
         this.generateDrill();
         this.renderGym();
@@ -532,7 +364,7 @@ const SSCGD = {
     } else {
       fb.style.background = "var(--danger-bg)";
       fb.style.color = "var(--danger)";
-      fb.textContent = `Galat hua (${raw}). Sahi jawab = ${this.currentDrill.ans} | Trick: ${this.currentDrill.hint}`;
+      fb.textContent = `Galat (${raw}). Sahi jawab = ${this.currentDrill.ans} | Trick: ${this.currentDrill.hint}`;
     }
     const statEl = document.getElementById("gymLiveStats");
     if (statEl) {
@@ -570,9 +402,7 @@ const SSCGD = {
       this.quizState.secLeft--;
       const tEl = document.getElementById("quizTimerText");
       if (tEl) tEl.textContent = this.fmtTime(this.quizState.secLeft);
-      if (this.quizState.secLeft <= 0) {
-        this.submitQuiz();
-      }
+      if (this.quizState.secLeft <= 0) this.submitQuiz();
     }, 1000);
     this.renderQuiz();
   },
@@ -652,19 +482,18 @@ const SSCGD = {
     const blob = new Blob([JSON.stringify(this.state, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `ssc-gd-prep-backup-${this.today()}.json`;
+    a.download = `ssc-gd-8subject-backup-${this.today()}.json`;
     a.click();
     this.toast("Personal study backup download ho gaya!");
   },
 
   /* ================= RENDERERS ================= */
   renderAll() {
-    const streak = this.getStreak();
-    document.getElementById("topStreakText").textContent = `${streak} Day Streak`;
+    document.getElementById("topStreakText").textContent = `${this.getStreak()} Day Streak`;
     this.renderDashboard();
-    this.renderMath();
+    this.renderLibrary();
+    this.renderBookmarks();
     this.renderGym();
-    this.renderSyllabus();
     this.renderQuiz();
     this.renderFormulas();
     this.renderTracker();
@@ -674,34 +503,32 @@ const SSCGD = {
     const el = document.getElementById("sec-dashboard");
     const todayDone = new Set(this.state.dailyLog[this.today()] || []);
     const todayPct = Math.round((todayDone.size / DAILY_TASKS.length) * 100);
-    const mathPct = Math.round((this.state.masteredMath.length / MATH_CHAPTERS.length) * 100);
+    const overall = this.getOverallStats();
     const bestMock = this.state.mocks.length ? Math.max(...this.state.mocks.map(m => m.total)) : 0;
-    const streak = this.getStreak();
 
     el.innerHTML = `
       <div class="hero-banner">
         <div>
-          <div class="kicker">Weak Math Selection Formula · SSC GD Constable</div>
-          <h2 class="hero-h2">Math kamzor hai? Tension mat lo — smart strategy se 125+/160 pakka hai.</h2>
+          <div class="kicker">Complete 8-Subject Chapter &amp; Topic Study System</div>
+          <h2 class="hero-h2">Har subject, har chapter, har topic — Hindi/Hinglish concept + exam trick ek jagah.</h2>
           <p class="hero-p">
-            SSC GD me <strong>Hindi (40 marks)</strong> aur <strong>Reasoning (40 marks)</strong> sabse aasan hain — in dono me 72+ marks laao, aur Math me sirf <strong>12 basic chapters</strong> (BODMAS, %, Ratio, Average, Profit-Loss, Mensuration formula) pakke kar lo. Difficult chapters chhod kar bhi selection confirm hota hai!
+            Chahe <strong>SSC GD, MTS, CHSL, Railway ya State Police</strong> ho — Arithmetic, Advance Math, Reasoning, Science, Polity, History, Geography aur Static GK ko topic-by-topic complete karo. Har topic ke saath exam shortcut aur solved PYQ diya gaya hai.
           </p>
         </div>
         <div class="score-box">
-          <div class="score-box-title">Smart Target Breakdown (160 Marks)</div>
-          <div class="score-row"><span>Hindi (Easy Scoring)</span><span class="mono">18/20 · 36 M</span></div>
-          <div class="score-row"><span>Reasoning (Speed)</span><span class="mono">18/20 · 36 M</span></div>
-          <div class="score-row"><span>Weak-Math Safe Plan</span><span class="mono">13/20 · 26 M</span></div>
-          <div class="score-row"><span>GK / GS (Static + CA)</span><span class="mono">13/20 · 26 M</span></div>
-          <div class="score-row"><span>Total Selection Score</span><span class="mono">62/80 · 124/160</span></div>
+          <div class="score-box-title">SSC GD Smart Score Formula (160)</div>
+          <div class="score-row"><span>Hindi + Reasoning</span><span class="mono">36/40 · 72 M</span></div>
+          <div class="score-row"><span>Arithmetic + Mensuration</span><span class="mono">14/20 · 28 M</span></div>
+          <div class="score-row"><span>Sci + Polity + Hist + Geo + Static</span><span class="mono">13/20 · 26 M</span></div>
+          <div class="score-row"><span>Selection Target Score</span><span class="mono">63/80 · 126/160</span></div>
         </div>
       </div>
 
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">Study Streak</div>
-          <div class="kpi-val">${streak} Days</div>
-          <div class="kpi-sub">Roz 1 task bhi tick karo</div>
+          <div class="kpi-label">8-Subject Mastery</div>
+          <div class="kpi-val">${overall.done}/${overall.total}</div>
+          <div class="kpi-sub">${overall.pct}% topics across ${overall.chapters} chapters</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Today's Routine</div>
@@ -709,154 +536,253 @@ const SSCGD = {
           <div class="kpi-sub">${todayDone.size} / ${DAILY_TASKS.length} targets done</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Math Chapters Mastered</div>
-          <div class="kpi-val">${this.state.masteredMath.length}/${MATH_CHAPTERS.length}</div>
-          <div class="kpi-sub">${mathPct}% Zero-to-Hero complete</div>
+          <div class="kpi-label">Revision Bookmarks</div>
+          <div class="kpi-val">${this.state.bookmarks.length}</div>
+          <div class="kpi-sub">Starred tricky topics</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Best Mock Score</div>
           <div class="kpi-val">${bestMock || "—"}<span style="font-size:13px;color:var(--muted);">/160</span></div>
-          <div class="kpi-sub">${this.state.mocks.length} mock tests logged</div>
+          <div class="kpi-sub">${this.state.mocks.length} mocks recorded</div>
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">today</span>Aaj Ka 4-Hour Study Plan (${this.today()})</div>
-              <div class="card-sub">Har task complete karke tick karo — streak apne aap badhegi</div>
-            </div>
-            <span class="tag ${todayPct === 100 ? 'tag-green' : 'tag-blue'}">${todayPct}% Done</span>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">8-Subject Full Syllabus (Click Any Subject to Study)</div>
+            <div class="card-sub">Har subject chapter-wise aur topic-wise detailed concepts ke saath ready hai</div>
           </div>
-          <div class="prog-track" style="margin-bottom:14px;"><div class="prog-fill ${todayPct === 100 ? 'green' : ''}" style="width:${todayPct}%"></div></div>
-          <div class="check-list">
-            ${DAILY_TASKS.map(t => {
-              const checked = todayDone.has(t.id);
-              return `
-                <label class="check-row ${checked ? 'done' : ''}">
-                  <input type="checkbox" ${checked ? 'checked' : ''} onchange="SSCGD.toggleDailyTask('${t.id}')" />
-                  <div style="flex:1;">
-                    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
-                      <span class="check-title">${this.esc(t.title)}</span>
-                      <span class="tag tag-gray">${this.esc(t.slot)}</span>
-                    </div>
-                    <div class="check-meta">${this.esc(t.meta)}</div>
-                  </div>
-                </label>
-              `;
-            }).join("")}
-          </div>
+          <span class="tag tag-blue">${overall.pct}% Overall Complete</span>
         </div>
+        <div class="subject-grid">
+          ${this.library.map(sub => {
+            const st = this.getSubjectStats(sub);
+            return `
+              <button type="button" class="subject-tile" onclick="SSCGD.openSubject('${sub.id}')">
+                <div class="subject-tile-top">
+                  <span class="subject-ico" style="background:${sub.color};"><span class="material-icons-round" style="font-size:19px;">${sub.icon}</span></span>
+                  <span class="tag ${st.pct === 100 ? 'tag-green' : 'tag-gray'}">${st.done}/${st.total}</span>
+                </div>
+                <div class="subject-name">${this.esc(sub.name)}</div>
+                <div class="subject-hi">${sub.chapters.length} Chapters · ${st.pct}% Done</div>
+                <div class="prog-track"><div class="prog-fill ${st.pct === 100 ? 'green' : ''}" style="width:${st.pct}%;background:${sub.color};"></div></div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </div>
 
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">route</span>Weak-Math 30-Day Rescue Order</div>
-              <div class="card-sub">Bilkul isi kram (order) me padhna — sabse aasan se shuru</div>
-            </div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">today</span>Aaj Ka Study Checklist (${this.today()})</div>
+            <div class="card-sub">Roz tick karo — study streak apne aap badhegi</div>
           </div>
-
-          <div class="check-list">
-            <div class="check-row" style="cursor:default;">
-              <span class="tag tag-blue">Week 1</span>
-              <div>
-                <div class="check-title">Calculation Darr Khatam Karo</div>
-                <div class="check-meta">Tables 1–20, Squares 1–30, Cubes 1–15, BODMAS &amp; LCM/HCF. Roz 15 min Speed Math Gym chalao.</div>
-              </div>
-            </div>
-            <div class="check-row" style="cursor:default;">
-              <span class="tag tag-blue">Week 2</span>
-              <div>
-                <div class="check-title">Math Ki 3 Pillars (50% Paper)</div>
-                <div class="check-meta">Percentage → Ratio &amp; Proportion → Average. Ye 3 chapters aa gaye to pura arithmetic easy ho jayega.</div>
-              </div>
-            </div>
-            <div class="check-row" style="cursor:default;">
-              <span class="tag tag-blue">Week 3</span>
-              <div>
-                <div class="check-title">Direct Formula Scoring (6–7 Qs)</div>
-                <div class="check-meta">Profit &amp; Loss → Discount → Simple Interest → Compound Interest (2-Year Trick).</div>
-              </div>
-            </div>
-            <div class="check-row" style="cursor:default;">
-              <span class="tag tag-green">Week 4</span>
-              <div>
-                <div class="check-title">Bonus Marks + Full Mock Start</div>
-                <div class="check-meta">Time &amp; Work (LCM trick), Speed/Distance (5/18 trick), Mensuration direct formulas + har Sunday 1 full mock!</div>
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="SSCGD.switchTab('math')">Start Chapter 01 (BODMAS)</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.switchTab('quiz')">Take Weak-Math Mini Test</button>
-          </div>
+          <span class="tag ${todayPct === 100 ? 'tag-green' : 'tag-blue'}">${todayPct}% Done</span>
+        </div>
+        <div class="prog-track" style="margin-bottom:12px;"><div class="prog-fill ${todayPct === 100 ? 'green' : ''}" style="width:${todayPct}%"></div></div>
+        <div class="check-list">
+          ${DAILY_TASKS.map(t => {
+            const checked = todayDone.has(t.id);
+            return `
+              <label class="check-row ${checked ? 'done' : ''}">
+                <input type="checkbox" ${checked ? 'checked' : ''} onchange="SSCGD.toggleDailyTask('${t.id}')" />
+                <div style="flex:1;">
+                  <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <span class="check-title">${this.esc(t.title)}</span>
+                    <span class="tag tag-gray">${this.esc(t.slot)}</span>
+                  </div>
+                  <div class="check-meta">${this.esc(t.meta)}</div>
+                </div>
+              </label>
+            `;
+          }).join("")}
         </div>
       </div>
     `;
   },
 
-  renderMath() {
-    const el = document.getElementById("sec-math");
-    const doneSet = new Set(this.state.masteredMath);
-    const pct = Math.round((doneSet.size / MATH_CHAPTERS.length) * 100);
+  renderTopicCard(tp, subName, chTitle) {
+    const doneSet = new Set(this.state.topicsDone);
+    const bmSet = new Set(this.state.bookmarks);
+    const isDone = doneSet.has(tp.id);
+    const isBm = bmSet.has(tp.id);
+    return `
+      <div class="topic-card ${isDone ? 'topic-done' : ''}">
+        <div class="topic-top">
+          <label class="topic-check-label">
+            <input type="checkbox" ${isDone ? 'checked' : ''} onchange="SSCGD.toggleTopicDone('${tp.id}')" />
+            <div>
+              <div class="topic-title">${this.esc(tp.title)}</div>
+              ${subName ? `<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${this.esc(subName)} · ${this.esc(chTitle)}</div>` : ""}
+            </div>
+          </label>
+          <button type="button" class="bm-btn ${isBm ? 'saved' : ''}" onclick="SSCGD.toggleBookmark('${tp.id}')">
+            <span class="material-icons-round" style="font-size:15px;">${isBm ? 'bookmark' : 'bookmark_border'}</span>
+            ${isBm ? 'Saved' : 'Revise'}
+          </button>
+        </div>
+
+        <span class="topic-label-tag">Concept (Hindi / Hinglish)</span>
+        <div class="topic-concept">${this.esc(tp.concept)}</div>
+
+        <span class="topic-label-tag">Exam Formula / Memory Trick</span>
+        <div class="topic-trick">${this.esc(tp.trick)}</div>
+
+        <span class="topic-label-tag">Solved Exam Example (PYQ Pattern)</span>
+        <div class="topic-example">${this.esc(tp.example)}</div>
+      </div>
+    `;
+  },
+
+  renderLibrary() {
+    const el = document.getElementById("sec-library");
+    if (!el.querySelector("#libBodyHost")) {
+      el.innerHTML = `
+        <div class="card">
+          <div class="search-toolbar">
+            <div class="search-wrap">
+              <span class="material-icons-round">search</span>
+              <input class="input" id="libSearchInput" placeholder="Search across all 8 subjects (e.g., BODMAS, Article 32, Vitamin K, 1857, Rivers, Bihu)..." oninput="SSCGD.setSearch(this.value)" />
+            </div>
+            <select class="input" id="libStatusFilter" onchange="SSCGD.setStatusFilter(this.value)" aria-label="Filter status">
+              <option value="all">All Topics</option>
+              <option value="pending">Pending Only</option>
+              <option value="done">Completed Only</option>
+            </select>
+          </div>
+          <div id="libTabsHost"></div>
+          <div id="libBodyHost"></div>
+        </div>
+      `;
+    }
+    const inp = document.getElementById("libSearchInput");
+    if (inp && inp.value !== this.searchQuery) inp.value = this.searchQuery;
+    const sel = document.getElementById("libStatusFilter");
+    if (sel) sel.value = this.statusFilter;
+    this.renderLibraryBody();
+  },
+
+  renderLibraryBody() {
+    const tabsHost = document.getElementById("libTabsHost");
+    const bodyHost = document.getElementById("libBodyHost");
+    if (!tabsHost || !bodyHost) return;
+
+    const q = this.searchQuery.trim().toLowerCase();
+    const doneSet = new Set(this.state.topicsDone);
+
+    tabsHost.innerHTML = `
+      <div class="subject-tabs" role="tablist">
+        ${this.library.map(sub => {
+          const st = this.getSubjectStats(sub);
+          return `
+            <button type="button" class="subject-tab ${!q && this.activeSubjectId === sub.id ? 'active' : ''}" onclick="SSCGD.openSubject('${sub.id}')">
+              <span>${this.esc(sub.name)}</span>
+              <span class="tab-cnt">${st.done}/${st.total}</span>
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `;
+
+    if (q) {
+      const hits = [];
+      this.library.forEach(sub => {
+        sub.chapters.forEach(ch => {
+          ch.topics.forEach(tp => {
+            const hay = `${sub.name} ${sub.nameHi} ${ch.title} ${tp.title} ${tp.concept} ${tp.trick} ${tp.example}`.toLowerCase();
+            if (hay.includes(q)) hits.push({ sub, ch, tp });
+          });
+        });
+      });
+      bodyHost.innerHTML = `
+        <div style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="font-size:13.5px;font-weight:700;">Global Search Results for "${this.esc(this.searchQuery)}" (${hits.length} topics found)</div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.setSearch('');document.getElementById('libSearchInput').value='';">Clear Search</button>
+        </div>
+        ${hits.length
+          ? `<div class="topic-stack">${hits.map(h => this.renderTopicCard(h.tp, h.sub.name, h.ch.title)).join("")}</div>`
+          : `<div class="concept-box">Koi matching topic nahi mila. Example search: <strong>BODMAS</strong>, <strong>Article 17</strong>, <strong>Vitamin</strong>, <strong>1857</strong>, <strong>Bihu</strong>, <strong>Census</strong>, <strong>Mensuration</strong>.</div>`}
+      `;
+      return;
+    }
+
+    const activeSub = this.library.find(s => s.id === this.activeSubjectId) || this.library[0];
+    if (!activeSub) { bodyHost.innerHTML = ""; return; }
+    const subStats = this.getSubjectStats(activeSub);
+
+    bodyHost.innerHTML = `
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:13px 15px;margin-bottom:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <div style="font-family:'Plus Jakarta Sans','Noto Sans Devanagari',sans-serif;font-size:16px;font-weight:800;color:var(--ink);">${this.esc(activeSub.name)} — ${this.esc(activeSub.nameHi)}</div>
+          <div style="font-size:12.5px;color:var(--text-sec);margin-top:3px;">${this.esc(activeSub.targetNote)}</div>
+        </div>
+        <span class="tag tag-blue">${subStats.done}/${subStats.total} Topics (${subStats.pct}%)</span>
+      </div>
+
+      <div class="chapter-list">
+        ${activeSub.chapters.map(ch => {
+          const visibleTopics = ch.topics.filter(tp => {
+            if (this.statusFilter === "done") return doneSet.has(tp.id);
+            if (this.statusFilter === "pending") return !doneSet.has(tp.id);
+            return true;
+          });
+          if (!visibleTopics.length) return "";
+          const chDone = ch.topics.filter(tp => doneSet.has(tp.id)).length;
+          const isAllDone = chDone === ch.topics.length;
+          const isOpen = this.openChapterMap[activeSub.id] === ch.id;
+          return `
+            <div class="chapter-card ${isOpen ? 'open' : ''} ${isAllDone ? 'mastered' : ''}">
+              <div class="chapter-head" onclick="SSCGD.toggleChapter('${activeSub.id}', '${ch.id}')">
+                <div class="chapter-left">
+                  <span class="chapter-num" style="background:${activeSub.color}18;color:${activeSub.color};">${ch.num}</span>
+                  <div>
+                    <div class="chapter-title">${this.esc(ch.title)}</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:2px;">${this.esc(ch.level)} · Weightage: <strong>${this.esc(ch.weight)}</strong> · ${ch.topics.length} Topics</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                  <span class="tag ${isAllDone ? 'tag-green' : 'tag-gray'}">${chDone}/${ch.topics.length}</span>
+                  <span class="material-icons-round" style="color:var(--muted);">${isOpen ? 'expand_less' : 'expand_more'}</span>
+                </div>
+              </div>
+              <div class="chapter-body">
+                <div class="topic-stack">
+                  ${visibleTopics.map(tp => this.renderTopicCard(tp, "", "")).join("")}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  },
+
+  renderBookmarks() {
+    const el = document.getElementById("sec-bookmarks");
+    const bmSet = new Set(this.state.bookmarks);
+    const saved = [];
+    this.library.forEach(sub => {
+      sub.chapters.forEach(ch => {
+        ch.topics.forEach(tp => {
+          if (bmSet.has(tp.id)) saved.push({ sub, ch, tp });
+        });
+      });
+    });
 
     el.innerHTML = `
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="card-title">Zero-to-Hero Math Course (Weak Students Edition)</div>
-            <div class="card-sub">Har chapter me: Simple Hinglish Concept + SSC GD Trick + 2 Solved Examples. Roz sirf 1 chapter karo!</div>
+            <div class="card-title"><span class="material-icons-round" style="color:var(--warning);">bookmark</span>Quick Revision Bookmarks (${saved.length})</div>
+            <div class="card-sub">Jo topics mushkil ya exam se pehle revise karne layak lagte hain unhe "Revise" button se yahan save rakho</div>
           </div>
-          <span class="tag tag-blue">${doneSet.size} / ${MATH_CHAPTERS.length} Mastered (${pct}%)</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.switchTab('library')">Browse 8-Subject Syllabus</button>
         </div>
-        <div class="prog-track" style="margin-bottom:16px;"><div class="prog-fill green" style="width:${pct}%"></div></div>
-
-        <div class="chapter-list">
-          ${MATH_CHAPTERS.map(ch => {
-            const isOpen = this.state.openChapter === ch.id;
-            const isMastered = doneSet.has(ch.id);
-            return `
-              <div class="chapter-card ${isOpen ? 'open' : ''} ${isMastered ? 'mastered' : ''}">
-                <div class="chapter-head" onclick="SSCGD.toggleChapterOpen('${ch.id}')">
-                  <div class="chapter-left">
-                    <span class="chapter-num">${ch.num}</span>
-                    <div>
-                      <div class="chapter-title">${this.esc(ch.title)}</div>
-                      <div style="font-size:12px;color:var(--muted);margin-top:2px;">${this.esc(ch.level)} · Exam Weight: <strong>${this.esc(ch.weight)}</strong></div>
-                    </div>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-                    ${isMastered ? `<span class="tag tag-green">Mastered</span>` : `<span class="tag tag-gray">Pending</span>`}
-                    <span class="material-icons-round" style="color:var(--muted);">${isOpen ? 'expand_less' : 'expand_more'}</span>
-                  </div>
-                </div>
-                <div class="chapter-body">
-                  <div class="concept-box"><strong>Asaan Bhasha Me Samjho:</strong><br/>${this.esc(ch.concept)}</div>
-                  <div class="formula-strip">${this.esc(ch.formula).replace(/\n/g, "<br/>")}</div>
-                  <div class="example-grid">
-                    ${ch.examples.map(ex => `
-                      <div class="example-card">
-                        <div class="example-q">${this.esc(ex.q)}</div>
-                        <div class="example-sol">${this.esc(ex.sol).replace(/\n/g, "<br/>")}</div>
-                      </div>
-                    `).join("")}
-                  </div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                    <button type="button" class="btn ${isMastered ? 'btn-outline' : 'btn-primary'} btn-sm" onclick="SSCGD.toggleChapterMastered('${ch.id}', event)">
-                      <span class="material-icons-round">${isMastered ? 'check_circle' : 'task_alt'}</span>
-                      ${isMastered ? 'Completed (Undo)' : 'Mark Chapter Mastered'}
-                    </button>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.switchTab('gym')">
-                      <span class="material-icons-round">bolt</span> Practice Calculation Speed
-                    </button>
-                  </div>
-                </div>
-              </div>
-            `;
-          }).join("")}
-        </div>
+        ${saved.length
+          ? `<div class="topic-stack">${saved.map(x => this.renderTopicCard(x.tp, x.sub.name, x.ch.title)).join("")}</div>`
+          : `<div class="concept-box">Abhi koi bookmark saved nahi hai. <strong>8-Subject Syllabus</strong> me kisi bhi topic par <strong>"Revise"</strong> dabao — wo exam ke aakhiri week ke liye yahan jama ho jayega!</div>`}
       </div>
     `;
   },
@@ -865,13 +791,12 @@ const SSCGD = {
     const el = document.getElementById("sec-gym");
     if (!this.currentDrill) this.generateDrill();
     const acc = this.state.gymStats.solved ? Math.round((this.state.gymStats.correct / this.state.gymStats.solved) * 100) : 0;
-
     const modes = [
       { id: "tables", label: "Tables (12–20)" },
       { id: "squares", label: "Squares (11–30)" },
       { id: "percent", label: "Quick Percentage" },
       { id: "bodmas", label: "BODMAS Drill" },
-      { id: "mixed", label: "SSC GD Easy Mix" }
+      { id: "mixed", label: "SSC Exam Mix" }
     ];
 
     el.innerHTML = `
@@ -879,15 +804,13 @@ const SSCGD = {
         <div class="card-head">
           <div>
             <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">bolt</span>Daily 10-Min Speed Math Gym</div>
-            <div class="card-sub">Roz sirf 20–25 calculation sawal bina calculator ke solve karo — 15 din me math speed double hogi!</div>
+            <div class="card-sub">Roz 20–25 sawal bina calculator solve karo — calculation speed aur confidence dono double honge</div>
           </div>
           <span class="tag tag-blue" id="gymLiveStats">Solved: ${this.state.gymStats.solved} · Accuracy: ${acc}%</span>
         </div>
 
         <div class="drill-tabs">
-          ${modes.map(m => `
-            <button type="button" class="drill-tab ${this.drillMode === m.id ? 'active' : ''}" onclick="SSCGD.setDrillMode('${m.id}')">${m.label}</button>
-          `).join("")}
+          ${modes.map(m => `<button type="button" class="drill-tab ${this.drillMode === m.id ? 'active' : ''}" onclick="SSCGD.setDrillMode('${m.id}')">${m.label}</button>`).join("")}
         </div>
 
         <div class="drill-arena">
@@ -897,49 +820,9 @@ const SSCGD = {
             <input type="number" step="any" class="input drill-input" id="drillAnsInput" placeholder="Answer" onkeydown="if(event.key==='Enter')SSCGD.checkDrill()" />
             <button type="button" class="btn btn-primary" onclick="SSCGD.checkDrill()">Check</button>
           </div>
-          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.nextDrill()">Skip / Next Question →</button>
-          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.nextDrill()">Skip / Next Question →</button>
           <div id="drillFeedback" class="drill-feedback"></div>
         </div>
-      </div>
-    `;
-  },
-
-  renderSyllabus() {
-    const el = document.getElementById("sec-syllabus");
-    const doneSet = new Set(this.state.syllabusDone);
-
-    el.innerHTML = `
-      <div class="grid-2">
-        ${SYLLABUS_DATA.map(sub => {
-          const doneCount = sub.topics.filter((_, idx) => doneSet.has(`${sub.id}::${idx}`)).length;
-          const pct = Math.round((doneCount / sub.topics.length) * 100);
-          return `
-            <div class="card">
-              <div class="card-head">
-                <div>
-                  <div class="card-title">${this.esc(sub.title)}</div>
-                  <div class="card-sub">${this.esc(sub.target)}</div>
-                </div>
-                <span class="tag ${pct === 100 ? 'tag-green' : 'tag-blue'}">${doneCount}/${sub.topics.length} (${pct}%)</span>
-              </div>
-              <div class="prog-track" style="margin-bottom:12px;"><div class="prog-fill ${pct === 100 ? 'green' : ''}" style="width:${pct}%"></div></div>
-              <div class="check-list">
-                ${sub.topics.map((t, idx) => {
-                  const key = `${sub.id}::${idx}`;
-                  const checked = doneSet.has(key);
-                  return `
-                    <label class="check-row ${checked ? 'done' : ''}" style="padding:9px 11px;">
-                      <input type="checkbox" ${checked ? 'checked' : ''} onchange="SSCGD.toggleSyllabusTopic('${key}')" />
-                      <span class="check-title" style="font-size:13px;">${this.esc(t)}</span>
-                    </label>
-                  `;
-                }).join("")}
-              </div>
-            </div>
-          `;
-        }).join("")}
       </div>
     `;
   },
@@ -951,8 +834,8 @@ const SSCGD = {
         <div class="card">
           <div class="card-head">
             <div>
-              <div class="card-title">SSC GD Real CBT Practice Sets (+2 Correct / -0.25 Wrong)</div>
-              <div class="card-sub">Har test ke baad Hindi/Hinglish me step-by-step solution milega — galti se seekho!</div>
+              <div class="card-title">Subject-Wise Real CBT Practice Tests (+2 / -0.25)</div>
+              <div class="card-sub">Har subject padhne ke baad turant CBT test do aur step-by-step Hindi/Hinglish solution dekho</div>
             </div>
           </div>
           <div class="grid-2">
@@ -986,7 +869,7 @@ const SSCGD = {
           <div class="card-head">
             <div>
               <div class="card-title">Result: ${this.esc(qs.title)}</div>
-              <div class="card-sub">SSC GD Marking Scheme: +2 Correct, -0.25 Negative Marking</div>
+              <div class="card-sub">Marking Scheme: +2 Correct, -0.25 Wrong</div>
             </div>
             <button type="button" class="btn btn-outline btn-sm" onclick="SSCGD.closeQuiz()">← All Practice Sets</button>
           </div>
@@ -996,7 +879,6 @@ const SSCGD = {
             <div class="kpi-card"><div class="kpi-label">Wrong (-0.25)</div><div class="kpi-val" style="color:var(--danger);">${wrong}</div></div>
             <div class="kpi-card"><div class="kpi-label">Skipped</div><div class="kpi-val">${skipped}</div></div>
           </div>
-
           <h3 style="font-size:15px;font-weight:800;margin:8px 0 12px;">Step-by-Step Solution Review</h3>
           ${qs.questions.map((q, i) => {
             const ua = qs.answers[i];
@@ -1008,7 +890,7 @@ const SSCGD = {
                   Tumhara Jawab: <strong>${ua === undefined ? 'Skipped' : this.esc(q.opts[ua])}</strong> ·
                   Sahi Jawab: <strong style="color:var(--success);">${this.esc(q.opts[q.ans])}</strong>
                 </div>
-                <div style="font-size:12.5px;color:var(--primary-dark);"><strong>Trick / Solution:</strong> ${this.esc(q.exp)}</div>
+                <div style="font-size:12.5px;color:var(--primary-dark);"><strong>Solution:</strong> ${this.esc(q.exp)}</div>
               </div>
             `;
           }).join("")}
@@ -1020,7 +902,6 @@ const SSCGD = {
     const q = qs.questions[qs.idx];
     const selected = qs.answers[qs.idx];
     const keys = ["A", "B", "C", "D"];
-
     el.innerHTML = `
       <div class="card">
         <div class="card-head">
@@ -1033,11 +914,9 @@ const SSCGD = {
             <button type="button" class="btn btn-ink btn-sm" onclick="SSCGD.submitQuiz()">Submit Test</button>
           </div>
         </div>
-
         <div style="font-family:'Plus Jakarta Sans','Noto Sans Devanagari',sans-serif;font-size:17px;font-weight:700;line-height:1.5;margin:10px 0 18px;">
           Q${qs.idx + 1}. ${this.esc(q.q)}
         </div>
-
         <div>
           ${q.opts.map((opt, idx) => `
             <button type="button" class="quiz-opt ${selected === idx ? 'selected' : ''}" onclick="SSCGD.selectQuizOpt(${idx})">
@@ -1046,7 +925,6 @@ const SSCGD = {
             </button>
           `).join("")}
         </div>
-
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" ${qs.idx === 0 ? 'disabled' : ''} onclick="SSCGD.navQuiz(-1)">← Previous</button>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1079,7 +957,7 @@ const SSCGD = {
         <div class="card-head">
           <div>
             <div class="card-title">Pocket Calculation Cheat Sheet (Roz Subah 5 Min Padho)</div>
-            <div class="card-sub">Ye 3 cheezein yaad ho gayi to SSC GD ka half math calculation bina pen chalaye ho jayega</div>
+            <div class="card-sub">Squares, Cubes, Fractions aur Tables yaad hote hi Math aur Reasoning speed double hogi</div>
           </div>
         </div>
         <div class="cheat-grid">
@@ -1126,19 +1004,16 @@ const SSCGD = {
           <div class="card-head">
             <div>
               <div class="card-title">Log Full Mock Test Score (Out of 160)</div>
-              <div class="card-sub">Har Sunday Testbook / RWA / PYQ mock do aur yahan score record karo</div>
+              <div class="card-sub">Har Sunday mock do aur score progress track karo</div>
             </div>
           </div>
           <form onsubmit="SSCGD.addMockLog(event)">
             <div class="form-grid" style="margin-bottom:10px;">
-              <div class="field" style="grid-column:1 / -1;">
-                <label>Mock Name</label>
-                <input class="input" id="mockName" placeholder="e.g., Sunday PYQ Mock #1" />
-              </div>
-              <div class="field"><label>Math (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockMath" placeholder="22" required /></div>
-              <div class="field"><label>Reasoning (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockReas" placeholder="34" required /></div>
+              <div class="field" style="grid-column:1 / -1;"><label>Mock Name</label><input class="input" id="mockName" placeholder="e.g., Sunday PYQ Mock #1" /></div>
+              <div class="field"><label>Math (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockMath" placeholder="24" required /></div>
+              <div class="field"><label>Reasoning (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockReas" placeholder="36" required /></div>
               <div class="field"><label>Hindi (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockHindi" placeholder="36" required /></div>
-              <div class="field"><label>GK / GS (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockGk" placeholder="20" required /></div>
+              <div class="field"><label>GK / GS (/40)</label><input type="number" step="0.25" max="40" min="0" class="input" id="mockGk" placeholder="24" required /></div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm"><span class="material-icons-round">add</span> Save Mock Score</button>
           </form>
@@ -1158,7 +1033,7 @@ const SSCGD = {
                 }).join("")}
               </div>
             </div>
-          ` : `<p class="card-sub" style="margin-top:14px;">Abhi koi mock log nahi hai — pehla mock score add karte hi progress graph dikhega.</p>`}
+          ` : `<p class="card-sub" style="margin-top:14px;">Pehla mock score add karte hi progress graph dikhega.</p>`}
         </div>
 
         <div class="card">
@@ -1202,7 +1077,7 @@ const SSCGD = {
                 </tbody>
               </table>
             </div>
-          ` : `<p class="card-sub">Pehla running log add karo (chahe 1 km ya 2 km se shuru karo).</p>`}
+          ` : `<p class="card-sub">Pehla running log add karo.</p>`}
         </div>
       </div>
 
@@ -1234,6 +1109,11 @@ const SSCGD = {
   },
 
   init() {
+    this.library = [
+      ...(window.SSCGD_LIBRARY_PART1 || []),
+      ...(window.SSCGD_LIBRARY_PART2 || []),
+      ...(window.SSCGD_LIBRARY_PART3 || [])
+    ];
     this.loadState();
     this.generateDrill();
     this.renderAll();
