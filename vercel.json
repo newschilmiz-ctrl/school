@@ -70,6 +70,39 @@
       "dest": "/super-admin/index.html"
     },
     {
+      "src": "^/ssc-gd(/.*)?$",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/$",
+      "has": [
+        {
+          "type": "host",
+          "value": "sscgd.sarkarisetu.site"
+        }
+      ],
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      },
+      "dest": "/ssc-gd/index.html"
+    },
+    {
+      "src": "^/(?!ssc-gd/|public/|assets/|favicon\\.svg|site\\.webmanifest)(.*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "sscgd.sarkarisetu.site"
+        }
+      ],
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      },
+      "dest": "/ssc-gd/index.html"
+    },
+    {
       "src": "^/(portal|coaching-admin)/?$",
       "dest": "/portal.html"
     },
@@ -82,7 +115,7 @@
       "dest": "/$1.html"
     },
     {
-      "src": "^/(student-app|teacher-app|super-admin)$",
+      "src": "^/(student-app|teacher-app|super-admin|ssc-gd)$",
       "status": 308,
       "headers": {
         "Location": "/$1/"

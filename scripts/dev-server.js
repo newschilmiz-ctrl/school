@@ -61,8 +61,19 @@ const server = http.createServer((req, res) => {
     return sendFile(res, path.join(ROOT_DIR, 'super-admin', 'index.html'));
   }
 
+  if (
+    hostHeader === 'sscgd.sarkarisetu.site' &&
+    !pathname.startsWith('/ssc-gd/') &&
+    !pathname.startsWith('/public/') &&
+    !pathname.startsWith('/assets/') &&
+    pathname !== '/favicon.svg' &&
+    pathname !== '/site.webmanifest'
+  ) {
+    return sendFile(res, path.join(ROOT_DIR, 'ssc-gd', 'index.html'));
+  }
+
   // Redirect subdirectory portals without trailing slash so relative assets resolve
-  if (pathname === '/student-app' || pathname === '/teacher-app' || pathname === '/super-admin') {
+  if (pathname === '/student-app' || pathname === '/teacher-app' || pathname === '/super-admin' || pathname === '/ssc-gd') {
     res.writeHead(301, { Location: `${pathname}/${urlObj.search}` });
     res.end();
     return;
