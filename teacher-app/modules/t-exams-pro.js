@@ -1,242 +1,564 @@
 /* =========================================================================
-   MODULE 3: PRO ONLINE EXAM SYSTEM, QUESTION BANK, COPY CHECK & BOARD PAPER
+   TEACHER APP MODULE 3: ONLINE EXAM SUITE PRO (CBT, ANTI-CHEAT, LIVE SYNC,
+   DRAFT/SCHEDULE WINDOW, SEPARATE ANSWER KEYS & SUBJECTIVE COPY CHECKING)
    ========================================================================= */
-window.ExamProMod = {
-  subView: "online",
+window.TeaExamMod = {
+  subTab: "exams", // exams | monitor | subjective | results
+  activeTestId: "",
 
-  /* ---------------- ONLINE EXAM BUILDER ---------------- */
-  openCreateOnlineExamModal() {
-    if (!TeacherApp.canWrite() || !TeacherApp.hasPerm("canCreateExam")) {
-      return TeacherApp.toast("Exam creation restricted by Admin");
-    }
-    TeacherApp.modal("Create Online Exam (PRO)", `
+  /* --- 1. CREATE ONLINE CBT EXAM (STARTS IN DRAFT + SCHEDULE + ANTI-CHEAT) --- */
+  openCreateTestModal() {
+    if (!TeacherApp.canWrite()) return;
+    if (!TeacherApp.hasPerm("canCreateExam")) return TeacherApp.toast("Admin ne aapko Exam create karne ki permission nahi di hai.");
+    const batches = TeacherApp.getMyBatches();
+    const subjects = TeacherApp.getMySubjects();
+
+    TeacherApp.modal("Create Online Exam (Draft Mode + Anti-Cheat)", `
       <div class="form-grid">
-        <div class="form-group full"><label>Exam Title *</label><input class="input" id="oeTitle" placeholder="Bihar Board Class 12th Model Test #1" /></div>
-        <div class="form-group"><label>Class & Stream</label>
-          <select id="oeClass"><option>Class 9th</option><option>Class 10th</option><option>Class 11th – Science</option><option>Class 11th – Arts</option><option>Class 12th – Science</option><option>Class 12th – Arts</option><option>Class 12th – Commerce</option></select>
-        </div>
-        <div class="form-group"><label>Batch</label><select id="oeBatch">${TeacherApp.getMyBatches().map(b => `<option>${TeacherApp.esc(b)}</option>`).join("")}</select></div>
-        <div class="form-group"><label>Subject</label><select id="oeSub">${TeacherApp.getMySubjects().map(s => `<option>${TeacherApp.esc(s)}</option>`).join("")}</select></div>
+        <div class="form-group"><label>Exam Title *</label><input class="input" id="teTitle" placeholder="Physics Weekly CBT Mock #4" /></div>
+        <div class="form-group"><label>Subject</label><select id="teSub">${subjects.map(s => `<option value="${TeacherApp.esc(s)}">${TeacherApp.esc(s)}</option>`).join("")}</select></div>
+        <div class="form-group"><label>Target Batch</label><select id="teBatch"><option value="All Batches">All Batches</option>${batches.map(b => `<option value="${TeacherApp.esc(b)}">${TeacherApp.esc(b)}</option>`).join("")}</select></div>
         <div class="form-group"><label>Exam Mode</label>
-          <select id="oeMode"><option>Scheduled Exam</option><option>Live Exam</option><option>Practice Test</option><option>Chapter Test</option><option>Full Mock Test</option></select>
+          <select id="teType">
+            <option value="mcq">Objective MCQ / True-False</option>
+            <option value="mixed">Mixed (MCQ + Subjective Manual Check)</option>
+          </select>
         </div>
-        <div class="form-group"><label>Duration (Minutes)</label><input type="number" class="input" id="oeDur" value="45" /></div>
-        <div class="form-group"><label>Negative Marking</label><input type="number" step="0.05" class="input" id="oeNeg" value="0.25" /></div>
-        <div class="form-group"><label>Passing Marks</label><input type="number" class="input" id="oePass" value="30" /></div>
-        <div class="form-group"><label>Anti-Cheating Security</label><select id="oeAntiCheat"><option value="strict">Fullscreen + Tab-Switch Log + Shuffle</option><option value="standard">Shuffle Questions Only</option></select></div>
+        <div class="form-group"><label>Duration (Minutes)</label><input type="number" class="input" id="teDur" value="30" min="5" /></div>
+        <div class="form-group"><label>Negative Marking (MCQ only)</label><input type="number" step="0.25" class="input" id="teNeg" value="0.25" /></div>
+        <div class="form-group"><label>Anti-Cheat Security</label>
+          <select id="teAnti">
+            <option value="strict">Strict (Fullscreen + Question Shuffle + Auto-Submit)</option>
+            <option value="basic">Standard (Refresh-Proof Timer + Tab Log)</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Max Tab Switches (Strict)</label><input type="number" class="input" id="teMaxTab" value="3" min="1" max="10" /></div>
+        <div class="form-group"><label>Schedule Start (Optional)</label><input type="datetime-local" class="input" id="teStartAt" /></div>
+        <div class="form-group"><label>Schedule End (Optional)</label><input type="datetime-local" class="input" id="teEndAt" /></div>
       </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Exam pehle <b>Draft</b> me banega. Questions add karne ke baad <b>Publish / Go Live</b> dabayein.</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="TeacherApp.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="ExamProMod.saveOnlineExam()">Create Exam</button>
+        <button class="btn btn-primary" onclick="TeaExamMod.saveTest()">Create Draft Exam</button>
       </div>
     `);
   },
 
-  saveOnlineExam() {
-    const title = document.getElementById("oeTitle").value.trim();
+  saveTest() {
+    const title = document.getElementById("teTitle").value.trim();
     if (!title) return TeacherApp.toast("Exam title likhein");
     const id = "MCQ_" + Date.now();
     TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${id}`).set({
-      id, title, className: document.getElementById("oeClass").value,
-      batch: document.getElementById("oeBatch").value, subject: document.getElementById("oeSub").value,
-      mode: document.getElementById("oeMode").value, durationMin: Number(document.getElementById("oeDur").value || 45),
-      negativeMark: Number(document.getElementById("oeNeg").value || 0), passMarks: Number(document.getElementById("oePass").value || 30),
-      antiCheat: document.getElementById("oeAntiCheat").value, status: "Live", published: true,
-      createdBy: TeacherApp.me.name, questions: []
-    }).then(() => { TeacherApp.closeModal(); TeacherApp.toast("Online Exam created!"); });
-  },
-
-  openAddExamQuestionModal(examId) {
-    const ex = (TeacherApp.data.mcqTests || {})[examId];
-    if (!ex) return;
-    const qs = Array.isArray(ex.questions) ? ex.questions : Object.values(ex.questions || {});
-    TeacherApp.modal(`Exam Paper Builder — ${ex.title} (${qs.length} Qs)`, `
-      <div class="form-grid">
-        <div class="form-group"><label>Question Type</label>
-          <select id="eqType"><option value="Single MCQ">Single MCQ</option><option value="Multiple Choice">Multiple Choice</option><option value="True / False">True / False</option><option value="Fill in the Blank">Fill in the Blank</option><option value="Numerical">Numerical</option><option value="Short Answer">Short Answer (Subjective)</option><option value="Long Answer">Long Answer (Subjective)</option></select>
-        </div>
-        <div class="form-group"><label>Difficulty</label><select id="eqDiff"><option>Easy</option><option>Medium</option><option>Hard</option></select></div>
-        <div class="form-group full"><label>Question Statement *</label><textarea id="eqText" rows="2"></textarea></div>
-        <div class="form-group"><label>Option A</label><input class="input" id="eqA" /></div>
-        <div class="form-group"><label>Option B</label><input class="input" id="eqB" /></div>
-        <div class="form-group"><label>Option C</label><input class="input" id="eqC" /></div>
-        <div class="form-group"><label>Option D</label><input class="input" id="eqD" /></div>
-        <div class="form-group"><label>Correct Answer / Key</label><input class="input" id="eqAns" placeholder="A / B / True / 42" /></div>
-        <div class="form-group"><label>Marks</label><input type="number" class="input" id="eqMarks" value="1" /></div>
-      </div>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;">
-        <button class="btn btn-outline btn-sm" onclick="ExamProMod.importFromBank('${examId}')">Pull From Question Bank</button>
-        <button class="btn btn-primary" onclick="ExamProMod.saveExamQuestion('${examId}')">+ Add Question</button>
-      </div>
-    `);
-  },
-
-  saveExamQuestion(examId) {
-    const ex = (TeacherApp.data.mcqTests || {})[examId];
-    const q = document.getElementById("eqText").value.trim();
-    if (!q) return TeacherApp.toast("Question likhein");
-    const qs = Array.isArray(ex.questions) ? [...ex.questions] : Object.values(ex.questions || {});
-    const item = {
-      type: document.getElementById("eqType").value, diff: document.getElementById("eqDiff").value,
-      q, A: document.getElementById("eqA").value.trim(), B: document.getElementById("eqB").value.trim(),
-      C: document.getElementById("eqC").value.trim(), D: document.getElementById("eqD").value.trim(),
-      ans: document.getElementById("eqAns").value.trim(), marks: Number(document.getElementById("eqMarks").value || 1),
-      subject: ex.subject, className: ex.className
-    };
-    qs.push(item);
-    // Also save to reusable Question Bank
-    const qbId = "QB_" + Date.now();
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/questionBanks/${qbId}`).set({ id: qbId, ...item });
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${examId}/questions`).set(qs).then(() => {
-      TeacherApp.toast(`Question #${qs.length} added & saved to Bank!`);
-      this.openAddExamQuestionModal(examId);
+      id, title,
+      subject: document.getElementById("teSub").value,
+      batch: document.getElementById("teBatch").value,
+      examType: document.getElementById("teType").value,
+      durationMin: Math.max(5, Number(document.getElementById("teDur").value || 30)),
+      negativeMark: Number(document.getElementById("teNeg").value || 0),
+      antiCheat: document.getElementById("teAnti").value,
+      maxTabSwitches: Math.max(1, Number(document.getElementById("teMaxTab")?.value || 3)),
+      startAt: document.getElementById("teStartAt")?.value || "",
+      endAt: document.getElementById("teEndAt")?.value || "",
+      showSolutions: true,
+      published: false,
+      status: "Draft",
+      createdBy: TeacherApp.me.name,
+      date: TeacherApp.today(),
+      questions: []
+    }).then(() => {
+      TeacherApp.log("Create Exam", `${title} (Draft)`);
+      TeacherApp.closeModal();
+      TeacherApp.toast("Draft Exam created! Ab Questions add karke Publish karein.");
     });
   },
 
-  importFromBank(examId) {
-    const ex = (TeacherApp.data.mcqTests || {})[examId];
-    const bank = Object.values(TeacherApp.data.questionBanks || {}).filter(q => q.subject === ex.subject);
-    if (!bank.length) return TeacherApp.toast("Question Bank me is subject ke questions nahi hain");
-    const qs = Array.isArray(ex.questions) ? [...ex.questions] : Object.values(ex.questions || {});
-    const merged = qs.concat(bank.slice(0, 10));
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${examId}/questions`).set(merged)
-      .then(() => TeacherApp.toast(`Imported ${Math.min(10, bank.length)} questions from Bank!`));
+  togglePublishExam(testId, currentlyPublished) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
+    if (!currentlyPublished && qCnt === 0) {
+      return TeacherApp.toast("Kam se kam 1 question add karne ke baad hi Publish karein!");
+    }
+    const nextPub = !currentlyPublished;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${testId}`).update({
+      published: nextPub,
+      status: nextPub ? "Live" : "Draft"
+    }).then(() => {
+      TeacherApp.log(nextPub ? "Publish Exam" : "Unpublish Exam", t.title);
+      TeacherApp.toast(nextPub ? "Exam is now LIVE for students!" : "Exam moved to Draft");
+    });
   },
 
-  /* ---------------- LIVE MONITORING & CONTROLS ---------------- */
-  openLiveMonitor(examId) {
-    const ex = (TeacherApp.data.mcqTests || {})[examId];
-    const stus = Object.values(TeacherApp.data.students || {}).filter(s => s.batch === ex.batch && s.status === "Active");
-    const mon = (TeacherApp.data.examMonitoring || {})[examId] || {};
+  /* --- 2. QUESTION BUILDER (SEPARATE ANSWER KEYS + SOLUTIONS) --- */
+  async openAddQuestionModal(testId) {
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+    let keyMap = {};
+    try {
+      const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/examKeys/${testId}`).once("value");
+      keyMap = snap.val() || {};
+    } catch (_) {}
 
-    TeacherApp.modal(`Live Exam Monitor — ${ex.title}`, `
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
-        <button class="btn btn-success btn-sm" onclick="ExamProMod.controlExam('${examId}','Live')">Start / Resume</button>
-        <button class="btn btn-warning btn-sm" onclick="ExamProMod.controlExam('${examId}','Paused')">Pause</button>
-        <button class="btn btn-outline btn-sm" onclick="ExamProMod.extendExamTime('${examId}',10)">+10 Min Extend</button>
-        <button class="btn btn-danger btn-sm" onclick="ExamProMod.controlExam('${examId}','Ended')">End Exam</button>
+    TeacherApp.modal(`Questions — ${t.title} (${qs.length} Qs)`, `
+      <div class="form-grid">
+        <div class="form-group"><label>Question Type</label>
+          <select id="tqType" onchange="document.getElementById('tqOptsWrap').style.display=(this.value==='mcq'?'grid':'none')">
+            <option value="mcq">Multiple Choice (MCQ — Auto Graded)</option>
+            <option value="tf">True / False (Auto Graded)</option>
+            <option value="short">Short Answer (Manual Teacher Check)</option>
+            <option value="long">Long Answer (Manual Teacher Check)</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Marks</label><input type="number" class="input" id="tqMarks" value="1" min="1" /></div>
+        <div class="form-group full"><label>Question Text *</label><textarea id="tqText" rows="2" placeholder="Prashn likhein..."></textarea></div>
       </div>
-      <div class="table-wrap" style="max-height:290px;"><table>
-        <thead><tr><th>Student</th><th>Status</th><th>Answered</th><th>Tab Switches</th></tr></thead>
-        <tbody>${stus.map(s => {
-          const m = mon[s.id] || { status: "Waiting", answered: 0, tabSwitches: 0 };
-          return `<tr><td><b>${TeacherApp.esc(s.name)}</b></td><td><span class="badge b-blue">${m.status}</span></td><td>${m.answered || 0}</td>
-          <td style="color:${(m.tabSwitches || 0) > 0 ? 'var(--danger)' : 'inherit'};font-weight:700;">${m.tabSwitches || 0}</td></tr>`;
-        }).join("")}</tbody>
-      </table></div>
+      <div id="tqOptsWrap" class="form-grid">
+        <div class="form-group"><label>Option A</label><input class="input" id="tqA" /></div>
+        <div class="form-group"><label>Option B</label><input class="input" id="tqB" /></div>
+        <div class="form-group"><label>Option C</label><input class="input" id="tqC" /></div>
+        <div class="form-group"><label>Option D</label><input class="input" id="tqD" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label>Correct Answer / Model Answer *</label><input class="input" id="tqAns" placeholder="A / B / C / D / True / Model Answer" value="A" /></div>
+        <div class="form-group"><label>Explanation / Solution (Optional)</label><input class="input" id="tqExp" placeholder="Shown to student after submission" /></div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;margin:8px 0 12px;" onclick="TeaExamMod.saveQuestion('${testId}')">+ Add Question to Exam</button>
+      <div style="max-height:210px;overflow-y:auto;border-top:1px solid var(--border);padding-top:8px;">
+        ${qs.map((q, i) => {
+          const ansVal = keyMap[i]?.ans || q.ans || "—";
+          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px;border-bottom:1px solid var(--border);font-size:12px;">
+            <div>
+              <b>Q${i + 1}</b> <span class="badge b-blue">${TeacherApp.esc(q.type || 'mcq')}</span>
+              ${TeacherApp.esc(q.q)}
+              <span class="badge b-green" style="margin-left:4px;">Ans: ${TeacherApp.esc(ansVal)}</span>
+            </div>
+            <button class="btn btn-danger btn-sm" onclick="TeaExamMod.deleteQuestion('${testId}', ${i})">✕</button>
+          </div>`;
+        }).join("") || '<div style="font-size:12px;color:var(--muted);">Abhi koi question add nahi hua hai.</div>'}
+      </div>
+    `, "640px");
+  },
+
+  async saveQuestion(testId) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const q = document.getElementById("tqText").value.trim();
+    if (!q) return TeacherApp.toast("Question likhein");
+    const type = document.getElementById("tqType").value;
+    const marks = Math.max(1, Number(document.getElementById("tqMarks").value || 1));
+    const ans = document.getElementById("tqAns").value.trim() || "A";
+    const exp = (document.getElementById("tqExp")?.value || "").trim();
+
+    const qs = Array.isArray(t.questions) ? [...t.questions] : Object.values(t.questions || {});
+    const idx = qs.length;
+
+    // Clean question stored on mcqTests (answer key kept in examKeys node!)
+    qs.push({
+      type,
+      q,
+      A: type === "mcq" ? document.getElementById("tqA").value.trim() : "",
+      B: type === "mcq" ? document.getElementById("tqB").value.trim() : "",
+      C: type === "mcq" ? document.getElementById("tqC").value.trim() : "",
+      D: type === "mcq" ? document.getElementById("tqD").value.trim() : "",
+      marks
+    });
+
+    const tid = TeacherApp.session.tenantId;
+    await Promise.all([
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qs),
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}/${idx}`).set({ ans, exp, type, marks })
+    ]);
+    TeacherApp.toast(`Q.${qs.length} added! (Answer Key secured)`);
+    setTimeout(() => this.openAddQuestionModal(testId), 120);
+  },
+
+  async deleteQuestion(testId, idx) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const tid = TeacherApp.session.tenantId;
+    const qs = Array.isArray(t.questions) ? [...t.questions] : Object.values(t.questions || {});
+    const oldSnap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).once("value");
+    const oldKeys = oldSnap.val() || {};
+    const nextKeys = {};
+    let kIdx = 0;
+    qs.forEach((item, i) => {
+      if (i === idx) return;
+      nextKeys[kIdx] = oldKeys[i] || { ans: item.ans || "", exp: item.exp || "", type: item.type || "mcq", marks: Number(item.marks || 1) };
+      kIdx++;
+    });
+    qs.splice(idx, 1);
+    await Promise.all([
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qs),
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).set(nextKeys)
+    ]);
+    TeacherApp.toast("Question removed");
+    setTimeout(() => this.openAddQuestionModal(testId), 120);
+  },
+
+  /* --- 3. LIVE EXAM MONITOR CONTROLS (REAL-TIME SYNC TO RUNNING STUDENTS) --- */
+  controlExam(testId, status) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const updates = { status };
+    if (status === "Paused") {
+      updates.pausedAt = Date.now();
+    } else if (status === "Live" && t.pausedAt) {
+      const elapsedPause = Math.max(0, Date.now() - Number(t.pausedAt));
+      updates.pausedTotalMs = Number(t.pausedTotalMs || 0) + elapsedPause;
+      updates.pausedAt = null;
+    } else if (status === "Ended") {
+      updates.endedAt = Date.now();
+    }
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${testId}`).update(updates).then(() => {
+      TeacherApp.log("Exam Live Control", `${t.title} -> ${status}`);
+      TeacherApp.toast(`Live Exam Status: ${status} (Synced to Students!)`);
+    });
+  },
+
+  extendExamTime(testId, extraMin) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const nextDur = Number(t.durationMin || 30) + extraMin;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${testId}`).update({
+      durationMin: nextDur,
+      lastExtendedAt: Date.now()
+    }).then(() => {
+      TeacherApp.log("Extend Exam Time", `${t.title} +${extraMin}m`);
+      TeacherApp.toast(`+${extraMin} minutes added live! New duration: ${nextDur} min`);
+    });
+  },
+
+  /* --- 4. MANUAL SUBJECTIVE COPY-CHECKING ENGINE --- */
+  async openSubjectiveCheckModal(testId, stuId) {
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    const att = ((TeacherApp.data.examAttempts || {})[testId] || {})[stuId];
+    const stu = (TeacherApp.data.students || {})[stuId];
+    if (!t || !att) return TeacherApp.toast("Attempt not found");
+
+    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+    let keyMap = {};
+    try {
+      const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/examKeys/${testId}`).once("value");
+      keyMap = snap.val() || {};
+    } catch (_) {}
+
+    const subjItems = [];
+    qs.forEach((q, idx) => {
+      if (q.type === "short" || q.type === "long") {
+        subjItems.push({
+          idx,
+          q,
+          modelAns: keyMap[idx]?.ans || q.ans || "—",
+          stuAns: (att.subjectiveAnswers && att.subjectiveAnswers[idx] !== undefined)
+            ? att.subjectiveAnswers[idx]
+            : ((att.answers && att.answers[idx]) || ""),
+          prevMarks: (att.subjectiveGrades && att.subjectiveGrades[idx] !== undefined) ? att.subjectiveGrades[idx] : ""
+        });
+      }
+    });
+
+    if (!subjItems.length) return TeacherApp.toast("Is exam me koi subjective question nahi hai.");
+
+    TeacherApp.modal(`Check Subjective Copy — ${stu?.name || stuId}`, `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+        Objective Auto-Score: <b>${Number(att.objectiveScore ?? att.score ?? 0)}</b> · Subjective Questions: <b>${subjItems.length}</b>
+      </div>
+      <div style="max-height:360px;overflow-y:auto;">
+        ${subjItems.map(item => `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px;background:#f8fafc;">
+            <div style="font-size:13px;font-weight:700;">Q${item.idx + 1}. ${TeacherApp.esc(item.q.q)} <span class="badge b-blue">Max ${item.q.marks || 1}M</span></div>
+            <div style="font-size:11.5px;color:#059669;margin-top:4px;"><b>Model Answer:</b> ${TeacherApp.esc(item.modelAns)}</div>
+            <div style="margin-top:6px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;white-space:pre-wrap;">
+              <b>Student Answer:</b><br/>${TeacherApp.esc(item.stuAns || "(Not Attempted)")}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+              <label style="font-size:12px;font-weight:700;">Award Marks (0 – ${item.q.marks || 1}):</label>
+              <input type="number" step="0.5" min="0" max="${item.q.marks || 1}" class="input subj-grade-inp" data-qidx="${item.idx}" value="${item.prevMarks !== "" ? item.prevMarks : 0}" style="width:90px;" />
+            </div>
+          </div>
+        `).join("")}
+      </div>
+      <div class="form-group" style="margin-top:8px;">
+        <label>Teacher Remarks / Feedback</label>
+        <input class="input" id="subjRemarks" value="${TeacherApp.esc(att.teacherRemarks || '')}" placeholder="Well written / Revise formula..." />
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="TeacherApp.closeModal()">Cancel</button>
+        <button class="btn btn-success" onclick="TeaExamMod.saveSubjectiveGrades('${testId}','${stuId}')">Save &amp; Finalize Marks</button>
+      </div>
+    `, "640px");
+  },
+
+  async saveSubjectiveGrades(testId, stuId) {
+    if (!TeacherApp.canWrite()) return;
+    const att = ((TeacherApp.data.examAttempts || {})[testId] || {})[stuId];
+    if (!att) return;
+
+    const grades = {};
+    let subjTotal = 0;
+    document.querySelectorAll(".subj-grade-inp").forEach(inp => {
+      const idx = inp.dataset.qidx;
+      const val = Math.max(0, Math.min(Number(inp.max || 100), Number(inp.value || 0)));
+      grades[idx] = val;
+      subjTotal += val;
+    });
+
+    const objScore = Number(att.objectiveScore ?? 0);
+    const finalScore = Math.round((objScore + subjTotal) * 100) / 100;
+    const remarks = (document.getElementById("subjRemarks")?.value || "").trim();
+    const tid = TeacherApp.session.tenantId;
+
+    await Promise.all([
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examAttempts/${testId}/${stuId}`).update({
+        subjectiveGrades: grades,
+        subjectiveScore: subjTotal,
+        score: finalScore,
+        teacherRemarks: remarks,
+        evaluationStatus: "Evaluated",
+        checkedBy: TeacherApp.me.name,
+        checkedAt: TeacherApp.nowStamp()
+      }),
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/results/${testId}/${stuId}`).set(finalScore)
+    ]);
+
+    TeacherApp.log("Subjective Copy Checked", `${testId} | ${stuId} -> ${finalScore}`);
+    TeacherApp.closeModal();
+    TeacherApp.toast(`Copy Checked! Final Score: ${finalScore}`);
+  },
+
+  /* --- 5. PRINTABLE A4 QUESTION PAPER & MARKSHEET --- */
+  printQuestionPaper(testId) {
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const m = TeacherApp.tenantMeta;
+    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+    TeacherApp.printA4(`
+      <div style="border:2px solid #0f172a;padding:24px;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
+        <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+          <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${TeacherApp.esc(m.name)}</h1>
+          <div style="font-size:14px;font-weight:700;margin-top:4px;">${TeacherApp.esc(t.title)} — ${TeacherApp.esc(t.subject || '')}</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">Batch: ${TeacherApp.esc(t.batch)} | Duration: ${t.durationMin} Min | Negative: -${t.negativeMark} | Date: ${TeacherApp.formatDMY(t.date)}</div>
+        </div>
+        ${qs.map((q, i) => `
+          <div style="margin-bottom:12px;font-size:13px;page-break-inside:avoid;">
+            <div><b>Q${i + 1}.</b> ${TeacherApp.esc(q.q)} <span style="float:right;font-size:11px;color:#64748b;">[${q.marks || 1} Marks]</span></div>
+            ${q.type === "mcq" || !q.type ? `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px;padding-left:18px;font-size:12px;">
+                <div>(A) ${TeacherApp.esc(q.A || '')}</div>
+                <div>(B) ${TeacherApp.esc(q.B || '')}</div>
+                <div>(C) ${TeacherApp.esc(q.C || '')}</div>
+                <div>(D) ${TeacherApp.esc(q.D || '')}</div>
+              </div>
+            ` : `<div style="margin-top:6px;border-bottom:1px dashed #94a3b8;height:28px;"></div>`}
+          </div>
+        `).join("")}
+      </div>
     `);
   },
 
-  controlExam(examId, status) {
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${examId}/status`).set(status)
-      .then(() => TeacherApp.toast(`Exam status: ${status}`));
-  },
-
-  extendExamTime(examId, extraMin) {
-    const ex = (TeacherApp.data.mcqTests || {})[examId];
-    const nextDur = Number(ex.durationMin || 30) + extraMin;
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${examId}/durationMin`).set(nextDur)
-      .then(() => TeacherApp.toast(`Extended by +${extraMin} minutes!`));
-  },
-
-  /* ---------------- OFFLINE BIHAR BOARD QUESTION PAPER GENERATOR ---------------- */
-  printBoardQuestionPaper() {
+  printMarksheet(testId, stuId) {
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    const s = (TeacherApp.data.students || {})[stuId];
+    const att = ((TeacherApp.data.examAttempts || {})[testId] || {})[stuId];
+    if (!t || !s || !att) return;
     const m = TeacherApp.tenantMeta;
-    const cls = document.getElementById("bpClass").value;
-    const sub = document.getElementById("bpSub").value;
-    const marks = document.getElementById("bpMarks").value;
-    const dur = document.getElementById("bpDur").value;
-    const content = document.getElementById("bpBody").innerHTML;
+    const maxM = Number(att.totalMarks || (Array.isArray(t.questions) ? t.questions.reduce((a, q) => a + Number(q.marks || 1), 0) : 100));
+    const pct = maxM ? Math.round((Number(att.score || 0) / maxM) * 100) : 0;
 
     TeacherApp.printA4(`
-      <div style="border:2px solid #0f172a;padding:12mm;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
-        <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px;">
-          <h1 style="font-size:21px;margin:0;text-transform:uppercase;">${TeacherApp.esc(m.name)}</h1>
-          <div style="font-size:13px;font-weight:700;margin-top:3px;">BIHAR BOARD PATTERN MODEL / WEEKLY TEST PAPER</div>
-          <div style="font-size:12px;margin-top:3px;"><b>Class:</b> ${TeacherApp.esc(cls)} | <b>Subject:</b> ${TeacherApp.esc(sub)}</div>
+      <div style="border:2px solid #0f172a;padding:24px;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
+        <div style="text-align:center;border-bottom:2px solid #1a56db;padding-bottom:10px;margin-bottom:16px;">
+          <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${TeacherApp.esc(m.name)}</h1>
+          <div style="font-size:13px;font-weight:700;color:#1a56db;margin-top:4px;">OFFICIAL EXAMINATION MARKSHEET</div>
         </div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;border-bottom:1px solid #0f172a;padding-bottom:6px;margin-bottom:12px;">
-          <span>Time: ${TeacherApp.esc(dur)}</span>
-          <span>Full Marks: ${TeacherApp.esc(marks)}</span>
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:16px;line-height:1.7;">
+          <div>
+            <div><b>Student:</b> ${TeacherApp.esc(s.name)}</div>
+            <div><b>Roll No:</b> ${TeacherApp.esc(s.admNo)} | <b>Batch:</b> ${TeacherApp.esc(s.batch)}</div>
+            <div><b>Exam:</b> ${TeacherApp.esc(t.title)} (${TeacherApp.esc(t.subject || '')})</div>
+          </div>
+          <div id="msQrBox"></div>
         </div>
-        <div style="font-size:11.5px;font-style:italic;margin-bottom:12px;">
-          निर्देश: परीक्षार्थी यथासंभव अपने शब्दों में ही उत्तर दें। सभी प्रश्न अनिवार्य हैं।
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">
+          <tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1;padding:8px;">Obtained Marks</th><th style="border:1px solid #cbd5e1;padding:8px;">Total Marks</th><th style="border:1px solid #cbd5e1;padding:8px;">Percentage</th><th style="border:1px solid #cbd5e1;padding:8px;">Status</th></tr>
+          <tr>
+            <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;font-size:17px;"><b>${att.score}</b></td>
+            <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;">${maxM}</td>
+            <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;"><b>${pct}%</b></td>
+            <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;color:${pct >= 33 ? '#059669' : '#dc2626'};"><b>${pct >= 33 ? 'PASS' : 'NEEDS IMPROVEMENT'}</b></td>
+          </tr>
+        </table>
+        <div style="display:flex;justify-content:space-between;margin-top:40px;font-size:12px;">
+          <div>Evaluated By: <b>${TeacherApp.esc(TeacherApp.me.name)}</b></div>
+          <div><b>Controller of Examinations</b></div>
         </div>
-        <div style="font-size:14px;line-height:1.75;white-space:pre-wrap;">${content}</div>
       </div>
     `);
+    setTimeout(() => {
+      const box = document.getElementById("msQrBox");
+      if (box && typeof QRCode !== "undefined") new QRCode(box, { text: `MARKSHEET:${s.admNo}|${att.score}/${maxM}`, width: 64, height: 64 });
+    }, 60);
   }
 };
 
+/* =========================================================================
+   REGISTER MODULE 4: EXAM & RESULT SUITE PRO
+   ========================================================================= */
 TeacherApp.registerModule({
-  id: "exams", title: "Exams (Online PRO + Offline)", shortTitle: "Exams", icon: "quiz", proKey: "online_mcq", order: 8,
+  id: "exams",
+  title: "Exams & Results PRO",
+  shortTitle: "Exams",
+  icon: "quiz",
+  proKey: "online_mcq",
+  order: 4,
   render(el, app) {
+    if (!app.hasProFeature("online_mcq")) {
+      el.innerHTML = `<div class="card"><div class="locked-box">
+        <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">lock</span></div>
+        <h3 style="font-size:16px;font-weight:800;margin-bottom:6px;">Online Exam Suite — PRO Plan</h3>
+        <p style="font-size:13px;color:var(--muted);">CBT Online Exams, Anti-Cheat Live Monitor aur Auto Ranker Growth/Pro plan me available hain.</p>
+      </div></div>`;
+      return;
+    }
+
     const tests = Object.values(app.data.mcqTests || {}).reverse();
-    const bank = Object.values(app.data.questionBanks || {}).reverse();
+    if (!TeaExamMod.activeTestId && tests[0]) TeaExamMod.activeTestId = tests[0].id;
+    const curTest = (app.data.mcqTests || {})[TeaExamMod.activeTestId];
+    const tab = TeaExamMod.subTab;
 
-    el.innerHTML = `
-      <div class="seg-bar">
-        <button class="seg-pill ${ExamProMod.subView === 'online' ? 'active' : ''}" onclick="ExamProMod.subView='online';app.renderAll()">Online PRO Exams (${tests.length})</button>
-        <button class="seg-pill ${ExamProMod.subView === 'bank' ? 'active' : ''}" onclick="ExamProMod.subView='bank';app.renderAll()">Question Bank (${bank.length})</button>
-        <button class="seg-pill ${ExamProMod.subView === 'offline' ? 'active' : ''}" onclick="ExamProMod.subView='offline';app.renderAll()">Bihar Board Paper Maker</button>
+    // Count pending subjective copies across all tests
+    let pendingSubjCount = 0;
+    Object.values(app.data.examAttempts || {}).forEach(stuMap => {
+      Object.values(stuMap || {}).forEach(att => {
+        if (att && att.evaluationStatus === "Pending Manual Check") pendingSubjCount++;
+      });
+    });
+
+    let bodyHtml = "";
+
+    if (tab === "exams") {
+      bodyHtml = `
+        <div class="table-wrap"><table>
+          <thead><tr><th>Exam &amp; Subject</th><th>Batch</th><th>Timer / Neg</th><th>Anti-Cheat</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>${tests.map(t => {
+            const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
+            const isPub = t.published !== false;
+            return `<tr>
+              <td><b>${app.esc(t.title)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(t.subject || '')}${t.startAt ? ` · Window: ${app.esc(t.startAt.replace('T', ' '))}` : ''}</div></td>
+              <td><span class="badge b-blue">${app.esc(t.batch)}</span></td>
+              <td>${t.durationMin}m / -${t.negativeMark || 0}</td>
+              <td><span class="badge ${t.antiCheat === 'strict' ? 'b-purple' : 'b-gray'}">${t.antiCheat === 'strict' ? 'Strict' : 'Standard'}</span></td>
+              <td><b>${qCnt} Qs</b></td>
+              <td><span class="badge ${!isPub ? 'b-yellow' : t.status === 'Ended' ? 'b-red' : t.status === 'Paused' ? 'b-yellow' : 'b-green'}">${!isPub ? 'Draft' : (t.status || 'Live')}</span></td>
+              <td style="display:flex;gap:4px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="TeaExamMod.openAddQuestionModal('${t.id}')">+ Questions</button>
+                <button class="btn ${isPub ? 'btn-outline' : 'btn-success'} btn-sm" onclick="TeaExamMod.togglePublishExam('${t.id}', ${isPub})">${isPub ? 'Draft' : 'Publish'}</button>
+                <button class="btn btn-outline btn-sm" onclick="TeaExamMod.printQuestionPaper('${t.id}')">A4 Paper</button>
+              </td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No exams created yet.</td></tr>`}</tbody>
+        </table></div>
+      `;
+    } else if (tab === "monitor") {
+      const monMap = (app.data.examMonitoring || {})[TeaExamMod.activeTestId] || {};
+      const entries = Object.values(monMap);
+      bodyHtml = `
+        <div class="toolbar">
+          <select onchange="TeaExamMod.activeTestId=this.value;TeacherApp.renderAll()">
+            ${tests.map(t => `<option value="${t.id}" ${t.id === TeaExamMod.activeTestId ? 'selected' : ''}>${app.esc(t.title)} (${app.esc(t.status || (t.published ? 'Live' : 'Draft'))})</option>`).join("")}
+          </select>
+          ${curTest ? `
+            <button class="btn btn-success btn-sm" onclick="TeaExamMod.controlExam('${curTest.id}','Live')">Resume / Live</button>
+            <button class="btn btn-warning btn-sm" onclick="TeaExamMod.controlExam('${curTest.id}','Paused')">Pause Exam</button>
+            <button class="btn btn-danger btn-sm" onclick="TeaExamMod.controlExam('${curTest.id}','Ended')">End Now</button>
+            <button class="btn btn-outline btn-sm" onclick="TeaExamMod.extendExamTime('${curTest.id}',10)">+10 Min Extend</button>
+          ` : ""}
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Student</th><th>Status</th><th>Tab Switches</th><th>Started</th><th>Last Heartbeat</th></tr></thead>
+          <tbody>${entries.map(m => `<tr>
+            <td><b>${app.esc(m.studentName)}</b></td>
+            <td><span class="badge ${m.status === 'Submitted' ? 'b-green' : m.status === 'Paused' ? 'b-yellow' : 'b-blue'}">${app.esc(m.status)}</span></td>
+            <td><span class="badge ${(m.tabSwitches || 0) >= 2 ? 'b-red' : 'b-gray'}">${m.tabSwitches || 0} Switches</span></td>
+            <td>${m.startedAt ? new Date(m.startedAt).toLocaleTimeString() : '—'}</td>
+            <td>${app.esc(m.lastSeen || '—')}</td>
+          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">Koi student abhi is exam me live nahi hai.</td></tr>`}</tbody>
+        </table></div>
+      `;
+    } else if (tab === "subjective") {
+      const rows = [];
+      tests.forEach(t => {
+        const stuMap = (app.data.examAttempts || {})[t.id] || {};
+        Object.entries(stuMap).forEach(([stuId, att]) => {
+          if (att && (att.hasSubjective || att.evaluationStatus === "Pending Manual Check")) {
+            const stu = (app.data.students || {})[stuId] || { name: att.studentName || stuId, admNo: "—" };
+            rows.push({ test: t, stuId, stu, att });
+          }
+        });
+      });
+      bodyHtml = `
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Short aur Long subjective answers ko yahan manually check karke final score publish karein (subjective par negative marking nahi lagti).</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Exam</th><th>Student</th><th>Objective Score</th><th>Subjective Score</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${rows.map(r => `<tr>
+            <td><b>${app.esc(r.test.title)}</b></td>
+            <td><b>${app.esc(r.stu.name)}</b> <span style="font-size:11px;color:var(--muted);">(${app.esc(r.stu.admNo)})</span></td>
+            <td>${r.att.objectiveScore ?? 0}</td>
+            <td><b>${r.att.subjectiveScore !== undefined ? r.att.subjectiveScore : 'Pending'}</b></td>
+            <td><span class="badge ${r.att.evaluationStatus === 'Evaluated' ? 'b-green' : 'b-yellow'}">${app.esc(r.att.evaluationStatus || 'Pending')}</span></td>
+            <td><button class="btn btn-primary btn-sm" onclick="TeaExamMod.openSubjectiveCheckModal('${r.test.id}','${r.stuId}')">Check Copy</button></td>
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Koi subjective copy checking pending nahi hai.</td></tr>`}</tbody>
+        </table></div>
+      `;
+    } else {
+      const attMap = (app.data.examAttempts || {})[TeaExamMod.activeTestId] || {};
+      const ranked = Object.entries(attMap).map(([sid, a]) => ({
+        sid,
+        stu: (app.data.students || {})[sid] || { name: a.studentName || sid, admNo: "-" },
+        ...a
+      })).sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+
+      bodyHtml = `
+        <div class="toolbar">
+          <select onchange="TeaExamMod.activeTestId=this.value;TeacherApp.renderAll()">
+            ${tests.map(t => `<option value="${t.id}" ${t.id === TeaExamMod.activeTestId ? 'selected' : ''}>${app.esc(t.title)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Rank</th><th>Student</th><th>Score</th><th>Correct / Wrong</th><th>Eval Status</th><th>Marksheet</th></tr></thead>
+          <tbody>${ranked.map((r, i) => `<tr>
+            <td><b>#${i + 1}</b></td>
+            <td><b>${app.esc(r.stu.name)}</b> (${app.esc(r.stu.admNo)})</td>
+            <td><b>${r.score}</b> / ${r.totalMarks || '—'}</td>
+            <td><span style="color:var(--success);font-weight:700;">${r.correct || 0}✓</span> / <span style="color:var(--danger);font-weight:700;">${r.wrong || 0}✕</span></td>
+            <td><span class="badge ${r.evaluationStatus === 'Pending Manual Check' ? 'b-yellow' : 'b-green'}">${app.esc(r.evaluationStatus || 'Evaluated')}</span></td>
+            <td style="display:flex;gap:4px;">
+              ${r.hasSubjective ? `<button class="btn btn-outline btn-sm" onclick="TeaExamMod.openSubjectiveCheckModal('${TeaExamMod.activeTestId}','${r.sid}')">Check</button>` : ""}
+              <button class="btn btn-primary btn-sm" onclick="TeaExamMod.printMarksheet('${TeaExamMod.activeTestId}','${r.sid}')">A4 Marksheet</button>
+            </td>
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi kisi student ne yeh exam submit nahi kiya hai.</td></tr>`}</tbody>
+        </table></div>
+      `;
+    }
+
+    el.innerHTML = `<div class="card">
+      <div class="card-header">
+        <div class="card-title">Online Exam Suite PRO (CBT, Live Monitor &amp; Copy Checking)</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn ${tab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="TeaExamMod.subTab='exams';TeacherApp.renderAll()">Exams</button>
+          <button class="btn ${tab === 'monitor' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="TeaExamMod.subTab='monitor';TeacherApp.renderAll()">Live Monitor</button>
+          <button class="btn ${tab === 'subjective' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="TeaExamMod.subTab='subjective';TeacherApp.renderAll()">Copy Check ${pendingSubjCount ? `(${pendingSubjCount})` : ''}</button>
+          <button class="btn ${tab === 'results' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="TeaExamMod.subTab='results';TeacherApp.renderAll()">Ranks &amp; Marksheets</button>
+          <button class="btn btn-success btn-sm" onclick="TeaExamMod.openCreateTestModal()">+ New Exam</button>
+        </div>
       </div>
-
-      ${ExamProMod.subView === "online" ? `
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Online Examination System (PRO)</div>
-            <button class="btn btn-primary btn-sm" onclick="ExamProMod.openCreateOnlineExamModal()">+ Create Online Exam</button>
-          </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Exam Title</th><th>Class & Batch</th><th>Mode & Timer</th><th>Qs</th><th>Status</th><th>Controls</th></tr></thead>
-            <tbody>${tests.map(t => {
-              const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
-              return `<tr>
-                <td><b>${app.esc(t.title)}</b></td><td>${app.esc(t.className || '')} (${app.esc(t.batch)})</td>
-                <td>${app.esc(t.mode || 'Live')} • ${t.durationMin}m (-${t.negativeMark})</td><td><b>${qCnt}</b></td>
-                <td><span class="badge b-green">${app.esc(t.status || 'Live')}</span></td>
-                <td>
-                  <button class="btn btn-primary btn-sm" onclick="ExamProMod.openAddExamQuestionModal('${t.id}')">+ Questions</button>
-                  <button class="btn btn-warning btn-sm" onclick="ExamProMod.openLiveMonitor('${t.id}')">Live Monitor</button>
-                </td>
-              </tr>`;
-            }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No online exams yet</td></tr>`}</tbody>
-          </table></div>
-        </div>
-      ` : ExamProMod.subView === "bank" ? `
-        <div class="card">
-          <div class="card-header"><div class="card-title">Reusable Subject-Wise Question Bank</div></div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Subject</th><th>Type</th><th>Difficulty</th><th>Question</th><th>Answer</th></tr></thead>
-            <tbody>${bank.slice(0, 30).map(q => `<tr>
-              <td><b>${app.esc(q.subject)}</b></td><td>${app.esc(q.type)}</td><td><span class="badge b-blue">${app.esc(q.diff)}</span></td>
-              <td style="white-space:normal;max-width:320px;">${app.esc(q.q)}</td><td><b>${app.esc(q.ans)}</b></td>
-            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">Questions added to exams automatically save here.</td></tr>`}</tbody>
-          </table></div>
-        </div>
-      ` : `
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Bihar Board Matric / Inter Question Paper Generator</div>
-            <button class="btn btn-primary btn-sm" onclick="ExamProMod.printBoardQuestionPaper()"><span class="material-icons-round">print</span> Print A4 Question Paper</button>
-          </div>
-          <div class="form-grid">
-            <div class="form-group"><label>Class & Stream</label><select id="bpClass"><option>Class 10th (Matric)</option><option>Class 12th – Arts</option><option>Class 12th – Science</option><option>Class 12th – Commerce</option></select></div>
-            <div class="form-group"><label>Subject</label><select id="bpSub">${app.getMySubjects().map(s => `<option>${app.esc(s)}</option>`).join("")}</select></div>
-            <div class="form-group"><label>Full Marks</label><input class="input" id="bpMarks" value="50" /></div>
-            <div class="form-group"><label>Duration</label><input class="input" id="bpDur" value="1 Hour 30 Min" /></div>
-            <div class="form-group full">
-              <label>Section-A (Objective) & Section-B (Subjective) Questions</label>
-              <div id="bpBody" contenteditable="true" style="min-height:180px;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:13.5px;line-height:1.7;"><b>खंड-अ (वस्तुनिष्ठ प्रश्न — 1 × 10 = 10 अंक)</b>
-1. भारतीय संविधान के प्रारूप समिति के अध्यक्ष कौन थे?
-(A) डॉ. राजेंद्र प्रसाद   (B) डॉ. भीमराव अंबेडकर   (C) पं. नेहरू   (D) सरदार पटेल
-
-<b>खंड-ब (लघु उत्तरीय प्रश्न — 2 × 5 = 10 अंक)</b>
-1. लोकतंत्र की दो प्रमुख विशेषताओं का वर्णन करें।</div>
-            </div>
-          </div>
-        </div>
-      `}
-    `;
+      ${bodyHtml}
+    </div>`;
   }
 });

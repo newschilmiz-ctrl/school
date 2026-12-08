@@ -122,9 +122,9 @@
       </div>
     </div>
   </footer>
+  <script src="/db-config.js"></script>
   <script>
-    fetch("https://coinapp-aba24-default-rtdb.firebaseio.com/edusaas_v1/settings.json")
-      .then(r => r.ok ? r.json() : null)
+    window.YouNexDB.fetchJson(`${window.YouNexDB.SAAS_ROOT}/settings`)
       .then(s => {
         if (!s) return;
         if (s.supportEmail) { const e = document.getElementById("legalEmail"); e.textContent = s.supportEmail; e.href = "mailto:" + s.supportEmail; }

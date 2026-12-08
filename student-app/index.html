@@ -155,13 +155,22 @@
             <label for="sLoginIdentity">Roll / Admission No. OR Registered Mobile *</label>
             <input class="yn-input" id="sLoginIdentity" placeholder="e.g., 1 or 98XXXXXXXX" autocomplete="username" onkeydown="if(event.key==='Enter')StudentApp.login()" />
           </div>
+          <div class="yn-field">
+            <label for="sLoginPin">Student Security PIN *</label>
+            <div class="yn-input-wrap">
+              <input type="password" class="yn-input has-toggle" id="sLoginPin" placeholder="Default: Mobile ke last 4 digits (ya Admin PIN)" autocomplete="current-password" onkeydown="if(event.key==='Enter')StudentApp.login()" />
+              <button type="button" class="yn-vis-btn" aria-label="Toggle PIN visibility" onclick="(function(b){var i=document.getElementById('sLoginPin');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
+                <span class="material-icons-round" style="font-size:19px;">visibility</span>
+              </button>
+            </div>
+          </div>
 
           <button type="button" class="yn-btn-cobalt" id="sSignInBtn" onclick="StudentApp.login()">
             <span class="material-icons-round">login</span> Login to My Classroom
           </button>
 
           <p class="yn-auth-note">
-            Tenant ID ya Roll Number bhool jane par apne Coaching Office / Admin se sampark karein.
+            First-time default PIN aapke registered mobile ke aakhiri 4 digits hain. Bhool jane par Coaching Office se PIN reset karwayein.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>
@@ -234,7 +243,8 @@
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
-  <!-- Core Engine -->
+  <!-- Centralized Database & Core Engine -->
+  <script src="/db-config.js"></script>
   <script src="student-core.js"></script>
 
   <!-- Feature Modules -->

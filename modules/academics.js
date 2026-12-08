@@ -151,6 +151,7 @@ window.AcadMod = {
             <option value="Inactive" ${t && t.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
           </select>
         </div>
+        <div class="form-group"><label>Faculty Login PIN (Blank = Mobile Last 4)</label><input class="input" id="tmPin" value="${EduSaaS.esc(t ? (t.loginPin || '') : '')}" placeholder="e.g., 2580 (optional)" maxlength="10" /></div>
         <div class="form-group full">
           <label>1. Select Courses (Kis Course me padhayenge)</label>
           <div class="chip-grid">
@@ -206,6 +207,7 @@ window.AcadMod = {
       id, name, mobile, email: document.getElementById("tmEmail").value.trim(),
       monthlySalary: Number(document.getElementById("tmSalary").value || 0),
       status: document.getElementById("tmStatus").value,
+      loginPin: (document.getElementById("tmPin")?.value || "").trim(),
       subjectsList, subjects: subjectsList.join(", "),
       assignedCourses, assignedBatches, batches: assignedBatches.join(", ")
     }).then(() => {

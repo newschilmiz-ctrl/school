@@ -319,6 +319,10 @@
       <div class="container">
         <div class="studio-hero-grid">
           <div class="studio-cutout-col">
+            <div class="studio-bg-stage" id="studioBackdropText" data-style="cinematic" aria-hidden="true">
+              <div class="studio-bg-halo"></div>
+              <div class="studio-bg-track" id="studioBackdropTrack"></div>
+            </div>
             <img
               id="studioFounderImg"
               src=""
@@ -945,9 +949,10 @@
     </div>
   </footer>
 
+  <script src="/db-config.js"></script>
   <script>
     (function () {
-      const DB_URL = "https://coinapp-aba24-default-rtdb.firebaseio.com/edusaas_v1";
+      const DB_URL = `${window.YouNexDB.DB_URL}/${window.YouNexDB.SAAS_ROOT}`;
 
       const FEATURE_CATALOG = [
         { key: "core_admissions",     label: "Auto Serial Roll No & Student Admissions", category: "Core Management", minTier: "Launch" },
@@ -1188,6 +1193,147 @@
         return null;
       }
 
+      const BACKDROP_DEFAULTS = {
+        enabled: true,
+        primaryText: "You Nex",
+        secondaryText: "Sumit Sharma",
+        subText: "Founder · EdTech Entrepreneur",
+        style: "cinematic",
+        speed: "normal"
+      };
+
+      let _backdropTimer = null;
+      let _backdropLeaveTimer = null;
+      let _backdropSig = "";
+
+      function splitBackdropLines(text) {
+        const clean = String(text || "").trim().replace(/\s+/g, " ");
+        if (!clean) return { lines: [], mode: "single" };
+        if (clean.length <= 9 || !clean.includes(" ")) {
+          return { lines: [clean], mode: clean.length > 13 ? "compact" : "single" };
+        }
+        const words = clean.split(" ");
+        if (words.length === 2) {
+          return { lines: [words[0], words[1]], mode: "stacked" };
+        }
+        const mid = Math.ceil(words.length / 2);
+        const l1 = words.slice(0, mid).join(" ");
+        const l2 = words.slice(mid).join(" ");
+        const maxLen = Math.max(l1.length, l2.length);
+        return { lines: [l1, l2], mode: maxLen > 12 ? "compact" : "stacked" };
+      }
+
+      function buildBackdropSlideEl(mainText, subText) {
+        const slide = document.createElement("div");
+        const { lines, mode } = splitBackdropLines(mainText);
+        slide.className = "studio-bg-slide" + (mode === "stacked" ? " is-stacked" : mode === "compact" ? " is-compact" : "");
+
+        const wrap = document.createElement("div");
+        wrap.className = "studio-bg-wordwrap";
+
+        let charIndex = 0;
+        lines.forEach(lineText => {
+          const lineEl = document.createElement("div");
+          lineEl.className = "studio-bg-line";
+          Array.from(lineText).forEach(ch => {
+            const span = document.createElement("span");
+            span.className = ch === " " ? "studio-bg-char is-space" : "studio-bg-char";
+            span.style.setProperty("--ci", String(charIndex++));
+            span.textContent = ch === " " ? "\u00A0" : ch;
+            lineEl.appendChild(span);
+          });
+          wrap.appendChild(lineEl);
+        });
+
+        slide.appendChild(wrap);
+
+        const cleanSub = String(subText || "").trim();
+        if (cleanSub) {
+          const rule = document.createElement("div");
+          rule.className = "studio-bg-rule";
+          slide.appendChild(rule);
+
+          const subEl = document.createElement("div");
+          subEl.className = "studio-bg-sub";
+          subEl.textContent = cleanSub;
+          slide.appendChild(subEl);
+        }
+
+        return slide;
+      }
+
+      function stopBackdropAnimation() {
+        if (_backdropTimer) { clearInterval(_backdropTimer); _backdropTimer = null; }
+        if (_backdropLeaveTimer) { clearTimeout(_backdropLeaveTimer); _backdropLeaveTimer = null; }
+      }
+
+      function renderFounderBackdrop(lead) {
+        const stage = document.getElementById("studioBackdropText");
+        const track = document.getElementById("studioBackdropTrack");
+        if (!stage || !track) return;
+
+        const raw = (lead && lead.backdropText && typeof lead.backdropText === "object") ? lead.backdropText : {};
+        const enabled = raw.enabled !== undefined ? Boolean(raw.enabled) : BACKDROP_DEFAULTS.enabled;
+        const primaryText = (raw.primaryText !== undefined ? String(raw.primaryText) : BACKDROP_DEFAULTS.primaryText).trim();
+        const secondaryText = (raw.secondaryText !== undefined ? String(raw.secondaryText) : BACKDROP_DEFAULTS.secondaryText).trim();
+        const subText = (raw.subText !== undefined ? String(raw.subText) : BACKDROP_DEFAULTS.subText).trim();
+        const style = ["cinematic", "cobalt", "outline"].includes(raw.style) ? raw.style : BACKDROP_DEFAULTS.style;
+        const speed = ["slow", "normal", "fast"].includes(raw.speed) ? raw.speed : BACKDROP_DEFAULTS.speed;
+
+        const slidesData = [];
+        if (primaryText) slidesData.push({ text: primaryText, sub: "" });
+        if (secondaryText) slidesData.push({ text: secondaryText, sub: subText });
+        else if (slidesData.length && subText) slidesData[0].sub = subText;
+
+        const sig = JSON.stringify({ enabled, slidesData, style, speed });
+        if (sig === _backdropSig) return;
+        _backdropSig = sig;
+
+        stopBackdropAnimation();
+
+        if (!enabled || !slidesData.length) {
+          stage.classList.add("is-hidden");
+          track.innerHTML = "";
+          return;
+        }
+
+        stage.classList.remove("is-hidden");
+        stage.setAttribute("data-style", style);
+        track.innerHTML = "";
+
+        const slideEls = slidesData.map(item => {
+          const el = buildBackdropSlideEl(item.text, item.sub);
+          track.appendChild(el);
+          return el;
+        });
+
+        let activeIdx = 0;
+        requestAnimationFrame(() => {
+          if (slideEls[0]) slideEls[0].classList.add("is-active");
+        });
+
+        const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (slideEls.length < 2 || reducedMotion) return;
+
+        const intervalMs = speed === "fast" ? 2600 : speed === "slow" ? 5000 : 3700;
+        _backdropTimer = setInterval(() => {
+          if (document.hidden) return;
+          const prevEl = slideEls[activeIdx];
+          const nextIdx = (activeIdx + 1) % slideEls.length;
+          const nextEl = slideEls[nextIdx];
+
+          prevEl.classList.remove("is-active");
+          prevEl.classList.add("is-leaving");
+
+          _backdropLeaveTimer = setTimeout(() => {
+            prevEl.classList.remove("is-leaving");
+            nextEl.classList.add("is-active");
+          }, 420);
+
+          activeIdx = nextIdx;
+        }, intervalMs);
+      }
+
       function renderLeadership() {
         const studioHero = document.getElementById("founderStudioHero");
         const studioImg = document.getElementById("studioFounderImg");
@@ -1226,6 +1372,8 @@
         }
 
         if (!items.length) {
+          stopBackdropAnimation();
+          _backdropSig = "";
           studioHero.style.display = "none";
           sec.style.display = "none";
           grid.innerHTML = "";
@@ -1253,6 +1401,7 @@
         document.body.classList.add("has-studio-hero");
         if (defaultHero) defaultHero.classList.add("hero-preview-only");
         if (previewBandHeader) previewBandHeader.style.display = "flex";
+        renderFounderBackdrop(lead);
 
         // Secondary Leader (Co-Founder when BOTH are uploaded) renders in matching seamless Studio Cutout Band
         if (items.length > 1) {

@@ -518,6 +518,46 @@
     .upload-row { display: flex; align-items: center; gap: 10px; }
     .upload-preview { width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; display: none; }
 
+    /* Tactile Toggle Switch & Backdrop Live Preview */
+    .sa-switch { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+    .sa-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .sa-switch-track {
+      width: 44px; height: 24px; border-radius: 999px; background: #cbd5e1; position: relative;
+      transition: background 0.18s ease; flex-shrink: 0; border: 1px solid rgba(15,23,42,0.08);
+    }
+    .sa-switch-track::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,0.22);
+      transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .sa-switch input:checked + .sa-switch-track { background: var(--primary); }
+    .sa-switch input:checked + .sa-switch-track::after { transform: translateX(20px); }
+    .sa-switch input:focus-visible + .sa-switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    .backdrop-preview-stage {
+      position: relative; height: 118px; border-radius: 10px; overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(135deg, #f3f4f7 0%, #e7ebf2 100%);
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      padding: 12px;
+    }
+    .backdrop-preview-text {
+      position: relative; z-index: 1; font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800; font-size: 32px; line-height: 1; letter-spacing: -0.04em;
+      color: rgba(29, 40, 58, 0.34); transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .backdrop-preview-text.style-cobalt { color: rgba(29, 78, 216, 0.48); }
+    .backdrop-preview-text.style-outline { color: transparent; -webkit-text-stroke: 1.5px rgba(29, 40, 58, 0.42); }
+    .backdrop-preview-sub {
+      font-family: 'Plus Jakarta Sans', sans-serif; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.14em; color: rgba(29, 40, 58, 0.58); margin-top: 6px;
+    }
+    .backdrop-preview-cutout {
+      position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+      height: 104px; width: auto; object-fit: contain; z-index: 2; pointer-events: none;
+      filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16));
+    }
+
     /* Ticket Chat Thread */
     .chat-box { max-height: 240px; overflow-y: auto; background: #f6f7f9; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
     .chat-msg { padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12.5px; background: #fff; border: 1px solid var(--border); }
@@ -1218,6 +1258,79 @@
                 </div>
               </div>
             </div>
+
+            <!-- Founder Back Animated Text Control (Behind PNG) -->
+            <div style="margin-top:16px;border:1px solid var(--border);border-radius:10px;padding:16px;background:#ffffff;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+                <div>
+                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px;">
+                    <span class="material-icons-round" style="font-size:18px;color:var(--primary);">animation</span>
+                    Founder Back Animated Text (Behind Transparent PNG)
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">Founder photo ke peeche <b>Text 1 → Text 2</b> smooth kinetic animation chalega. Yahan se kabhi bhi ON/OFF ya text edit karein.</div>
+                </div>
+                <label class="sa-switch" title="Turn Founder Back Animated Text ON or OFF">
+                  <input type="checkbox" id="setBackdropEnabled" checked onchange="toggleBackdropTextQuick(this.checked)" />
+                  <span class="sa-switch-track"></span>
+                  <span class="badge b-active" id="backdropStatusBadge">ON · Live</span>
+                </label>
+              </div>
+
+              <div class="grid-2" style="margin-bottom:0;align-items:start;">
+                <div>
+                  <div class="form-group">
+                    <label>1st Animated Text (Brand / First Slide)</label>
+                    <input class="input" id="setBackdropText1" value="You Nex" placeholder="e.g., You Nex" oninput="refreshBackdropPreview()" />
+                  </div>
+                  <div class="form-group">
+                    <label>2nd Animated Text (Founder Professional Text — After 1st)</label>
+                    <input class="input" id="setBackdropText2" value="Sumit Sharma" placeholder="e.g., Sumit Sharma" oninput="refreshBackdropPreview()" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Professional Subtext / Tagline (Optional, under 2nd Text)</label>
+                    <input class="input" id="setBackdropSubtext" value="Founder · EdTech Entrepreneur" placeholder="e.g., Founder · EdTech Entrepreneur" oninput="refreshBackdropPreview()" />
+                  </div>
+                </div>
+
+                <div>
+                  <div class="grid-2" style="margin-bottom:12px;gap:10px;">
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label>Typography Style</label>
+                      <select class="input" id="setBackdropStyle" onchange="refreshBackdropPreview()">
+                        <option value="cinematic">Cinematic Ink Depth</option>
+                        <option value="cobalt">Royal Cobalt Studio</option>
+                        <option value="outline">Editorial Outline</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label>Animation Speed</label>
+                      <select class="input" id="setBackdropSpeed" onchange="refreshBackdropPreview()">
+                        <option value="normal">Normal (3.7s)</option>
+                        <option value="slow">Slow &amp; Calm (5.0s)</option>
+                        <option value="fast">Dynamic Fast (2.6s)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+                    <span>Live Back-Layer Preview</span>
+                    <span id="backdropPreviewSlideLabel" style="color:var(--primary);">Slide 1 of 2</span>
+                  </div>
+                  <div class="backdrop-preview-stage" id="backdropPreviewStage">
+                    <div id="backdropPreviewContent">
+                      <div class="backdrop-preview-text" id="backdropPreviewMain">You Nex</div>
+                      <div class="backdrop-preview-sub" id="backdropPreviewSub" style="display:none;"></div>
+                    </div>
+                    <img id="backdropPreviewImg" class="backdrop-preview-cutout" alt="" style="display:none;" />
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="saveLeadershipSettings()">
+                      <span class="material-icons-round">save</span> Save Back Text &amp; Leadership
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1534,27 +1647,14 @@
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
+  <script src="/db-config.js"></script>
   <script>
     /* =========================================================================
-       1. FIREBASE & CLOUDINARY CONFIGURATION
+       1. CENTRALIZED DATABASE & MEDIA CONNECTION (/db-config.js)
        ========================================================================= */
-    const firebaseConfig = {
-      apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
-      authDomain: "coinapp-aba24.firebaseapp.com",
-      databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
-      projectId: "coinapp-aba24",
-      storageBucket: "coinapp-aba24.firebasestorage.app",
-      messagingSenderId: "888352378463",
-      appId: "1:888352378463:web:5370580834c4f9023555ea"
-    };
-
-    const CLOUDINARY_CLOUD = "dckmi2k1j";
-    const CLOUDINARY_PRESET = "rs arts";
-    const DB_ROOT = "edusaas_v1";
-
-    firebase.initializeApp(firebaseConfig);
-    const auth = firebase.auth();
-    const db = firebase.database();
+    const DB_ROOT = window.YouNexDB.SAAS_ROOT;
+    const auth = window.YouNexDB.getAuth();
+    const db = window.YouNexDB.getDB();
 
     let currentAdmin = { email: "owner@edusaas.in", role: "Owner" };
     let planCycleFilter = "ALL";
@@ -1677,18 +1777,11 @@
     }
 
     async function uploadToCloudinary(file) {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("upload_preset", CLOUDINARY_PRESET);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/auto/upload`, {
-        method: "POST",
-        body: fd
+      return await window.YouNexDB.uploadFile(file, {
+        compress: file.type !== "image/png",
+        preserveTransparency: true,
+        imagesOnly: false
       });
-      const data = await res.json();
-      if (!res.ok || !data.secure_url) {
-        throw new Error(data.error ? data.error.message : "Cloudinary upload failed");
-      }
-      return data.secure_url;
     }
 
     function logAudit(action, details) {
@@ -3283,6 +3376,32 @@
         cfRem.style.display = "none";
       }
 
+      // Founder Back Animated Text settings
+      const bt = lead.backdropText || {};
+      const btEnabled = bt.enabled !== undefined ? Boolean(bt.enabled) : true;
+      const elBtEn = document.getElementById("setBackdropEnabled");
+      if (elBtEn) elBtEn.checked = btEnabled;
+      const elBt1 = document.getElementById("setBackdropText1");
+      if (elBt1) elBt1.value = bt.primaryText !== undefined ? bt.primaryText : "You Nex";
+      const elBt2 = document.getElementById("setBackdropText2");
+      if (elBt2) elBt2.value = bt.secondaryText !== undefined ? bt.secondaryText : "Sumit Sharma";
+      const elBtSub = document.getElementById("setBackdropSubtext");
+      if (elBtSub) elBtSub.value = bt.subText !== undefined ? bt.subText : "Founder · EdTech Entrepreneur";
+      const elBtStyle = document.getElementById("setBackdropStyle");
+      if (elBtStyle) elBtStyle.value = ["cinematic", "cobalt", "outline"].includes(bt.style) ? bt.style : "cinematic";
+      const elBtSpeed = document.getElementById("setBackdropSpeed");
+      if (elBtSpeed) elBtSpeed.value = ["slow", "normal", "fast"].includes(bt.speed) ? bt.speed : "normal";
+      const prevCutout = document.getElementById("backdropPreviewImg");
+      if (prevCutout) {
+        if (f.photoUrl) {
+          prevCutout.src = f.photoUrl;
+          prevCutout.style.display = "block";
+        } else {
+          prevCutout.style.display = "none";
+        }
+      }
+      refreshBackdropPreview();
+
       const roles = Object.values(state.adminRoles);
       document.getElementById("adminRolesBody").innerHTML = roles.map(r => `
         <tr>
@@ -3292,6 +3411,92 @@
           <td><button class="btn btn-danger btn-sm" onclick="deleteAdminRole('${r.id}')">Remove</button></td>
         </tr>
       `).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Owner account active (Add team members when scaling)</td></tr>`;
+    }
+
+    let _saBackdropPrevTimer = null;
+    let _saBackdropPrevIdx = 0;
+
+    function getBackdropFormPayload() {
+      return {
+        enabled: Boolean(document.getElementById("setBackdropEnabled")?.checked),
+        primaryText: (document.getElementById("setBackdropText1")?.value || "").trim(),
+        secondaryText: (document.getElementById("setBackdropText2")?.value || "").trim(),
+        subText: (document.getElementById("setBackdropSubtext")?.value || "").trim(),
+        style: document.getElementById("setBackdropStyle")?.value || "cinematic",
+        speed: document.getElementById("setBackdropSpeed")?.value || "normal"
+      };
+    }
+
+    function refreshBackdropPreview() {
+      const cfg = getBackdropFormPayload();
+      const badge = document.getElementById("backdropStatusBadge");
+      const mainEl = document.getElementById("backdropPreviewMain");
+      const subEl = document.getElementById("backdropPreviewSub");
+      const lblEl = document.getElementById("backdropPreviewSlideLabel");
+      if (badge) {
+        badge.className = cfg.enabled ? "badge b-active" : "badge b-pending";
+        badge.textContent = cfg.enabled ? "ON · Live" : "OFF · Hidden";
+      }
+      if (_saBackdropPrevTimer) { clearInterval(_saBackdropPrevTimer); _saBackdropPrevTimer = null; }
+      if (!mainEl || !subEl) return;
+
+      if (!cfg.enabled) {
+        mainEl.className = "backdrop-preview-text";
+        mainEl.style.fontSize = "14px";
+        mainEl.style.opacity = "0.6";
+        mainEl.textContent = "Animation is OFF (Hidden on Homepage)";
+        subEl.style.display = "none";
+        if (lblEl) lblEl.textContent = "Disabled";
+        return;
+      }
+
+      const slides = [];
+      if (cfg.primaryText) slides.push({ text: cfg.primaryText, sub: "" });
+      if (cfg.secondaryText) slides.push({ text: cfg.secondaryText, sub: cfg.subText });
+      if (!slides.length) slides.push({ text: "You Nex", sub: "" });
+
+      const paintSlide = (idx) => {
+        const s = slides[idx % slides.length];
+        mainEl.style.opacity = "0";
+        mainEl.style.transform = "translateY(8px)";
+        setTimeout(() => {
+          mainEl.className = "backdrop-preview-text" + (cfg.style === "cobalt" ? " style-cobalt" : cfg.style === "outline" ? " style-outline" : "");
+          mainEl.style.fontSize = s.text.length > 10 ? "24px" : "32px";
+          mainEl.textContent = s.text;
+          mainEl.style.opacity = "1";
+          mainEl.style.transform = "translateY(0)";
+          if (s.sub) {
+            subEl.textContent = s.sub;
+            subEl.style.display = "block";
+          } else {
+            subEl.style.display = "none";
+          }
+          if (lblEl) lblEl.textContent = `Slide ${(idx % slides.length) + 1} of ${slides.length}`;
+        }, 160);
+      };
+
+      _saBackdropPrevIdx = 0;
+      paintSlide(0);
+      if (slides.length > 1) {
+        const ms = cfg.speed === "fast" ? 2000 : cfg.speed === "slow" ? 3600 : 2700;
+        _saBackdropPrevTimer = setInterval(() => {
+          _saBackdropPrevIdx = (_saBackdropPrevIdx + 1) % slides.length;
+          paintSlide(_saBackdropPrevIdx);
+        }, ms);
+      }
+    }
+
+    async function toggleBackdropTextQuick(isEnabled) {
+      refreshBackdropPreview();
+      try {
+        const payload = getBackdropFormPayload();
+        payload.enabled = Boolean(isEnabled);
+        await db.ref(`${DB_ROOT}/settings/leadership/backdropText`).set(payload);
+        logAudit("LEADERSHIP_UPDATED", `Founder back animated text turned ${isEnabled ? "ON" : "OFF"}`);
+        showToast(isEnabled ? "Founder back animation ON (Live on Homepage)!" : "Founder back animation OFF (Hidden on Homepage).");
+      } catch (e) {
+        showToast("Toggle update failed: " + e.message);
+      }
     }
 
     async function uploadLeaderPhoto(key, input) {
@@ -3338,11 +3543,12 @@
           role: document.getElementById("setCoFounderRole").value.trim() || "Co-Founder",
           bio: document.getElementById("setCoFounderBio").value.trim(),
           photoUrl: (cur.coFounder && cur.coFounder.photoUrl) || ""
-        }
+        },
+        backdropText: getBackdropFormPayload()
       };
       db.ref(`${DB_ROOT}/settings/leadership`).set(payload).then(() => {
-        logAudit("LEADERSHIP_UPDATED", "Saved Founder & Co-Founder homepage details");
-        showToast("Leadership details saved!");
+        logAudit("LEADERSHIP_UPDATED", "Saved Founder, Co-Founder & Back Animated Text details");
+        showToast("Leadership & Back Animated Text saved!");
       });
     }
 

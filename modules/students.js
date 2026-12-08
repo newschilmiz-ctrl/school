@@ -62,6 +62,7 @@ window.StudentsMod = {
             <option value="Disabled" ${s && s.appAccess === 'Disabled' ? 'selected' : ''}>Disabled (Locked)</option>
           </select>
         </div>
+        <div class="form-group"><label>App Security PIN (Blank = Mobile Last 4)</label><input class="input" id="smPin" value="${EduSaaS.esc(s ? (s.loginPin || '') : '')}" placeholder="e.g., 4321 (optional)" maxlength="10" /></div>
         ${branches.length ? `<div class="form-group"><label>Branch</label><select id="smBranch"><option value="Main Branch">Main Branch</option>${branches.map(br => `<option value="${EduSaaS.esc(br.name)}" ${s && s.branch === br.name ? 'selected' : ''}>${EduSaaS.esc(br.name)}</option>`).join("")}</select></div>` : `<input type="hidden" id="smBranch" value="${EduSaaS.esc(s ? (s.branch || 'Main Branch') : 'Main Branch')}" />`}
         <div class="form-group full"><label>Passport Photo (~35KB) ${s && s.photoUrl ? '(Leave blank to keep existing)' : ''}</label><input type="file" id="smPhoto" accept="image/*" class="input" /></div>
       </div>
@@ -113,6 +114,7 @@ window.StudentsMod = {
       paidFee: existingStu ? Number(existingStu.paidFee || 0) : 0,
       status: existingStu?.status || "Active",
       appAccess: document.getElementById("smAppAccess").value,
+      loginPin: (document.getElementById("smPin")?.value || "").trim(),
       photoUrl
     });
 

@@ -1,25 +1,15 @@
 /* =========================================================================
    EDUSAAS / YOU NEX MODULAR CORE ENGINE (core.js)
+   Connected via centralized /db-config.js (window.YouNexDB)
    ========================================================================= */
-const firebaseConfig = {
-  apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
-  authDomain: "coinapp-aba24.firebaseapp.com",
-  databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
-  projectId: "coinapp-aba24",
-  storageBucket: "coinapp-aba24.firebasestorage.app",
-  messagingSenderId: "888352378463",
-  appId: "1:888352378463:web:5370580834c4f9023555ea"
-};
-
-firebase.initializeApp(firebaseConfig);
-const _db = firebase.database();
+const _db = window.YouNexDB.getDB();
 
 window.EduSaaS = {
   db: _db,
-  SAAS_ROOT: "edusaas_v1",
-  TENANT_ROOT: "edusaas_tenants",
-  CLOUDINARY_CLOUD: "dckmi2k1j",
-  CLOUDINARY_PRESET: "rs arts",
+  SAAS_ROOT: window.YouNexDB.SAAS_ROOT,
+  TENANT_ROOT: window.YouNexDB.TENANT_ROOT,
+  CLOUDINARY_CLOUD: window.YouNexDB.CLOUDINARY_CLOUD,
+  CLOUDINARY_PRESET: window.YouNexDB.CLOUDINARY_PRESET,
 
   session: { tenantId: "", role: "Owner Admin", identity: "", staffName: "" },
   tenantMeta: { id: "TEN-1001", name: "ABC Coaching", planId: "plan_launch", planName: "Launch Yearly", status: "Active", expiry: "2027-12-01" },
@@ -28,7 +18,8 @@ window.EduSaaS = {
   data: {
     students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
     attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
-    exams: {}, mcqTests: {}, results: {}, notices: {}, notifications: {}, materials: {},
+    exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
+    notices: {}, notifications: {}, materials: {},
     homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {}
   },
 
@@ -37,10 +28,10 @@ window.EduSaaS = {
   activeTab: "dashboard",
 
   ROLE_ACCESS: {
-    "Owner Admin": null, // Full access to all modules
+    "Owner Admin": null,
     "Branch Manager": [
       "dashboard", "enquiries", "courses", "batches", "teachers", "students",
-      "timetable", "attendance", "fees", "fullexam", "omrexam", "mcq",
+      "timetable", "attendance", "fees", "fullexam", "mcq",
       "contentops", "printstudio", "expenses", "adminops"
     ],
     "Accountant": [
@@ -48,7 +39,7 @@ window.EduSaaS = {
     ],
     "Teacher": [
       "dashboard", "courses", "batches", "students", "timetable",
-      "attendance", "fullexam", "omrexam", "mcq", "contentops"
+      "attendance", "fullexam", "mcq", "contentops"
     ]
   },
 
@@ -224,14 +215,7 @@ window.EduSaaS = {
   },
 
   async uploadImage(file, compress = true) {
-    const finalFile = compress ? await this.compressImage(file) : file;
-    const fd = new FormData();
-    fd.append("file", finalFile);
-    fd.append("upload_preset", this.CLOUDINARY_PRESET);
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD}/auto/upload`, { method: "POST", body: fd });
-    const data = await res.json();
-    if (!res.ok || !data.secure_url) throw new Error(data.error ? data.error.message : "Upload failed");
-    return data.secure_url;
+    return await window.YouNexDB.uploadFile(file, { compress, maxDim: 900, targetKB: 60 });
   },
 
   log(action, details) {
@@ -262,8 +246,8 @@ window.EduSaaS = {
     const errEl = document.getElementById("authError");
     errEl.style.display = "none";
 
-    if (!tid || !ident) {
-      errEl.textContent = "Tenant ID aur Mobile/Email zaroori hain.";
+    if (!tid || !ident || !pinInput) {
+      errEl.textContent = "Tenant ID, Mobile/Email aur Security PIN teeno zaroori hain.";
       errEl.style.display = "block";
       return;
     }
@@ -289,8 +273,11 @@ window.EduSaaS = {
     if (isOwnerMatch) {
       const settingsSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings`).once("value");
       const tSettings = settingsSnap.val() || {};
-      if (tSettings.ownerPin && pinInput !== String(tSettings.ownerPin).trim()) {
-        errEl.textContent = "Owner Security PIN galat hai. Sahi PIN dalein.";
+      const pinCheck = window.YouNexDB.verifyPin(pinInput, tSettings.ownerPin, c.mobile);
+      if (!pinCheck.ok) {
+        errEl.textContent = pinCheck.isCustom
+          ? "Owner Security PIN galat hai. Sahi PIN dalein."
+          : "Owner Security PIN galat hai. Default PIN aapke registered mobile ke last 4 digits hain (Settings me custom PIN set karein).";
         errEl.style.display = "block";
         return;
       }
@@ -310,8 +297,11 @@ window.EduSaaS = {
         errEl.style.display = "block";
         return;
       }
-      if (matchedStaff.pin && pinInput !== String(matchedStaff.pin).trim()) {
-        errEl.textContent = "Staff PIN galat hai. Admin dwara diya gaya PIN dalein.";
+      const pinCheck = window.YouNexDB.verifyPin(pinInput, matchedStaff.pin, matchedStaff.mobile);
+      if (!pinCheck.ok) {
+        errEl.textContent = pinCheck.isCustom
+          ? "Staff PIN galat hai. Admin dwara diya gaya PIN dalein."
+          : "Staff PIN galat hai. Default PIN staff ke registered mobile ke last 4 digits hain.";
         errEl.style.display = "block";
         return;
       }
@@ -378,7 +368,8 @@ window.EduSaaS = {
       this.data = {
         students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
         attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
-        exams: {}, mcqTests: {}, results: {}, notices: {}, notifications: {}, materials: {},
+        exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
+        notices: {}, notifications: {}, materials: {},
         homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {},
         ...incoming
       };

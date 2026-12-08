@@ -1,0 +1,254 @@
+/* =========================================================================
+   YOU NEX CENTRALIZED DATABASE & CONNECTION LAYER (db-config.js)
+   Single source of truth for Firebase RTDB, Auth, Media Uploads & Security
+   Every portal (Landing, Admin ERP, Teacher App, Student App, Super Admin,
+   Admission Form, Legal Pages) connects through window.YouNexDB.
+   ========================================================================= */
+(function (global) {
+  "use strict";
+
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
+    authDomain: "coinapp-aba24.firebaseapp.com",
+    databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
+    projectId: "coinapp-aba24",
+    storageBucket: "coinapp-aba24.firebasestorage.app",
+    messagingSenderId: "888352378463",
+    appId: "1:888352378463:web:5370580834c4f9023555ea"
+  };
+
+  const DB_URL = FIREBASE_CONFIG.databaseURL;
+  const SAAS_ROOT = "edusaas_v1";
+  const TENANT_ROOT = "edusaas_tenants";
+
+  const MEDIA_CONFIG = {
+    cloudName: "dckmi2k1j",
+    uploadPreset: "rs arts",
+    maxImageMB: 6,
+    maxDocMB: 12,
+    allowedImageTypes: ["image/jpeg", "image/png", "image/webp", "image/gif"],
+    allowedDocTypes: [
+      "image/jpeg", "image/png", "image/webp", "image/gif",
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ]
+  };
+
+  let _app = null;
+  let _db = null;
+  let _auth = null;
+
+  function ensureApp() {
+    if (_app) return _app;
+    if (typeof global.firebase === "undefined") return null;
+    _app = global.firebase.apps && global.firebase.apps.length
+      ? global.firebase.app()
+      : global.firebase.initializeApp(FIREBASE_CONFIG);
+    return _app;
+  }
+
+  function getDB() {
+    if (_db) return _db;
+    const app = ensureApp();
+    if (!app || typeof global.firebase.database !== "function") return null;
+    _db = global.firebase.database();
+    return _db;
+  }
+
+  function getAuth() {
+    if (_auth) return _auth;
+    const app = ensureApp();
+    if (!app || typeof global.firebase.auth !== "function") return null;
+    _auth = global.firebase.auth();
+    return _auth;
+  }
+
+  function ref(path) {
+    const db = getDB();
+    if (!db) throw new Error("Firebase Database SDK is not loaded.");
+    return db.ref(path);
+  }
+
+  function saasRef(subpath) {
+    return ref(subpath ? `${SAAS_ROOT}/${subpath}` : SAAS_ROOT);
+  }
+
+  function tenantRef(tenantId, subpath) {
+    const cleanTid = String(tenantId || "").trim().toUpperCase();
+    return ref(subpath ? `${TENANT_ROOT}/${cleanTid}/${subpath}` : `${TENANT_ROOT}/${cleanTid}`);
+  }
+
+  async function fetchJson(path) {
+    const cleanPath = String(path || "").replace(/^\/+/, "").replace(/\.json$/, "");
+    const res = await fetch(`${DB_URL}/${cleanPath}.json`);
+    if (!res.ok) throw new Error(`Database request failed (HTTP ${res.status})`);
+    return await res.json();
+  }
+
+  function compressImage(file, maxDim = 900, targetKB = 60, preserveTransparency = false) {
+    return new Promise(resolve => {
+      if (!file || !file.type || !file.type.startsWith("image/")) return resolve(file);
+      if (preserveTransparency && file.type === "image/png") return resolve(file);
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          c.getContext("2d").drawImage(img, 0, 0, w, h);
+          let q = 0.80;
+          const step = () => {
+            c.toBlob(blob => {
+              if (!blob) return resolve(file);
+              if (blob.size / 1024 > targetKB && q > 0.35) {
+                q -= 0.12;
+                step();
+              } else {
+                const outName = (file.name || "upload.jpg").replace(/\.\w+$/, ".jpg");
+                resolve(new File([blob], outName, { type: "image/jpeg" }));
+              }
+            }, "image/jpeg", q);
+          };
+          step();
+        };
+        img.onerror = () => resolve(file);
+        img.src = e.target.result;
+      };
+      reader.onerror = () => resolve(file);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadFile(file, opts = {}) {
+    if (!file) throw new Error("No file selected");
+    const isImage = file.type && file.type.startsWith("image/");
+    const maxMB = isImage ? MEDIA_CONFIG.maxImageMB : MEDIA_CONFIG.maxDocMB;
+    if (file.size > maxMB * 1024 * 1024) {
+      throw new Error(`File size ${maxMB}MB se zyada hai. Chhoti file chunein.`);
+    }
+    const allowed = opts.imagesOnly ? MEDIA_CONFIG.allowedImageTypes : MEDIA_CONFIG.allowedDocTypes;
+    if (file.type && allowed.length && !allowed.includes(file.type)) {
+      throw new Error("Unsupported file format. Sirf JPG, PNG, WEBP, ya PDF upload karein.");
+    }
+
+    const shouldCompress = opts.compress !== false && isImage;
+    const finalFile = shouldCompress
+      ? await compressImage(file, opts.maxDim || 900, opts.targetKB || 60, Boolean(opts.preserveTransparency))
+      : file;
+
+    const fd = new FormData();
+    fd.append("file", finalFile);
+    fd.append("upload_preset", MEDIA_CONFIG.uploadPreset);
+    const endpoint = isImage ? "image/upload" : "auto/upload";
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${MEDIA_CONFIG.cloudName}/${endpoint}`, {
+      method: "POST",
+      body: fd
+    });
+    const data = await res.json();
+    if (!res.ok || !data.secure_url) {
+      throw new Error(data.error ? data.error.message : "Upload failed");
+    }
+    return data.secure_url;
+  }
+
+  /* --- UNIFIED PIN SECURITY ENGINE ---
+     Ensures every portal (Admin, Teacher, Student) enforces a Security PIN.
+     If a custom PIN is saved on the profile, it is required.
+     Otherwise, the last 4 digits of the registered mobile number (or fallback Roll No)
+     serve as the default PIN so existing users are protected immediately without lockouts. */
+  function deriveDefaultPin(mobile, fallback = "") {
+    const digits = String(mobile || "").replace(/\D/g, "");
+    if (digits.length >= 4) return digits.slice(-4);
+    const fb = String(fallback || "").trim();
+    return fb ? fb.slice(-4) : "";
+  }
+
+  function verifyPin(inputPin, customPin, mobile = "", fallback = "") {
+    const entered = String(inputPin ?? "").trim();
+    const custom = String(customPin ?? "").trim();
+    if (custom) {
+      return { ok: entered === custom, isCustom: true };
+    }
+    const defPin = deriveDefaultPin(mobile, fallback);
+    if (!defPin) {
+      return { ok: entered.length >= 4, isCustom: false };
+    }
+    return { ok: entered === defPin, isCustom: false };
+  }
+
+  /* Safe external link opener (avoids blocked window.open popups in iframes/WebViews) */
+  function safeOpenExternal(url) {
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 100);
+  }
+
+  /* Strips answer keys & explanations from active online CBT tests before submission */
+  function sanitizeQuestionsForAttempt(questions) {
+    const list = Array.isArray(questions) ? questions : Object.values(questions || {});
+    return list.map((q, idx) => ({
+      _idx: idx,
+      type: q.type || "mcq",
+      q: q.q || "",
+      A: q.A || "",
+      B: q.B || "",
+      C: q.C || "",
+      D: q.D || "",
+      marks: Number(q.marks || 1)
+    }));
+  }
+
+  /* Deterministic seeded shuffle so each student gets a consistent shuffled order */
+  function seededShuffle(arr, seedStr) {
+    const out = arr.slice();
+    let h = 2166136261;
+    const s = String(seedStr || "younex");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    for (let i = out.length - 1; i > 0; i--) {
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      const j = (h >>> 0) % (i + 1);
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
+
+  global.YouNexDB = {
+    firebaseConfig: FIREBASE_CONFIG,
+    DB_URL,
+    SAAS_ROOT,
+    TENANT_ROOT,
+    CLOUDINARY_CLOUD: MEDIA_CONFIG.cloudName,
+    CLOUDINARY_PRESET: MEDIA_CONFIG.uploadPreset,
+    init: ensureApp,
+    getDB,
+    getAuth,
+    ref,
+    saasRef,
+    tenantRef,
+    fetchJson,
+    compressImage,
+    uploadFile,
+    deriveDefaultPin,
+    verifyPin,
+    safeOpenExternal,
+    sanitizeQuestionsForAttempt,
+    seededShuffle
+  };
+})(window);

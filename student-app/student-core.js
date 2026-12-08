@@ -1,28 +1,17 @@
 /* =========================================================================
    STUDENT APP MODULAR CORE ENGINE (student-core.js)
+   Connected via centralized /db-config.js (window.YouNexDB)
+   Scoped Listeners + Mandatory PIN Verification + Answer Key Sanitization
    ========================================================================= */
-const firebaseConfig = {
-  apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
-  authDomain: "coinapp-aba24.firebaseapp.com",
-  databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
-  projectId: "coinapp-aba24",
-  storageBucket: "coinapp-aba24.firebasestorage.app",
-  messagingSenderId: "888352378463",
-  appId: "1:888352378463:web:5370580834c4f9023555ea"
-};
-
-if (!firebase.apps.length) {
-  firebase.initializeApp(firebaseConfig);
-}
-const _db = firebase.database();
+const _db = window.YouNexDB.getDB();
 
 window.StudentApp = {
   db: _db,
-  DB_URL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
-  SAAS_ROOT: "edusaas_v1",
-  TENANT_ROOT: "edusaas_tenants",
-  CLOUDINARY_CLOUD: "dckmi2k1j",
-  CLOUDINARY_PRESET: "rs arts",
+  DB_URL: window.YouNexDB.DB_URL,
+  SAAS_ROOT: window.YouNexDB.SAAS_ROOT,
+  TENANT_ROOT: window.YouNexDB.TENANT_ROOT,
+  CLOUDINARY_CLOUD: window.YouNexDB.CLOUDINARY_CLOUD,
+  CLOUDINARY_PRESET: window.YouNexDB.CLOUDINARY_PRESET,
 
   session: { tenantId: "", studentId: "" },
   tenantMeta: { id: "TEN-7060", name: "Coaching Institute", city: "", mobile: "", status: "Active", logoUrl: "" },
@@ -33,15 +22,16 @@ window.StudentApp = {
     totalFee: 3500, paidFee: 3500, status: "Active", appAccess: "Enabled", photoUrl: ""
   },
   data: {
-    students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
+    courses: {}, batches: {}, timetable: {},
     attendance: {}, attendanceRequests: {}, materials: {}, homework: {},
-    homeworkSubmissions: {}, questionBanks: {}, exams: {}, mcqTests: {},
+    homeworkSubmissions: {}, exams: {}, fullExams: {}, mcqTests: {},
     examAttempts: {}, examMonitoring: {}, results: {}, doubts: {},
     liveClasses: {}, notifications: {}, feePayments: {},
     learningProgress: {}, bookmarks: {}, wrongQuestions: {}, studyPlans: {}
   },
 
   _modules: [],
+  _listeners: [],
   activeTab: "home",
   lang: localStorage.getItem("edusaas_stu_lang") || "hi",
 
@@ -77,11 +67,11 @@ window.StudentApp = {
   },
 
   getMyDueFee() {
-    return Math.max(0, Number(this.me.totalFee || 0) - Number(this.me.paidFee || 0));
+    const net = Math.max(0, Number(this.me.totalFee || 0) - Number(this.me.discount || 0));
+    return Math.max(0, net - Number(this.me.paidFee || 0));
   },
 
   isFeeLocked() {
-    // Locks paid notes/tests if Super Admin enabled fee_defaulter_lock and student has unpaid due
     return this.hasInstituteFeature("fee_defaulter_lock") && this.getMyDueFee() > 0;
   },
 
@@ -152,45 +142,11 @@ window.StudentApp = {
   },
 
   compressImage(file, maxDim = 850, targetKB = 55) {
-    return new Promise(resolve => {
-      if (!file || !file.type.startsWith("image/")) return resolve(file);
-      const r = new FileReader();
-      r.onload = e => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-            else { w = Math.round((w * maxDim) / h); h = maxDim; }
-          }
-          const c = document.createElement("canvas");
-          c.width = w; c.height = h;
-          c.getContext("2d").drawImage(img, 0, 0, w, h);
-          let q = 0.78;
-          const step = () => {
-            c.toBlob(blob => {
-              if (!blob) return resolve(file);
-              if (blob.size / 1024 > targetKB && q > 0.35) { q -= 0.12; step(); }
-              else resolve(new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }));
-            }, "image/jpeg", q);
-          };
-          step();
-        };
-        img.src = e.target.result;
-      };
-      r.readAsDataURL(file);
-    });
+    return window.YouNexDB.compressImage(file, maxDim, targetKB);
   },
 
   async uploadFile(file, compress = true) {
-    const finalFile = compress && file.type.startsWith("image/") ? await this.compressImage(file) : file;
-    const fd = new FormData();
-    fd.append("file", finalFile);
-    fd.append("upload_preset", this.CLOUDINARY_PRESET);
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD}/auto/upload`, { method: "POST", body: fd });
-    const data = await res.json();
-    if (!res.ok || !data.secure_url) throw new Error(data.error ? data.error.message : "Upload failed");
-    return data.secure_url;
+    return await window.YouNexDB.uploadFile(file, { compress, maxDim: 850, targetKB: 55 });
   },
 
   showAuthMsg(msg, isError = true) {
@@ -204,28 +160,30 @@ window.StudentApp = {
   },
 
   async fetchJson(path) {
-    const res = await fetch(`${this.DB_URL}/${path}.json`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    return await window.YouNexDB.fetchJson(path);
   },
 
-  /* --- STUDENT AUTHENTICATION --- */
+  /* --- STUDENT AUTHENTICATION (MANDATORY PIN VERIFICATION) --- */
   async login() {
-    const tid = document.getElementById("sLoginTenant").value.trim().toUpperCase();
-    const ident = document.getElementById("sLoginIdentity").value.trim();
+    const tid = (document.getElementById("sLoginTenant")?.value || "").trim().toUpperCase();
+    const ident = (document.getElementById("sLoginIdentity")?.value || "").trim();
+    const pinInput = (document.getElementById("sLoginPin")?.value || "").trim();
     const btn = document.getElementById("sSignInBtn");
 
-    if (!tid || !ident) {
-      return this.showAuthMsg("कृपया Tenant ID और Roll No या Mobile Number दर्ज करें।", true);
+    if (!tid || !ident || !pinInput) {
+      return this.showAuthMsg("कृपया Tenant ID, Roll No/Mobile और Security PIN तीनों दर्ज करें।", true);
     }
 
     if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
-    this.showAuthMsg("Firebase से छात्र प्रोफ़ाइल चेक हो रही है...", false);
+    this.showAuthMsg("छात्र प्रोफ़ाइल और Security PIN वेरिफाई हो रहा है...", false);
 
     try {
       const coach = await this.fetchJson(`${this.SAAS_ROOT}/coachings/${tid}`);
       if (!coach) {
         return this.showAuthMsg(`Tenant ID "${tid}" नहीं मिला। सही Coaching ID डालें।`, true);
+      }
+      if (coach.status === "Suspended") {
+        return this.showAuthMsg("यह Coaching Account अभी अस्थायी रूप से बंद है।", true);
       }
 
       const students = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/students`)) || {};
@@ -246,6 +204,16 @@ window.StudentApp = {
         return this.showAuthMsg("आपका Student App Access अभी बंद/Inactive है। Coaching Office से संपर्क करें।", true);
       }
 
+      const pinCheck = window.YouNexDB.verifyPin(pinInput, found.loginPin || found.pin, found.mobile || found.parentMobile, found.admNo);
+      if (!pinCheck.ok) {
+        return this.showAuthMsg(
+          pinCheck.isCustom
+            ? "Security PIN गलत है। कृपया सही Student PIN दर्ज करें।"
+            : "Security PIN गलत है। Default PIN आपके रजिस्टर्ड मोबाइल नंबर के आखिरी 4 अंक (last 4 digits) हैं।",
+          true
+        );
+      }
+
       document.getElementById("authError").style.display = "none";
       this.tenantMeta = coach;
       this.me = { ...this.me, ...found };
@@ -261,8 +229,23 @@ window.StudentApp = {
   },
 
   logout() {
+    this.detachListeners();
     sessionStorage.removeItem("edusaas_stu_mod");
     location.reload();
+  },
+
+  detachListeners() {
+    (this._listeners || []).forEach(({ ref, fn }) => {
+      try { ref.off("value", fn); } catch (_) {}
+    });
+    this._listeners = [];
+  },
+
+  _watch(refPath, onVal) {
+    const r = this.db.ref(refPath);
+    const fn = snap => onVal(snap.val());
+    r.on("value", fn);
+    this._listeners.push({ ref: r, fn });
   },
 
   toggleDrawer(open) {
@@ -281,7 +264,57 @@ window.StudentApp = {
     this.renderAll();
   },
 
+  /* Sanitize FullExams so answer keys & question papers stay hidden until Admin publishes result */
+  _sanitizeFullExams(rawMap) {
+    const clean = {};
+    Object.entries(rawMap || {}).forEach(([id, ex]) => {
+      if (!ex) return;
+      const isPub = ex.resultPublished === true;
+      clean[id] = {
+        id: ex.id || id,
+        name: ex.name || ex.title || "Exam",
+        title: ex.title || ex.name || "Exam",
+        batch: ex.batch || "",
+        subject: ex.subject || "",
+        date: ex.date || "",
+        durationMin: ex.durationMin || 60,
+        totalMarks: ex.totalMarks || 100,
+        passMarks: ex.passMarks || 33,
+        negativeMark: ex.negativeMark || 0,
+        qCount: ex.qCount || 100,
+        resultPublished: isPub,
+        publishedAt: ex.publishedAt || "",
+        seatingPlan: ex.seatingPlan || {},
+        examCenter: ex.examCenter || "",
+        examTime: ex.examTime || "",
+        answerKeys: isPub ? (ex.answerKeys || {}) : {},
+        sets: isPub ? (ex.sets || {}) : {}
+      };
+    });
+    return clean;
+  },
+
+  /* Strip correct answer keys from unsubmitted CBT tests in memory */
+  _sanitizeMcqTests(rawMap) {
+    const clean = {};
+    Object.entries(rawMap || {}).forEach(([id, t]) => {
+      if (!t) return;
+      const myAtt = ((this.data.examAttempts || {})[id] || {})[this.session.studentId];
+      const submitted = Boolean(myAtt && myAtt.submittedAt);
+      const rawQs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+      clean[id] = {
+        ...t,
+        questions: submitted
+          ? rawQs
+          : window.YouNexDB.sanitizeQuestionsForAttempt(rawQs),
+        _questionCount: rawQs.length
+      };
+    });
+    return clean;
+  },
+
   boot() {
+    this.detachListeners();
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("appShell").style.display = "flex";
     if (localStorage.getItem("edusaas_stu_dark") === "1") {
@@ -292,18 +325,69 @@ window.StudentApp = {
     host.innerHTML = this._modules.map(m => `<section class="section ${m.id === this.activeTab ? 'active' : ''}" id="sec-${m.id}"></section>`).join("");
     this.renderAll();
 
-    this.db.ref(`${this.SAAS_ROOT}/coachings/${this.session.tenantId}`).on("value", s => {
-      if (s.exists()) this.tenantMeta = s.val();
+    const tid = this.session.tenantId;
+    const sid = this.session.studentId;
+    const base = `${this.TENANT_ROOT}/${tid}`;
+
+    this._watch(`${this.SAAS_ROOT}/coachings/${tid}`, val => {
+      if (val) this.tenantMeta = val;
       this.renderAll();
     });
-    this.db.ref(`${this.SAAS_ROOT}/plans`).on("value", s => {
-      this.saasPlans = s.val() || {};
+    this._watch(`${this.SAAS_ROOT}/plans`, val => {
+      this.saasPlans = val || {};
       this.renderAll();
     });
-    this.db.ref(`${this.TENANT_ROOT}/${this.session.tenantId}`).on("value", s => {
-      this.data = { ...this.data, ...(s.val() || {}) };
-      if (this.data.students && this.data.students[this.session.studentId]) {
-        this.me = { ...this.me, ...this.data.students[this.session.studentId] };
+
+    // SCOPED STUDENT-ONLY SUBSCRIPTIONS (never downloads staff PINs, expenses, salaries, or other students' private records)
+    this._watch(`${base}/students/${sid}`, val => {
+      if (val) {
+        if (val.status === "Archived" || val.status === "Inactive" || val.appAccess === "Disabled") {
+          this.toast("Aapka Student App Access band kar diya gaya hai.");
+          setTimeout(() => this.logout(), 1200);
+          return;
+        }
+        this.me = { ...this.me, ...val };
+        this.renderAll();
+      }
+    });
+
+    const studentSafeNodes = [
+      "courses", "batches", "timetable", "attendance", "attendanceRequests",
+      "materials", "homework", "homeworkSubmissions", "exams", "examAttempts",
+      "examMonitoring", "results", "doubts", "liveClasses", "notifications",
+      "feePayments", "learningProgress", "bookmarks", "wrongQuestions", "studyPlans"
+    ];
+
+    studentSafeNodes.forEach(node => {
+      this._watch(`${base}/${node}`, val => {
+        if (node === "feePayments") {
+          // Keep only logged-in student's own receipts in memory
+          const mine = {};
+          Object.entries(val || {}).forEach(([k, p]) => {
+            if (p && (p.studentId === sid || String(p.rollNo) === String(this.me.admNo))) mine[k] = p;
+          });
+          this.data.feePayments = mine;
+        } else {
+          this.data[node] = val || {};
+        }
+        if (node === "examAttempts" && this._rawMcqCache) {
+          this.data.mcqTests = this._sanitizeMcqTests(this._rawMcqCache);
+        }
+        this.renderAll();
+      });
+    });
+
+    this._watch(`${base}/fullExams`, val => {
+      this.data.fullExams = this._sanitizeFullExams(val || {});
+      this.renderAll();
+    });
+
+    this._watch(`${base}/mcqTests`, val => {
+      this._rawMcqCache = val || {};
+      this.data.mcqTests = this._sanitizeMcqTests(this._rawMcqCache);
+      // Notify active CBT exam engine of live status/pause/end/time-extension updates
+      if (window.StuExamMod && typeof window.StuExamMod.onLiveTestUpdate === "function") {
+        window.StuExamMod.onLiveTestUpdate(this.data.mcqTests);
       }
       this.renderAll();
     });
@@ -334,7 +418,6 @@ window.StudentApp = {
       </div>
     `).join("");
 
-    // Bottom Navigation: Home, Study, Exams, Results, Profile (PRD Section 24)
     const bottomIds = ["home", "study", "exams", "results", "profile"];
     document.getElementById("dynamicBottomNav").innerHTML = bottomIds.map(bid => {
       const m = this._modules.find(x => x.id === bid) || { id: bid, title: bid, icon: "circle" };

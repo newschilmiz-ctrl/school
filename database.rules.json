@@ -70,6 +70,18 @@
           "$enqId": {
             ".write": "auth != null || (root.child('edusaas_v1/coachings').child($tenantId).exists() && (!data.exists() ? newData.hasChildren(['id', 'name', 'mobile']) : true))"
           }
+        },
+        "examAttempts": {
+          "$examId": {
+            "$studentId": {
+              ".validate": "newData.hasChildren(['studentId'])"
+            }
+          }
+        },
+        "examKeys": {
+          "$examId": {
+            ".read": "auth != null || root.child('edusaas_tenants').child($tenantId).child('mcqTests').child($examId).child('published').val() == true || root.child('edusaas_tenants').child($tenantId).child('fullExams').child($examId).child('resultPublished').val() == true"
+          }
         }
       }
     }

@@ -1410,14 +1410,20 @@ body.has-studio-hero .header-cta .btn-primary:hover {
 }
 
 .studio-cutout-col {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   align-self: end;
   min-width: 0;
+  width: 100%;
+  min-height: clamp(380px, 58vh, 550px);
 }
 
 .studio-cutout-img {
+  position: relative;
+  z-index: 2;
   display: block;
   width: auto;
   max-width: 100%;
@@ -1425,8 +1431,253 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   object-fit: contain;
   object-position: bottom center;
   background: transparent;
-  filter: drop-shadow(0 18px 26px rgba(15, 23, 42, 0.14));
+  filter: drop-shadow(0 20px 28px rgba(15, 23, 42, 0.16));
   user-select: none;
+}
+
+/* ================= FOUNDER BACKDROP KINETIC TYPOGRAPHY (BEHIND PNG) ================= */
+.studio-bg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  padding-bottom: 24%;
+}
+
+.studio-bg-stage.is-hidden {
+  display: none !important;
+}
+
+.studio-bg-halo {
+  position: absolute;
+  width: min(92%, 470px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(29, 78, 216, 0.12) 0%, rgba(148, 163, 184, 0.1) 42%, rgba(255, 255, 255, 0) 72%);
+  transform: translateY(-6%) scale(0.96);
+  animation: studioHaloPulse 6.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.studio-bg-stage[data-style="cobalt"] .studio-bg-halo {
+  background: radial-gradient(circle, rgba(29, 78, 216, 0.2) 0%, rgba(37, 99, 235, 0.08) 44%, rgba(255, 255, 255, 0) 72%);
+}
+
+.studio-bg-stage[data-style="outline"] .studio-bg-halo {
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.07) 0%, rgba(148, 163, 184, 0.06) 45%, rgba(255, 255, 255, 0) 72%);
+}
+
+.studio-bg-track {
+  position: relative;
+  width: 118%;
+  max-width: 640px;
+  min-height: 230px;
+  display: grid;
+  place-items: center;
+}
+
+.studio-bg-slide {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(14px) scale(0.97);
+  transition: opacity 0.55s var(--ease), transform 0.65s var(--ease), visibility 0.55s;
+}
+
+.studio-bg-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.studio-bg-slide.is-leaving {
+  opacity: 0;
+  visibility: visible;
+  transform: translateY(-20px) scale(1.03);
+  transition: opacity 0.45s cubic-bezier(0.4, 0, 1, 1), transform 0.5s cubic-bezier(0.4, 0, 1, 1), visibility 0.5s;
+}
+
+.studio-bg-wordwrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: studioFloatSlow 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.studio-bg-line {
+  display: inline-flex;
+  justify-content: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  font-size: clamp(3.3rem, 7.6vw, 6.4rem);
+}
+
+.studio-bg-slide.is-stacked .studio-bg-line {
+  font-size: clamp(2.75rem, 6.2vw, 5.15rem);
+  line-height: 0.94;
+}
+
+.studio-bg-slide.is-compact .studio-bg-line {
+  font-size: clamp(2.2rem, 4.9vw, 4.1rem);
+  line-height: 0.98;
+}
+
+.studio-bg-char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(34px) scale(0.9);
+  filter: blur(7px);
+  color: rgba(29, 40, 58, 0.52);
+  background: linear-gradient(
+    115deg,
+    rgba(29, 40, 58, 0.62) 0%,
+    rgba(29, 40, 58, 0.42) 36%,
+    rgba(29, 78, 216, 0.84) 50%,
+    rgba(29, 40, 58, 0.42) 64%,
+    rgba(29, 40, 58, 0.62) 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
+  transition:
+    opacity 0.62s var(--ease) calc(var(--ci, 0) * 34ms),
+    transform 0.72s var(--ease) calc(var(--ci, 0) * 34ms),
+    filter 0.62s var(--ease) calc(var(--ci, 0) * 34ms);
+  will-change: transform, opacity, filter;
+}
+
+.studio-bg-char.is-space {
+  width: 0.26em;
+}
+
+.studio-bg-slide.is-active .studio-bg-char {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0);
+  animation: studioSheenSweep 3.4s ease-in-out infinite;
+}
+
+.studio-bg-slide.is-leaving .studio-bg-char {
+  opacity: 0;
+  transform: translateY(-24px) scale(1.04);
+  filter: blur(6px);
+  transition-delay: calc(var(--ci, 0) * 16ms);
+}
+
+/* Style preset: Royal Cobalt Studio */
+.studio-bg-stage[data-style="cobalt"] .studio-bg-char {
+  background: linear-gradient(
+    115deg,
+    rgba(29, 78, 216, 0.72) 0%,
+    rgba(30, 64, 175, 0.48) 38%,
+    rgba(59, 130, 246, 0.92) 50%,
+    rgba(15, 23, 42, 0.54) 66%,
+    rgba(29, 78, 216, 0.72) 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Style preset: Editorial Outline */
+.studio-bg-stage[data-style="outline"] .studio-bg-char {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 2px rgba(29, 40, 58, 0.52);
+  text-shadow: none;
+}
+
+.studio-bg-rule {
+  width: 72px;
+  height: 2px;
+  margin-top: 14px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(29, 78, 216, 0.7), transparent);
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 0.7s var(--ease) 0.24s, opacity 0.55s var(--ease) 0.24s;
+}
+
+.studio-bg-slide.is-active .studio-bg-rule {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.studio-bg-sub {
+  margin-top: 9px;
+  font-family: var(--font-display);
+  font-size: clamp(11px, 1.05vw, 13.5px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(29, 40, 58, 0.72);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.55s var(--ease) 0.3s, transform 0.6s var(--ease) 0.3s;
+  max-width: 92%;
+}
+
+.studio-bg-stage[data-style="cobalt"] .studio-bg-sub {
+  color: rgba(29, 78, 216, 0.68);
+}
+
+.studio-bg-slide.is-active .studio-bg-sub {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes studioHaloPulse {
+  0%, 100% {
+    transform: translateY(-6%) scale(0.95);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(-10%) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes studioFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes studioSheenSweep {
+  0% {
+    background-position: 120% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
 }
 
 .studio-copy-col {
@@ -1626,9 +1877,22 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   }
   .studio-cutout-col {
     order: 2;
+    min-height: 360px;
   }
   .studio-cutout-img {
     max-height: 400px;
+  }
+  .studio-bg-stage {
+    padding-bottom: 14%;
+  }
+  .studio-bg-track {
+    width: 104%;
+  }
+  .studio-bg-line {
+    font-size: clamp(3.3rem, 12vw, 5.2rem);
+  }
+  .studio-bg-slide.is-stacked .studio-bg-line {
+    font-size: clamp(2.6rem, 9.6vw, 4.3rem);
   }
   .cofounder-copy-col {
     padding: 16px 0 8px;
@@ -1682,8 +1946,30 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   .studio-title {
     font-size: clamp(2.35rem, 10vw, 3.1rem);
   }
+  .studio-cutout-col {
+    min-height: 325px;
+  }
   .studio-cutout-img {
     max-height: 340px;
+  }
+  .studio-bg-stage {
+    padding-bottom: 28%;
+  }
+  .studio-bg-track {
+    width: 100%;
+    min-height: 185px;
+  }
+  .studio-bg-line {
+    font-size: clamp(3.15rem, 16.5vw, 4.75rem);
+  }
+  .studio-bg-slide.is-stacked .studio-bg-line {
+    font-size: clamp(2.45rem, 12.2vw, 3.7rem);
+  }
+  .studio-bg-slide.is-compact .studio-bg-line {
+    font-size: clamp(1.9rem, 9.2vw, 2.9rem);
+  }
+  .studio-bg-stage[data-style="outline"] .studio-bg-char {
+    -webkit-text-stroke: 1.5px rgba(29, 40, 58, 0.36);
   }
   .studio-trust-row {
     margin-top: 28px;
@@ -1748,5 +2034,10 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   }
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
+  }
+  .studio-bg-halo,
+  .studio-bg-wordwrap,
+  .studio-bg-char {
+    animation: none !important;
   }
 }

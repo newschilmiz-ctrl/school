@@ -151,9 +151,9 @@
             <input class="yn-input" id="loginIdentity" placeholder="Owner or Staff Mobile / Email" autocomplete="username" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
           </div>
           <div class="yn-field">
-            <label for="loginPin">Security PIN (If Set / Staff PIN)</label>
+            <label for="loginPin">Security PIN *</label>
             <div class="yn-input-wrap">
-              <input type="password" class="yn-input has-toggle" id="loginPin" placeholder="Optional for Owner • Required if PIN set" autocomplete="current-password" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
+              <input type="password" class="yn-input has-toggle" id="loginPin" placeholder="Custom PIN or last 4 digits of mobile" autocomplete="current-password" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
               <button type="button" class="yn-vis-btn" aria-label="Toggle PIN visibility" onclick="(function(b){var i=document.getElementById('loginPin');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
                 <span class="material-icons-round" style="font-size:19px;">visibility</span>
               </button>
@@ -240,16 +240,16 @@
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
-  <!-- 1. Core Engine -->
+  <!-- 1. Centralized Database Config & Core Engine -->
+  <script src="/db-config.js"></script>
   <script src="core.js"></script>
 
-  <!-- 2. All Feature Modules (Clean Logical Sequence) -->
+  <!-- 2. All Feature Modules (Unified Sequence — No Duplicate Exam Tabs) -->
   <script src="modules/dashboard.js"></script>
   <script src="modules/academics.js"></script>
   <script src="modules/students.js"></script>
   <script src="modules/attendance-fees.js"></script>
   <script src="modules/full-exam-system.js"></script>
-  <script src="modules/omr-exam.js"></script>
   <script src="modules/content-ops.js"></script>
   <script src="modules/print-studio.js"></script>
   <script src="modules/exams-business.js"></script>

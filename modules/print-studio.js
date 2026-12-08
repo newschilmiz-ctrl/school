@@ -9,6 +9,7 @@ window.PrintStudioMod = {
   idTheme: "navy",
   idSession: `${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(-2)}`,
   admitBatch: "ALL",
+  admitExamId: "",
 
   ID_THEMES: {
     navy: { name: "Classic Navy", primary: "#0f172a", accent: "#d97706", accentText: "#1e3a8a", soft: "#eff6ff" },
@@ -126,27 +127,48 @@ window.PrintStudioMod = {
     }, 80);
   },
 
-  printAdmitCards() {
-    const m = EduSaaS.tenantMeta;
-    const examTitle = (document.getElementById("acExamTitle")?.value || "Mega Scholarship / Board Mock Test").trim();
-    const examDate = document.getElementById("acExamDate")?.value || EduSaaS.today();
-    const examTime = (document.getElementById("acExamTime")?.value || "10:00 AM — 01:00 PM").trim();
-    const center = (document.getElementById("acCenter")?.value || m.city || "Main Coaching Campus").trim();
+  onAdmitExamChange(examId) {
+    this.admitExamId = examId || "";
+    const ex = (EduSaaS.data.fullExams || {})[examId] || (EduSaaS.data.exams || {})[examId];
+    if (ex && ex.batch) this.admitBatch = ex.batch;
+    EduSaaS.renderAll();
+  },
 
-    const stus = Object.values(EduSaaS.data.students || {})
-      .filter(s => s.status === "Active" && (this.admitBatch === "ALL" || s.batch === this.admitBatch))
-      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+  printAdmitCards(overrideExamId = "") {
+    const m = EduSaaS.tenantMeta;
+    const linkedId = overrideExamId || this.admitExamId || "";
+    const linkedExam = linkedId ? ((EduSaaS.data.fullExams || {})[linkedId] || (EduSaaS.data.exams || {})[linkedId]) : null;
+    const examTitle = linkedExam
+      ? (linkedExam.name || linkedExam.title)
+      : (document.getElementById("acExamTitle")?.value || "Monthly OMR Assessment Test").trim();
+    const examDate = linkedExam
+      ? (linkedExam.date || EduSaaS.today())
+      : (document.getElementById("acExamDate")?.value || EduSaaS.today());
+    const examTime = (document.getElementById("acExamTime")?.value || linkedExam?.examTime || "10:00 AM — 01:00 PM").trim();
+    const center = (document.getElementById("acCenter")?.value || linkedExam?.examCenter || m.city || "Main Coaching Campus").trim();
+    const targetBatch = linkedExam?.batch || this.admitBatch;
+
+    let stus = [];
+    if (linkedExam && window.FullExamMod && typeof FullExamMod.getEligibleStudentsSplit === "function") {
+      stus = FullExamMod.getEligibleStudentsSplit(linkedExam).all;
+    } else {
+      stus = Object.values(EduSaaS.data.students || {})
+        .filter(s => s.status === "Active" && (targetBatch === "ALL" || s.batch === targetBatch))
+        .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    }
     if (!stus.length) return EduSaaS.toast("Koi active student nahi mila");
 
+    const seating = (linkedExam && linkedExam.seatingPlan) || {};
     const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #cbd5e1;"/>` : "";
     const ticketsHtml = stus.map(s => {
       const initial = EduSaaS.esc((s.name || "S").trim()[0].toUpperCase());
+      const seatInfo = seating[s.id] || null;
       const photo = s.photoUrl
         ? `<img src="${EduSaaS.esc(s.photoUrl)}" style="width:68px;height:78px;border-radius:8px;object-fit:cover;border:1.5px solid #cbd5e1;" />`
         : `<div style="width:68px;height:78px;border-radius:8px;border:1.5px solid #cbd5e1;background:#eff6ff;color:#1e3a8a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;">${initial}</div>`;
 
       return `
-        <div style="border:2px solid #0f172a;border-radius:10px;padding:14px 16px;margin-bottom:14px;page-break-inside:avoid;font-family:Inter,sans-serif;background:#fff;">
+        <div style="border:2px solid #0f172a;border-radius:10px;padding:14px 16px;margin-bottom:14px;page-break-inside:avoid;font-family:Inter,'Noto Sans Devanagari',sans-serif;background:#fff;">
           <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1a56db;padding-bottom:8px;margin-bottom:10px;">
             <div style="display:flex;align-items:center;gap:10px;">
               ${logo}
@@ -157,22 +179,22 @@ window.PrintStudioMod = {
             </div>
             <div style="text-align:right;">
               <div style="background:#0f172a;color:#fff;padding:3px 10px;border-radius:5px;font-size:11px;font-weight:800;display:inline-block;">ADMIT CARD</div>
-              <div style="font-size:11px;margin-top:3px;font-weight:700;color:#1a56db;">Roll No: ${EduSaaS.esc(s.admNo)}</div>
+              <div style="font-size:11px;margin-top:3px;font-weight:700;color:#1a56db;">Roll No: ${EduSaaS.esc(s.admNo)}${s._serialCode ? ` · Sr: ${EduSaaS.esc(s._serialCode)}` : ''}</div>
             </div>
           </div>
           <div style="display:flex;gap:14px;align-items:flex-start;">
             ${photo}
             <div style="flex:1;font-size:12px;line-height:1.65;">
-              <div><b>Exam:</b> ${EduSaaS.esc(examTitle)}</div>
+              <div><b>Exam:</b> ${EduSaaS.esc(examTitle)}${linkedExam?.subject ? ` (${EduSaaS.esc(linkedExam.subject)})` : ''}</div>
               <div><b>Student Name:</b> ${EduSaaS.esc(s.name)} ${s.father ? ` &nbsp;|&nbsp; <b>Father:</b> ${EduSaaS.esc(s.father)}` : ''}</div>
               <div><b>Course / Batch:</b> ${EduSaaS.esc(s.course || '')} (${EduSaaS.esc(s.batch || '')})</div>
-              <div><b>Exam Date & Time:</b> ${EduSaaS.formatDMY(examDate)} • ${EduSaaS.esc(examTime)}</div>
-              <div><b>Exam Center:</b> ${EduSaaS.esc(center)}</div>
+              <div><b>Exam Date &amp; Time:</b> ${EduSaaS.formatDMY(examDate)} • ${EduSaaS.esc(examTime)}</div>
+              <div><b>Exam Center:</b> ${EduSaaS.esc(center)}${seatInfo ? ` &nbsp;|&nbsp; <b>Room:</b> ${EduSaaS.esc(seatInfo.room)} &nbsp;|&nbsp; <b>Seat:</b> #${EduSaaS.esc(seatInfo.seatNo)}` : ''}${s._autoSet ? ` &nbsp;|&nbsp; <b>Set:</b> ${EduSaaS.esc(s._autoSet)}` : ''}</div>
             </div>
-            <div class="admit-qr-slot" data-qr="ADMIT:${EduSaaS.esc(s.admNo)}|${EduSaaS.esc(examTitle)}"></div>
+            <div class="admit-qr-slot" data-qr="ADMIT:${EduSaaS.esc(s.id)}|ROLL:${EduSaaS.esc(s.admNo)}|EXM:${EduSaaS.esc(linkedId || examTitle)}"></div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:10.5px;color:#334155;">
-            <span>Note: Report 15 minutes before exam with this Admit Card & Blue/Black Ball Pen.</span>
+            <span>Note: Report 15 minutes before exam with this Admit Card &amp; Blue/Black Ball Pen.</span>
             <span style="border-top:1px solid #0f172a;padding-top:3px;font-weight:700;">Controller of Exams</span>
           </div>
         </div>
@@ -182,9 +204,77 @@ window.PrintStudioMod = {
     EduSaaS.printA4(`<div>${ticketsHtml}</div>`);
     setTimeout(() => {
       document.querySelectorAll(".admit-qr-slot").forEach(el => {
+        el.innerHTML = "";
         new QRCode(el, { text: el.dataset.qr, width: 64, height: 64 });
       });
     }, 80);
+  },
+
+  collectStudentExamResults(s) {
+    const rows = [];
+    const seen = new Set();
+    const fullExams = EduSaaS.data.fullExams || {};
+    const exams = EduSaaS.data.exams || {};
+    const mcqTests = EduSaaS.data.mcqTests || {};
+    const resultsMap = EduSaaS.data.results || {};
+    const attemptsMap = EduSaaS.data.examAttempts || {};
+
+    // 1. Nested results[examId][studentId] = marks
+    Object.entries(resultsMap).forEach(([exId, entry]) => {
+      if (!entry || typeof entry !== "object") return;
+      // Legacy flat object record support
+      if (entry.studentId === s.id || (entry.rollNo && String(entry.rollNo) === String(s.admNo))) {
+        seen.add(exId);
+        const score = Number(entry.obtained ?? entry.marks ?? entry.score ?? 0);
+        const maxM = Number(entry.total ?? entry.maxMarks ?? 100);
+        rows.push({
+          title: entry.examTitle || entry.title || "Coaching Test",
+          date: entry.date || "",
+          score, maxM,
+          pct: maxM ? Math.round((score / maxM) * 100) : 0,
+          rank: entry.rank || ""
+        });
+        return;
+      }
+
+      if (entry[s.id] === undefined) return;
+      const meta = fullExams[exId] || exams[exId] || mcqTests[exId];
+      if (meta && meta.resultPublished === false) return;
+      seen.add(exId);
+      const score = Number(entry[s.id] || 0);
+      const maxM = Number(meta?.totalMarks || (Array.isArray(meta?.questions) ? meta.questions.reduce((a, q) => a + Number(q.marks || 1), 0) : 100) || 100);
+      const allScores = Object.values(entry).map(v => Number(v || 0)).sort((a, b) => b - a);
+      const rank = allScores.indexOf(score) + 1;
+      rows.push({
+        title: (meta?.name || meta?.title || exId) + (meta?.subject ? ` (${meta.subject})` : ""),
+        date: meta?.date || "",
+        score, maxM,
+        pct: maxM ? Math.round((score / maxM) * 100) : 0,
+        rank: rank > 0 ? rank : ""
+      });
+    });
+
+    // 2. examAttempts[examId][studentId] (CBT & OMR attempts not yet in resultsMap)
+    Object.entries(attemptsMap).forEach(([exId, stuMap]) => {
+      if (seen.has(exId) || !stuMap || !stuMap[s.id]) return;
+      const att = stuMap[s.id];
+      const meta = fullExams[exId] || exams[exId] || mcqTests[exId];
+      if (meta && meta.resultPublished === false) return;
+      const score = Number(att.score ?? 0);
+      const maxM = Number(att.totalMarks || meta?.totalMarks || 100);
+      const allScores = Object.values(stuMap).map(x => Number(x?.score ?? 0)).sort((a, b) => b - a);
+      const rank = allScores.indexOf(score) + 1;
+      rows.push({
+        title: (meta?.name || meta?.title || exId) + (meta?.subject ? ` (${meta.subject})` : ""),
+        date: meta?.date || (att.submittedAt || "").slice(0, 10),
+        score, maxM,
+        pct: maxM ? Math.round((score / maxM) * 100) : 0,
+        rank: rank > 0 ? rank : ""
+      });
+    });
+
+    rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    return rows;
   },
 
   printProgressReport(stuId, remarks) {
@@ -203,14 +293,14 @@ window.PrintStudioMod = {
     });
     const attPct = attTotal ? Math.round((attPresent / attTotal) * 100) : 0;
 
-    // Exam results matching student
-    const results = Object.values(EduSaaS.data.results || {}).filter(r => r.studentId === s.id || String(r.rollNo) === String(s.admNo));
+    // Exam results collected accurately across OMR, FullExam, and Online CBT
+    const results = this.collectStudentExamResults(s);
     const netFee = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
     const dueFee = Math.max(0, netFee - Number(s.paidFee || 0));
     const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1;"/>` : "";
 
     EduSaaS.printA4(`
-      <div style="border:2px solid #0f172a;padding:22px;font-family:Inter,sans-serif;min-height:920px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div style="border:2px solid #0f172a;padding:22px;font-family:Inter,'Noto Sans Devanagari',sans-serif;min-height:920px;display:flex;flex-direction:column;justify-content:space-between;">
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2.5px solid #1a56db;padding-bottom:12px;margin-bottom:16px;">
             <div style="display:flex;align-items:center;gap:12px;">
@@ -235,7 +325,7 @@ window.PrintStudioMod = {
             <div><b>Fee Status:</b> Paid ₹${s.paidFee || 0} / ₹${netFee} ${dueFee > 0 ? `<b style="color:#dc2626;">(Due ₹${dueFee})</b>` : `<b style="color:#059669;">(Cleared)</b>`}</div>
           </div>
 
-          <h3 style="font-size:14px;margin:0 0 8px;color:#0f172a;">Test &amp; Examination Performance</h3>
+          <h3 style="font-size:14px;margin:0 0 8px;color:#0f172a;">Test &amp; Examination Performance (${results.length} Exams)</h3>
           <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:18px;">
             <tr style="background:#f1f5f9;">
               <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Exam / Test Title</th>
@@ -244,18 +334,13 @@ window.PrintStudioMod = {
               <th style="border:1px solid #cbd5e1;padding:8px;text-align:center;">Percentage</th>
               <th style="border:1px solid #cbd5e1;padding:8px;text-align:center;">Rank / Grade</th>
             </tr>
-            ${results.length ? results.map(r => {
-              const score = Number(r.obtained ?? r.marks ?? r.score ?? 0);
-              const maxM = Number(r.total ?? r.maxMarks ?? 100);
-              const p = maxM ? Math.round((score / maxM) * 100) : 0;
-              return `<tr>
-                <td style="border:1px solid #cbd5e1;padding:8px;"><b>${EduSaaS.esc(r.examTitle || r.title || 'Coaching Test')}</b></td>
+            ${results.length ? results.map(r => `<tr>
+                <td style="border:1px solid #cbd5e1;padding:8px;"><b>${EduSaaS.esc(r.title)}</b></td>
                 <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${EduSaaS.formatDMY(r.date || '')}</td>
-                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${score} / ${maxM}</td>
-                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;"><b>${p}%</b></td>
-                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${EduSaaS.esc(r.rank ? 'Rank #' + r.rank : (p >= 75 ? 'A+' : p >= 60 ? 'A' : p >= 45 ? 'B' : 'Needs Effort'))}</td>
-              </tr>`;
-            }).join("") : `<tr><td colspan="5" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">No exam marks recorded yet — Attendance &amp; Fee progress shown above.</td></tr>`}
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${r.score} / ${r.maxM}</td>
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;"><b>${r.pct}%</b></td>
+                <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${EduSaaS.esc(r.rank ? 'Rank #' + r.rank : (r.pct >= 75 ? 'A+' : r.pct >= 60 ? 'A' : r.pct >= 45 ? 'B' : 'Needs Effort'))}</td>
+              </tr>`).join("") : `<tr><td colspan="5" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">No exam marks recorded yet — Attendance &amp; Fee progress shown above.</td></tr>`}
           </table>
 
           <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:13px;">
@@ -455,19 +540,32 @@ EduSaaS.registerModule({
         </div>
 
       ` : t === "admit" ? `
-        <div class="form-grid">
-          <div class="form-group"><label>Target Batch</label>
-            <select onchange="PrintStudioMod.admitBatch=this.value">
-              <option value="ALL" ${PrintStudioMod.admitBatch === 'ALL' ? 'selected' : ''}>All Active Batches</option>
-              ${batches.map(b => `<option value="${app.esc(b.name)}" ${PrintStudioMod.admitBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-group"><label>Exam Title *</label><input class="input" id="acExamTitle" value="Monthly OMR Assessment Test" /></div>
-          <div class="form-group"><label>Exam Date</label><input type="date" class="input" id="acExamDate" value="${app.today()}" /></div>
-          <div class="form-group"><label>Timing</label><input class="input" id="acExamTime" value="10:00 AM — 01:00 PM" /></div>
-          <div class="form-group full"><label>Exam Center / Venue</label><input class="input" id="acCenter" value="${app.esc(app.tenantMeta.city || 'Main Coaching Campus')}" /></div>
-        </div>
-        <button class="btn btn-primary" onclick="PrintStudioMod.printAdmitCards()"><span class="material-icons-round">print</span> Generate & Print Batch Admit Cards</button>
+        ${(() => {
+          const allEx = Object.values(app.data.fullExams || {});
+          const linked = PrintStudioMod.admitExamId ? (app.data.fullExams || {})[PrintStudioMod.admitExamId] : null;
+          return `
+            <div class="form-grid">
+              <div class="form-group full">
+                <label>Link to Created Exam (Auto-fills Serial, Set A–D &amp; Room/Seat No)</label>
+                <select onchange="PrintStudioMod.onAdmitExamChange(this.value)">
+                  <option value="">-- Custom / Standalone Admit Card --</option>
+                  ${allEx.map(ex => `<option value="${app.esc(ex.id)}" ${PrintStudioMod.admitExamId === ex.id ? 'selected' : ''}>${app.esc(ex.name)} (${app.esc(ex.batch)} · ${app.esc(ex.subject)} · ${app.formatDMY(ex.date)})</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group"><label>Target Batch</label>
+                <select onchange="PrintStudioMod.admitBatch=this.value" ${linked ? 'disabled' : ''}>
+                  <option value="ALL" ${PrintStudioMod.admitBatch === 'ALL' ? 'selected' : ''}>All Active Batches</option>
+                  ${batches.map(b => `<option value="${app.esc(b.name)}" ${(linked ? linked.batch : PrintStudioMod.admitBatch) === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group"><label>Exam Title *</label><input class="input" id="acExamTitle" value="${app.esc(linked ? linked.name : 'Monthly OMR Assessment Test')}" /></div>
+              <div class="form-group"><label>Exam Date</label><input type="date" class="input" id="acExamDate" value="${app.esc(linked ? linked.date : app.today())}" /></div>
+              <div class="form-group"><label>Timing</label><input class="input" id="acExamTime" value="${app.esc(linked?.examTime || '10:00 AM — 01:00 PM')}" /></div>
+              <div class="form-group full"><label>Exam Center / Venue</label><input class="input" id="acCenter" value="${app.esc(linked?.examCenter || app.tenantMeta.city || 'Main Coaching Campus')}" /></div>
+            </div>
+            <button class="btn btn-primary" onclick="PrintStudioMod.printAdmitCards()"><span class="material-icons-round">print</span> Generate &amp; Print Batch Admit Cards</button>
+          `;
+        })()}
 
       ` : t === "report" ? `
         <div class="form-grid">

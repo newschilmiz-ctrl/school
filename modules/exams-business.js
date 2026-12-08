@@ -118,12 +118,22 @@ window.BizExamMod = {
             ${batches.map(b => `<option value="${EduSaaS.esc(b.name)}">${EduSaaS.esc(b.name)}</option>`).join("")}
           </select>
         </div>
-        <div class="form-group"><label>Duration (Minutes)</label><input type="number" class="input" id="mqTime" value="30" /></div>
-        <div class="form-group"><label>Negative Marking (per wrong)</label><input type="number" step="0.05" class="input" id="mqNeg" value="0.25" /></div>
+        <div class="form-group"><label>Duration (Minutes)</label><input type="number" class="input" id="mqTime" value="30" min="5" /></div>
+        <div class="form-group"><label>Negative Marking (per wrong MCQ)</label><input type="number" step="0.05" class="input" id="mqNeg" value="0.25" /></div>
+        <div class="form-group"><label>Anti-Cheat Mode</label>
+          <select id="mqAnti">
+            <option value="strict">Strict (Fullscreen + Shuffle + Auto-Submit on Tab Switch)</option>
+            <option value="basic">Standard (Timer + Tab-Switch Log)</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Max Tab Switches (Strict)</label><input type="number" class="input" id="mqMaxTab" value="3" min="1" max="10" /></div>
+        <div class="form-group"><label>Schedule Start (Optional)</label><input type="datetime-local" class="input" id="mqStartAt" /></div>
+        <div class="form-group"><label>Schedule End (Optional)</label><input type="datetime-local" class="input" id="mqEndAt" /></div>
       </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Test pehle <b>Draft</b> me create hoga — questions add karne ke baad <b>Publish</b> dabayein.</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="BizExamMod.saveMcqTest()">Create Test</button>
+        <button class="btn btn-primary" onclick="BizExamMod.saveMcqTest()">Create Draft Test</button>
       </div>
     `);
   },
@@ -137,22 +147,36 @@ window.BizExamMod = {
       id,
       title,
       batch: document.getElementById("mqBatch").value || "All Batches",
-      durationMin: Number(document.getElementById("mqTime").value || 30),
+      durationMin: Math.max(5, Number(document.getElementById("mqTime").value || 30)),
       negativeMark: Number(document.getElementById("mqNeg").value || 0),
-      published: true,
+      antiCheat: document.getElementById("mqAnti")?.value || "strict",
+      maxTabSwitches: Math.max(1, Number(document.getElementById("mqMaxTab")?.value || 3)),
+      startAt: document.getElementById("mqStartAt")?.value || "",
+      endAt: document.getElementById("mqEndAt")?.value || "",
+      showSolutions: true,
+      published: false,
+      status: "Draft",
       date: EduSaaS.today(),
       questions: []
     }).then(() => {
       EduSaaS.log("Create MCQ Test", title);
       EduSaaS.closeModal();
-      EduSaaS.toast("MCQ Test created! Ab Questions add karein.");
+      EduSaaS.toast("Draft Test created! Ab Questions add karke Publish karein.");
     });
   },
 
   toggleMcqPublish(testId, current) {
     if (!EduSaaS.canWrite()) return;
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}/published`).set(!current).then(() => {
-      EduSaaS.toast(!current ? "MCQ Test Published for Students!" : "MCQ Test set to Draft");
+    const test = (EduSaaS.data.mcqTests || {})[testId];
+    const qCnt = test ? (Array.isArray(test.questions) ? test.questions.length : Object.keys(test.questions || {}).length) : 0;
+    if (!current && qCnt === 0) {
+      return EduSaaS.toast("Publish karne se pehle kam se kam 1 question add karein!");
+    }
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}`).update({
+      published: !current,
+      status: !current ? "Live" : "Draft"
+    }).then(() => {
+      EduSaaS.toast(!current ? "MCQ Test Published & Live for Students!" : "MCQ Test set to Draft");
     });
   },
 
@@ -160,6 +184,7 @@ window.BizExamMod = {
     const test = (EduSaaS.data.mcqTests || {})[testId];
     if (!test) return;
     const qList = Array.isArray(test.questions) ? test.questions : Object.values(test.questions || {});
+    const keyMap = ((EduSaaS.data.examKeys || {})[testId]) || {};
     EduSaaS.modal(`Manage Questions — ${test.title} (${qList.length} Qs)`, `
       <div class="form-group"><label>Question *</label><textarea id="qText" rows="2" placeholder="Bharat ka samvidhan kab lagu hua?"></textarea></div>
       <div class="form-grid">
@@ -171,17 +196,20 @@ window.BizExamMod = {
           <select id="qAns"><option value="A">Option A</option><option value="B">Option B</option><option value="C">Option C</option><option value="D">Option D</option></select>
         </div>
         <div class="form-group"><label>Marks</label><input type="number" class="input" id="qMarks" value="1" /></div>
+        <div class="form-group full"><label>Solution / Explanation (Shown after Submit)</label><input class="input" id="qExp" placeholder="Short explanation / trick (Optional)" /></div>
       </div>
       <button class="btn btn-primary" style="width:100%;margin-bottom:14px;" onclick="BizExamMod.saveQuestion('${testId}')">+ Add Question to Test</button>
       ${qList.length ? `
         <div style="border-top:1px solid var(--border);padding-top:10px;max-height:220px;overflow-y:auto;">
           <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Added Questions (${qList.length}):</div>
-          ${qList.map((item, idx) => `
+          ${qList.map((item, idx) => {
+            const kAns = keyMap[idx]?.ans || item.ans || "-";
+            return `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:12px;">
-              <div><b>Q${idx + 1}.</b> ${EduSaaS.esc(item.q)} <span class="badge b-green" style="margin-left:4px;">Ans: ${EduSaaS.esc(item.ans)}</span></div>
+              <div><b>Q${idx + 1}.</b> ${EduSaaS.esc(item.q)} <span class="badge b-green" style="margin-left:4px;">Ans: ${EduSaaS.esc(kAns)}</span></div>
               <button class="btn btn-danger btn-sm" onclick="BizExamMod.deleteQuestion('${testId}', ${idx})">✕</button>
-            </div>
-          `).join("")}
+            </div>`;
+          }).join("")}
         </div>
       ` : ""}
     `, "640px");
@@ -196,15 +224,24 @@ window.BizExamMod = {
     const B = document.getElementById("qB").value.trim();
     if (!q || !A || !B) return EduSaaS.toast("Question aur kam se kam Option A & B zaroori hain.");
     const qList = Array.isArray(test.questions) ? [...test.questions] : Object.values(test.questions || {});
+    const ans = document.getElementById("qAns").value;
+    const exp = (document.getElementById("qExp")?.value || "").trim();
+    const idx = qList.length;
+
     qList.push({
+      type: "mcq",
       q, A, B,
       C: document.getElementById("qC").value.trim(),
       D: document.getElementById("qD").value.trim(),
-      ans: document.getElementById("qAns").value,
       marks: Number(document.getElementById("qMarks").value || 1)
     });
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}/questions`).set(qList).then(() => {
-      EduSaaS.toast(`Question #${qList.length} added!`);
+
+    const tid = EduSaaS.session.tenantId;
+    Promise.all([
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qList),
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examKeys/${testId}/${idx}`).set({ ans, exp, type: "mcq", marks: Number(document.getElementById("qMarks").value || 1) })
+    ]).then(() => {
+      EduSaaS.toast(`Question #${qList.length} added! (Answer Key saved separately)`);
       setTimeout(() => this.openAddQuestionModal(testId), 120);
     });
   },
@@ -214,8 +251,20 @@ window.BizExamMod = {
     const test = (EduSaaS.data.mcqTests || {})[testId];
     if (!test) return;
     const qList = Array.isArray(test.questions) ? [...test.questions] : Object.values(test.questions || {});
+    const oldKeys = ((EduSaaS.data.examKeys || {})[testId]) || {};
+    const nextKeys = {};
+    let kIdx = 0;
+    qList.forEach((item, i) => {
+      if (i === idx) return;
+      nextKeys[kIdx] = oldKeys[i] || { ans: item.ans || "", exp: item.exp || "", type: item.type || "mcq", marks: Number(item.marks || 1) };
+      kIdx++;
+    });
     qList.splice(idx, 1);
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}/questions`).set(qList).then(() => {
+    const tid = EduSaaS.session.tenantId;
+    Promise.all([
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qList),
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examKeys/${testId}`).set(nextKeys)
+    ]).then(() => {
       EduSaaS.toast("Question removed!");
       setTimeout(() => this.openAddQuestionModal(testId), 120);
     });

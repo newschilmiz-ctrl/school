@@ -1,28 +1,17 @@
 /* =========================================================================
-   TEACHER APP MODULAR CORE ENGINE (teacher-core.js) — FAST REST + RTDB AUTH
+   TEACHER APP MODULAR CORE ENGINE (teacher-core.js)
+   Connected via centralized /db-config.js (window.YouNexDB)
+   Mandatory Faculty Security PIN + Scoped Academic Listeners
    ========================================================================= */
-const firebaseConfig = {
-  apiKey: "AIzaSyBBlcGbah8RGgdLayczXbHpx7bXU-LgsWM",
-  authDomain: "coinapp-aba24.firebaseapp.com",
-  databaseURL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
-  projectId: "coinapp-aba24",
-  storageBucket: "coinapp-aba24.firebasestorage.app",
-  messagingSenderId: "888352378463",
-  appId: "1:888352378463:web:5370580834c4f9023555ea"
-};
-
-if (!firebase.apps.length) {
-  firebase.initializeApp(firebaseConfig);
-}
-const _db = firebase.database();
+const _db = window.YouNexDB.getDB();
 
 window.TeacherApp = {
   db: _db,
-  DB_URL: "https://coinapp-aba24-default-rtdb.firebaseio.com",
-  SAAS_ROOT: "edusaas_v1",
-  TENANT_ROOT: "edusaas_tenants",
-  CLOUDINARY_CLOUD: "dckmi2k1j",
-  CLOUDINARY_PRESET: "rs arts",
+  DB_URL: window.YouNexDB.DB_URL,
+  SAAS_ROOT: window.YouNexDB.SAAS_ROOT,
+  TENANT_ROOT: window.YouNexDB.TENANT_ROOT,
+  CLOUDINARY_CLOUD: window.YouNexDB.CLOUDINARY_CLOUD,
+  CLOUDINARY_PRESET: window.YouNexDB.CLOUDINARY_PRESET,
 
   session: { tenantId: "", teacherId: "" },
   tenantMeta: { id: "TEN-7060", name: "Coaching Institute", city: "", mobile: "", status: "Active", planName: "Launch", logoUrl: "" },
@@ -36,13 +25,14 @@ window.TeacherApp = {
   data: {
     students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
     attendance: {}, attendanceRequests: {}, materials: {}, homework: {},
-    homeworkSubmissions: {}, questionBanks: {}, exams: {}, mcqTests: {},
+    homeworkSubmissions: {}, questionBanks: {}, exams: {}, fullExams: {}, mcqTests: {},
     examAttempts: {}, examMonitoring: {}, results: {}, doubts: {},
     liveClasses: {}, lessonPlans: {}, teacherLeaves: {}, teacherAttendance: {},
     notifications: {}, logs: {}
   },
 
   _modules: [],
+  _listeners: [],
   activeTab: "dashboard",
 
   registerModule(mod) {
@@ -137,45 +127,11 @@ window.TeacherApp = {
   },
 
   compressImage(file, maxDim = 800, targetKB = 50) {
-    return new Promise(resolve => {
-      if (!file || !file.type.startsWith("image/")) return resolve(file);
-      const r = new FileReader();
-      r.onload = e => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-            else { w = Math.round((w * maxDim) / h); h = maxDim; }
-          }
-          const c = document.createElement("canvas");
-          c.width = w; c.height = h;
-          c.getContext("2d").drawImage(img, 0, 0, w, h);
-          let q = 0.78;
-          const step = () => {
-            c.toBlob(blob => {
-              if (!blob) return resolve(file);
-              if (blob.size / 1024 > targetKB && q > 0.35) { q -= 0.12; step(); }
-              else resolve(new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }));
-            }, "image/jpeg", q);
-          };
-          step();
-        };
-        img.src = e.target.result;
-      };
-      r.readAsDataURL(file);
-    });
+    return window.YouNexDB.compressImage(file, maxDim, targetKB);
   },
 
   async uploadFile(file, compress = true) {
-    const finalFile = compress && file.type.startsWith("image/") ? await this.compressImage(file) : file;
-    const fd = new FormData();
-    fd.append("file", finalFile);
-    fd.append("upload_preset", this.CLOUDINARY_PRESET);
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${this.CLOUDINARY_CLOUD}/auto/upload`, { method: "POST", body: fd });
-    const data = await res.json();
-    if (!res.ok || !data.secure_url) throw new Error(data.error ? data.error.message : "Upload failed");
-    return data.secure_url;
+    return await window.YouNexDB.uploadFile(file, { compress, maxDim: 800, targetKB: 50 });
   },
 
   log(action, details) {
@@ -207,35 +163,45 @@ window.TeacherApp = {
   },
 
   async fetchJson(path) {
-    const res = await fetch(`${this.DB_URL}/${path}.json`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    return await window.YouNexDB.fetchJson(path);
   },
 
-  /* --- FAST REST + RTDB AUTHENTICATION --- */
+  /* --- SECURE FACULTY AUTHENTICATION (MANDATORY PIN VERIFICATION) --- */
   async login() {
-    const tid = document.getElementById("tLoginTenant").value.trim().toUpperCase();
-    const ident = document.getElementById("tLoginIdentity").value.trim();
+    const tid = (document.getElementById("tLoginTenant")?.value || "").trim().toUpperCase();
+    const ident = (document.getElementById("tLoginIdentity")?.value || "").trim();
+    const pinInput = (document.getElementById("tLoginPin")?.value || "").trim();
     const btn = document.getElementById("tSignInBtn");
 
-    if (!tid || !ident) {
-      return this.showAuthMsg("कृपया Tenant ID (जैसे TEN-7060) और Mobile/Email दोनों भरें।", true);
+    if (!tid || !ident || !pinInput) {
+      return this.showAuthMsg("कृपया Tenant ID, Mobile/Email और Faculty Security PIN तीनों भरें।", true);
     }
 
     if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
-    this.showAuthMsg("Firebase से डेटा वेरिफाई हो रहा है...", false);
+    this.showAuthMsg("Faculty प्रोफ़ाइल और Security PIN वेरिफाई हो रहा है...", false);
 
     try {
       const coach = await this.fetchJson(`${this.SAAS_ROOT}/coachings/${tid}`);
       if (!coach) {
-        return this.showAuthMsg(`Tenant ID "${tid}" नहीं मिला। सही Tenant ID (जैसे TEN-7060) डालें।`, true);
+        return this.showAuthMsg(`Tenant ID "${tid}" नहीं मिला। सही Tenant ID डालें।`, true);
       }
 
       const teachers = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/teachers`)) || {};
       let found = Object.values(teachers).find(t => this.matchIdentity(t.mobile, t.email, ident));
+      let isOwnerFallback = false;
 
-      // Fallback: Allow Coaching Owner to log in directly as Faculty
       if (!found && this.matchIdentity(coach.mobile, coach.email, ident)) {
+        isOwnerFallback = true;
+        const tSettings = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/settings`)) || {};
+        const pinCheck = window.YouNexDB.verifyPin(pinInput, tSettings.ownerPin, coach.mobile);
+        if (!pinCheck.ok) {
+          return this.showAuthMsg(
+            pinCheck.isCustom
+              ? "Owner Security PIN गलत है।"
+              : "Owner Security PIN गलत है। Default PIN आपके रजिस्टर्ड मोबाइल नंबर के आखिरी 4 अंक हैं।",
+            true
+          );
+        }
         found = {
           id: "TEA_OWNER",
           name: coach.owner || "Director",
@@ -257,6 +223,18 @@ window.TeacherApp = {
         return this.showAuthMsg("आपका Teacher Account Inactive है। Coaching Admin से Active करवाएं।", true);
       }
 
+      if (!isOwnerFallback) {
+        const pinCheck = window.YouNexDB.verifyPin(pinInput, found.loginPin || found.pin, found.mobile);
+        if (!pinCheck.ok) {
+          return this.showAuthMsg(
+            pinCheck.isCustom
+              ? "Faculty Security PIN गलत है। सही PIN डालें।"
+              : "Faculty Security PIN गलत है। Default PIN आपके रजिस्टर्ड मोबाइल नंबर के आखिरी 4 अंक हैं।",
+            true
+          );
+        }
+      }
+
       document.getElementById("authError").style.display = "none";
       this.tenantMeta = coach;
       this.me = { ...this.me, ...found };
@@ -272,8 +250,23 @@ window.TeacherApp = {
   },
 
   logout() {
+    this.detachListeners();
     sessionStorage.removeItem("edusaas_tea_mod");
     location.reload();
+  },
+
+  detachListeners() {
+    (this._listeners || []).forEach(({ ref, fn }) => {
+      try { ref.off("value", fn); } catch (_) {}
+    });
+    this._listeners = [];
+  },
+
+  _watch(refPath, onVal) {
+    const r = this.db.ref(refPath);
+    const fn = snap => onVal(snap.val());
+    r.on("value", fn);
+    this._listeners.push({ ref: r, fn });
   },
 
   toggleSidebar(open) {
@@ -293,6 +286,7 @@ window.TeacherApp = {
   },
 
   boot() {
+    this.detachListeners();
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("appShell").style.display = "flex";
 
@@ -300,20 +294,36 @@ window.TeacherApp = {
     host.innerHTML = this._modules.map(m => `<section class="section ${m.id === this.activeTab ? 'active' : ''}" id="sec-${m.id}"></section>`).join("");
     this.renderAll();
 
-    this.db.ref(`${this.SAAS_ROOT}/coachings/${this.session.tenantId}`).on("value", s => {
-      if (s.exists()) this.tenantMeta = s.val();
+    const tid = this.session.tenantId;
+    const base = `${this.TENANT_ROOT}/${tid}`;
+
+    this._watch(`${this.SAAS_ROOT}/coachings/${tid}`, val => {
+      if (val) this.tenantMeta = val;
       this.renderAll();
     });
-    this.db.ref(`${this.SAAS_ROOT}/plans`).on("value", s => {
-      this.saasPlans = s.val() || {};
+    this._watch(`${this.SAAS_ROOT}/plans`, val => {
+      this.saasPlans = val || {};
       this.renderAll();
     });
-    this.db.ref(`${this.TENANT_ROOT}/${this.session.tenantId}`).on("value", s => {
-      this.data = { ...this.data, ...(s.val() || {}) };
-      if (this.data.teachers && this.data.teachers[this.session.teacherId]) {
-        this.me = { ...this.me, ...this.data.teachers[this.session.teacherId] };
-      }
-      this.renderAll();
+
+    // Scoped faculty subscriptions (excludes ownerPin/settings, expenses, staff PINs, enquiries)
+    const facultyNodes = [
+      "students", "teachers", "courses", "batches", "timetable",
+      "attendance", "attendanceRequests", "materials", "homework",
+      "homeworkSubmissions", "questionBanks", "exams", "fullExams", "mcqTests",
+      "examAttempts", "examMonitoring", "results", "doubts",
+      "liveClasses", "lessonPlans", "teacherLeaves", "teacherAttendance",
+      "notifications"
+    ];
+
+    facultyNodes.forEach(node => {
+      this._watch(`${base}/${node}`, val => {
+        this.data[node] = val || {};
+        if (node === "teachers" && this.data.teachers[this.session.teacherId]) {
+          this.me = { ...this.me, ...this.data.teachers[this.session.teacherId] };
+        }
+        this.renderAll();
+      });
     });
   },
 
