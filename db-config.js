@@ -247,6 +247,7 @@
     return list.map((q, idx) => ({
       _idx: idx,
       type: q.type || "mcq",
+      section: q.section || "General",
       q: q.q || "",
       A: q.A || "",
       B: q.B || "",

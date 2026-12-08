@@ -1,36 +1,158 @@
 /* =========================================================================
-   STUDENT APP MODULE 3: ONLINE CBT EXAMS (REFRESH-PROOF TIMER, REAL ANTI-CHEAT,
-   LIVE PAUSE/END/EXTEND SYNC, CONFIRM SUBMIT, SUBJECTIVE SUPPORT) &
-   UNIFIED RESULTS (CBT + PUBLISHED OMR BREAKDOWN & SOLUTION REVIEW)
+   STUDENT APP MODULE 3: AUTHENTIC SSC / TCS iON CBT EXAM PANEL
+   - Upcoming CBT Exam List → "Open Exam Panel" Waiting Room Countdown
+   - Auto-opens Main SSC CBT Screen the exact second countdown reaches 00:00:00
+   - 5-State SSC Question Palette (Answered, Not Answered, Not Visited,
+     Marked for Review, Answered & Marked for Review) + Section Tabs
+   - Auto-Submits at exact Scheduled End Time OR Duration End
+   - Result stays HIDDEN after submit until Admin/Teacher clicks Publish Result
    ========================================================================= */
 window.StuExamMod = {
-  activeTestId: null,
+  lobbyTestId: null,     // Waiting room / countdown / instructions screen
+  activeTestId: null,    // Live SSC CBT exam screen
+  receiptState: null,    // Post-submit receipt screen (when result is NOT yet published)
   qIdx: 0,
-  questionOrder: [], // shuffled or natural original indices
-  answers: {},       // keyed by original question index
-  marked: {},        // keyed by original question index
+  questionOrder: [],     // original indices in display order
+  answers: {},           // keyed by original question index
+  marked: {},            // keyed by original question index
+  visited: {},           // keyed by original question index (for red "Not Answered" state)
   secondsLeft: 0,
   timerInterval: null,
+  lobbyInterval: null,
+  listTicker: null,
   tabSwitches: 0,
   isPausedByTeacher: false,
   examStartedAt: 0,
   submitting: false,
+  mobilePaletteOpen: false,
+  instructionsAgreed: false,
   _lastKnownDurationMin: 0,
 
-  isWithinSchedule(t) {
+  /* --- SCHEDULE & COUNTDOWN HELPERS --- */
+  parseMs(val) {
+    if (!val) return null;
+    const ms = new Date(val).getTime();
+    return isNaN(ms) ? null : ms;
+  },
+
+  getExamPhase(t) {
     const now = Date.now();
-    if (t.startAt) {
-      const st = new Date(t.startAt).getTime();
-      if (!isNaN(st) && now < st) return { ok: false, reason: `Starts: ${t.startAt.replace("T", " ")}` };
-    }
-    if (t.endAt) {
-      const en = new Date(t.endAt).getTime();
-      if (!isNaN(en) && now > en) return { ok: false, reason: "Exam window closed" };
-    }
+    const startMs = this.parseMs(t.startAt);
+    const endMs = this.parseMs(t.endAt);
+    if (t.status === "Ended") return { phase: "ended", startMs, endMs, diffMs: 0 };
+    if (endMs && now >= endMs) return { phase: "ended", startMs, endMs, diffMs: 0 };
+    if (startMs && now < startMs) return { phase: "upcoming", startMs, endMs, diffMs: startMs - now };
+    return { phase: "live", startMs, endMs, diffMs: endMs ? Math.max(0, endMs - now) : 0 };
+  },
+
+  formatHMS(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    const pad = n => String(n).padStart(2, "0");
+    return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+  },
+
+  formatSchedTime(isoLocal) {
+    if (!isoLocal) return "Anytime";
+    const d = new Date(isoLocal);
+    if (isNaN(d.getTime())) return String(isoLocal).replace("T", " ");
+    return d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
+  },
+
+  isWithinSchedule(t) {
+    const info = this.getExamPhase(t);
+    if (info.phase === "upcoming") return { ok: false, reason: `Starts: ${this.formatSchedTime(t.startAt)}` };
+    if (info.phase === "ended") return { ok: false, reason: "Exam schedule ended" };
     return { ok: true, reason: "" };
   },
 
-  /* --- 1. START / RESUME REFRESH-PROOF CBT EXAM --- */
+  /* --- 1. OPEN EXAM PANEL (UPCOMING WAITING ROOM COUNTDOWN OR LIVE ENTRY) --- */
+  openExamPanel(testId) {
+    if (StudentApp.isFeeLocked()) return StudentApp.toast("Fees baki hone ke karan Online Exam locked hai.");
+    const t = (StudentApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    if (t.published === false || t.status === "Draft") return StudentApp.toast("Yeh exam abhi draft mode me hai.");
+
+    const existingAttempt = ((StudentApp.data.examAttempts || {})[testId] || {})[StudentApp.session.studentId];
+    if (existingAttempt && existingAttempt.submittedAt) {
+      return this.openSubmissionReceipt(testId);
+    }
+
+    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+    if (!qs.length) return StudentApp.toast("Is exam me abhi koi question nahi hai.");
+
+    const info = this.getExamPhase(t);
+    if (info.phase === "ended") {
+      return StudentApp.toast("Is exam ka scheduled end time samapt ho chuka hai.");
+    }
+
+    // If student already started this exam earlier (refresh resume), jump straight back into live exam
+    const mon = ((StudentApp.data.examMonitoring || {})[testId] || {})[StudentApp.session.studentId];
+    if (info.phase === "live" && mon && mon.startedAt && mon.status !== "Submitted") {
+      return this.startExam(testId);
+    }
+
+    this.receiptState = null;
+    this.lobbyTestId = testId;
+    this.instructionsAgreed = false;
+    this.startLobbyTicker(testId);
+    StudentApp.renderAll();
+  },
+
+  closeLobby() {
+    clearInterval(this.lobbyInterval);
+    this.lobbyInterval = null;
+    this.lobbyTestId = null;
+    StudentApp.renderAll();
+  },
+
+  startLobbyTicker(testId) {
+    clearInterval(this.lobbyInterval);
+    this.lobbyInterval = setInterval(() => {
+      if (this.lobbyTestId !== testId) {
+        clearInterval(this.lobbyInterval);
+        return;
+      }
+      const t = (StudentApp.data.mcqTests || {})[testId];
+      if (!t) {
+        this.closeLobby();
+        return;
+      }
+      const info = this.getExamPhase(t);
+      if (info.phase === "upcoming") {
+        const sec = Math.max(0, Math.ceil((info.startMs - Date.now()) / 1000));
+        const bigEl = document.getElementById("sscLobbyCountdown");
+        const btnEl = document.getElementById("sscLobbyWaitBtn");
+        const txt = this.formatHMS(sec);
+        if (bigEl) bigEl.textContent = txt;
+        if (btnEl) btnEl.textContent = `Waiting for Scheduled Start (${txt})...`;
+        if (sec <= 0) {
+          clearInterval(this.lobbyInterval);
+          this.lobbyInterval = null;
+          this.lobbyTestId = null;
+          this.startExam(testId);
+        }
+      } else if (info.phase === "live") {
+        // Countdown just crossed into live time — auto-open main SSC exam screen!
+        if (info.startMs) {
+          clearInterval(this.lobbyInterval);
+          this.lobbyInterval = null;
+          this.lobbyTestId = null;
+          this.startExam(testId);
+        }
+      } else {
+        clearInterval(this.lobbyInterval);
+        this.lobbyInterval = null;
+        this.lobbyTestId = null;
+        StudentApp.toast("Exam schedule time end ho gaya hai.");
+        StudentApp.renderAll();
+      }
+    }, 1000);
+  },
+
+  /* --- 2. LAUNCH / RESUME LIVE SSC CBT EXAM --- */
   async startExam(testId) {
     if (StudentApp.isFeeLocked()) return StudentApp.toast("Fees baki hone ke karan Online Exam locked hai.");
     const t = (StudentApp.data.mcqTests || {})[testId];
@@ -39,17 +161,27 @@ window.StuExamMod = {
     if (t.status === "Ended") return StudentApp.toast("Yeh exam samapt (Ended) ho chuka hai.");
     if (t.status === "Paused") return StudentApp.toast("Teacher ne exam temporarily pause kiya hai.");
 
-    const sched = this.isWithinSchedule(t);
-    if (!sched.ok) return StudentApp.toast(sched.reason);
+    const info = this.getExamPhase(t);
+    if (info.phase === "upcoming") {
+      return this.openExamPanel(testId);
+    }
+    if (info.phase === "ended") {
+      return StudentApp.toast("Exam schedule end time samapt ho gaya hai.");
+    }
 
     const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
     if (!qs.length) return StudentApp.toast("Is exam me abhi koi question nahi hai.");
+
+    clearInterval(this.lobbyInterval);
+    this.lobbyInterval = null;
+    this.lobbyTestId = null;
+    this.receiptState = null;
 
     const tid = StudentApp.session.tenantId;
     const sid = StudentApp.session.studentId;
     const monRef = StudentApp.db.ref(`${StudentApp.TENANT_ROOT}/${tid}/examMonitoring/${testId}/${sid}`);
 
-    // Refresh-proof timer: fetch existing startedAt & draftAnswers if student reloaded page!
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Opening SSC CBT Exam Panel...", { initialPct: 24 });
     let existingMon = null;
     try {
       const snap = await monRef.once("value");
@@ -58,16 +190,18 @@ window.StuExamMod = {
 
     const now = Date.now();
     const startedAt = (existingMon && existingMon.startedAt) ? Number(existingMon.startedAt) : now;
-    const durationMin = Number(t.durationMin || 30);
+    const durationMin = Number(t.durationMin || 60);
     const pausedMs = Number(t.pausedTotalMs || 0);
-    const totalMs = durationMin * 60 * 1000 + pausedMs;
-    const remainingSec = Math.max(0, Math.floor((startedAt + totalMs - now) / 1000));
+    const durationEndMs = startedAt + durationMin * 60000 + pausedMs;
+    const schedEndMs = this.parseMs(t.endAt);
+    const effectiveEndMs = schedEndMs ? Math.min(durationEndMs, schedEndMs) : durationEndMs;
+    const remainingSec = Math.max(0, Math.floor((effectiveEndMs - now) / 1000));
 
     if (remainingSec <= 0) {
-      StudentApp.toast("Exam time already expired — auto-submitting saved answers!");
+      if (window.YouNexLoader) window.YouNexLoader.failTask();
       this.activeTestId = testId;
       this.answers = (existingMon && existingMon.draftAnswers) ? { ...existingMon.draftAnswers } : {};
-      await this.submitExam("Time Expired");
+      await this.submitExam(schedEndMs && now >= schedEndMs ? "Auto-Submitted (Scheduled End Time)" : "Auto-Submitted (Time Up)");
       return;
     }
 
@@ -75,6 +209,8 @@ window.StuExamMod = {
     this.qIdx = 0;
     this.answers = (existingMon && existingMon.draftAnswers) ? { ...existingMon.draftAnswers } : {};
     this.marked = {};
+    this.visited = {};
+    this.mobilePaletteOpen = false;
     this.tabSwitches = Number(existingMon?.tabSwitches || 0);
     this.examStartedAt = startedAt;
     this._lastKnownDurationMin = durationMin;
@@ -82,13 +218,13 @@ window.StuExamMod = {
     this.isPausedByTeacher = t.status === "Paused";
     this.submitting = false;
 
-    // Real deterministic question shuffle when antiCheat === "strict"
-    const naturalOrder = qs.map((_, i) => i);
-    this.questionOrder = t.antiCheat === "strict"
-      ? window.YouNexDB.seededShuffle(naturalOrder, `${testId}:${sid}`)
-      : naturalOrder;
+    // Group questions cleanly by section so SSC section tabs align cleanly in order
+    const naturalOrder = this._buildSectionOrder(qs, t, testId, sid);
+    this.questionOrder = naturalOrder;
+    if (this.questionOrder.length > 0) {
+      this.visited[this.questionOrder[0]] = true;
+    }
 
-    // Request Fullscreen for Strict Anti-Cheat exams
     if (t.antiCheat === "strict" && document.documentElement.requestFullscreen) {
       try { document.documentElement.requestFullscreen().catch(() => {}); } catch (_) {}
     }
@@ -108,25 +244,60 @@ window.StuExamMod = {
     this.timerInterval = setInterval(() => {
       if (this.isPausedByTeacher || this.submitting) return;
       const curT = (StudentApp.data.mcqTests || {})[this.activeTestId];
-      const liveDurMs = Number(curT?.durationMin || this._lastKnownDurationMin || 30) * 60 * 1000 + Number(curT?.pausedTotalMs || 0);
-      this.secondsLeft = Math.max(0, Math.floor((this.examStartedAt + liveDurMs - Date.now()) / 1000));
+      if (!curT) return;
+      const liveDurMs = Number(curT.durationMin || this._lastKnownDurationMin || 60) * 60000 + Number(curT.pausedTotalMs || 0);
+      const durEnd = this.examStartedAt + liveDurMs;
+      const schEnd = this.parseMs(curT.endAt);
+      const effEnd = schEnd ? Math.min(durEnd, schEnd) : durEnd;
+      const nowMs = Date.now();
+      this.secondsLeft = Math.max(0, Math.floor((effEnd - nowMs) / 1000));
+
       const el = document.getElementById("cbtTimerClock");
-      if (el) el.textContent = this.formatClock(this.secondsLeft);
+      if (el) el.textContent = this.formatHMS(this.secondsLeft);
+      const clkWrap = document.getElementById("sscClockWrap");
+      if (clkWrap) clkWrap.classList.toggle("urgent", this.secondsLeft <= 300);
+
       if (this.secondsLeft <= 0) {
-        this.submitExam("Auto-Submitted (Time Up)");
+        const reason = (schEnd && nowMs >= schEnd)
+          ? "Auto-Submitted (Scheduled End Time)"
+          : "Auto-Submitted (Time Up)";
+        this.submitExam(reason);
       }
     }, 1000);
 
+    if (window.YouNexLoader) window.YouNexLoader.endTask("Exam Ready");
     StudentApp.renderAll();
   },
 
-  /* Real-time sync when Teacher clicks Pause, Resume, End Now, or +10 Min Extend */
+  _buildSectionOrder(qs, t, testId, sid) {
+    // Group indices by section preserving first-seen section order; shuffle within section only if strict
+    const sectionOrder = [];
+    const bySec = {};
+    qs.forEach((q, idx) => {
+      const sec = String(q.section || "General").trim() || "General";
+      if (!bySec[sec]) {
+        bySec[sec] = [];
+        sectionOrder.push(sec);
+      }
+      bySec[sec].push(idx);
+    });
+    const out = [];
+    sectionOrder.forEach(sec => {
+      const list = t.antiCheat === "strict"
+        ? window.YouNexDB.seededShuffle(bySec[sec], `${testId}:${sid}:${sec}`)
+        : bySec[sec];
+      list.forEach(i => out.push(i));
+    });
+    return out;
+  },
+
+  /* Real-time sync when Admin/Teacher Pauses, Resumes, Ends, or Extends Exam */
   onLiveTestUpdate(mcqTests) {
     if (!this.activeTestId || this.submitting) return;
     const t = (mcqTests || {})[this.activeTestId];
     if (!t) return;
 
-    const newDur = Number(t.durationMin || 30);
+    const newDur = Number(t.durationMin || 60);
     if (this._lastKnownDurationMin && newDur > this._lastKnownDurationMin) {
       const diff = newDur - this._lastKnownDurationMin;
       this._lastKnownDurationMin = newDur;
@@ -142,7 +313,7 @@ window.StuExamMod = {
       StudentApp.toast("Exam RESUMED! Continue answering.");
       StudentApp.renderAll();
     } else if (t.status === "Ended") {
-      StudentApp.toast("Teacher ne exam END kar diya — Auto-Submitting...");
+      StudentApp.toast("Exam END kar diya gaya — Auto-Submitting...");
       this.submitExam("Ended by Invigilator");
     }
   },
@@ -163,23 +334,27 @@ window.StuExamMod = {
           StudentApp.toast(`Anti-Cheat: ${this.tabSwitches} tab switches — Exam Auto-Submitted!`);
           this.submitExam(`Auto-Submitted (${this.tabSwitches} Tab Switches)`);
         } else {
-          StudentApp.toast(`Warning: Tab Switch #${this.tabSwitches}${isStrict ? ` / ${maxSwitches} (Auto-submit limit)` : ''} logged!`);
+          StudentApp.toast(`Warning: Tab Switch #${this.tabSwitches}${isStrict ? ` / ${maxSwitches} (Auto-submit limit)` : ""} logged!`);
         }
       }
     };
     document.addEventListener("visibilitychange", this._visHandler);
   },
 
-  formatClock(sec) {
-    const m = String(Math.floor(sec / 60)).padStart(2, "0");
-    const s = String(sec % 60).padStart(2, "0");
-    return `${m}:${s}`;
+  /* --- SSC QUESTION NAVIGATION & 5-STATE ACTIONS --- */
+  goToQuestion(displayPos) {
+    if (displayPos < 0 || displayPos >= this.questionOrder.length) return;
+    this.qIdx = displayPos;
+    const oIdx = this.questionOrder[displayPos];
+    if (oIdx !== undefined) this.visited[oIdx] = true;
+    this.mobilePaletteOpen = false;
+    StudentApp.renderAll();
   },
 
   selectAnswer(origIdx, val) {
     if (this.isPausedByTeacher) return;
+    this.visited[origIdx] = true;
     this.answers[origIdx] = val;
-    // Persist draft answer immediately for refresh safety
     if (this.activeTestId) {
       StudentApp.db.ref(
         `${StudentApp.TENANT_ROOT}/${StudentApp.session.tenantId}/examMonitoring/${this.activeTestId}/${StudentApp.session.studentId}/draftAnswers/${origIdx}`
@@ -188,56 +363,148 @@ window.StuExamMod = {
     StudentApp.renderAll();
   },
 
-  toggleMarkReview(origIdx) {
-    this.marked[origIdx] = !this.marked[origIdx];
+  clearResponse(origIdx) {
+    if (this.isPausedByTeacher) return;
+    delete this.answers[origIdx];
+    this.marked[origIdx] = false;
+    this.visited[origIdx] = true;
+    if (this.activeTestId) {
+      StudentApp.db.ref(
+        `${StudentApp.TENANT_ROOT}/${StudentApp.session.tenantId}/examMonitoring/${this.activeTestId}/${StudentApp.session.studentId}/draftAnswers/${origIdx}`
+      ).remove();
+    }
     StudentApp.renderAll();
   },
 
-  /* Confirmation Modal before Final Submit (prevents accidental 1-tap submit) */
+  saveAndNext(origIdx) {
+    if (this.isPausedByTeacher) return;
+    this.visited[origIdx] = true;
+    // SSC rule: "Save & Next" confirms answer and clears Review flag
+    this.marked[origIdx] = false;
+    if (this.qIdx < this.questionOrder.length - 1) {
+      this.goToQuestion(this.qIdx + 1);
+    } else {
+      StudentApp.renderAll();
+    }
+  },
+
+  markForReviewAndNext(origIdx) {
+    if (this.isPausedByTeacher) return;
+    this.visited[origIdx] = true;
+    this.marked[origIdx] = true;
+    if (this.qIdx < this.questionOrder.length - 1) {
+      this.goToQuestion(this.qIdx + 1);
+    } else {
+      StudentApp.renderAll();
+    }
+  },
+
+  getQuestionState(origIdx) {
+    const hasAns = String(this.answers[origIdx] ?? "").trim() !== "";
+    const isMk = Boolean(this.marked[origIdx]);
+    const isVis = Boolean(this.visited[origIdx]);
+    if (hasAns && isMk) return "ansrev";
+    if (isMk) return "rev";
+    if (hasAns) return "ans";
+    if (isVis) return "notans";
+    return "notvis";
+  },
+
+  computeSectionStats(qs) {
+    const order = this.questionOrder.length === qs.length ? this.questionOrder : qs.map((_, i) => i);
+    const secList = [];
+    const map = {};
+    order.forEach((oIdx, displayPos) => {
+      const q = qs[oIdx] || {};
+      const sec = String(q.section || "General").trim() || "General";
+      if (!map[sec]) {
+        map[sec] = {
+          name: sec,
+          firstDisplayPos: displayPos,
+          items: [],
+          total: 0,
+          ans: 0,
+          notans: 0,
+          notvis: 0,
+          rev: 0,
+          ansrev: 0
+        };
+        secList.push(map[sec]);
+      }
+      const st = this.getQuestionState(oIdx);
+      map[sec].items.push({ oIdx, displayPos, state: st });
+      map[sec].total++;
+      map[sec][st]++;
+    });
+    return secList;
+  },
+
+  openInstructionsModal() {
+    const t = (StudentApp.data.mcqTests || {})[this.activeTestId || this.lobbyTestId];
+    if (!t) return;
+    StudentApp.modal("SSC CBT Exam Instructions", `
+      <div style="font-size:13px;line-height:1.65;color:#334155;">
+        <p style="margin-bottom:10px;"><b>${StudentApp.esc(t.title)}</b> — Duration: <b>${t.durationMin || 60} min</b> · Negative Marking: <b>-${t.negativeMark || 0}</b></p>
+        <div class="ssc-legend" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;">
+          <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-ans">1</span> Answered</div>
+          <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">2</span> Not Answered</div>
+          <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">3</span> Not Visited</div>
+          <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-rev">4</span> Marked for Review</div>
+          <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">5</span> Answered &amp; Marked for Review (Considered for evaluation)</div>
+        </div>
+        <ul class="ssc-inst-list">
+          <li><b>Save &amp; Next</b> button se aapka answer save hota hai aur agla prashn khulta hai.</li>
+          <li><b>Mark for Review &amp; Next</b> se prashn review ke liye mark hota hai. Agar option select hai to woh evaluation me count hoga.</li>
+          <li><b>Schedule End Time</b> par exam automatically submit ho jayega.</li>
+          <li>Submit ke turant baad Result nahi dikhega — Admin dwara Result Publish hone par Results tab me Score aur Answer Key dikhegi.</li>
+        </ul>
+      </div>
+    `, "540px");
+  },
+
+  /* Authentic SSC Section-Wise Summary Modal before Final Submit */
   confirmSubmitExam() {
     const t = (StudentApp.data.mcqTests || {})[this.activeTestId];
     if (!t) return;
     const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
-    const total = qs.length;
-    const answered = Object.values(this.answers).filter(v => String(v ?? "").trim() !== "").length;
-    const unanswered = total - answered;
-    const reviewed = Object.values(this.marked).filter(Boolean).length;
+    const secs = this.computeSectionStats(qs);
 
-    StudentApp.modal("Confirm Final Submission", `
-      <div style="font-size:13px;line-height:1.7;margin-bottom:12px;">
-        Kya aap <b>${StudentApp.esc(t.title)}</b> ko final submit karna chahte hain? Submit ke baad answers change nahi ho sakenge.
+    StudentApp.modal("Exam Summary — Confirm Final Submission", `
+      <div style="font-size:13px;color:#334155;margin-bottom:12px;">
+        Submit karne se pehle apne section-wise attempts check karein. Submit ke baad answers change nahi kiye ja sakenge.
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center;">
-        <div style="padding:10px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;">
-          <div style="font-size:18px;font-weight:800;color:#15803d;">${answered}</div>
-          <div style="font-size:11px;color:#166534;">Answered</div>
-        </div>
-        <div style="padding:10px;border-radius:8px;background:${unanswered ? '#fffbeb' : '#f8fafc'};border:1px solid ${unanswered ? '#fde68a' : '#e2e8f0'};">
-          <div style="font-size:18px;font-weight:800;color:${unanswered ? '#b45309' : '#475569'};">${unanswered}</div>
-          <div style="font-size:11px;color:#64748b;">Unanswered</div>
-        </div>
-        <div style="padding:10px;border-radius:8px;background:#f5f3ff;border:1px solid #ddd6fe;">
-          <div style="font-size:18px;font-weight:800;color:#6d28d9;">${reviewed}</div>
-          <div style="font-size:11px;color:#5b21b6;">Marked Review</div>
-        </div>
+      <div class="table-wrap" style="margin-bottom:14px;"><table>
+        <thead><tr><th>Section</th><th>Total</th><th>Answered</th><th>Not Ans</th><th>Review</th><th>Not Visited</th></tr></thead>
+        <tbody>${secs.map(s => `<tr>
+          <td><b>${StudentApp.esc(s.name)}</b></td>
+          <td>${s.total}</td>
+          <td style="color:#15803d;font-weight:700;">${s.ans + s.ansrev}</td>
+          <td style="color:#dc2626;font-weight:700;">${s.notans}</td>
+          <td style="color:#7c3aed;font-weight:700;">${s.rev + s.ansrev}</td>
+          <td style="color:#64748b;">${s.notvis}</td>
+        </tr>`).join("")}</tbody>
+      </table></div>
+      <div style="font-size:12px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-bottom:14px;">
+        Note: Result submit ke turant baad nahi dikhega. Coaching Admin dwara Result Publish hone par aap apna Score aur Answer Key dekh sakenge.
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button class="btn btn-outline" onclick="StudentApp.closeModal()">Continue Exam</button>
-        <button class="btn btn-danger" onclick="StudentApp.closeModal();StuExamMod.submitExam('Student Submitted')">Yes, Submit Final Exam</button>
+        <button class="btn btn-outline" onclick="StudentApp.closeModal()">No, Return to Exam</button>
+        <button class="btn btn-danger" onclick="StudentApp.closeModal();StuExamMod.submitExam('Student Submitted')">Yes, Submit Exam</button>
       </div>
-    `, "460px");
+    `, "580px");
   },
 
-  /* --- 2. SECURE GRADING (FETCHES SEPARATE examKeys AT SUBMIT + PROPER SUBJECTIVE HANDLING) --- */
+  /* --- 3. SECURE GRADING & POST-SUBMIT (RESULT HIDDEN UNTIL PUBLISHED) --- */
   async submitExam(submitReason = "Student Submitted") {
     if (this.submitting) return;
     const testId = this.activeTestId;
     const t = (StudentApp.data.mcqTests || {})[testId];
     if (!t) return;
     this.submitting = true;
-    if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting & Grading Exam...", { initialPct: 20 });
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting Your CBT Exam...", { initialPct: 22 });
 
     clearInterval(this.timerInterval);
+    this.timerInterval = null;
     if (this._visHandler) document.removeEventListener("visibilitychange", this._visHandler);
     if (document.fullscreenElement && document.exitFullscreen) {
       try { document.exitFullscreen().catch(() => {}); } catch (_) {}
@@ -248,7 +515,6 @@ window.StuExamMod = {
     const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
     const neg = Number(t.negativeMark || 0);
 
-    // Fetch official answer keys from separate examKeys node (fallback to legacy embedded q.ans)
     let keyMap = {};
     try {
       const kSnap = await StudentApp.db.ref(`${StudentApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).once("value");
@@ -262,7 +528,7 @@ window.StuExamMod = {
     const wrongBook = [];
 
     qs.forEach((q, idx) => {
-      const m = Number(q.marks || 1);
+      const m = Number(q.marks || t.defaultMarks || 1);
       totalMarks += m;
       const given = String(this.answers[idx] ?? "").trim();
       const qType = q.type || "mcq";
@@ -270,7 +536,6 @@ window.StuExamMod = {
       if (qType === "short" || qType === "long") {
         hasSubjective = true;
         subjectiveAnswers[idx] = given;
-        // NEVER auto-penalize subjective answers; queued for Teacher Manual Check!
         return;
       }
 
@@ -288,6 +553,7 @@ window.StuExamMod = {
         wrong++;
         wrongBook.push({
           id: `WQ_${testId}_${idx}`,
+          examId: testId,
           examTitle: t.title,
           q: q.q,
           myAns: given,
@@ -300,6 +566,9 @@ window.StuExamMod = {
 
     objectiveScore = Math.max(0, Math.round(objectiveScore * 100) / 100);
     const evalStatus = hasSubjective ? "Pending Manual Check" : "Evaluated";
+    const attemptedCount = Object.values(this.answers).filter(v => String(v ?? "").trim() !== "").length;
+    const markedCount = Object.values(this.marked).filter(Boolean).length;
+    const submittedAt = StudentApp.nowStamp();
 
     const attempt = {
       studentId: sid,
@@ -310,13 +579,16 @@ window.StuExamMod = {
       correct,
       wrong,
       skipped,
+      attemptedCount,
+      markedCount,
+      totalQuestions: qs.length,
       hasSubjective,
       subjectiveAnswers,
       evaluationStatus: evalStatus,
       answers: this.answers,
       tabSwitches: this.tabSwitches,
       submitReason,
-      submittedAt: StudentApp.nowStamp()
+      submittedAt
     };
 
     const tasks = [
@@ -324,7 +596,7 @@ window.StuExamMod = {
       StudentApp.db.ref(`${StudentApp.TENANT_ROOT}/${tid}/results/${testId}/${sid}`).set(objectiveScore),
       StudentApp.db.ref(`${StudentApp.TENANT_ROOT}/${tid}/examMonitoring/${testId}/${sid}`).update({
         status: "Submitted",
-        lastSeen: StudentApp.nowStamp()
+        lastSeen: submittedAt
       })
     ];
 
@@ -332,7 +604,7 @@ window.StuExamMod = {
       tasks.push(StudentApp.db.ref(`${StudentApp.TENANT_ROOT}/${tid}/wrongQuestions/${sid}/${w.id}`).set(w));
     });
 
-    if (window.YouNexLoader) window.YouNexLoader.updateTask(76, "Saving Official Score...");
+    if (window.YouNexLoader) window.YouNexLoader.updateTask(76, "Recording Submission...");
     try {
       await Promise.all(tasks);
       if (window.YouNexLoader) window.YouNexLoader.endTask("Exam Submitted");
@@ -341,22 +613,63 @@ window.StuExamMod = {
       this.submitting = false;
       return StudentApp.toast("Submit error: " + (err.message || "Please retry"));
     }
+
     this.activeTestId = null;
     this.isPausedByTeacher = false;
     this.submitting = false;
-    StudentApp.toast(
-      hasSubjective
-        ? `Exam Submitted! Objective Score: ${objectiveScore} (Subjective Teacher Check Pending)`
-        : `Exam Submitted! Final Score: ${objectiveScore} / ${totalMarks}`
-    );
-    StudentApp.switchTab("results");
+
+    // Show clean Submission Receipt (NEVER reveals score immediately if resultPublished !== true!)
+    this.receiptState = {
+      testId,
+      title: t.title,
+      totalQuestions: qs.length,
+      attempted: attemptedCount,
+      unattempted: Math.max(0, qs.length - attemptedCount),
+      marked: markedCount,
+      submitReason,
+      submittedAt,
+      resultPublished: t.resultPublished === true
+    };
+    StudentApp.toast("Exam Submitted Successfully! Result publish hone par Results section me dikhega.");
+    StudentApp.renderAll();
   },
 
-  /* --- 3. POST-EXAM SOLUTION & ANSWER KEY REVIEW (CBT + OMR) --- */
+  openSubmissionReceipt(testId) {
+    const t = (StudentApp.data.mcqTests || {})[testId];
+    const att = ((StudentApp.data.examAttempts || {})[testId] || {})[StudentApp.session.studentId];
+    if (!t || !att) return;
+    const totalQ = att.totalQuestions || t._questionCount || (Array.isArray(t.questions) ? t.questions.length : 0);
+    const attempted = att.attemptedCount !== undefined
+      ? att.attemptedCount
+      : Object.values(att.answers || {}).filter(v => String(v ?? "").trim() !== "").length;
+    this.receiptState = {
+      testId,
+      title: t.title,
+      totalQuestions: totalQ,
+      attempted,
+      unattempted: Math.max(0, totalQ - attempted),
+      marked: att.markedCount || 0,
+      submitReason: att.submitReason || "Submitted",
+      submittedAt: att.submittedAt || "—",
+      resultPublished: t.resultPublished === true
+    };
+    StudentApp.renderAll();
+  },
+
+  closeReceipt(goToResults = false) {
+    this.receiptState = null;
+    if (goToResults) StudentApp.switchTab("results");
+    else StudentApp.renderAll();
+  },
+
+  /* --- 4. POST-EXAM SOLUTION & ANSWER KEY REVIEW (ONLY AFTER RESULT PUBLISHED) --- */
   async openCbtSolutionReview(testId) {
     const t = (StudentApp.data.mcqTests || {})[testId];
     const att = ((StudentApp.data.examAttempts || {})[testId] || {})[StudentApp.session.studentId];
     if (!t || !att) return StudentApp.toast("Submission record not found.");
+    if (t.resultPublished !== true) {
+      return StudentApp.toast("Result abhi Publish nahi hua hai. Admin dwara Publish hone ke baad Answer Key khulegi.");
+    }
 
     const tid = StudentApp.session.tenantId;
     let keyMap = {};
@@ -370,7 +683,7 @@ window.StuExamMod = {
 
     StudentApp.modal(`Answer Key & Solutions — ${t.title}`, `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-        <span class="badge b-blue">Score: ${att.score} / ${att.totalMarks || '—'}</span>
+        <span class="badge b-blue">Score: ${att.score} / ${att.totalMarks || "—"}</span>
         <span class="badge b-green">${att.correct || 0} Correct</span>
         <span class="badge b-red">${att.wrong || 0} Wrong</span>
         <span class="badge b-gray">${att.skipped || 0} Skipped</span>
@@ -386,13 +699,14 @@ window.StuExamMod = {
           const isRight = !isSubj && given && String(given).toUpperCase() === String(correctAns).toUpperCase();
 
           return `
-            <div style="border:1px solid ${isSubj ? '#cbd5e1' : !given ? '#e2e8f0' : isRight ? '#bbf7d0' : '#fecaca'};background:${isSubj ? '#f8fafc' : !given ? '#fff' : isRight ? '#f0fdf4' : '#fef2f2'};border-radius:10px;padding:10px;margin-bottom:8px;font-size:12.5px;">
+            <div style="border:1px solid ${isSubj ? "#cbd5e1" : !given ? "#e2e8f0" : isRight ? "#bbf7d0" : "#fecaca"};background:${isSubj ? "#f8fafc" : !given ? "#fff" : isRight ? "#f0fdf4" : "#fef2f2"};border-radius:10px;padding:10px;margin-bottom:8px;font-size:12.5px;">
+              <div style="font-size:11px;color:#64748b;margin-bottom:2px;">${StudentApp.esc(q.section || "General")}</div>
               <div style="font-weight:700;margin-bottom:4px;">Q${idx + 1}. ${StudentApp.esc(q.q)}</div>
-              ${!isSubj && q.A ? `<div style="font-size:11.5px;color:#475569;margin-bottom:4px;">(A) ${StudentApp.esc(q.A)} &nbsp;|&nbsp; (B) ${StudentApp.esc(q.B || '')} ${q.C ? `&nbsp;|&nbsp; (C) ${StudentApp.esc(q.C)}` : ''} ${q.D ? `&nbsp;|&nbsp; (D) ${StudentApp.esc(q.D)}` : ''}</div>` : ""}
+              ${!isSubj && q.A ? `<div style="font-size:11.5px;color:#475569;margin-bottom:4px;">(A) ${StudentApp.esc(q.A)} &nbsp;|&nbsp; (B) ${StudentApp.esc(q.B || "")} ${q.C ? `&nbsp;|&nbsp; (C) ${StudentApp.esc(q.C)}` : ""} ${q.D ? `&nbsp;|&nbsp; (D) ${StudentApp.esc(q.D)}` : ""}</div>` : ""}
               <div>
                 Your Answer: <b>${StudentApp.esc(given || "Not Attempted")}</b> &nbsp;|&nbsp;
                 ${isSubj
-                  ? `Teacher Marks: <b>${att.subjectiveGrades && att.subjectiveGrades[idx] !== undefined ? `${att.subjectiveGrades[idx]} / ${q.marks || 1}` : 'Pending Check'}</b>`
+                  ? `Teacher Marks: <b>${att.subjectiveGrades && att.subjectiveGrades[idx] !== undefined ? `${att.subjectiveGrades[idx]} / ${q.marks || 1}` : "Pending Check"}</b>`
                   : `Correct Answer: <b style="color:#059669;">${StudentApp.esc(correctAns)}</b>`}
               </div>
               ${exp ? `<div style="margin-top:4px;font-size:11.5px;color:#1e3a8a;"><b>Solution:</b> ${StudentApp.esc(exp)}</div>` : ""}
@@ -427,8 +741,8 @@ window.StuExamMod = {
           const qObj = setQs[i] || null;
           const isRight = given && given === key;
           return `
-            <div style="border:1px solid ${!given ? '#e2e8f0' : isRight ? '#bbf7d0' : '#fecaca'};background:${!given ? '#fff' : isRight ? '#f0fdf4' : '#fef2f2'};border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px;">
-              <div style="font-weight:700;">Q.${qNum}${qObj?.q ? ` — ${StudentApp.esc(qObj.q)}` : ''}</div>
+            <div style="border:1px solid ${!given ? "#e2e8f0" : isRight ? "#bbf7d0" : "#fecaca"};background:${!given ? "#fff" : isRight ? "#f0fdf4" : "#fef2f2"};border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px;">
+              <div style="font-weight:700;">Q.${qNum}${qObj?.q ? ` — ${StudentApp.esc(qObj.q)}` : ""}</div>
               <div style="margin-top:3px;">
                 Your OMR Bubble: <b>${StudentApp.esc(given || "Blank")}</b> &nbsp;|&nbsp;
                 Official Key: <b style="color:#059669;">${StudentApp.esc(key)}</b>
@@ -441,7 +755,7 @@ window.StuExamMod = {
     `, "640px");
   },
 
-  /* --- 4. VERIFIED A4 MARKSHEET --- */
+  /* --- 5. VERIFIED A4 MARKSHEET --- */
   printMyMarksheet(examId, examTitle, marks, totalMarks, rank) {
     const m = StudentApp.tenantMeta;
     const s = StudentApp.me;
@@ -452,7 +766,7 @@ window.StuExamMod = {
       <div style="border:2px solid #0f172a;padding:24px;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
         <div style="text-align:center;border-bottom:2px solid #1a56db;padding-bottom:10px;margin-bottom:16px;">
           <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${StudentApp.esc(m.name)}</h1>
-          <div style="font-size:12px;color:#475569;">${StudentApp.esc(m.city || '')}</div>
+          <div style="font-size:12px;color:#475569;">${StudentApp.esc(m.city || "")}</div>
           <div style="font-size:14px;font-weight:800;color:#1a56db;margin-top:4px;">VERIFIED STUDENT MARKSHEET</div>
         </div>
         <div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.8;margin-bottom:16px;">
@@ -475,7 +789,7 @@ window.StuExamMod = {
             <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;font-size:17px;"><b>${marks}</b></td>
             <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;">${totalMarks}</td>
             <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;"><b>${pct}%</b></td>
-            <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;color:#1a56db;"><b>#${rank || '-'}</b></td>
+            <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;color:#1a56db;"><b>#${rank || "-"}</b></td>
             <td style="border:1px solid #cbd5e1;padding:10px;text-align:center;"><b>${grade}</b></td>
           </tr>
         </table>
@@ -489,22 +803,187 @@ window.StuExamMod = {
       const box = document.getElementById("stuMsQr");
       if (box && typeof QRCode !== "undefined") new QRCode(box, { text: `VERIFIED:${s.admNo}|${examTitle}|${marks}/${totalMarks}|RANK:${rank}`, width: 64, height: 64 });
     }, 60);
+  },
+
+  /* Keep upcoming countdown badges alive on the Exams list screen */
+  ensureListTicker(hasUpcoming) {
+    clearInterval(this.listTicker);
+    this.listTicker = null;
+    if (!hasUpcoming || this.activeTestId || this.lobbyTestId) return;
+    this.listTicker = setInterval(() => {
+      const nodes = document.querySelectorAll("[data-upcoming-start]");
+      if (!nodes.length) {
+        clearInterval(this.listTicker);
+        this.listTicker = null;
+        return;
+      }
+      let crossed = false;
+      nodes.forEach(node => {
+        const startMs = Number(node.getAttribute("data-upcoming-start") || 0);
+        const diff = Math.max(0, Math.ceil((startMs - Date.now()) / 1000));
+        node.textContent = `Starts in ${this.formatHMS(diff)}`;
+        if (diff <= 0) crossed = true;
+      });
+      if (crossed) {
+        clearInterval(this.listTicker);
+        this.listTicker = null;
+        StudentApp.renderAll();
+      }
+    }, 1000);
   }
 };
 
 /* =========================================================================
-   REGISTER TAB 5: EXAMS & ONLINE TEST INTERFACE
+   REGISTER TAB 5: EXAMS & AUTHENTIC SSC CBT INTERFACE
    ========================================================================= */
 StudentApp.registerModule({
   id: "exams",
-  title: "Exams & Tests",
-  titleHi: "परीक्षा एवं मॉक टेस्ट",
+  title: "Exams & SSC CBT",
+  titleHi: "परीक्षा एवं SSC CBT टेस्ट",
   shortTitle: "Exams",
   shortHi: "परीक्षा",
   icon: "quiz",
   order: 5,
   render(el, app) {
-    // ACTIVE CBT EXAM FULLSCREEN INTERFACE
+    /* ----- VIEW A: POST-SUBMIT RECEIPT (RESULT HIDDEN UNTIL ADMIN PUBLISHES) ----- */
+    if (StuExamMod.receiptState) {
+      const r = StuExamMod.receiptState;
+      const liveTest = (app.data.mcqTests || {})[r.testId];
+      const isPub = liveTest ? liveTest.resultPublished === true : r.resultPublished;
+      el.innerHTML = `
+        <div class="ssc-overlay">
+          <header class="ssc-topbar">
+            <div class="ssc-brand-block">
+              <div class="ssc-brand-title">${app.esc(app.tenantMeta.name || "You Nex")} — SSC CBT Examination</div>
+            </div>
+            <div class="ssc-top-right">
+              <button class="ssc-top-btn" onclick="StuExamMod.closeReceipt(false)">Back to Exams</button>
+            </div>
+          </header>
+          <div class="ssc-lobby-wrap">
+            <div class="ssc-lobby-card" style="max-width:620px;">
+              <div class="ssc-countdown-banner" style="background:linear-gradient(135deg,#065f46 0%,#0f766e 100%);">
+                <div style="font-size:13px;font-weight:700;color:#d1fae5;margin-bottom:6px;">SUBMISSION RECORDED</div>
+                <div style="font-size:24px;font-weight:800;">Exam Submitted Successfully</div>
+                <div class="ssc-cd-note">${app.esc(r.title)} · ${app.esc(r.submitReason)}</div>
+              </div>
+              <div class="ssc-lobby-body">
+                <div class="ssc-meta-strip">
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Total Qs</div><div class="ssc-meta-v">${r.totalQuestions}</div></div>
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Attempted</div><div class="ssc-meta-v" style="color:#15803d;">${r.attempted}</div></div>
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Not Answered</div><div class="ssc-meta-v" style="color:#dc2626;">${r.unattempted}</div></div>
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Marked Review</div><div class="ssc-meta-v" style="color:#7c3aed;">${r.marked}</div></div>
+                </div>
+                <div style="font-size:13px;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;line-height:1.65;margin-bottom:16px;">
+                  <div><b>Candidate:</b> ${app.esc(app.me.name)} (Roll: ${app.esc(app.me.admNo)})</div>
+                  <div><b>Submitted At:</b> ${app.esc(r.submittedAt)}</div>
+                  <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;color:${isPub ? "#15803d" : "#92400e"};font-weight:600;">
+                    ${isPub
+                      ? "Result Publish ho chuka hai! Aap Results section me apna Score, Rank aur Answer Key dekh sakte hain."
+                      : "Result turant nahi dikhega. Coaching Admin dwara Result Publish karne ke baad aap 'Results' section me apna Score, Rank aur Answer Key dekh sakenge."}
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                  <button class="ssc-btn ssc-btn-outline" onclick="StuExamMod.closeReceipt(false)">Back to Exams</button>
+                  ${isPub ? `<button class="ssc-btn ssc-btn-save" onclick="StuExamMod.closeReceipt(true)">View Published Result →</button>` : ""}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    /* ----- VIEW B: PRE-EXAM SSC WAITING ROOM / COUNTDOWN PANEL ----- */
+    if (StuExamMod.lobbyTestId) {
+      const t = (app.data.mcqTests || {})[StuExamMod.lobbyTestId];
+      if (!t) { StuExamMod.closeLobby(); return; }
+      const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+      const totalMarks = qs.reduce((s, q) => s + Number(q.marks || t.defaultMarks || 1), 0);
+      const sections = [...new Set(qs.map(q => String(q.section || "General").trim() || "General"))];
+      const info = StuExamMod.getExamPhase(t);
+      const isUpcoming = info.phase === "upcoming";
+      const cdSec = isUpcoming ? Math.max(0, Math.ceil((info.startMs - Date.now()) / 1000)) : 0;
+
+      el.innerHTML = `
+        <div class="ssc-overlay">
+          <header class="ssc-topbar">
+            <div class="ssc-brand-block">
+              <div>
+                <div class="ssc-brand-title">${app.esc(t.title)}</div>
+                <div class="ssc-brand-sub">${app.esc(app.tenantMeta.name || "Coaching Institute")} · Candidate: ${app.esc(app.me.name)} (${app.esc(app.me.admNo)})</div>
+              </div>
+            </div>
+            <div class="ssc-top-right">
+              <button class="ssc-top-btn" onclick="StuExamMod.closeLobby()">← Back</button>
+            </div>
+          </header>
+
+          <div class="ssc-lobby-wrap">
+            <div class="ssc-lobby-card">
+              <div class="ssc-countdown-banner">
+                ${isUpcoming ? `
+                  <div class="ssc-cd-label">UPCOMING SSC CBT EXAM — STARTS IN</div>
+                  <div class="ssc-cd-digits" id="sscLobbyCountdown">${StuExamMod.formatHMS(cdSec)}</div>
+                  <div class="ssc-cd-note">Countdown 00:00:00 hote hi Main CBT Exam Screen apne aap khul jayegi. Kripya is screen par bane rahein.</div>
+                ` : `
+                  <div class="ssc-cd-label">SSC CBT EXAMINATION IS LIVE</div>
+                  <div class="ssc-cd-digits" style="font-size:clamp(22px,4vw,30px);">Ready to Begin</div>
+                  <div class="ssc-cd-note">${t.endAt ? `Auto-Submit Schedule End Time: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : `Duration: ${t.durationMin || 60} Minutes`}</div>
+                `}
+              </div>
+
+              <div class="ssc-lobby-body">
+                <div class="ssc-meta-strip">
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Questions</div><div class="ssc-meta-v">${qs.length} Qs</div></div>
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Total Marks</div><div class="ssc-meta-v">${totalMarks}</div></div>
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Duration</div><div class="ssc-meta-v">${t.durationMin || 60} Min</div></div>
+                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Negative Mark</div><div class="ssc-meta-v">-${t.negativeMark || 0}</div></div>
+                </div>
+
+                <div style="font-size:12.5px;color:#475569;margin-bottom:14px;">
+                  <b>Schedule:</b> ${app.esc(StuExamMod.formatSchedTime(t.startAt))} &nbsp;to&nbsp; ${app.esc(StuExamMod.formatSchedTime(t.endAt))}
+                  ${sections.length ? `<div style="margin-top:4px;"><b>Sections:</b> ${sections.map(s => app.esc(s)).join(" · ")}</div>` : ""}
+                </div>
+
+                <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">General SSC CBT Instructions</div>
+                <div class="ssc-legend" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;">
+                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-ans">1</span> Answered</div>
+                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">2</span> Not Answered</div>
+                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">3</span> Not Visited</div>
+                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-rev">4</span> Marked for Review</div>
+                  <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">5</span> Answered &amp; Marked for Review (Evaluation me count hoga)</div>
+                </div>
+                <ul class="ssc-inst-list">
+                  <li>Har question ko save karne ke liye <b>Save &amp; Next</b> button dabayein.</li>
+                  <li>Schedule End Time par exam automatically submit ho jayega.</li>
+                  <li>Exam submit hone ke turant baad Result nahi dikhega — Admin dwara publish hone ke baad Results tab me dikhega.</li>
+                </ul>
+
+                <div style="margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                  <button class="ssc-btn ssc-btn-outline" onclick="StuExamMod.closeLobby()">← Back to Upcoming Exams</button>
+                  ${isUpcoming ? `
+                    <button class="ssc-btn ssc-btn-save" id="sscLobbyWaitBtn" disabled>Waiting for Scheduled Start (${StuExamMod.formatHMS(cdSec)})...</button>
+                  ` : `
+                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#1e293b;cursor:pointer;">
+                        <input type="checkbox" ${StuExamMod.instructionsAgreed ? "checked" : ""} onchange="StuExamMod.instructionsAgreed=this.checked;StudentApp.renderAll();" />
+                        I have read all instructions
+                      </label>
+                      <button class="ssc-btn ssc-btn-save" ${StuExamMod.instructionsAgreed ? "" : "disabled"} onclick="StuExamMod.startExam('${t.id}')">I am ready to begin →</button>
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    /* ----- VIEW C: AUTHENTIC FULL-SCREEN SSC / TCS iON MAIN CBT EXAM PANEL ----- */
     if (StuExamMod.activeTestId) {
       const t = (app.data.mcqTests || {})[StuExamMod.activeTestId];
       const qs = t ? (Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {})) : [];
@@ -514,86 +993,178 @@ StudentApp.registerModule({
 
       if (!t || !q) { StuExamMod.activeTestId = null; app.renderAll(); return; }
 
+      StuExamMod.visited[origIdx] = true;
       const myAns = StuExamMod.answers[origIdx] || "";
-      const isMarked = Boolean(StuExamMod.marked[origIdx]);
+      const curSecName = String(q.section || "General").trim() || "General";
+      const sectionStats = StuExamMod.computeSectionStats(qs);
+      const curSecObj = sectionStats.find(s => s.name === curSecName) || sectionStats[0];
+
+      const totals = sectionStats.reduce((acc, s) => {
+        acc.ans += s.ans;
+        acc.notans += s.notans;
+        acc.notvis += s.notvis;
+        acc.rev += s.rev;
+        acc.ansrev += s.ansrev;
+        return acc;
+      }, { ans: 0, notans: 0, notvis: 0, rev: 0, ansrev: 0 });
+
+      const initials = String(app.me.name || "S").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 
       el.innerHTML = `
-        <div class="card">
-          ${StuExamMod.isPausedByTeacher ? `
-            <div class="banner warn" style="margin-bottom:12px;">
-              <b>Exam Paused by Invigilator:</b> Kripya intezar karein — Teacher ke Resume karte hi timer aur sawal wapas khul jayenge.
-            </div>
-          ` : ""}
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:14px;">
-            <div>
-              <div style="font-weight:800;font-size:15px;">${app.esc(t.title)}</div>
-              <div style="font-size:11.5px;color:var(--muted);">
-                Q ${StuExamMod.qIdx + 1} / ${qs.length} • Negative: -${t.negativeMark || 0} • Tab Switches: ${StuExamMod.tabSwitches}${t.antiCheat === 'strict' ? `/${t.maxTabSwitches || 3}` : ''}
+        <div class="ssc-overlay">
+          <!-- 1. SSC NAVY TOP BAR -->
+          <header class="ssc-topbar">
+            <div class="ssc-brand-block">
+              <div>
+                <div class="ssc-brand-title">${app.esc(t.title)}</div>
+                <div class="ssc-brand-sub">${app.esc(app.tenantMeta.name || "Coaching Institute")}${t.endAt ? ` · Auto-Submit: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : ""}</div>
               </div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <span class="badge b-red" style="font-size:14px;padding:6px 12px;">⏱ <span id="cbtTimerClock">${StuExamMod.formatClock(StuExamMod.secondsLeft)}</span></span>
-              <button class="btn btn-danger btn-sm" onclick="StuExamMod.confirmSubmitExam()">Final Submit Exam</button>
+            <div class="ssc-top-right">
+              <div class="ssc-clock ${StuExamMod.secondsLeft <= 300 ? "urgent" : ""}" id="sscClockWrap" title="Remaining Exam Time">
+                <span>Time Left</span>
+                <span id="cbtTimerClock">${StuExamMod.formatHMS(StuExamMod.secondsLeft)}</span>
+              </div>
+              <button class="ssc-top-btn" onclick="StuExamMod.openInstructionsModal()">Instructions</button>
+              <button class="ssc-top-btn ssc-pal-toggle" onclick="StuExamMod.mobilePaletteOpen=!StuExamMod.mobilePaletteOpen;StudentApp.renderAll()">
+                Palette (${totals.ans + totals.ansrev}/${qs.length})
+              </button>
             </div>
+          </header>
+
+          <!-- 2. SSC SECTION TABS BAR -->
+          <div class="ssc-secbar" role="tablist">
+            ${sectionStats.map(sec => `
+              <button type="button" class="ssc-sec-tab ${sec.name === curSecName ? "active" : ""}" onclick="StuExamMod.goToQuestion(${sec.firstDisplayPos})">
+                <span>${app.esc(sec.name)}</span>
+                <span class="ssc-sec-cnt">(${sec.ans + sec.ansrev}/${sec.total})</span>
+              </button>
+            `).join("")}
           </div>
 
-          <div class="grid-2" style="grid-template-columns:2fr 1fr;opacity:${StuExamMod.isPausedByTeacher ? '0.45' : '1'};pointer-events:${StuExamMod.isPausedByTeacher ? 'none' : 'auto'};">
-            <div>
-              <div style="font-size:15px;font-weight:700;margin-bottom:12px;line-height:1.5;">
-                Q${StuExamMod.qIdx + 1}. ${app.esc(q.q)}
-                <span class="badge b-blue" style="margin-left:6px;">${q.marks || 1} Marks</span>
-                ${(q.type === 'short' || q.type === 'long') ? `<span class="badge b-yellow">Manual Check</span>` : ""}
+          ${StuExamMod.isPausedByTeacher ? `
+            <div style="background:#fef3c7;color:#92400e;padding:10px 18px;font-size:13px;font-weight:700;border-bottom:1px solid #fde68a;">
+              Exam Paused by Invigilator — Kripya intezar karein. Resume hote hi timer aur sawal wapas khul jayenge.
+            </div>
+          ` : ""}
+
+          <!-- 3. SPLIT 2-COLUMN WORKSPACE (QUESTION STAGE + CANDIDATE PALETTE) -->
+          <div class="ssc-workspace">
+            <!-- LEFT QUESTION STAGE -->
+            <div class="ssc-main-col" style="opacity:${StuExamMod.isPausedByTeacher ? "0.45" : "1"};pointer-events:${StuExamMod.isPausedByTeacher ? "none" : "auto"};">
+              <div class="ssc-q-header">
+                <div style="font-weight:800;color:#0f172a;">
+                  Question No. ${StuExamMod.qIdx + 1} <span style="font-weight:500;color:#64748b;">of ${qs.length}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px;font-size:12px;color:#475569;font-weight:600;">
+                  <span>Section: <b style="color:#1b365d;">${app.esc(curSecName)}</b></span>
+                  <span>Marks: <b style="color:#15803d;">+${q.marks || t.defaultMarks || 1}</b> / <b style="color:#dc2626;">-${t.negativeMark || 0}</b></span>
+                  ${t.antiCheat === "strict" ? `<span style="color:${StuExamMod.tabSwitches ? "#dc2626" : "#64748b"};">Warnings: ${StuExamMod.tabSwitches}/${t.maxTabSwitches || 3}</span>` : ""}
+                </div>
               </div>
 
-              ${q.type === "short" || q.type === "long" ? `
-                <textarea class="input" rows="${q.type === 'long' ? 6 : 3}" placeholder="Apna answer yahan likhein..." oninput="StuExamMod.selectAnswer(${origIdx}, this.value)">${app.esc(myAns)}</textarea>
-              ` : q.type === "tf" ? `
-                ${["True", "False"].map(opt => `
-                  <div class="mcq-opt ${myAns === opt ? 'selected' : ''}" onclick="StuExamMod.selectAnswer(${origIdx}, '${opt}')"><b>${opt}</b></div>
-                `).join("")}
-              ` : `
-                ${["A", "B", "C", "D"].filter(k => q[k]).map(k => `
-                  <div class="mcq-opt ${myAns === k ? 'selected' : ''}" onclick="StuExamMod.selectAnswer(${origIdx}, '${k}')">
-                    <b>(${k})</b> ${app.esc(q[k])}
-                  </div>
-                `).join("")}
-              `}
+              <div class="ssc-q-body">
+                <div class="ssc-q-text">${app.esc(q.q)}</div>
 
-              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:14px;">
-                <button class="btn btn-outline btn-sm" ${StuExamMod.qIdx === 0 ? 'disabled' : ''} onclick="StuExamMod.qIdx--;StudentApp.renderAll()">← Previous</button>
-                <button class="btn ${isMarked ? 'btn-warning' : 'btn-outline'} btn-sm" onclick="StuExamMod.toggleMarkReview(${origIdx})">${isMarked ? '★ Marked for Review' : '☆ Mark for Review'}</button>
-                ${StuExamMod.qIdx < qs.length - 1
-                  ? `<button class="btn btn-primary btn-sm" onclick="StuExamMod.qIdx++;StudentApp.renderAll()">Save &amp; Next →</button>`
-                  : `<button class="btn btn-success btn-sm" onclick="StuExamMod.confirmSubmitExam()">Review &amp; Submit Exam</button>`}
+                ${q.type === "short" || q.type === "long" ? `
+                  <textarea class="input" style="width:100%;" rows="${q.type === "long" ? 7 : 4}" placeholder="Apna answer yahan likhein..." oninput="StuExamMod.selectAnswer(${origIdx}, this.value)">${app.esc(myAns)}</textarea>
+                ` : q.type === "tf" ? `
+                  ${["True", "False"].map((opt, idx) => `
+                    <div class="ssc-opt-row ${myAns === opt ? "selected" : ""}" onclick="StuExamMod.selectAnswer(${origIdx}, '${opt}')">
+                      <span class="ssc-opt-radio">${idx === 0 ? "T" : "F"}</span>
+                      <span class="ssc-opt-text">${opt}</span>
+                    </div>
+                  `).join("")}
+                ` : `
+                  ${["A", "B", "C", "D"].filter(k => q[k]).map(k => `
+                    <div class="ssc-opt-row ${myAns === k ? "selected" : ""}" onclick="StuExamMod.selectAnswer(${origIdx}, '${k}')">
+                      <span class="ssc-opt-radio">${k}</span>
+                      <span class="ssc-opt-text">${app.esc(q[k])}</span>
+                    </div>
+                  `).join("")}
+                `}
+              </div>
+
+              <!-- AUTHENTIC SSC BOTTOM ACTION BAR -->
+              <div class="ssc-actionbar">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="ssc-btn ssc-btn-review" onclick="StuExamMod.markForReviewAndNext(${origIdx})">Mark for Review &amp; Next</button>
+                  <button type="button" class="ssc-btn ssc-btn-outline" onclick="StuExamMod.clearResponse(${origIdx})">Clear Response</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="ssc-btn ssc-btn-outline" ${StuExamMod.qIdx === 0 ? "disabled" : ""} onclick="StuExamMod.goToQuestion(${StuExamMod.qIdx - 1})">← Previous</button>
+                  ${StuExamMod.qIdx < qs.length - 1
+                    ? `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.saveAndNext(${origIdx})">Save &amp; Next →</button>`
+                    : `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.confirmSubmitExam()">Save &amp; Submit</button>`}
+                </div>
               </div>
             </div>
 
-            <div style="background:var(--bg);padding:12px;border-radius:10px;border:1px solid var(--border);">
-              <div style="font-size:12px;font-weight:700;margin-bottom:8px;">Question Palette</div>
-              <div class="palette-grid">
-                ${order.map((oIdx, displayPos) => {
-                  const ans = String(StuExamMod.answers[oIdx] ?? "").trim() !== "";
-                  const mk = StuExamMod.marked[oIdx];
-                  const cls = displayPos === StuExamMod.qIdx ? "current" : mk ? "review" : ans ? "answered" : "";
-                  return `<div class="pal-btn ${cls}" onclick="StuExamMod.qIdx=${displayPos};StudentApp.renderAll()">${displayPos + 1}</div>`;
-                }).join("")}
+            <!-- RIGHT CANDIDATE + 5-STATE SSC QUESTION PALETTE -->
+            <aside class="ssc-side-col ${StuExamMod.mobilePaletteOpen ? "open" : ""}">
+              <div class="ssc-cand-box">
+                <div class="ssc-cand-avatar">
+                  ${app.me.photoUrl ? `<img src="${app.esc(app.me.photoUrl)}" alt="Candidate" />` : app.esc(initials)}
+                </div>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(app.me.name)}</div>
+                  <div style="font-size:11.5px;color:#64748b;">Roll: <b>${app.esc(app.me.admNo)}</b> · ${app.esc(app.me.batch || "")}</div>
+                </div>
+                <button class="ssc-btn ssc-btn-outline ssc-pal-toggle" style="padding:4px 8px;font-size:12px;" onclick="StuExamMod.mobilePaletteOpen=false;StudentApp.renderAll()">✕</button>
               </div>
-              <div style="font-size:11px;color:var(--muted);margin-top:10px;">
-                🟢 Answered &nbsp; 🟣 Review &nbsp; ⚪ Pending
+
+              <div class="ssc-legend">
+                <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-ans">${totals.ans}</span> Answered</div>
+                <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">${totals.notans}</span> Not Answered</div>
+                <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">${totals.notvis}</span> Not Visited</div>
+                <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-rev">${totals.rev}</span> Marked Review</div>
+                <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">${totals.ansrev}</span> Answered &amp; Marked for Review (Evaluated)</div>
               </div>
-            </div>
+
+              <div class="ssc-pal-head">
+                <span>${app.esc(curSecObj ? curSecObj.name : "Questions")}</span>
+                <span>${curSecObj ? curSecObj.total : qs.length} Qs</span>
+              </div>
+
+              <div class="ssc-pal-scroll">
+                <div class="ssc-pal-grid">
+                  ${(curSecObj ? curSecObj.items : []).map(item => `
+                    <button type="button" class="ssc-qbtn ssc-st-${item.state} ${item.displayPos === StuExamMod.qIdx ? "ssc-current" : ""}" onclick="StuExamMod.goToQuestion(${item.displayPos})">
+                      ${item.displayPos + 1}
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+
+              <div class="ssc-side-foot">
+                <button type="button" class="ssc-btn ssc-btn-submit" onclick="StuExamMod.confirmSubmitExam()">Submit Exam</button>
+              </div>
+            </aside>
           </div>
         </div>
       `;
       return;
     }
 
-    // EXAM LIST VIEW (Online CBT + Upcoming Offline OMR Schedule)
+    /* ----- VIEW D: UPCOMING & LIVE SSC CBT EXAMS LIST ----- */
     const tests = Object.values(app.data.mcqTests || {})
       .filter(t => t && t.published !== false && t.status !== "Draft" && (t.batch === "All Batches" || t.batch === app.me.batch))
       .reverse();
     const myAttempts = app.data.examAttempts || {};
     const locked = app.isFeeLocked();
+
+    let hasUpcoming = false;
+    const enriched = tests.map(t => {
+      const qCnt = t._questionCount || (Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length);
+      const done = (myAttempts[t.id] || {})[app.me.id];
+      const info = StuExamMod.getExamPhase(t);
+      const mon = ((app.data.examMonitoring || {})[t.id] || {})[app.me.id];
+      const inProgress = !done && mon && mon.startedAt && mon.status !== "Submitted";
+      if (!done && info.phase === "upcoming") hasUpcoming = true;
+      return { t, qCnt, done, info, inProgress };
+    });
+
+    StuExamMod.ensureListTicker(hasUpcoming);
 
     const offlineExams = Object.values(app.data.fullExams || {})
       .filter(ex => ex && (ex.batch === app.me.batch || ex.batch === "All Batches"))
@@ -602,42 +1173,61 @@ StudentApp.registerModule({
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">${app.t("ऑनलाइन परीक्षा एवं मॉक टेस्ट (CBT)", "Online Exams & Mock Tests (CBT)")}</div>
-          <span class="badge b-blue">${tests.length} Available</span>
+          <div>
+            <div class="card-title">${app.t("आगामी एवं लाइव SSC CBT परीक्षाएं", "Upcoming & Live SSC CBT Exams")}</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Exam par <b>Open Exam Panel</b> click karein — countdown khatam hote hi main SSC screen open hogi aur schedule end time par auto-submit hoga.
+            </div>
+          </div>
+          <span class="badge b-blue">${tests.length} Exams</span>
         </div>
         ${locked ? `<div class="banner warn">फीस बकाया होने के कारण Online Exams अभी लॉक हैं।</div>` : ""}
+
         <div class="table-wrap"><table>
-          <thead><tr><th>Exam Title</th><th>Questions</th><th>Duration / Neg</th><th>Security</th><th>Action</th></tr></thead>
-          <tbody>${tests.map(t => {
-            const qCnt = t._questionCount || (Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length);
-            const done = (myAttempts[t.id] || {})[app.me.id];
-            const sched = StuExamMod.isWithinSchedule(t);
-            const mon = ((app.data.examMonitoring || {})[t.id] || {})[app.me.id];
-            const inProgress = !done && mon && mon.startedAt && mon.status !== "Submitted";
+          <thead><tr><th>CBT Exam &amp; Schedule</th><th>Questions &amp; Marks</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${enriched.map(({ t, qCnt, done, info, inProgress }) => {
+            const isPubResult = t.resultPublished === true;
+            const statusHtml = done
+              ? (isPubResult
+                  ? `<span class="badge b-green">Result Published</span>`
+                  : `<span class="badge b-amber">Submitted · Result Pending</span>`)
+              : info.phase === "upcoming"
+                ? `<span class="badge b-blue" data-upcoming-start="${info.startMs}">Starts in ${StuExamMod.formatHMS(Math.ceil((info.startMs - Date.now()) / 1000))}</span>`
+                : info.phase === "ended"
+                  ? `<span class="badge b-red">Schedule Ended</span>`
+                  : `<span class="badge b-green">Live Now</span>`;
+
+            const actionHtml = done
+              ? (isPubResult
+                  ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                      <span class="badge b-green">Score: ${done.score}/${done.totalMarks || "—"}</span>
+                      <button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${t.id}')">Solutions</button>
+                    </div>`
+                  : `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openSubmissionReceipt('${t.id}')">View Receipt</button>`)
+              : locked
+                ? `<span class="badge b-red">Fee Locked</span>`
+                : info.phase === "ended"
+                  ? `<span style="font-size:12px;color:var(--muted);">Window Closed</span>`
+                  : `<button class="btn btn-primary btn-sm" onclick="StuExamMod.openExamPanel('${t.id}')">
+                      ${inProgress ? "Resume Exam Panel →" : "Open Exam Panel →"}
+                    </button>`;
+
             return `<tr>
               <td>
                 <b>${app.esc(t.title)}</b>
-                <div style="font-size:11px;color:var(--muted);">${app.esc(t.subject || t.batch)}${t.startAt ? ` · ${app.esc(t.startAt.replace('T', ' '))}` : ''}</div>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+                  ${t.startAt ? `Start: ${app.esc(StuExamMod.formatSchedTime(t.startAt))}` : "Open Anytime"}
+                  ${t.endAt ? ` · End: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : ""}
+                </div>
               </td>
-              <td><b>${qCnt} Qs</b></td>
-              <td>${t.durationMin || 30} min / -${t.negativeMark || 0}</td>
-              <td><span class="badge ${t.antiCheat === 'strict' ? 'b-purple' : 'b-gray'}">${t.antiCheat === 'strict' ? 'Strict Proctored' : 'Timed CBT'}</span></td>
               <td>
-                ${done
-                  ? `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-                      <span class="badge b-green">Score: ${done.score}/${done.totalMarks || '—'}</span>
-                      <button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${t.id}')">Solutions</button>
-                    </div>`
-                  : t.status === "Ended"
-                    ? `<span class="badge b-red">Ended</span>`
-                    : !sched.ok
-                      ? `<span class="badge b-yellow">${app.esc(sched.reason)}</span>`
-                      : locked
-                        ? `<span class="badge b-red">Locked</span>`
-                        : `<button class="btn btn-primary btn-sm" onclick="StuExamMod.startExam('${t.id}')">${inProgress ? 'Resume Exam →' : 'Start Exam →'}</button>`}
+                <b>${qCnt} Qs</b> · ${t.durationMin || 60} min
+                <div style="font-size:11px;color:var(--muted);">+${t.defaultMarks ?? 2} / -${t.negativeMark || 0} Neg</div>
               </td>
+              <td>${statusHtml}</td>
+              <td>${actionHtml}</td>
             </tr>`;
-          }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">अभी कोई ऑनलाइन टेस्ट उपलब्ध नहीं है।</td></tr>`}</tbody>
+          }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px;">अभी कोई CBT परीक्षा निर्धारित (scheduled) नहीं है।</td></tr>`}</tbody>
         </table></div>
       </div>
 
@@ -653,9 +1243,9 @@ StudentApp.registerModule({
               const mySeat = (ex.seatingPlan || {})[app.me.id];
               return `<tr>
                 <td><b>${app.esc(ex.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(ex.subject)} · ${ex.totalMarks} Marks</div></td>
-                <td>${app.formatDMY(ex.date)}<div style="font-size:11px;color:var(--muted);">${app.esc(ex.examTime || '10:00 AM — 01:00 PM')}</div></td>
+                <td>${app.formatDMY(ex.date)}<div style="font-size:11px;color:var(--muted);">${app.esc(ex.examTime || "10:00 AM — 01:00 PM")}</div></td>
                 <td>${mySeat ? `<b>${app.esc(mySeat.room)} · Seat #${mySeat.seatNo}</b><div style="font-size:11px;color:var(--muted);">Sr: ${app.esc(mySeat.serialCode)} · SET-${app.esc(mySeat.set)}</div>` : '<span style="color:var(--muted);">Pending Allocation</span>'}</td>
-                <td><span class="badge ${ex.resultPublished ? 'b-green' : 'b-yellow'}">${ex.resultPublished ? 'Published (See Results)' : 'Scheduled / Draft'}</span></td>
+                <td><span class="badge ${ex.resultPublished ? "b-green" : "b-amber"}">${ex.resultPublished ? "Published (See Results)" : "Scheduled / Draft"}</span></td>
               </tr>`;
             }).join("")}</tbody>
           </table></div>
@@ -667,6 +1257,7 @@ StudentApp.registerModule({
 
 /* =========================================================================
    REGISTER TAB 6: RESULTS, OMR BREAKDOWN, SOLUTIONS, RANK & WRONG BOOK
+   (Strictly hides CBT results until Admin/Teacher clicks Publish Result!)
    ========================================================================= */
 StudentApp.registerModule({
   id: "results",
@@ -679,6 +1270,7 @@ StudentApp.registerModule({
   render(el, app) {
     const sid = app.me.id;
     const myResList = [];
+    const pendingCbtList = [];
     const seen = new Set();
 
     // 1. Published Offline / Full OMR Exams (STRICTLY respects resultPublished === true!)
@@ -711,18 +1303,31 @@ StudentApp.registerModule({
       });
     });
 
-    // 2. Online CBT & Other Published Results (STRICTLY skips unpublished exams!)
+    // 2. Online CBT & Other Published Results (STRICTLY hides unpublished CBT results!)
     Object.entries(app.data.results || {}).forEach(([exId, stuMap]) => {
       if (seen.has(exId) || !stuMap || stuMap[sid] === undefined) return;
       const fullEx = (app.data.fullExams || {})[exId];
       const regEx = (app.data.exams || {})[exId];
+      const mcq = (app.data.mcqTests || {})[exId];
       if (fullEx && fullEx.resultPublished !== true) return;
       if (regEx && regEx.resultPublished === false) return;
 
-      const mcq = (app.data.mcqTests || {})[exId];
+      // STRICT RULE: CBT exam result stays hidden until resultPublished === true!
+      if (mcq && mcq.resultPublished !== true) {
+        const att = ((app.data.examAttempts || {})[exId] || {})[sid];
+        pendingCbtList.push({
+          examId: exId,
+          title: mcq.title || exId,
+          submittedAt: att?.submittedAt || "—",
+          attempted: att?.attemptedCount ?? Object.values(att?.answers || {}).filter(v => String(v ?? "").trim() !== "").length,
+          totalQuestions: att?.totalQuestions || mcq._questionCount || 0
+        });
+        return;
+      }
+
       const att = ((app.data.examAttempts || {})[exId] || {})[sid];
       const marks = Number(stuMap[sid] || 0);
-      const total = Number(att?.totalMarks || regEx?.totalMarks || (mcq && Array.isArray(mcq.questions) ? mcq.questions.reduce((a, q) => a + Number(q.marks || 1), 0) : 100) || 100);
+      const total = Number(att?.totalMarks || regEx?.totalMarks || (mcq && Array.isArray(mcq.questions) ? mcq.questions.reduce((a, q) => a + Number(q.marks || mcq.defaultMarks || 1), 0) : 100) || 100);
       const scores = Object.values(stuMap).map(Number).sort((a, b) => b - a);
       const rank = scores.indexOf(marks) + 1;
 
@@ -737,24 +1342,51 @@ StudentApp.registerModule({
         correct: att?.correct,
         wrong: att?.wrong,
         unattempted: att?.skipped,
-        evalStatus: att?.evaluationStatus || "Evaluated"
+        evalStatus: att?.evaluationStatus || "Published CBT"
       });
     });
 
     const avgPct = myResList.length ? Math.round(myResList.reduce((a, r) => a + r.pct, 0) / myResList.length) : 0;
     const bestRank = myResList.length ? Math.min(...myResList.map(r => r.rank)) : "-";
-    const wrongs = Object.values((app.data.wrongQuestions || {})[sid] || {}).reverse();
+
+    // Only show wrong-book items for exams whose result is PUBLISHED!
+    const wrongs = Object.values((app.data.wrongQuestions || {})[sid] || {})
+      .filter(w => {
+        if (!w) return false;
+        const m = w.examId ? (app.data.mcqTests || {})[w.examId] : null;
+        if (m && m.resultPublished !== true) return false;
+        return true;
+      })
+      .reverse();
 
     el.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label">Published Exams</div><div class="kpi-val">${myResList.length}</div></div>
         <div class="kpi-card"><div class="kpi-label">Average Score %</div><div class="kpi-val" style="color:var(--primary);">${avgPct}%</div></div>
         <div class="kpi-card"><div class="kpi-label">Best Class Rank</div><div class="kpi-val" style="color:var(--success);">#${bestRank}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Mistakes to Revise</div><div class="kpi-val" style="color:var(--danger);">${wrongs.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Results</div><div class="kpi-val" style="color:#d97706;">${pendingCbtList.length}</div></div>
       </div>
 
+      ${pendingCbtList.length ? `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">${app.t("सबमिट किए गए CBT एग्जाम (परिणाम प्रतीक्षित)", "Submitted CBT Exams — Awaiting Result Publication")}</div>
+            <span class="badge b-amber">${pendingCbtList.length} Pending</span>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Exam Title</th><th>Submitted At</th><th>Attempted</th><th>Status</th></tr></thead>
+            <tbody>${pendingCbtList.map(p => `<tr>
+              <td><b>${app.esc(p.title)}</b></td>
+              <td>${app.esc(p.submittedAt)}</td>
+              <td>${p.attempted} / ${p.totalQuestions || "—"} Qs</td>
+              <td><span class="badge b-amber">Result Pending (Admin Publish)</span></td>
+            </tr>`).join("")}</tbody>
+          </table></div>
+        </div>
+      ` : ""}
+
       <div class="card">
-        <div class="card-header"><div class="card-title">${app.t("मेरे परीक्षा परिणाम, OMR विश्लेषण एवं मार्कशीट", "My Exam Results, Breakdown & Verified Marksheets")}</div></div>
+        <div class="card-header"><div class="card-title">${app.t("मेरे प्रकाशित परीक्षा परिणाम एवं मार्कशीट", "My Published Exam Results & Verified Marksheets")}</div></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Examination</th><th>Marks &amp; Breakdown</th><th>Percentage</th><th>Rank</th><th>Actions</th></tr></thead>
           <tbody>${myResList.map(r => `<tr>
@@ -762,19 +1394,19 @@ StudentApp.registerModule({
               <b>${app.esc(r.title)}</b>
               <div style="font-size:11px;color:var(--muted);">
                 ${r.set ? `<span class="badge b-blue">SET-${app.esc(r.set)}</span> ` : ""}
-                <span class="badge ${r.evalStatus === 'Pending Manual Check' ? 'b-yellow' : 'b-green'}">${app.esc(r.evalStatus)}</span>
+                <span class="badge ${r.evalStatus === "Pending Manual Check" ? "b-amber" : "b-green"}">${app.esc(r.evalStatus)}</span>
               </div>
             </td>
             <td>
               <b>${r.marks} / ${r.total}</b>
               ${r.correct !== undefined ? `<div style="font-size:11px;color:var(--muted);"><b style="color:#059669;">${r.correct}✓</b> · <b style="color:#dc2626;">${r.wrong || 0}✕</b> · ${r.unattempted || 0} Skip</div>` : ""}
             </td>
-            <td><span class="badge ${r.pct >= 60 ? 'b-green' : r.pct >= 33 ? 'b-yellow' : 'b-red'}">${r.pct}%</span></td>
+            <td><span class="badge ${r.pct >= 60 ? "b-green" : r.pct >= 33 ? "b-amber" : "b-red"}">${r.pct}%</span></td>
             <td><b style="color:var(--primary);">#${r.rank}</b></td>
             <td style="display:flex;gap:4px;flex-wrap:wrap;">
               ${r.type === "cbt" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${r.examId}')">Solutions</button>` : ""}
               ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
-              <button class="btn btn-primary btn-sm" onclick="StuExamMod.printMyMarksheet('${r.examId}','${app.esc(r.title).replace(/'/g, '')}',${r.marks},${r.total},${r.rank})">Marksheet</button>
+              <button class="btn btn-primary btn-sm" onclick="StuExamMod.printMyMarksheet('${r.examId}','${app.esc(r.title).replace(/'/g, "")}',${r.marks},${r.total},${r.rank})">Marksheet</button>
             </td>
           </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">अभी तक कोई परीक्षा परिणाम प्रकाशित नहीं हुआ है।</td></tr>`}</tbody>
         </table></div>
@@ -787,9 +1419,8 @@ StudentApp.registerModule({
             <div style="font-weight:700;color:#991b1b;">${app.esc(w.q)}</div>
             <div style="margin-top:4px;">Your Answer: <b style="color:#dc2626;">${app.esc(w.myAns)}</b> | Correct Answer: <b style="color:#059669;">${app.esc(w.correctAns)}</b></div>
             ${w.exp ? `<div style="margin-top:3px;font-size:11.5px;color:#1e3a8a;"><b>Solution:</b> ${app.esc(w.exp)}</div>` : ""}
-            <div style="font-size:11px;color:#64748b;margin-top:2px;">From: ${app.esc(w.examTitle)} (${app.formatDMY(w.date)})</div>
           </div>
-        `).join("") : `<div style="font-size:13px;color:var(--muted);">शाबाश! अभी कोई गलत प्रश्न रिकॉर्ड नहीं है।</div>`}
+        `).join("") : `<div style="font-size:12.5px;color:var(--muted);">बढ़िया! अभी प्रकाशित परीक्षाओं में कोई गलत प्रश्न नहीं बचा है।</div>`}
       </div>
     `;
   }

@@ -303,17 +303,18 @@ window.StudentApp = {
     return clean;
   },
 
-  /* Strip correct answer keys from unsubmitted CBT tests in memory */
+  /* Strip correct answer keys from CBT tests until submitted AND resultPublished === true */
   _sanitizeMcqTests(rawMap) {
     const clean = {};
     Object.entries(rawMap || {}).forEach(([id, t]) => {
       if (!t) return;
       const myAtt = ((this.data.examAttempts || {})[id] || {})[this.session.studentId];
       const submitted = Boolean(myAtt && myAtt.submittedAt);
+      const canSeeKeys = submitted && t.resultPublished === true;
       const rawQs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
       clean[id] = {
         ...t,
-        questions: submitted
+        questions: canSeeKeys
           ? rawQs
           : window.YouNexDB.sanitizeQuestionsForAttempt(rawQs),
         _questionCount: rawQs.length

@@ -61,6 +61,8 @@ window.TeaExamMod = {
       endAt: document.getElementById("teEndAt")?.value || "",
       showSolutions: true,
       published: false,
+      resultPublished: false,
+      examPattern: "ssc",
       status: "Draft",
       createdBy: TeacherApp.me.name,
       date: TeacherApp.today(),
@@ -68,7 +70,7 @@ window.TeaExamMod = {
     }).then(() => {
       TeacherApp.log("Create Exam", `${title} (Draft)`);
       TeacherApp.closeModal();
-      TeacherApp.toast("Draft Exam created! Ab Questions add karke Publish karein.");
+      TeacherApp.toast("Draft Exam created! Ab Questions (Manual ya JSON) add karke Publish karein.");
     });
   },
 
@@ -88,6 +90,82 @@ window.TeaExamMod = {
       TeacherApp.log(nextPub ? "Publish Exam" : "Unpublish Exam", t.title);
       TeacherApp.toast(nextPub ? "Exam is now LIVE for students!" : "Exam moved to Draft");
     });
+  },
+
+  toggleResultPublish(testId, currentlyPublished) {
+    if (!TeacherApp.canWrite()) return;
+    const nextState = !currentlyPublished;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${testId}`).update({
+      resultPublished: nextState,
+      resultPublishedAt: nextState ? TeacherApp.nowStamp() : ""
+    }).then(() => {
+      TeacherApp.log(nextState ? "Publish CBT Result" : "Hide CBT Result", testId);
+      TeacherApp.toast(nextState ? "Result Published! Students ab Score aur Answer Key dekh sakte hain." : "Result hidden from students.");
+    });
+  },
+
+  openJsonImportModal(testId) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    TeacherApp.modal(`JSON Bulk Question Import — ${t.title}`, `
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">
+        JSON format me questions paste karein (<code>q</code>, <code>A</code>, <code>B</code>, <code>C</code>, <code>D</code>, <code>ans</code>, <code>section</code>, <code>marks</code>, <code>exp</code>):
+      </div>
+      <textarea id="teaJsonInput" class="input" rows="10" style="width:100%;font-family:'JetBrains Mono',monospace;font-size:12px;" placeholder='[{"section":"General Awareness","q":"Question?","A":"Opt 1","B":"Opt 2","C":"Opt 3","D":"Opt 4","ans":"A","marks":2}]'></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+        <button class="btn btn-outline btn-sm" onclick="TeacherApp.closeModal()">Cancel</button>
+        <button class="btn btn-primary btn-sm" onclick="TeaExamMod.importJsonQuestions('${testId}')">Import Questions</button>
+      </div>
+    `, "640px");
+  },
+
+  async importJsonQuestions(testId) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    const raw = (document.getElementById("teaJsonInput")?.value || "").trim();
+    if (!raw) return TeacherApp.toast("JSON paste karein.");
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (e) { return TeacherApp.toast("Invalid JSON: " + e.message); }
+    const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : []);
+    if (!arr.length) return TeacherApp.toast("JSON me valid questions array nahi mila.");
+
+    const tid = TeacherApp.session.tenantId;
+    const qs = Array.isArray(t.questions) ? [...t.questions] : Object.values(t.questions || {});
+    let keyMap = {};
+    try {
+      const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).once("value");
+      keyMap = snap.val() || {};
+    } catch (_) {}
+
+    let added = 0;
+    arr.forEach(item => {
+      if (!item || typeof item !== "object") return;
+      const q = String(item.q ?? item.question ?? "").trim();
+      const A = String(Array.isArray(item.options) ? item.options[0] : (item.A ?? item.a ?? "")).trim();
+      const B = String(Array.isArray(item.options) ? item.options[1] : (item.B ?? item.b ?? "")).trim();
+      const C = String(Array.isArray(item.options) ? item.options[2] : (item.C ?? item.c ?? "")).trim();
+      const D = String(Array.isArray(item.options) ? item.options[3] : (item.D ?? item.d ?? "")).trim();
+      if (!q || !A || !B) return;
+      const marks = Math.max(0.5, Number(item.marks ?? 2));
+      const section = String(item.section ?? item.subject ?? t.subject ?? "General").trim() || "General";
+      const rawAns = String(item.ans ?? item.answer ?? "A").trim().toUpperCase();
+      const ans = ["A", "B", "C", "D"].includes(rawAns) ? rawAns : "A";
+      const exp = String(item.exp ?? item.explanation ?? "").trim();
+      const idx = qs.length;
+      qs.push({ type: "mcq", section, q, A, B, C, D, marks });
+      keyMap[idx] = { ans, exp, type: "mcq", marks };
+      added++;
+    });
+
+    if (!added) return TeacherApp.toast("Koi valid MCQ question nahi mila.");
+    await Promise.all([
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qs),
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).set(keyMap)
+    ]);
+    TeacherApp.closeModal();
+    TeacherApp.toast(`${added} questions JSON se import ho gaye!`);
   },
 
   /* --- 2. QUESTION BUILDER (SEPARATE ANSWER KEYS + SOLUTIONS) --- */
@@ -449,16 +527,19 @@ TeacherApp.registerModule({
           <tbody>${tests.map(t => {
             const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
             const isPub = t.published !== false;
+            const resPub = t.resultPublished === true;
             return `<tr>
-              <td><b>${app.esc(t.title)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(t.subject || '')}${t.startAt ? ` · Window: ${app.esc(t.startAt.replace('T', ' '))}` : ''}</div></td>
+              <td><b>${app.esc(t.title)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(t.subject || "")}${t.startAt ? ` · Window: ${app.esc(t.startAt.replace("T", " "))}` : ""}</div></td>
               <td><span class="badge b-blue">${app.esc(t.batch)}</span></td>
               <td>${t.durationMin}m / -${t.negativeMark || 0}</td>
-              <td><span class="badge ${t.antiCheat === 'strict' ? 'b-purple' : 'b-gray'}">${t.antiCheat === 'strict' ? 'Strict' : 'Standard'}</span></td>
+              <td><span class="badge ${t.antiCheat === "strict" ? "b-purple" : "b-gray"}">${t.antiCheat === "strict" ? "Strict" : "Standard"}</span></td>
               <td><b>${qCnt} Qs</b></td>
-              <td><span class="badge ${!isPub ? 'b-yellow' : t.status === 'Ended' ? 'b-red' : t.status === 'Paused' ? 'b-yellow' : 'b-green'}">${!isPub ? 'Draft' : (t.status || 'Live')}</span></td>
+              <td><span class="badge ${!isPub ? "b-yellow" : t.status === "Ended" ? "b-red" : t.status === "Paused" ? "b-yellow" : "b-green"}">${!isPub ? "Draft" : (t.status || "Live")}</span></td>
               <td style="display:flex;gap:4px;flex-wrap:wrap;">
                 <button class="btn btn-primary btn-sm" onclick="TeaExamMod.openAddQuestionModal('${t.id}')">+ Questions</button>
-                <button class="btn ${isPub ? 'btn-outline' : 'btn-success'} btn-sm" onclick="TeaExamMod.togglePublishExam('${t.id}', ${isPub})">${isPub ? 'Draft' : 'Publish'}</button>
+                <button class="btn btn-outline btn-sm" onclick="TeaExamMod.openJsonImportModal('${t.id}')">JSON</button>
+                <button class="btn ${isPub ? "btn-outline" : "btn-success"} btn-sm" onclick="TeaExamMod.togglePublishExam('${t.id}', ${isPub})">${isPub ? "Draft" : "Publish"}</button>
+                <button class="btn ${resPub ? "btn-success" : "btn-outline"} btn-sm" onclick="TeaExamMod.toggleResultPublish('${t.id}', ${resPub})">${resPub ? "Result Live" : "Publish Result"}</button>
                 <button class="btn btn-outline btn-sm" onclick="TeaExamMod.printQuestionPaper('${t.id}')">A4 Paper</button>
               </td>
             </tr>`;
