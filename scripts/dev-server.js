@@ -55,6 +55,8 @@ const server = http.createServer((req, res) => {
     hostHeader === 'admin.sarkarisetu.site' &&
     !pathname.startsWith('/public/') &&
     !pathname.startsWith('/assets/') &&
+    pathname !== '/db-config.js' &&
+    pathname !== '/younex-logo.svg' &&
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
   ) {
@@ -66,6 +68,8 @@ const server = http.createServer((req, res) => {
     !pathname.startsWith('/ssc-gd/') &&
     !pathname.startsWith('/public/') &&
     !pathname.startsWith('/assets/') &&
+    pathname !== '/db-config.js' &&
+    pathname !== '/younex-logo.svg' &&
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
   ) {

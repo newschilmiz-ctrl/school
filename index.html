@@ -1209,24 +1209,31 @@
       function splitBackdropLines(text) {
         const clean = String(text || "").trim().replace(/\s+/g, " ");
         if (!clean) return { lines: [], mode: "single" };
-        if (clean.length <= 9 || !clean.includes(" ")) {
-          return { lines: [clean], mode: clean.length > 13 ? "compact" : "single" };
+        if (clean.length <= 9) {
+          return { lines: [clean], mode: "single" };
         }
-        const words = clean.split(" ");
-        if (words.length === 2) {
-          return { lines: [words[0], words[1]], mode: "stacked" };
+        if (clean.length <= 16) {
+          return { lines: [clean], mode: "medium" };
         }
-        const mid = Math.ceil(words.length / 2);
-        const l1 = words.slice(0, mid).join(" ");
-        const l2 = words.slice(mid).join(" ");
-        const maxLen = Math.max(l1.length, l2.length);
-        return { lines: [l1, l2], mode: maxLen > 12 ? "compact" : "stacked" };
+        return { lines: [clean], mode: "compact" };
       }
 
       function buildBackdropSlideEl(mainText, subText) {
         const slide = document.createElement("div");
         const { lines, mode } = splitBackdropLines(mainText);
-        slide.className = "studio-bg-slide" + (mode === "stacked" ? " is-stacked" : mode === "compact" ? " is-compact" : "");
+        slide.className = "studio-bg-slide" + (mode === "medium" ? " is-medium" : mode === "compact" ? " is-compact" : "");
+
+        const cleanSub = String(subText || "").trim();
+        if (cleanSub) {
+          const subEl = document.createElement("div");
+          subEl.className = "studio-bg-sub";
+          subEl.textContent = cleanSub;
+          slide.appendChild(subEl);
+
+          const rule = document.createElement("div");
+          rule.className = "studio-bg-rule";
+          slide.appendChild(rule);
+        }
 
         const wrap = document.createElement("div");
         wrap.className = "studio-bg-wordwrap";
@@ -1246,19 +1253,6 @@
         });
 
         slide.appendChild(wrap);
-
-        const cleanSub = String(subText || "").trim();
-        if (cleanSub) {
-          const rule = document.createElement("div");
-          rule.className = "studio-bg-rule";
-          slide.appendChild(rule);
-
-          const subEl = document.createElement("div");
-          subEl.className = "studio-bg-sub";
-          subEl.textContent = cleanSub;
-          slide.appendChild(subEl);
-        }
-
         return slide;
       }
 

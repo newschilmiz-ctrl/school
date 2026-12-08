@@ -535,26 +535,26 @@
     .sa-switch input:focus-visible + .sa-switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
 
     .backdrop-preview-stage {
-      position: relative; height: 118px; border-radius: 10px; overflow: hidden;
+      position: relative; height: 132px; border-radius: 10px; overflow: hidden;
       border: 1px solid var(--border-strong);
       background: linear-gradient(135deg, #f3f4f7 0%, #e7ebf2 100%);
-      display: flex; align-items: center; justify-content: center; text-align: center;
-      padding: 12px;
+      display: flex; align-items: flex-start; justify-content: center; text-align: center;
+      padding: 10px 12px 0;
     }
     .backdrop-preview-text {
       position: relative; z-index: 1; font-family: 'Plus Jakarta Sans', sans-serif;
-      font-weight: 800; font-size: 32px; line-height: 1; letter-spacing: -0.04em;
-      color: rgba(29, 40, 58, 0.34); transition: opacity 0.35s ease, transform 0.35s ease;
+      font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: -0.04em;
+      color: rgba(29, 40, 58, 0.72); transition: opacity 0.35s ease, transform 0.35s ease;
     }
-    .backdrop-preview-text.style-cobalt { color: rgba(29, 78, 216, 0.48); }
-    .backdrop-preview-text.style-outline { color: transparent; -webkit-text-stroke: 1.5px rgba(29, 40, 58, 0.42); }
+    .backdrop-preview-text.style-cobalt { color: rgba(29, 78, 216, 0.78); }
+    .backdrop-preview-text.style-outline { color: transparent; -webkit-text-stroke: 1.5px rgba(29, 40, 58, 0.56); }
     .backdrop-preview-sub {
-      font-family: 'Plus Jakarta Sans', sans-serif; font-size: 10px; font-weight: 700;
-      letter-spacing: 0.14em; color: rgba(29, 40, 58, 0.58); margin-top: 6px;
+      font-family: 'Plus Jakarta Sans', sans-serif; font-size: 9.5px; font-weight: 700;
+      letter-spacing: 0.14em; color: rgba(29, 40, 58, 0.68); margin-bottom: 4px;
     }
     .backdrop-preview-cutout {
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-      height: 104px; width: auto; object-fit: contain; z-index: 2; pointer-events: none;
+      height: 86px; width: auto; object-fit: contain; z-index: 2; pointer-events: none;
       filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16));
     }
 
@@ -1318,8 +1318,8 @@
                   </div>
                   <div class="backdrop-preview-stage" id="backdropPreviewStage">
                     <div id="backdropPreviewContent">
-                      <div class="backdrop-preview-text" id="backdropPreviewMain">You Nex</div>
                       <div class="backdrop-preview-sub" id="backdropPreviewSub" style="display:none;"></div>
+                      <div class="backdrop-preview-text" id="backdropPreviewMain">You Nex</div>
                     </div>
                     <img id="backdropPreviewImg" class="backdrop-preview-cutout" alt="" style="display:none;" />
                   </div>
@@ -1652,9 +1652,22 @@
     /* =========================================================================
        1. CENTRALIZED DATABASE & MEDIA CONNECTION (/db-config.js)
        ========================================================================= */
-    const DB_ROOT = window.YouNexDB.SAAS_ROOT;
-    const auth = window.YouNexDB.getAuth();
-    const db = window.YouNexDB.getDB();
+    var DB_ROOT = (window.YouNexDB && window.YouNexDB.SAAS_ROOT) || "edusaas_v1";
+    var auth = (window.YouNexDB && typeof window.YouNexDB.getAuth === "function") ? window.YouNexDB.getAuth() : null;
+    var db = (window.YouNexDB && typeof window.YouNexDB.getDB === "function") ? window.YouNexDB.getDB() : null;
+
+    function ensureSuperAdminDB() {
+      if (!db && window.YouNexDB && typeof window.YouNexDB.getDB === "function") {
+        db = window.YouNexDB.getDB();
+      }
+      if (!auth && window.YouNexDB && typeof window.YouNexDB.getAuth === "function") {
+        auth = window.YouNexDB.getAuth();
+      }
+      if (!db) {
+        throw new Error("Centralized /db-config.js load nahi hua. Page hard-refresh (Ctrl+Shift+R) karein.");
+      }
+      return db;
+    }
 
     let currentAdmin = { email: "owner@edusaas.in", role: "Owner" };
     let planCycleFilter = "ALL";
@@ -1857,7 +1870,8 @@
     async function handlePinLogin() {
       const pin = document.getElementById("ownerPinInput").value.trim();
       try {
-        const snap = await db.ref(`${DB_ROOT}/settings/ownerPin`).once("value");
+        const database = ensureSuperAdminDB();
+        const snap = await database.ref(`${DB_ROOT}/settings/ownerPin`).once("value");
         const savedPin = snap.val() || "123456";
         if (pin !== String(savedPin)) {
           logAudit("LOGIN_FAILED", "Invalid Owner PIN entered");
@@ -1874,21 +1888,26 @@
 
     function logoutAdmin() {
       sessionStorage.removeItem("edusaas_pin_auth");
-      auth.signOut().catch(() => {});
+      if (auth) auth.signOut().catch(() => {});
       document.getElementById("appShell").style.display = "none";
       document.getElementById("authScreen").style.display = "flex";
       showToast("Logged out securely");
     }
 
-    auth.onAuthStateChanged(user => {
-      if (user) {
-        currentAdmin = { email: user.email, role: "Owner" };
-        enterApp();
-      } else if (sessionStorage.getItem("edusaas_pin_auth") === "1") {
-        currentAdmin = { email: "Owner (Master PIN)", role: "Owner" };
-        enterApp();
-      }
-    });
+    if (auth) {
+      auth.onAuthStateChanged(user => {
+        if (user) {
+          currentAdmin = { email: user.email, role: "Owner" };
+          enterApp();
+        } else if (sessionStorage.getItem("edusaas_pin_auth") === "1") {
+          currentAdmin = { email: "Owner (Master PIN)", role: "Owner" };
+          enterApp();
+        }
+      });
+    } else if (sessionStorage.getItem("edusaas_pin_auth") === "1") {
+      currentAdmin = { email: "Owner (Master PIN)", role: "Owner" };
+      enterApp();
+    }
 
     let listenersAttached = false;
     function enterApp() {
