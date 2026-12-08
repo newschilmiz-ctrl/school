@@ -790,6 +790,22 @@
           </div>
         </div>
 
+        <!-- Live Offer Banner (Auto-shown when Super Admin enables a public offer coupon) -->
+        <div id="liveOfferBanner" style="display:none;margin-bottom:18px;padding:14px 18px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;"></div>
+
+        <!-- Coupon Code Bar -->
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px;padding:14px 18px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
+          <div>
+            <div style="font-size:14px;font-weight:700;color:#0f172a;">Have an Offer / Founding Institute Coupon Code?</div>
+            <div id="couponFeedback" style="font-size:13px;color:#64748b;margin-top:2px;">Enter your promo code to see instant discounted pricing across eligible plans.</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <input type="text" id="landingCouponInput" placeholder="e.g. FOUNDER50" aria-label="Coupon code" style="height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:13.5px;font-weight:700;text-transform:uppercase;width:180px;color:#0f172a;background:#fff;" onkeydown="if(event.key==='Enter'){event.preventDefault();YouNexLanding.applyCoupon();}" />
+            <button type="button" class="btn btn-primary" id="applyCouponBtn" style="min-height:40px;padding:8px 16px;" onclick="YouNexLanding.applyCoupon()">Apply</button>
+            <button type="button" class="btn btn-outline" id="removeCouponBtn" style="display:none;min-height:40px;padding:8px 14px;" onclick="YouNexLanding.clearCoupon()">Remove</button>
+          </div>
+        </div>
+
         <div class="plans-grid" id="plansGrid"></div>
 
         <!-- Complete Plan Feature Matrix -->
@@ -909,6 +925,8 @@
                   <textarea id="fNotes" rows="3" placeholder="Mention boards/batches (Class 9–12, JEE/NEET, SSC) or any custom setup needs..."></textarea>
                 </div>
               </div>
+
+              <div id="formCouponSummary" style="display:none;margin-top:14px;padding:11px 14px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:8px;font-size:13.5px;color:#166534;font-weight:600;"></div>
 
               <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
                 <button type="submit" class="btn btn-accent" id="submitLeadBtn">Submit Onboarding Request</button>
@@ -1035,6 +1053,8 @@
         billing: "Yearly",
         moduleFilter: "All",
         plans: { ...FALLBACK_PLANS },
+        coupons: {},
+        appliedCoupon: null,
         settings: {
           supportPhone: "+91 9800000000",
           supportEmail: "support@younex.in",
@@ -1085,10 +1105,95 @@
         `).join("");
       }
 
+      function todayISO() {
+        return new Date().toISOString().slice(0, 10);
+      }
+
+      function evalCouponForPlan(coupon, basePrice, billingCycle) {
+        if (!coupon || coupon.status !== "Active") return { valid: false, discount: 0, finalPrice: basePrice, reason: "This coupon is not active." };
+        if (coupon.expiry && coupon.expiry < todayISO()) return { valid: false, discount: 0, finalPrice: basePrice, reason: "This coupon has expired." };
+        if (Number(coupon.maxUses || 0) > 0 && Number(coupon.usedCount || 0) >= Number(coupon.maxUses)) {
+          return { valid: false, discount: 0, finalPrice: basePrice, reason: "This offer has reached its maximum redemption limit." };
+        }
+        if (coupon.applicableCycle && coupon.applicableCycle !== "ALL" && billingCycle && coupon.applicableCycle.toLowerCase() !== String(billingCycle).toLowerCase()) {
+          return { valid: false, discount: 0, finalPrice: basePrice, reason: `Valid on ${coupon.applicableCycle} plans only.` };
+        }
+        if (Number(coupon.minAmount || 0) > 0 && basePrice < Number(coupon.minAmount)) {
+          return { valid: false, discount: 0, finalPrice: basePrice, reason: `Minimum plan value ${formatINR(coupon.minAmount)} required.` };
+        }
+        let disc = coupon.type === "percent"
+          ? Math.round((basePrice * Number(coupon.value || 0)) / 100)
+          : Number(coupon.value || 0);
+        if (coupon.type === "percent" && Number(coupon.maxDiscount || 0) > 0) {
+          disc = Math.min(disc, Number(coupon.maxDiscount));
+        }
+        disc = Math.max(0, Math.min(disc, basePrice));
+        return { valid: true, discount: disc, finalPrice: Math.max(0, basePrice - disc), reason: "" };
+      }
+
+      function renderLiveOfferBanner() {
+        const banner = document.getElementById("liveOfferBanner");
+        if (!banner) return;
+        const today = todayISO();
+        const activeBanner = Object.values(state.coupons || {}).find(c =>
+          c && c.showBanner && c.status === "Active" &&
+          (!c.expiry || c.expiry >= today) &&
+          (!Number(c.maxUses) || Number(c.usedCount || 0) < Number(c.maxUses))
+        );
+        if (!activeBanner) {
+          banner.style.display = "none";
+          return;
+        }
+        const discText = activeBanner.type === "percent"
+          ? `${activeBanner.value}% OFF`
+          : `${formatINR(activeBanner.value)} OFF`;
+        banner.style.display = "flex";
+        banner.innerHTML = `
+          <div style="font-size:14px;color:#0f172a;line-height:1.5;">
+            <strong style="color:#1d4ed8;">${esc(activeBanner.title)}</strong>
+            <span aria-hidden="true"> · </span>
+            <span class="tabular" style="font-weight:700;">${esc(discText)}</span>
+            ${activeBanner.applicableCycle && activeBanner.applicableCycle !== "ALL" ? ` on ${esc(activeBanner.applicableCycle)} plans` : ""}
+            ${activeBanner.expiry ? ` <span style="color:#475569;font-size:13px;">(Valid till ${esc(activeBanner.expiry)})</span>` : ""}
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <code style="padding:5px 10px;border-radius:6px;background:#ffffff;border:1px dashed #1d4ed8;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;color:#1d4ed8;">${esc(activeBanner.code)}</code>
+            <button type="button" class="btn btn-accent" style="min-height:36px;padding:6px 14px;font-size:13px;" onclick="YouNexLanding.applyCoupon('${esc(activeBanner.code)}')">Apply Code</button>
+          </div>
+        `;
+      }
+
+      function updateFormCouponSummary() {
+        const box = document.getElementById("formCouponSummary");
+        const sel = document.getElementById("fPlan");
+        if (!box || !sel) return;
+        if (!state.appliedCoupon) {
+          box.style.display = "none";
+          return;
+        }
+        const opt = sel.options[sel.selectedIndex];
+        const basePrice = Number((opt && opt.dataset.price) || 0);
+        const cycle = (opt && opt.dataset.cycle) || state.billing;
+        const check = evalCouponForPlan(state.appliedCoupon, basePrice, cycle);
+        box.style.display = "block";
+        if (check.valid && check.discount > 0) {
+          box.style.background = "#f0fdf4";
+          box.style.borderColor = "#bbf7d0";
+          box.style.color = "#166534";
+          box.innerHTML = `Coupon <code>${esc(state.appliedCoupon.code)}</code> applied — Original ${formatINR(basePrice)} − Discount ${formatINR(check.discount)} = <strong>Final Payable ${formatINR(check.finalPrice)}</strong>`;
+        } else {
+          box.style.background = "#fffbeb";
+          box.style.borderColor = "#fde68a";
+          box.style.color = "#92400e";
+          box.textContent = `Coupon ${state.appliedCoupon.code}: ${check.reason}`;
+        }
+      }
+
       function renderPlans() {
         const grid = document.getElementById("plansGrid");
         if (!grid) return;
 
+        renderLiveOfferBanner();
         const list = getPlansForCycle(state.billing);
         const suffix = state.billing === "Monthly" ? "/ month" : "/ year";
 
@@ -1098,6 +1203,9 @@
           const displayName = (p.name || tierKey).replace(/\s*(Monthly|Yearly)\s*/gi, "").trim();
           const feats = p.features || TIER_FEATURES[tierKey] || TIER_FEATURES.launch;
           const selectVal = `${displayName} ${state.billing}`;
+          const basePrice = Number(p.price || 0);
+          const cpCheck = state.appliedCoupon ? evalCouponForPlan(state.appliedCoupon, basePrice, state.billing) : null;
+          const hasDisc = Boolean(cpCheck && cpCheck.valid && cpCheck.discount > 0);
 
           const keyFeats = FEATURE_CATALOG.slice(0, 8);
           const extraCount = FEATURE_CATALOG.slice(8).filter(f => feats[f.key]).length;
@@ -1112,9 +1220,11 @@
 
               <div class="plan-price-row">
                 <div>
-                  <span class="plan-price">${formatINR(p.price)}</span>
+                  ${hasDisc ? `<span class="tabular" style="font-size:15px;color:#94a3b8;text-decoration:line-through;margin-right:8px;">${formatINR(basePrice)}</span>` : ""}
+                  <span class="plan-price">${formatINR(hasDisc ? cpCheck.finalPrice : basePrice)}</span>
                   <span class="plan-cycle">${suffix}</span>
                 </div>
+                ${hasDisc ? `<div class="tabular" style="font-size:12.5px;font-weight:700;color:#15803d;margin-top:4px;">Save ${formatINR(cpCheck.discount)} with ${esc(state.appliedCoupon.code)}</div>` : ""}
                 <div class="plan-quota tabular">Up to ${Number(p.limit || 100).toLocaleString("en-IN")} students · ${Number(p.storageGB || 2)} GB cloud</div>
               </div>
 
@@ -1138,6 +1248,7 @@
 
         renderMatrix();
         syncPlanSelectOptions();
+        updateFormCouponSummary();
       }
 
       function renderMatrix() {
@@ -1184,11 +1295,13 @@
         if (!allPlans.length) return;
         sel.innerHTML = allPlans.map(p => {
           const base = (p.name || inferTierKey(p)).replace(/\s*(Monthly|Yearly)\s*/gi, "").trim();
-          const val = `${base} ${p.billingCycle || "Yearly"}`;
-          const unit = p.billingCycle === "Monthly" ? "/mo" : "/yr";
-          return `<option value="${esc(val)}">${esc(val)} (${formatINR(p.price)}${unit})</option>`;
+          const cycle = p.billingCycle || "Yearly";
+          const val = `${base} ${cycle}`;
+          const unit = cycle === "Monthly" ? "/mo" : "/yr";
+          return `<option value="${esc(val)}" data-price="${Number(p.price || 0)}" data-cycle="${esc(cycle)}">${esc(val)} (${formatINR(p.price)}${unit})</option>`;
         }).join("");
         if ([...sel.options].some(o => o.value === current)) sel.value = current;
+        sel.onchange = updateFormCouponSummary;
       }
 
       function updateContactLinks() {
@@ -1473,9 +1586,10 @@
 
       async function loadLiveSaaSConfig() {
         try {
-          const [plansRes, settingsRes] = await Promise.all([
+          const [plansRes, settingsRes, couponsRes] = await Promise.all([
             fetch(`${DB_URL}/plans.json`),
-            fetch(`${DB_URL}/settings.json`)
+            fetch(`${DB_URL}/settings.json`),
+            fetch(`${DB_URL}/coupons.json`)
           ]);
           if (plansRes.ok) {
             const livePlans = await plansRes.json();
@@ -1500,6 +1614,14 @@
                 state.settings.leadership = {};
                 try { localStorage.removeItem(LEADERSHIP_CACHE_KEY); } catch (_) {}
               }
+            }
+          }
+          if (couponsRes.ok) {
+            const liveCoupons = await couponsRes.json();
+            if (liveCoupons && typeof liveCoupons === "object") {
+              state.coupons = liveCoupons;
+              const urlCode = new URLSearchParams(location.search).get("coupon");
+              if (urlCode) YouNexLanding.applyCoupon(urlCode, true);
             }
           }
         } catch (_) {
@@ -1538,17 +1660,31 @@
 
         const now = new Date().toISOString().slice(0, 16).replace("T", " ");
         const leadId = "LEAD-" + Math.floor(100000 + Math.random() * 899999);
+        const planSel = document.getElementById("fPlan");
+        const pOpt = planSel && planSel.options[planSel.selectedIndex];
+        const origPrice = Number((pOpt && pOpt.dataset.price) || 0);
+        const pCycle = (pOpt && pOpt.dataset.cycle) || state.billing;
+        const cpRes = state.appliedCoupon ? evalCouponForPlan(state.appliedCoupon, origPrice, pCycle) : null;
+        const usedCoupon = (cpRes && cpRes.valid && cpRes.discount > 0) ? state.appliedCoupon.code : "";
+        const discountAmt = usedCoupon ? cpRes.discount : 0;
+        const finalPay = usedCoupon ? cpRes.finalPrice : origPrice;
+        const couponText = usedCoupon ? ` | Coupon: ${usedCoupon} (-${formatINR(discountAmt)}, Final: ${formatINR(finalPay)})` : "";
+
         const payload = {
           id: leadId,
           coachingId: "NEW-INQUIRY",
           coachingName: institute,
-          subject: `New SaaS Plan Inquiry: ${plan}`,
+          subject: `New SaaS Plan Inquiry: ${plan}${usedCoupon ? ` [${usedCoupon}]` : ""}`,
           priority: "High",
           status: "Open",
+          couponCode: usedCoupon,
+          originalPrice: origPrice,
+          discountAmount: discountAmt,
+          finalPayable: finalPay,
           createdAt: now,
           replies: [{
             sender: `${owner} (${mobile})`,
-            text: `Institute: ${institute} | City: ${city} | Students: ${students} | Plan: ${plan}${notes ? " | Notes: " + notes : ""}`,
+            text: `Institute: ${institute} | City: ${city} | Students: ${students} | Plan: ${plan}${couponText}${notes ? " | Notes: " + notes : ""}`,
             time: now,
             isAdmin: false
           }]
@@ -1565,9 +1701,10 @@
 
           if (window.YouNexLoader) window.YouNexLoader.endTask("Request Submitted");
           statusEl.className = "form-status success";
-          statusEl.innerHTML = `Request <strong>${esc(leadId)}</strong> received for <strong>${esc(institute)}</strong> (${esc(plan)}). Our team will reach out on <strong>${esc(mobile)}</strong> shortly.`;
+          statusEl.innerHTML = `Request <strong>${esc(leadId)}</strong> received for <strong>${esc(institute)}</strong> (${esc(plan)}${usedCoupon ? ` · Coupon ${esc(usedCoupon)} applied, Final ${formatINR(finalPay)}` : ""}). Our team will reach out on <strong>${esc(mobile)}</strong> shortly.`;
           document.getElementById("onboardingForm").reset();
           syncPlanSelectOptions();
+          updateFormCouponSummary();
         } catch (err) {
           if (window.YouNexLoader) window.YouNexLoader.failTask();
           statusEl.className = "form-status error";
@@ -1626,10 +1763,64 @@
             }
             sel.value = planValue;
           }
+          updateFormCouponSummary();
           const target = document.getElementById("contact");
           if (target) target.scrollIntoView({ behavior: "smooth" });
           const input = document.getElementById("fInstitute");
           if (input) setTimeout(() => input.focus({ preventScroll: true }), 450);
+        },
+        applyCoupon(presetCode, silent) {
+          const inp = document.getElementById("landingCouponInput");
+          const fb = document.getElementById("couponFeedback");
+          const rmBtn = document.getElementById("removeCouponBtn");
+          const raw = String(presetCode || (inp ? inp.value : "")).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+          if (inp && raw) inp.value = raw;
+          if (!raw) {
+            if (fb && !silent) { fb.style.color = "#b91c1c"; fb.textContent = "Please enter a coupon code first."; }
+            return;
+          }
+          const cp = (state.coupons || {})[raw];
+          if (!cp) {
+            state.appliedCoupon = null;
+            if (rmBtn) rmBtn.style.display = "none";
+            if (fb && !silent) { fb.style.color = "#b91c1c"; fb.textContent = `Coupon "${raw}" not found. Check spelling or ask our team.`; }
+            renderPlans();
+            return;
+          }
+          if (cp.applicableCycle && cp.applicableCycle !== "ALL" && cp.applicableCycle.toLowerCase() !== state.billing.toLowerCase()) {
+            YouNexLanding.setBilling(cp.applicableCycle);
+          }
+          const samplePlans = getPlansForCycle(state.billing);
+          const maxPlanPrice = samplePlans.reduce((m, p) => Math.max(m, Number(p.price || 0)), 0);
+          const check = evalCouponForPlan(cp, maxPlanPrice, state.billing);
+          if (!check.valid) {
+            state.appliedCoupon = null;
+            if (rmBtn) rmBtn.style.display = "none";
+            if (fb) { fb.style.color = "#b91c1c"; fb.textContent = `${raw}: ${check.reason}`; }
+            renderPlans();
+            return;
+          }
+          state.appliedCoupon = cp;
+          if (rmBtn) rmBtn.style.display = "";
+          const discTxt = cp.type === "percent" ? `${cp.value}% OFF` : `${formatINR(cp.value)} OFF`;
+          if (fb) {
+            fb.style.color = "#15803d";
+            fb.innerHTML = `<strong>${esc(cp.code)}</strong> applied (${esc(discTxt)}) — ${esc(cp.title)}`;
+          }
+          renderPlans();
+        },
+        clearCoupon() {
+          state.appliedCoupon = null;
+          const inp = document.getElementById("landingCouponInput");
+          const fb = document.getElementById("couponFeedback");
+          const rmBtn = document.getElementById("removeCouponBtn");
+          if (inp) inp.value = "";
+          if (rmBtn) rmBtn.style.display = "none";
+          if (fb) {
+            fb.style.color = "#64748b";
+            fb.textContent = "Enter your promo code to see instant discounted pricing across eligible plans.";
+          }
+          renderPlans();
         }
       };
 

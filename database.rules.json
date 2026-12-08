@@ -16,6 +16,10 @@
         ".read": true,
         ".write": "auth != null"
       },
+      "coupons": {
+        ".read": true,
+        ".write": "auth != null"
+      },
       "payments": {
         ".read": "auth != null",
         ".write": "auth != null"

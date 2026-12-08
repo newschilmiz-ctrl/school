@@ -1071,6 +1071,7 @@
         <div class="nav-item" data-tab="announcements"><span class="material-icons-round">campaign</span>Announcements</div>
         <div class="nav-item" data-tab="storage"><span class="material-icons-round">cloud_queue</span>Storage & Usage</div>
         <div class="nav-item" data-tab="audit"><span class="material-icons-round">security</span>Security & Audit Logs</div>
+        <div class="nav-item" data-tab="coupons"><span class="material-icons-round">local_offer</span>Coupons & Offers</div>
         <div class="nav-item" data-tab="domains"><span class="material-icons-round">language</span>Custom Domains</div>
         <div class="nav-item" data-tab="logoanim"><span class="material-icons-round">movie_filter</span>Logo Animation</div>
         <div class="nav-item" data-tab="settings"><span class="material-icons-round">settings</span>Settings & Roles</div>
@@ -1703,6 +1704,134 @@
           </div>
         </section>
 
+        <!-- 11C. COUPONS & PROMO OFFERS MANAGER -->
+        <section class="section" id="sec-coupons">
+          <div class="kpi-grid" style="margin-bottom:16px;">
+            <div class="kpi-card">
+              <div class="kpi-label">Total Coupons</div>
+              <div class="kpi-val" id="cpKpiTotal">0</div>
+              <div class="kpi-sub">Promo &amp; festival offers</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Active Offers</div>
+              <div class="kpi-val" id="cpKpiActive" style="color:var(--success);">0</div>
+              <div class="kpi-sub">Currently redeemable</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Total Redemptions</div>
+              <div class="kpi-val" id="cpKpiUses">0</div>
+              <div class="kpi-sub">Confirmed coupon uses</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Website Promo Banner</div>
+              <div class="kpi-val" id="cpKpiBanner" style="font-size:16px;">None</div>
+              <div class="kpi-sub">Live on landing page</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">local_offer</span>Create / Update Coupon Offer</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Coaching onboarding &amp; renewal ke liye % ya Flat ₹ discount coupons banayein. Live website pricing &amp; payment invoices dono me auto-apply hota hai.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="fillCouponPreset('founder')">Preset: FOUNDER50</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="fillCouponPreset('welcome')">Preset: WELCOME500</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="fillCouponPreset('festive')">Preset: FESTIVE25</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div class="form-group">
+                <label>Coupon Code *</label>
+                <div style="display:flex;gap:6px;">
+                  <input class="input" id="cpCode" placeholder="e.g. FOUNDER50" style="text-transform:uppercase;font-family:monospace;font-weight:700;" />
+                  <button type="button" class="btn btn-outline btn-sm" onclick="generateRandomCouponCode()" title="Generate Random Code">Auto</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Offer Title / Description *</label>
+                <input class="input" id="cpTitle" placeholder="e.g. Founding Institute 50% Off Offer" />
+              </div>
+              <div class="form-group">
+                <label>Discount Type</label>
+                <select class="input" id="cpType" onchange="toggleCouponCapField()">
+                  <option value="percent">Percentage (% OFF)</option>
+                  <option value="flat">Flat Amount (₹ OFF)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label id="cpValueLabel">Discount Value (%) *</label>
+                <input type="number" class="input" id="cpValue" min="1" placeholder="e.g. 50" />
+              </div>
+              <div class="form-group" id="cpMaxCapWrap">
+                <label>Max Discount Cap (₹, 0 = No Limit)</label>
+                <input type="number" class="input" id="cpMaxDiscount" min="0" value="0" placeholder="e.g. 3000" />
+              </div>
+              <div class="form-group">
+                <label>Minimum Plan Price (₹, 0 = Any)</label>
+                <input type="number" class="input" id="cpMinAmount" min="0" value="0" placeholder="e.g. 2999" />
+              </div>
+              <div class="form-group">
+                <label>Valid Billing Cycle</label>
+                <select class="input" id="cpCycle">
+                  <option value="ALL">All Plans (Monthly &amp; Yearly)</option>
+                  <option value="Yearly">Yearly Plans Only</option>
+                  <option value="Monthly">Monthly Plans Only</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Max Redemptions (0 = Unlimited)</label>
+                <input type="number" class="input" id="cpMaxUses" min="0" value="10" placeholder="e.g. 10" />
+              </div>
+              <div class="form-group">
+                <label>Expiry Date *</label>
+                <input type="date" class="input" id="cpExpiry" />
+              </div>
+              <div class="form-group">
+                <label>Status</label>
+                <select class="input" id="cpStatus">
+                  <option value="Active">Active</option>
+                  <option value="Paused">Paused</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:16px;">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;cursor:pointer;margin:0;">
+                <input type="checkbox" id="cpShowBanner" style="width:16px;height:16px;" />
+                Show as Live Offer Banner on Landing Page Pricing Section
+              </label>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="resetCouponForm()">Clear</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="saveCoupon()">
+                  <span class="material-icons-round">save</span> Save Coupon Offer
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Coupon Code</th>
+                    <th>Offer &amp; Rules</th>
+                    <th>Discount</th>
+                    <th>Usage</th>
+                    <th>Expiry</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="couponsTableBody">
+                  <tr><td colspan="7" style="text-align:center;color:var(--muted);">No coupons created yet. Use a preset above or create your first offer!</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- 12. YOU NEX LOGO ANIMATION STUDIO -->
         <section class="section" id="sec-logoanim">
           <div class="card">
@@ -2029,8 +2158,17 @@
       </div>
       <div class="form-group"><label>Select Coaching</label><select id="payCoaching"></select></div>
       <div class="form-group"><label>Select Plan (Monthly / Yearly)</label><select id="payPlan" onchange="syncPayAmount()"></select></div>
+      <div class="form-group">
+        <label>Apply Coupon Offer (Optional)</label>
+        <div style="display:flex;gap:6px;">
+          <select class="input" id="payCoupon" onchange="applyPaymentCoupon()" style="flex:1;">
+            <option value="">No Coupon Applied</option>
+          </select>
+        </div>
+        <div id="payCouponSummary" style="font-size:12px;color:var(--success);font-weight:600;margin-top:4px;display:none;"></div>
+      </div>
       <div class="form-grid">
-        <div class="form-group"><label>Amount (₹)</label><input type="number" class="input" id="payAmount" /></div>
+        <div class="form-group"><label>Final Payable Amount (₹)</label><input type="number" class="input" id="payAmount" /></div>
         <div class="form-group">
           <label>Status</label>
           <select id="payStatus">
@@ -2211,6 +2349,7 @@
       tickets: {},
       announcements: {},
       customDomains: {},
+      coupons: {},
       logs: {},
       settings: {
         brandName: "You Nex",
@@ -2308,6 +2447,7 @@
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 3000);
     }
+    function toast(msg) { showToast(msg); }
 
     function openModal(id) { document.getElementById(id).classList.add("open"); }
     function closeModal(id) { document.getElementById(id).classList.remove("open"); }
@@ -2488,6 +2628,7 @@
         state.tickets = val.tickets || {};
         state.announcements = val.announcements || {};
         state.customDomains = val.customDomains || {};
+        state.coupons = val.coupons || {};
         state.logs = val.logs || {};
         state.adminRoles = val.adminRoles || {};
         state.settings = { ...state.settings, ...(val.settings || {}) };
@@ -2611,6 +2752,7 @@
       renderStorage();
       renderLogs();
       renderCustomDomains();
+      renderCoupons();
       renderSettings();
     }
 
@@ -2710,8 +2852,262 @@
     function copyDnsGuide() {
       const txt = "You Nex Custom Domain DNS Setup:\n1. Open your Domain DNS Panel (GoDaddy / Hostinger / Cloudflare)\n2. Add a CNAME Record:\n   - Type: CNAME\n   - Name/Host: portal (or your subdomain)\n   - Target/Points to: cname.vercel-dns.com\n   - TTL: Auto\n3. Save and inform Super Admin for instant SSL & White-Label activation.";
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(() => toast("DNS CNAME setup guide copied!"));
+        navigator.clipboard.writeText(txt).then(() => showToast("DNS CNAME setup guide copied!"));
       }
+    }
+
+    /* ================= COUPONS & PROMO OFFERS MANAGER ================= */
+    function sanitizeCouponCode(raw) {
+      return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+    }
+
+    function toggleCouponCapField() {
+      const type = document.getElementById("cpType")?.value || "percent";
+      const lbl = document.getElementById("cpValueLabel");
+      const capWrap = document.getElementById("cpMaxCapWrap");
+      if (lbl) lbl.textContent = type === "percent" ? "Discount Value (%) *" : "Flat Discount Amount (₹) *";
+      if (capWrap) capWrap.style.display = type === "percent" ? "" : "none";
+    }
+
+    function generateRandomCouponCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let out = "YN";
+      for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      const el = document.getElementById("cpCode");
+      if (el) el.value = out;
+    }
+
+    function fillCouponPreset(kind) {
+      const d = new Date();
+      d.setDate(d.getDate() + 30);
+      const exp = d.toISOString().slice(0, 10);
+      if (kind === "founder") {
+        document.getElementById("cpCode").value = "FOUNDER50";
+        document.getElementById("cpTitle").value = "Founding Institute Launch Offer — 50% OFF";
+        document.getElementById("cpType").value = "percent";
+        document.getElementById("cpValue").value = "50";
+        document.getElementById("cpMaxDiscount").value = "5000";
+        document.getElementById("cpMinAmount").value = "2999";
+        document.getElementById("cpCycle").value = "Yearly";
+        document.getElementById("cpMaxUses").value = "5";
+        document.getElementById("cpExpiry").value = exp;
+        document.getElementById("cpStatus").value = "Active";
+        document.getElementById("cpShowBanner").checked = true;
+      } else if (kind === "welcome") {
+        document.getElementById("cpCode").value = "WELCOME500";
+        document.getElementById("cpTitle").value = "Welcome Discount — Flat ₹500 OFF";
+        document.getElementById("cpType").value = "flat";
+        document.getElementById("cpValue").value = "500";
+        document.getElementById("cpMaxDiscount").value = "0";
+        document.getElementById("cpMinAmount").value = "2999";
+        document.getElementById("cpCycle").value = "Yearly";
+        document.getElementById("cpMaxUses").value = "25";
+        document.getElementById("cpExpiry").value = exp;
+        document.getElementById("cpStatus").value = "Active";
+        document.getElementById("cpShowBanner").checked = false;
+      } else {
+        document.getElementById("cpCode").value = "FESTIVE25";
+        document.getElementById("cpTitle").value = "Special Festival Offer — 25% OFF All Plans";
+        document.getElementById("cpType").value = "percent";
+        document.getElementById("cpValue").value = "25";
+        document.getElementById("cpMaxDiscount").value = "3500";
+        document.getElementById("cpMinAmount").value = "0";
+        document.getElementById("cpCycle").value = "ALL";
+        document.getElementById("cpMaxUses").value = "50";
+        document.getElementById("cpExpiry").value = exp;
+        document.getElementById("cpStatus").value = "Active";
+        document.getElementById("cpShowBanner").checked = true;
+      }
+      toggleCouponCapField();
+      showToast("Preset filled! Review details and click Save Coupon Offer.");
+    }
+
+    function resetCouponForm() {
+      document.getElementById("cpCode").value = "";
+      document.getElementById("cpTitle").value = "";
+      document.getElementById("cpType").value = "percent";
+      document.getElementById("cpValue").value = "";
+      document.getElementById("cpMaxDiscount").value = "0";
+      document.getElementById("cpMinAmount").value = "0";
+      document.getElementById("cpCycle").value = "ALL";
+      document.getElementById("cpMaxUses").value = "10";
+      const d = new Date();
+      d.setDate(d.getDate() + 30);
+      document.getElementById("cpExpiry").value = d.toISOString().slice(0, 10);
+      document.getElementById("cpStatus").value = "Active";
+      document.getElementById("cpShowBanner").checked = false;
+      toggleCouponCapField();
+    }
+
+    function editCoupon(code) {
+      const c = (state.coupons || {})[code];
+      if (!c) return;
+      document.getElementById("cpCode").value = c.code || code;
+      document.getElementById("cpTitle").value = c.title || "";
+      document.getElementById("cpType").value = c.type || "percent";
+      document.getElementById("cpValue").value = c.value || "";
+      document.getElementById("cpMaxDiscount").value = c.maxDiscount || 0;
+      document.getElementById("cpMinAmount").value = c.minAmount || 0;
+      document.getElementById("cpCycle").value = c.applicableCycle || "ALL";
+      document.getElementById("cpMaxUses").value = c.maxUses || 0;
+      document.getElementById("cpExpiry").value = c.expiry || todayISO();
+      document.getElementById("cpStatus").value = c.status || "Active";
+      document.getElementById("cpShowBanner").checked = Boolean(c.showBanner);
+      toggleCouponCapField();
+      document.getElementById("sec-coupons").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function saveCoupon() {
+      const code = sanitizeCouponCode(document.getElementById("cpCode")?.value);
+      const title = (document.getElementById("cpTitle")?.value || "").trim();
+      const type = document.getElementById("cpType")?.value || "percent";
+      const value = Number(document.getElementById("cpValue")?.value || 0);
+      const maxDiscount = type === "percent" ? Math.max(0, Number(document.getElementById("cpMaxDiscount")?.value || 0)) : 0;
+      const minAmount = Math.max(0, Number(document.getElementById("cpMinAmount")?.value || 0));
+      const applicableCycle = document.getElementById("cpCycle")?.value || "ALL";
+      const maxUses = Math.max(0, Number(document.getElementById("cpMaxUses")?.value || 0));
+      const expiry = document.getElementById("cpExpiry")?.value || "";
+      const status = document.getElementById("cpStatus")?.value || "Active";
+      const showBanner = Boolean(document.getElementById("cpShowBanner")?.checked);
+
+      if (!code || code.length < 3) return showToast("Valid Coupon Code dalein (min 3 characters, e.g. FOUNDER50)");
+      if (!title) return showToast("Offer Title likhein");
+      if (value <= 0 || (type === "percent" && value > 95)) {
+        return showToast(type === "percent" ? "Percentage 1% se 95% ke beech hona chahiye" : "Valid Flat Discount amount dalein");
+      }
+      if (!expiry) return showToast("Expiry Date select karein");
+
+      const existing = (state.coupons || {})[code] || {};
+      const payload = {
+        code,
+        title,
+        type,
+        value,
+        maxDiscount,
+        minAmount,
+        applicableCycle,
+        maxUses,
+        usedCount: Number(existing.usedCount || 0),
+        expiry,
+        status,
+        showBanner,
+        createdAt: existing.createdAt || todayISO(),
+        updatedAt: Date.now()
+      };
+
+      try {
+        await db.ref(`${DB_ROOT}/coupons/${code}`).set(payload);
+        logAudit("COUPON_SAVED", `${code} (${type === "percent" ? value + "% OFF" : "₹" + value + " OFF"}, Cycle: ${applicableCycle}, Exp: ${expiry})`);
+        showToast(`Coupon ${code} saved successfully!`);
+        resetCouponForm();
+      } catch (e) {
+        showToast("Coupon save failed: " + (e.message || e));
+      }
+    }
+
+    async function toggleCouponStatus(code) {
+      const c = (state.coupons || {})[code];
+      if (!c) return;
+      const next = c.status === "Active" ? "Paused" : "Active";
+      await db.ref(`${DB_ROOT}/coupons/${code}/status`).set(next);
+      logAudit("COUPON_STATUS", `${code} → ${next}`);
+      showToast(`Coupon ${code} marked ${next}`);
+    }
+
+    function deleteCoupon(code) {
+      askConfirm("Delete Coupon?", `Coupon "${code}" permanently delete karna hai?`, async () => {
+        await db.ref(`${DB_ROOT}/coupons/${code}`).remove();
+        logAudit("COUPON_DELETED", code);
+        showToast(`Coupon ${code} deleted`);
+      });
+    }
+
+    function copyCouponPromo(code) {
+      const c = (state.coupons || {})[code];
+      if (!c) return;
+      const discText = c.type === "percent" ? `${c.value}% OFF` : `₹${Number(c.value).toLocaleString("en-IN")} OFF`;
+      const shareUrl = `https://sarkarisetu.site/?coupon=${encodeURIComponent(code)}#plans`;
+      const msg = `Special Offer — You Nex Coaching ERP!\n\n${c.title}\nUse Coupon Code: *${code}* (${discText})\nValid Till: ${c.expiry}\n\nApply directly here: ${shareUrl}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(() => showToast(`WhatsApp promo message copied for ${code}!`));
+      }
+    }
+
+    function computeCouponDiscount(coupon, baseAmount, billingCycle) {
+      if (!coupon || coupon.status !== "Active") return { valid: false, reason: "Coupon is inactive", discount: 0, finalAmount: baseAmount };
+      if (coupon.expiry && coupon.expiry < todayISO()) return { valid: false, reason: "Coupon expired", discount: 0, finalAmount: baseAmount };
+      if (Number(coupon.maxUses || 0) > 0 && Number(coupon.usedCount || 0) >= Number(coupon.maxUses)) {
+        return { valid: false, reason: "Usage limit reached", discount: 0, finalAmount: baseAmount };
+      }
+      if (coupon.applicableCycle && coupon.applicableCycle !== "ALL" && billingCycle && coupon.applicableCycle.toLowerCase() !== String(billingCycle).toLowerCase()) {
+        return { valid: false, reason: `Valid on ${coupon.applicableCycle} plans only`, discount: 0, finalAmount: baseAmount };
+      }
+      if (Number(coupon.minAmount || 0) > 0 && baseAmount < Number(coupon.minAmount)) {
+        return { valid: false, reason: `Min plan ₹${Number(coupon.minAmount).toLocaleString("en-IN")} required`, discount: 0, finalAmount: baseAmount };
+      }
+      let discount = coupon.type === "percent"
+        ? Math.round((baseAmount * Number(coupon.value || 0)) / 100)
+        : Number(coupon.value || 0);
+      if (coupon.type === "percent" && Number(coupon.maxDiscount || 0) > 0) {
+        discount = Math.min(discount, Number(coupon.maxDiscount));
+      }
+      discount = Math.max(0, Math.min(discount, baseAmount));
+      return { valid: true, reason: "", discount, finalAmount: Math.max(0, baseAmount - discount) };
+    }
+
+    function renderCoupons() {
+      const tbody = document.getElementById("couponsTableBody");
+      if (!tbody) return;
+      const expEl = document.getElementById("cpExpiry");
+      if (expEl && !expEl.value) {
+        const d = new Date();
+        d.setDate(d.getDate() + 30);
+        expEl.value = d.toISOString().slice(0, 10);
+      }
+
+      const today = todayISO();
+      const list = Object.values(state.coupons || {}).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const activeList = list.filter(c => c.status === "Active" && (!c.expiry || c.expiry >= today) && (!Number(c.maxUses) || Number(c.usedCount || 0) < Number(c.maxUses)));
+      const totalUses = list.reduce((acc, c) => acc + Number(c.usedCount || 0), 0);
+      const bannerCoupon = activeList.find(c => c.showBanner);
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt("cpKpiTotal", list.length);
+      setTxt("cpKpiActive", activeList.length);
+      setTxt("cpKpiUses", totalUses);
+      setTxt("cpKpiBanner", bannerCoupon ? bannerCoupon.code : "None");
+
+      tbody.innerHTML = list.length ? list.map(c => {
+        const isExpired = c.expiry && c.expiry < today;
+        const isExhausted = Number(c.maxUses || 0) > 0 && Number(c.usedCount || 0) >= Number(c.maxUses);
+        const effStatus = isExpired ? "Expired" : isExhausted ? "Limit Full" : (c.status || "Active");
+        const stCls = effStatus === "Active" ? "b-active" : effStatus === "Paused" ? "b-trial" : "b-expired";
+        const discBadge = c.type === "percent"
+          ? `${c.value}% OFF${Number(c.maxDiscount) > 0 ? ` (Max ₹${Number(c.maxDiscount).toLocaleString("en-IN")})` : ""}`
+          : `Flat ₹${Number(c.value).toLocaleString("en-IN")} OFF`;
+        const usageStr = Number(c.maxUses || 0) > 0 ? `${Number(c.usedCount || 0)} / ${c.maxUses}` : `${Number(c.usedCount || 0)} / ∞`;
+
+        return `<tr>
+          <td>
+            <div style="font-family:monospace;font-weight:800;font-size:14px;color:var(--primary);">${esc(c.code)}</div>
+            ${c.showBanner ? `<div style="font-size:11px;color:var(--success);font-weight:700;">Live Website Banner</div>` : ""}
+          </td>
+          <td>
+            <div style="font-weight:700;">${esc(c.title)}</div>
+            <div style="font-size:11.5px;color:var(--muted);">Cycle: ${esc(c.applicableCycle || "ALL")}${Number(c.minAmount) > 0 ? ` · Min ₹${Number(c.minAmount).toLocaleString("en-IN")}` : ""}</div>
+          </td>
+          <td style="font-weight:700;font-family:monospace;">${esc(discBadge)}</td>
+          <td style="font-family:monospace;">${esc(usageStr)}</td>
+          <td style="font-family:monospace;">${esc(c.expiry || "—")}</td>
+          <td><span class="badge ${stCls}">${esc(effStatus)}</span></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyCouponPromo('${esc(c.code)}')" title="Copy WhatsApp Promo">WhatsApp</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="editCoupon('${esc(c.code)}')">Edit</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleCouponStatus('${esc(c.code)}')">${c.status === "Active" ? "Pause" : "Activate"}</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteCoupon('${esc(c.code)}')">Delete</button>
+          </td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Abhi koi coupon nahi bana hai. Upar Preset click karein ya apna naya offer create karein.</td></tr>`;
     }
 
     function applyBranding() {
@@ -3577,6 +3973,14 @@
       } else {
         populatePlanSelect("payPlan");
       }
+      const cpSel = document.getElementById("payCoupon");
+      if (cpSel) {
+        const activeCps = Object.values(state.coupons || {}).filter(c => c.status === "Active" && (!c.expiry || c.expiry >= todayISO()));
+        cpSel.innerHTML = `<option value="">No Coupon Applied</option>` + activeCps.map(c => {
+          const lbl = c.type === "percent" ? `${c.value}% OFF` : `₹${c.value} OFF`;
+          return `<option value="${esc(c.code)}">${esc(c.code)} — ${esc(lbl)} (${esc(c.applicableCycle || "ALL")})</option>`;
+        }).join("");
+      }
       syncPayAmount();
       document.getElementById("payTxnId").value = "pay_Rzp" + Math.floor(100000 + Math.random() * 900000);
       openModal("paymentModal");
@@ -3585,7 +3989,40 @@
     function syncPayAmount() {
       const sel = document.getElementById("payPlan");
       const opt = sel.options[sel.selectedIndex];
-      if (opt) document.getElementById("payAmount").value = opt.dataset.price || 2999;
+      const basePrice = Number((opt && opt.dataset.price) || 2999);
+      document.getElementById("payAmount").value = basePrice;
+      applyPaymentCoupon();
+    }
+
+    function applyPaymentCoupon() {
+      const pSel = document.getElementById("payPlan");
+      const opt = pSel && pSel.options[pSel.selectedIndex];
+      const basePrice = Number((opt && opt.dataset.price) || 2999);
+      const cycle = (opt && opt.dataset.cycle) || "Yearly";
+      const code = document.getElementById("payCoupon")?.value || "";
+      const sumEl = document.getElementById("payCouponSummary");
+      if (!code) {
+        document.getElementById("payAmount").value = basePrice;
+        if (sumEl) sumEl.style.display = "none";
+        return;
+      }
+      const cp = (state.coupons || {})[code];
+      const res = computeCouponDiscount(cp, basePrice, cycle);
+      if (!res.valid) {
+        document.getElementById("payAmount").value = basePrice;
+        if (sumEl) {
+          sumEl.style.display = "block";
+          sumEl.style.color = "#dc2626";
+          sumEl.textContent = `${code}: ${res.reason}`;
+        }
+        return;
+      }
+      document.getElementById("payAmount").value = res.finalAmount;
+      if (sumEl) {
+        sumEl.style.display = "block";
+        sumEl.style.color = "var(--success)";
+        sumEl.textContent = `Applied ${code}: Original ₹${basePrice.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = ₹${res.finalAmount.toLocaleString("en-IN")}`;
+      }
     }
 
     function launchRazorpay() {
@@ -3621,13 +4058,17 @@
       const planId = pSel.value;
       const planName = pOpt ? pOpt.dataset.name : "Launch Yearly";
       const billingCycle = pOpt ? (pOpt.dataset.cycle || "Yearly") : "Yearly";
+      const originalAmount = Number((pOpt && pOpt.dataset.price) || 0);
       const amount = Number(document.getElementById("payAmount").value || 0);
+      const couponCode = document.getElementById("payCoupon")?.value || "";
+      const discountAmount = couponCode ? Math.max(0, originalAmount - amount) : 0;
       const status = document.getElementById("payStatus").value;
       const txnId = document.getElementById("payTxnId").value.trim() || ("TXN_" + Date.now());
       const id = "PAY_" + Date.now();
 
       db.ref(`${DB_ROOT}/payments/${id}`).set({
-        id, txnId, date: todayISO(), coachingId, coachingName, planId, planName, billingCycle, amount, mode, status
+        id, txnId, date: todayISO(), coachingId, coachingName, planId, planName, billingCycle,
+        originalAmount, couponCode, discountAmount, amount, mode, status
       }).then(() => {
         if (status === "Success" && state.coachings[coachingId]) {
           const newExpiry = addBillingCycleToDate(state.coachings[coachingId].expiry, billingCycle);
@@ -3635,7 +4076,11 @@
             planId, planName, billingCycle, status: "Active", expiry: newExpiry
           });
         }
-        logAudit("PAYMENT_RECORDED", `₹${amount} (${status}) from ${coachingName} [${planName} • ${billingCycle}]`);
+        if (status === "Success" && couponCode && state.coupons[couponCode]) {
+          const nextUses = Number(state.coupons[couponCode].usedCount || 0) + 1;
+          db.ref(`${DB_ROOT}/coupons/${couponCode}/usedCount`).set(nextUses);
+        }
+        logAudit("PAYMENT_RECORDED", `₹${amount} (${status}) from ${coachingName} [${planName} • ${billingCycle}${couponCode ? ` • Coupon ${couponCode} (-₹${discountAmount})` : ""}]`);
         closeModal("paymentModal");
         showToast("Payment recorded & tenant updated!");
       });
@@ -3698,8 +4143,13 @@
                 <td style="border:1px solid #cbd5e1;padding:12px;"><b>${esc(p.planName)}</b> — ${validityText}</td>
                 <td style="border:1px solid #cbd5e1;padding:12px;">${esc(p.txnId)}</td>
                 <td style="border:1px solid #cbd5e1;padding:12px;"><b>${esc(p.status)}</b></td>
-                <td style="border:1px solid #cbd5e1;padding:12px;text-align:right;"><b>₹${Number(p.amount).toLocaleString("en-IN")}.00</b></td>
+                <td style="border:1px solid #cbd5e1;padding:12px;text-align:right;"><b>₹${Number(p.couponCode && p.originalAmount ? p.originalAmount : p.amount).toLocaleString("en-IN")}.00</b></td>
               </tr>
+              ${p.couponCode && Number(p.discountAmount || 0) > 0 ? `
+              <tr style="background:#f0fdf4;color:#166534;">
+                <td colspan="3" style="border:1px solid #cbd5e1;padding:10px 12px;"><b>Promo Coupon Applied (${esc(p.couponCode)})</b></td>
+                <td style="border:1px solid #cbd5e1;padding:10px 12px;text-align:right;"><b>− ₹${Number(p.discountAmount).toLocaleString("en-IN")}.00</b></td>
+              </tr>` : ""}
             </tbody>
           </table>
 
