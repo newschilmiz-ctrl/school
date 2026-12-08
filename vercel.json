@@ -57,7 +57,7 @@
       "dest": "/super-admin/index.html"
     },
     {
-      "src": "^/(?!super-admin|db-config\\.js|public/|assets/|favicon\\.svg|site\\.webmanifest|younex-logo\\.svg)(.*)$",
+      "src": "^/(?!super-admin|db-config\\.js|younex-loader\\.js|public/|assets/|favicon\\.svg|site\\.webmanifest|younex-logo\\.svg)(.*)$",
       "has": [
         {
           "type": "host",
@@ -90,7 +90,7 @@
       "dest": "/ssc-gd/index.html"
     },
     {
-      "src": "^/(?!ssc-gd/|db-config\\.js|public/|assets/|favicon\\.svg|site\\.webmanifest|younex-logo\\.svg)(.*)$",
+      "src": "^/(?!ssc-gd/|db-config\\.js|younex-loader\\.js|public/|assets/|favicon\\.svg|site\\.webmanifest|younex-logo\\.svg)(.*)$",
       "has": [
         {
           "type": "host",

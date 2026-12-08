@@ -56,6 +56,7 @@ const server = http.createServer((req, res) => {
     !pathname.startsWith('/public/') &&
     !pathname.startsWith('/assets/') &&
     pathname !== '/db-config.js' &&
+    pathname !== '/younex-loader.js' &&
     pathname !== '/younex-logo.svg' &&
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
@@ -69,6 +70,7 @@ const server = http.createServer((req, res) => {
     !pathname.startsWith('/public/') &&
     !pathname.startsWith('/assets/') &&
     pathname !== '/db-config.js' &&
+    pathname !== '/younex-loader.js' &&
     pathname !== '/younex-logo.svg' &&
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'

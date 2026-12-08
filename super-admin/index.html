@@ -907,6 +907,7 @@
   </style>
 </head>
 <body>
+  <script src="/younex-loader.js" data-label="Initializing Super Admin..."></script>
 
   <!-- ================= AUTHENTICATION GATE (YOU NEX UI) ================= -->
   <div id="authScreen">
@@ -1643,6 +1644,9 @@
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" onclick="YouNexLogoStudio.replay()">
                   <span class="material-icons-round">replay</span> Replay Intro
+                </button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="YouNexLogoStudio.testSplashLoader()">
+                  <span class="material-icons-round">hourglass_top</span> Test Loading Screen
                 </button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="YouNexLogoStudio.openTheater()">
                   <span class="material-icons-round">fullscreen</span> Theater Preview
@@ -4259,19 +4263,35 @@
 
       function savePreset() {
         updateCopy();
+        if (window.YouNexLoader) {
+          window.YouNexLoader.saveThemePreset(cfg);
+        }
         try {
           const database = ensureSuperAdminDB();
           database.ref(`${DB_ROOT}/settings/logoAnimation`).set({ ...cfg }).then(() => {
             logAudit("SETTINGS_UPDATED", `Saved You Nex Logo Animation preset (${cfg.theme})`);
-            showToast("Logo Animation preset saved!");
+            showToast("Logo Animation & Loading Screen preset saved!");
           });
         } catch (e) {
           showToast("Save failed: " + e.message);
         }
       }
 
+      function testSplashLoader() {
+        updateCopy();
+        if (window.YouNexLoader) {
+          window.YouNexLoader.show({
+            theme: cfg.theme,
+            tagline: cfg.tagline,
+            label: "Initializing You Nex Workspace...",
+            autoFinishMs: 2200
+          });
+        }
+      }
+
       function resetDefaults() {
         cfg = { theme: "dark", ratio: "16:9", speed: 1, loop: true, tagline: "LEARN • PRACTICE • GROW", presenter: "" };
+        if (window.YouNexLoader) window.YouNexLoader.saveThemePreset(cfg);
         syncControls();
         replay();
         showToast("Reset to default Signature Obsidian intro");
@@ -4348,7 +4368,7 @@
 
       return {
         onTabOpen, replay, stopTimers, setTheme, setRatio, setSpeed,
-        setLoop, updateCopy, openTheater, closeTheater, savePreset, resetDefaults, downloadAnimatedSVG
+        setLoop, updateCopy, openTheater, closeTheater, savePreset, testSplashLoader, resetDefaults, downloadAnimatedSVG
       };
     })();
   </script>
