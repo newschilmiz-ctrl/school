@@ -235,6 +235,7 @@ window.StuExamMod = {
     const t = (StudentApp.data.mcqTests || {})[testId];
     if (!t) return;
     this.submitting = true;
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting & Grading Exam...", { initialPct: 20 });
 
     clearInterval(this.timerInterval);
     if (this._visHandler) document.removeEventListener("visibilitychange", this._visHandler);
@@ -331,7 +332,15 @@ window.StuExamMod = {
       tasks.push(StudentApp.db.ref(`${StudentApp.TENANT_ROOT}/${tid}/wrongQuestions/${sid}/${w.id}`).set(w));
     });
 
-    await Promise.all(tasks);
+    if (window.YouNexLoader) window.YouNexLoader.updateTask(76, "Saving Official Score...");
+    try {
+      await Promise.all(tasks);
+      if (window.YouNexLoader) window.YouNexLoader.endTask("Exam Submitted");
+    } catch (err) {
+      if (window.YouNexLoader) window.YouNexLoader.failTask();
+      this.submitting = false;
+      return StudentApp.toast("Submit error: " + (err.message || "Please retry"));
+    }
     this.activeTestId = null;
     this.isPausedByTeacher = false;
     this.submitting = false;

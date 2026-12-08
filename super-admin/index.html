@@ -2314,14 +2314,17 @@
       const email = document.getElementById("loginEmail").value.trim();
       const pass = document.getElementById("loginPass").value;
       if (!email || pass.length < 6) return showAuthErr("Valid email और कम से कम 6 अंकों का पासवर्ड डालें।");
+      if (window.YouNexLoader) window.YouNexLoader.startTask(isSignup ? "Creating Super Admin Account..." : "Signing in to Super Admin...", { initialPct: 20 });
       try {
         const cred = isSignup
           ? await auth.createUserWithEmailAndPassword(email, pass)
           : await auth.signInWithEmailAndPassword(email, pass);
+        if (window.YouNexLoader) window.YouNexLoader.updateTask(68, "Syncing SaaS Command Center...");
         currentAdmin = { email: cred.user.email, role: "Owner" };
         enterApp();
         logAudit("LOGIN_SUCCESS", `Firebase Auth login by ${cred.user.email}`);
       } catch (err) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         logAudit("LOGIN_FAILED", `Failed attempt for ${email}: ${err.code}`);
         showAuthErr(err.message);
       }
@@ -2329,19 +2332,23 @@
 
     async function handlePinLogin() {
       const pin = document.getElementById("ownerPinInput").value.trim();
+      if (window.YouNexLoader) window.YouNexLoader.startTask("Verifying Owner Master PIN...", { initialPct: 20 });
       try {
         const database = ensureSuperAdminDB();
         const snap = await database.ref(`${DB_ROOT}/settings/ownerPin`).once("value");
         const savedPin = snap.val() || "123456";
         if (pin !== String(savedPin)) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
           logAudit("LOGIN_FAILED", "Invalid Owner PIN entered");
           return showAuthErr("गलत Owner PIN है।");
         }
+        if (window.YouNexLoader) window.YouNexLoader.updateTask(68, "Syncing SaaS Command Center...");
         sessionStorage.setItem("edusaas_pin_auth", "1");
         currentAdmin = { email: "Owner (Master PIN)", role: "Owner" };
         enterApp();
         logAudit("LOGIN_SUCCESS", "Owner authenticated via Master PIN");
       } catch (e) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         showAuthErr("Database connection error: " + e.message);
       }
     }
@@ -2399,6 +2406,7 @@
         }
       });
 
+      let initialSuperSync = false;
       db.ref(DB_ROOT).on("value", snap => {
         const val = snap.val() || {};
         state.coachings = val.coachings || {};
@@ -2431,6 +2439,10 @@
         });
 
         renderAll();
+        if (!initialSuperSync) {
+          initialSuperSync = true;
+          if (window.YouNexLoader) window.YouNexLoader.endTask("Command Center Ready");
+        }
       });
     }
 

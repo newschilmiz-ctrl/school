@@ -252,67 +252,80 @@ window.EduSaaS = {
       return;
     }
 
-    const snap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
-    const c = snap.val();
-    if (!c) {
-      errEl.textContent = `Tenant ID "${tid}" nahi mila.`;
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Verifying Coaching Admin credentials...", { initialPct: 14 });
+    try {
+      const snap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
+      const c = snap.val();
+      if (!c) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
+        errEl.textContent = `Tenant ID "${tid}" nahi mila.`;
+        errEl.style.display = "block";
+        return;
+      }
+
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(42, "Checking Security PIN...");
+      const cleanDigits = ident.replace(/\D/g, "").slice(-10);
+      const ownerMobDigits = String(c.mobile || "").replace(/\D/g, "").slice(-10);
+      const isOwnerMatch =
+        (cleanDigits.length >= 8 && ownerMobDigits === cleanDigits) ||
+        (c.mobile || "").toLowerCase().includes(ident) ||
+        (c.email || "").toLowerCase() === ident;
+
+      let resolvedRole = role;
+      let staffName = c.owner || "Owner Admin";
+
+      if (isOwnerMatch) {
+        const settingsSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings`).once("value");
+        const tSettings = settingsSnap.val() || {};
+        const pinCheck = window.YouNexDB.verifyPin(pinInput, tSettings.ownerPin, c.mobile);
+        if (!pinCheck.ok) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
+          errEl.textContent = pinCheck.isCustom
+            ? "Owner Security PIN galat hai. Sahi PIN dalein."
+            : "Owner Security PIN galat hai. Default PIN aapke registered mobile ke last 4 digits hain (Settings me custom PIN set karein).";
+          errEl.style.display = "block";
+          return;
+        }
+      } else {
+        const staffSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff`).once("value");
+        const staffMap = staffSnap.val() || {};
+        const matchedStaff = Object.values(staffMap).find(st => {
+          if (st.status === "Inactive") return false;
+          const stMob = String(st.mobile || "").replace(/\D/g, "").slice(-10);
+          const mobOk = cleanDigits.length >= 8 && stMob === cleanDigits;
+          const emailOk = st.email && String(st.email).toLowerCase() === ident;
+          return mobOk || emailOk;
+        });
+
+        if (!matchedStaff) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
+          errEl.textContent = "Mobile/Email match nahi kar raha. Owner ya registered Staff details dalein.";
+          errEl.style.display = "block";
+          return;
+        }
+        const pinCheck = window.YouNexDB.verifyPin(pinInput, matchedStaff.pin, matchedStaff.mobile);
+        if (!pinCheck.ok) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
+          errEl.textContent = pinCheck.isCustom
+            ? "Staff PIN galat hai. Admin dwara diya gaya PIN dalein."
+            : "Staff PIN galat hai. Default PIN staff ke registered mobile ke last 4 digits hain.";
+          errEl.style.display = "block";
+          return;
+        }
+        resolvedRole = matchedStaff.role || role;
+        staffName = matchedStaff.name || resolvedRole;
+      }
+
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(72, "Syncing Institute ERP Workspace...");
+      this.session = { tenantId: tid, role: resolvedRole, identity: ident, staffName };
+      sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
+      try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
+      this.boot();
+    } catch (e) {
+      if (window.YouNexLoader) window.YouNexLoader.failTask();
+      errEl.textContent = "Login Error: " + (e.message || "Please try again");
       errEl.style.display = "block";
-      return;
     }
-
-    const cleanDigits = ident.replace(/\D/g, "").slice(-10);
-    const ownerMobDigits = String(c.mobile || "").replace(/\D/g, "").slice(-10);
-    const isOwnerMatch =
-      (cleanDigits.length >= 8 && ownerMobDigits === cleanDigits) ||
-      (c.mobile || "").toLowerCase().includes(ident) ||
-      (c.email || "").toLowerCase() === ident;
-
-    let resolvedRole = role;
-    let staffName = c.owner || "Owner Admin";
-
-    if (isOwnerMatch) {
-      const settingsSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings`).once("value");
-      const tSettings = settingsSnap.val() || {};
-      const pinCheck = window.YouNexDB.verifyPin(pinInput, tSettings.ownerPin, c.mobile);
-      if (!pinCheck.ok) {
-        errEl.textContent = pinCheck.isCustom
-          ? "Owner Security PIN galat hai. Sahi PIN dalein."
-          : "Owner Security PIN galat hai. Default PIN aapke registered mobile ke last 4 digits hain (Settings me custom PIN set karein).";
-        errEl.style.display = "block";
-        return;
-      }
-    } else {
-      const staffSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff`).once("value");
-      const staffMap = staffSnap.val() || {};
-      const matchedStaff = Object.values(staffMap).find(st => {
-        if (st.status === "Inactive") return false;
-        const stMob = String(st.mobile || "").replace(/\D/g, "").slice(-10);
-        const mobOk = cleanDigits.length >= 8 && stMob === cleanDigits;
-        const emailOk = st.email && String(st.email).toLowerCase() === ident;
-        return mobOk || emailOk;
-      });
-
-      if (!matchedStaff) {
-        errEl.textContent = "Mobile/Email match nahi kar raha. Owner ya registered Staff details dalein.";
-        errEl.style.display = "block";
-        return;
-      }
-      const pinCheck = window.YouNexDB.verifyPin(pinInput, matchedStaff.pin, matchedStaff.mobile);
-      if (!pinCheck.ok) {
-        errEl.textContent = pinCheck.isCustom
-          ? "Staff PIN galat hai. Admin dwara diya gaya PIN dalein."
-          : "Staff PIN galat hai. Default PIN staff ke registered mobile ke last 4 digits hain.";
-        errEl.style.display = "block";
-        return;
-      }
-      resolvedRole = matchedStaff.role || role;
-      staffName = matchedStaff.name || resolvedRole;
-    }
-
-    this.session = { tenantId: tid, role: resolvedRole, identity: ident, staffName };
-    sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
-    try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
-    this.boot();
   },
 
   logout() {
@@ -363,6 +376,7 @@ window.EduSaaS = {
       this.saasPlans = s.val() || {};
       this.renderAll();
     });
+    let initialSynced = false;
     this.db.ref(`${this.TENANT_ROOT}/${this.session.tenantId}`).on("value", s => {
       const incoming = s.val() || {};
       this.data = {
@@ -374,6 +388,10 @@ window.EduSaaS = {
         ...incoming
       };
       this.renderAll();
+      if (!initialSynced) {
+        initialSynced = true;
+        if (window.YouNexLoader) window.YouNexLoader.endTask("Workspace Ready");
+      }
     });
   },
 

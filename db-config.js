@@ -138,24 +138,70 @@
       throw new Error("Unsupported file format. Sirf JPG, PNG, WEBP, ya PDF upload karein.");
     }
 
-    const shouldCompress = opts.compress !== false && isImage;
-    const finalFile = shouldCompress
-      ? await compressImage(file, opts.maxDim || 900, opts.targetKB || 60, Boolean(opts.preserveTransparency))
-      : file;
-
-    const fd = new FormData();
-    fd.append("file", finalFile);
-    fd.append("upload_preset", MEDIA_CONFIG.uploadPreset);
-    const endpoint = isImage ? "image/upload" : "auto/upload";
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${MEDIA_CONFIG.cloudName}/${endpoint}`, {
-      method: "POST",
-      body: fd
-    });
-    const data = await res.json();
-    if (!res.ok || !data.secure_url) {
-      throw new Error(data.error ? data.error.message : "Upload failed");
+    const loader = opts.silent ? null : global.YouNexLoader;
+    const baseLabel = opts.label || (isImage ? "Uploading image..." : "Uploading file...");
+    if (loader && typeof loader.startTask === "function") {
+      loader.startTask(isImage && opts.compress !== false ? "Optimizing image..." : baseLabel, {
+        determinate: true,
+        initialPct: 8
+      });
     }
-    return data.secure_url;
+
+    try {
+      const shouldCompress = opts.compress !== false && isImage;
+      const finalFile = shouldCompress
+        ? await compressImage(file, opts.maxDim || 900, opts.targetKB || 60, Boolean(opts.preserveTransparency))
+        : file;
+
+      if (loader && typeof loader.updateTask === "function") {
+        loader.updateTask(18, baseLabel);
+      }
+
+      const fd = new FormData();
+      fd.append("file", finalFile);
+      fd.append("upload_preset", MEDIA_CONFIG.uploadPreset);
+      const endpoint = isImage ? "image/upload" : "auto/upload";
+      const url = `https://api.cloudinary.com/v1_1/${MEDIA_CONFIG.cloudName}/${endpoint}`;
+
+      const data = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            const pct = 18 + Math.round((ev.loaded / ev.total) * 78);
+            if (loader && typeof loader.updateTask === "function") {
+              loader.updateTask(Math.min(96, pct), baseLabel);
+            }
+            if (typeof opts.onProgress === "function") {
+              try { opts.onProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100))); } catch (_) {}
+            }
+          }
+        };
+        xhr.onload = () => {
+          let parsed = {};
+          try { parsed = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
+          if (xhr.status >= 200 && xhr.status < 300 && parsed.secure_url) {
+            resolve(parsed);
+          } else {
+            reject(new Error(parsed.error ? parsed.error.message : `Upload failed (HTTP ${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error while uploading file."));
+        xhr.ontimeout = () => reject(new Error("Upload timed out. Please try again."));
+        xhr.timeout = 45000;
+        xhr.send(fd);
+      });
+
+      if (loader && typeof loader.endTask === "function") {
+        loader.endTask("Upload Complete");
+      }
+      return data.secure_url;
+    } catch (err) {
+      if (loader && typeof loader.failTask === "function") {
+        loader.failTask();
+      }
+      throw err;
+    }
   }
 
   /* --- UNIFIED PIN SECURITY ENGINE ---

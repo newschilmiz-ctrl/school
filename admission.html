@@ -446,6 +446,7 @@
       const note = [father ? `Father: ${father}` : "", parentMobile ? `Parent: ${parentMobile}` : "", `Timing: ${timing}`, rawNote].filter(Boolean).join(" | ");
       const today = new Date().toISOString().slice(0, 10);
 
+      if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting Admission Enquiry...", { initialPct: 24 });
       try {
         await db.ref(`edusaas_tenants/${activeTenantId}/enquiries/${id}`).set({
           id,
@@ -462,6 +463,7 @@
           ts: Date.now()
         });
 
+        if (window.YouNexLoader) window.YouNexLoader.endTask("Enquiry Submitted");
         document.getElementById("formView").style.display = "none";
         document.getElementById("successView").style.display = "block";
         document.getElementById("succInstName").textContent = activeMeta?.name || "Institute";
@@ -475,6 +477,7 @@
           waBtn.style.display = "inline-flex";
         }
       } catch (err) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         btn.disabled = false;
         btn.textContent = "Submit Admission Enquiry";
         errEl.textContent = "Submission failed: " + (err.message || "Please try again");

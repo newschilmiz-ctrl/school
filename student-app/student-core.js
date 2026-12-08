@@ -176,16 +176,20 @@ window.StudentApp = {
 
     if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
     this.showAuthMsg("छात्र प्रोफ़ाइल और Security PIN वेरिफाई हो रहा है...", false);
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Verifying Student Profile...", { initialPct: 16 });
 
     try {
       const coach = await this.fetchJson(`${this.SAAS_ROOT}/coachings/${tid}`);
       if (!coach) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg(`Tenant ID "${tid}" नहीं मिला। सही Coaching ID डालें।`, true);
       }
       if (coach.status === "Suspended") {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg("यह Coaching Account अभी अस्थायी रूप से बंद है।", true);
       }
 
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(46, "Checking Student Roll No & PIN...");
       const students = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/students`)) || {};
       const cleanIdent = ident.toLowerCase();
       const digitsIdent = cleanIdent.replace(/\D/g, "").slice(-10);
@@ -198,14 +202,17 @@ window.StudentApp = {
       });
 
       if (!found) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg(`"${ident}" इस कोचिंग (${tid}) में रजिस्टर्ड नहीं है। Coaching Admin से Roll No पूछें।`, true);
       }
       if (found.status === "Archived" || found.status === "Inactive" || found.appAccess === "Disabled") {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg("आपका Student App Access अभी बंद/Inactive है। Coaching Office से संपर्क करें।", true);
       }
 
       const pinCheck = window.YouNexDB.verifyPin(pinInput, found.loginPin || found.pin, found.mobile || found.parentMobile, found.admNo);
       if (!pinCheck.ok) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg(
           pinCheck.isCustom
             ? "Security PIN गलत है। कृपया सही Student PIN दर्ज करें।"
@@ -214,6 +221,7 @@ window.StudentApp = {
         );
       }
 
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(74, "Syncing Your Classroom...");
       document.getElementById("authError").style.display = "none";
       this.tenantMeta = coach;
       this.me = { ...this.me, ...found };
@@ -222,6 +230,7 @@ window.StudentApp = {
       try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
       this.boot();
     } catch (e) {
+      if (window.YouNexLoader) window.YouNexLoader.failTask();
       this.showAuthMsg("Login Error: " + e.message, true);
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">login</span> Login to My Classroom`; }
@@ -338,16 +347,22 @@ window.StudentApp = {
       this.renderAll();
     });
 
+    let profileReady = false;
     // SCOPED STUDENT-ONLY SUBSCRIPTIONS (never downloads staff PINs, expenses, salaries, or other students' private records)
     this._watch(`${base}/students/${sid}`, val => {
       if (val) {
         if (val.status === "Archived" || val.status === "Inactive" || val.appAccess === "Disabled") {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
           this.toast("Aapka Student App Access band kar diya gaya hai.");
           setTimeout(() => this.logout(), 1200);
           return;
         }
         this.me = { ...this.me, ...val };
         this.renderAll();
+      }
+      if (!profileReady) {
+        profileReady = true;
+        if (window.YouNexLoader) window.YouNexLoader.endTask("Classroom Ready");
       }
     });
 

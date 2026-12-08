@@ -179,13 +179,16 @@ window.TeacherApp = {
 
     if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
     this.showAuthMsg("Faculty प्रोफ़ाइल और Security PIN वेरिफाई हो रहा है...", false);
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Verifying Faculty Profile...", { initialPct: 16 });
 
     try {
       const coach = await this.fetchJson(`${this.SAAS_ROOT}/coachings/${tid}`);
       if (!coach) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg(`Tenant ID "${tid}" नहीं मिला। सही Tenant ID डालें।`, true);
       }
 
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(46, "Checking Faculty PIN...");
       const teachers = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/teachers`)) || {};
       let found = Object.values(teachers).find(t => this.matchIdentity(t.mobile, t.email, ident));
       let isOwnerFallback = false;
@@ -195,6 +198,7 @@ window.TeacherApp = {
         const tSettings = (await this.fetchJson(`${this.TENANT_ROOT}/${tid}/settings`)) || {};
         const pinCheck = window.YouNexDB.verifyPin(pinInput, tSettings.ownerPin, coach.mobile);
         if (!pinCheck.ok) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
           return this.showAuthMsg(
             pinCheck.isCustom
               ? "Owner Security PIN गलत है।"
@@ -216,16 +220,19 @@ window.TeacherApp = {
       }
 
       if (!found) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg(`"${ident}" इस कोचिंग (${tid}) के Teachers या Owner में रजिस्टर्ड नहीं है।`, true);
       }
 
       if (found.status === "Inactive") {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         return this.showAuthMsg("आपका Teacher Account Inactive है। Coaching Admin से Active करवाएं।", true);
       }
 
       if (!isOwnerFallback) {
         const pinCheck = window.YouNexDB.verifyPin(pinInput, found.loginPin || found.pin, found.mobile);
         if (!pinCheck.ok) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
           return this.showAuthMsg(
             pinCheck.isCustom
               ? "Faculty Security PIN गलत है। सही PIN डालें।"
@@ -235,6 +242,7 @@ window.TeacherApp = {
         }
       }
 
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(74, "Syncing Faculty Workspace...");
       document.getElementById("authError").style.display = "none";
       this.tenantMeta = coach;
       this.me = { ...this.me, ...found };
@@ -243,6 +251,7 @@ window.TeacherApp = {
       try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
       this.boot();
     } catch (e) {
+      if (window.YouNexLoader) window.YouNexLoader.failTask();
       this.showAuthMsg("Login Error: " + e.message, true);
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">login</span> Sign In to Faculty Portal`; }
@@ -316,6 +325,8 @@ window.TeacherApp = {
       "notifications"
     ];
 
+    let syncedCount = 0;
+    let bootFinished = false;
     facultyNodes.forEach(node => {
       this._watch(`${base}/${node}`, val => {
         this.data[node] = val || {};
@@ -323,6 +334,13 @@ window.TeacherApp = {
           this.me = { ...this.me, ...this.data.teachers[this.session.teacherId] };
         }
         this.renderAll();
+        if (!bootFinished) {
+          syncedCount++;
+          if (syncedCount >= 4) {
+            bootFinished = true;
+            if (window.YouNexLoader) window.YouNexLoader.endTask("Faculty Portal Ready");
+          }
+        }
       });
     });
   },

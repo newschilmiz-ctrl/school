@@ -1136,19 +1136,29 @@ window.FullExamMod = {
     this.scanState.warpedDataUrl = "";
     EduSaaS.renderAll();
 
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Scanning OMR Sheet & Reading QR...", { initialPct: 18 });
     await this.ensureJsQR();
 
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.onload = async () => {
-        this.scanState.img = img;
-        this.scanState.corners = this.autoDetectFourCorners(img);
-        await this.runOpticalOmrScan(file);
-        try { inputEl.value = ""; } catch (_) {}
+        try {
+          if (window.YouNexLoader) window.YouNexLoader.updateTask(58, "Evaluating OMR Bubbles...");
+          this.scanState.img = img;
+          this.scanState.corners = this.autoDetectFourCorners(img);
+          await this.runOpticalOmrScan(file);
+          if (window.YouNexLoader) window.YouNexLoader.endTask("OMR Evaluated");
+        } catch (err) {
+          if (window.YouNexLoader) window.YouNexLoader.failTask();
+          EduSaaS.toast("OMR Scan Error: " + (err.message || "Try clearer photo"));
+        } finally {
+          try { inputEl.value = ""; } catch (_) {}
+        }
       };
       img.onerror = () => {
         this.scanState.scanning = false;
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
         EduSaaS.toast("Valid JPG/PNG OMR image select karein.");
         EduSaaS.renderAll();
       };
@@ -1679,6 +1689,9 @@ window.FullExamMod = {
     const exam = this.getActiveExam();
     if (!exam) return;
 
+    if (window.YouNexLoader) {
+      window.YouNexLoader.startTask(`Scanning OMR Sheets (0/${files.length})...`, { determinate: true, initialPct: 6, timeoutMs: 120000 });
+    }
     await this.ensureJsQR();
     this.bulkRunning = true;
     this.bulkQueue = [];
@@ -1687,6 +1700,10 @@ window.FullExamMod = {
 
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
+      if (window.YouNexLoader) {
+        const pct = Math.min(95, Math.round(((i + 0.35) / files.length) * 92) + 5);
+        window.YouNexLoader.updateTask(pct, `Scanning Sheet ${i + 1} / ${files.length}...`);
+      }
       try {
         const img = await new Promise((resolve, reject) => {
           const r = new FileReader();
@@ -1736,6 +1753,7 @@ window.FullExamMod = {
     this.bulkRunning = false;
     inp.value = "";
     const verifiedCnt = this.bulkQueue.filter(q => q.stuId).length;
+    if (window.YouNexLoader) window.YouNexLoader.endTask(`Scanned ${files.length} Sheets`);
     EduSaaS.toast(`Bulk Scan Complete: ${verifiedCnt}/${files.length} sheets auto-matched!`);
     EduSaaS.renderAll();
   },
@@ -1757,6 +1775,7 @@ window.FullExamMod = {
     const ready = this.bulkQueue.filter(item => item.stuId && !item.saved);
     if (!ready.length) return EduSaaS.toast("Save karne ke liye koi matched sheet nahi hai.");
 
+    if (window.YouNexLoader) window.YouNexLoader.startTask(`Saving ${ready.length} OMR Scores...`, { initialPct: 22 });
     const tid = EduSaaS.session.tenantId;
     const tasks = [];
     ready.forEach(item => {
@@ -1779,10 +1798,16 @@ window.FullExamMod = {
       item.saved = true;
     });
 
-    await Promise.all(tasks);
-    EduSaaS.log("BULK_OMR_SAVED", `${exam.name} | ${ready.length} sheets saved`);
-    EduSaaS.toast(`${ready.length} students ke OMR scores save ho gaye!`);
-    EduSaaS.renderAll();
+    try {
+      await Promise.all(tasks);
+      if (window.YouNexLoader) window.YouNexLoader.endTask("Scores Saved");
+      EduSaaS.log("BULK_OMR_SAVED", `${exam.name} | ${ready.length} sheets saved`);
+      EduSaaS.toast(`${ready.length} students ke OMR scores save ho gaye!`);
+      EduSaaS.renderAll();
+    } catch (err) {
+      if (window.YouNexLoader) window.YouNexLoader.failTask();
+      EduSaaS.toast("Save Error: " + (err.message || "Please retry"));
+    }
   },
 
   clearBulkQueue() {

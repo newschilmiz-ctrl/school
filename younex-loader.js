@@ -1,6 +1,8 @@
 /* =========================================================================
-   YOU NEX — SCREEN INITIALIZATION & ANIMATED LOGO PROGRESS LOADER
-   Centralized zero-dependency splash & progress bar for all You Nex portals.
+   YOU NEX — UNIVERSAL ANIMATED LOGO & LOADING PROGRESS SYSTEM
+   1. Full-screen initialization splash with animated You Nex SVG logo + 0–100% bar
+   2. In-app task / upload / login / OMR / form progress overlay (startTask / updateTask / endTask / failTask / wrap)
+   3. Smooth same-origin portal navigation transition (with bfcache pageshow cleanup)
    ========================================================================= */
 (function (global, doc) {
   "use strict";
@@ -26,8 +28,11 @@
     const style = doc.createElement("style");
     style.id = "ynLoaderStyles";
     style.textContent = `
-      #ynScreenLoader {
+      /* ===== 1. FULL-SCREEN INITIALIZATION LOADER ===== */
+      #ynScreenLoader, #ynTaskLoader {
         --ynl-bg: radial-gradient(ellipse 75% 65% at 50% 42%, #182032 0%, #0b0d12 72%);
+        --ynl-card-bg: rgba(15, 23, 42, 0.94);
+        --ynl-card-border: rgba(148, 163, 184, 0.22);
         --ynl-ink: #ffffff;
         --ynl-sub: rgba(226, 232, 240, 0.78);
         --ynl-med: #ffffff;
@@ -35,6 +40,46 @@
         --ynl-acc: #3b82f6;
         --ynl-track: rgba(255, 255, 255, 0.14);
         --ynl-grid: rgba(255, 255, 255, 0.038);
+        -webkit-font-smoothing: antialiased;
+      }
+      #ynScreenLoader[data-theme="light"], #ynTaskLoader[data-theme="light"] {
+        --ynl-bg: radial-gradient(ellipse 80% 65% at 50% 40%, #ffffff 0%, #eceff4 100%);
+        --ynl-card-bg: rgba(255, 255, 255, 0.96);
+        --ynl-card-border: rgba(15, 23, 42, 0.12);
+        --ynl-ink: #0b0d12;
+        --ynl-sub: #475569;
+        --ynl-med: #0b0d12;
+        --ynl-mono: #ffffff;
+        --ynl-acc: #1d4ed8;
+        --ynl-track: rgba(15, 23, 42, 0.12);
+        --ynl-grid: rgba(15, 23, 42, 0.04);
+      }
+      #ynScreenLoader[data-theme="cobalt"], #ynTaskLoader[data-theme="cobalt"] {
+        --ynl-bg: radial-gradient(ellipse 80% 70% at 50% 38%, #1e40af 0%, #0f172a 78%);
+        --ynl-card-bg: rgba(15, 23, 42, 0.94);
+        --ynl-card-border: rgba(147, 197, 253, 0.26);
+        --ynl-ink: #ffffff;
+        --ynl-sub: rgba(219, 234, 254, 0.85);
+        --ynl-med: #ffffff;
+        --ynl-mono: #1e3a8a;
+        --ynl-acc: #93c5fd;
+        --ynl-track: rgba(255, 255, 255, 0.18);
+        --ynl-grid: rgba(255, 255, 255, 0.05);
+      }
+      #ynScreenLoader[data-theme="monogram"], #ynTaskLoader[data-theme="monogram"] {
+        --ynl-bg: radial-gradient(circle at 50% 45%, #161b26 0%, #07090e 75%);
+        --ynl-card-bg: rgba(11, 13, 18, 0.95);
+        --ynl-card-border: rgba(148, 163, 184, 0.2);
+        --ynl-ink: #f8fafc;
+        --ynl-sub: rgba(148, 163, 184, 0.9);
+        --ynl-med: #ffffff;
+        --ynl-mono: #0b0d12;
+        --ynl-acc: #60a5fa;
+        --ynl-track: rgba(255, 255, 255, 0.14);
+        --ynl-grid: rgba(255, 255, 255, 0.03);
+      }
+
+      #ynScreenLoader {
         position: fixed;
         inset: 0;
         z-index: 99999;
@@ -49,37 +94,6 @@
         opacity: 1;
         transform: scale(1);
         transition: opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1), transform 0.54s cubic-bezier(0.16, 1, 0.3, 1);
-        -webkit-font-smoothing: antialiased;
-      }
-      #ynScreenLoader[data-theme="light"] {
-        --ynl-bg: radial-gradient(ellipse 80% 65% at 50% 40%, #ffffff 0%, #eceff4 100%);
-        --ynl-ink: #0b0d12;
-        --ynl-sub: #475569;
-        --ynl-med: #0b0d12;
-        --ynl-mono: #ffffff;
-        --ynl-acc: #1d4ed8;
-        --ynl-track: rgba(15, 23, 42, 0.12);
-        --ynl-grid: rgba(15, 23, 42, 0.04);
-      }
-      #ynScreenLoader[data-theme="cobalt"] {
-        --ynl-bg: radial-gradient(ellipse 80% 70% at 50% 38%, #1e40af 0%, #0f172a 78%);
-        --ynl-ink: #ffffff;
-        --ynl-sub: rgba(219, 234, 254, 0.85);
-        --ynl-med: #ffffff;
-        --ynl-mono: #1e3a8a;
-        --ynl-acc: #93c5fd;
-        --ynl-track: rgba(255, 255, 255, 0.18);
-        --ynl-grid: rgba(255, 255, 255, 0.05);
-      }
-      #ynScreenLoader[data-theme="monogram"] {
-        --ynl-bg: radial-gradient(circle at 50% 45%, #161b26 0%, #07090e 75%);
-        --ynl-ink: #f8fafc;
-        --ynl-sub: rgba(148, 163, 184, 0.9);
-        --ynl-med: #ffffff;
-        --ynl-mono: #0b0d12;
-        --ynl-acc: #60a5fa;
-        --ynl-track: rgba(255, 255, 255, 0.14);
-        --ynl-grid: rgba(255, 255, 255, 0.03);
       }
       #ynScreenLoader.ynl-done {
         opacity: 0;
@@ -245,9 +259,9 @@
         top: 0;
         right: 0;
         bottom: 0;
-        width: 44px;
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
-        animation: ynlBarShimmer 1.1s linear infinite;
+        width: 48px;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+        animation: ynlBarShimmer 1.05s linear infinite;
       }
       .ynl-progress-meta {
         margin-top: 10px;
@@ -272,6 +286,148 @@
         font-variant-numeric: tabular-nums;
         color: var(--ynl-ink);
         flex-shrink: 0;
+      }
+
+      /* ===== 2. IN-APP TASK / UPLOAD / SYNC PROGRESS OVERLAY ===== */
+      #ynTaskLoader {
+        position: fixed;
+        inset: 0;
+        z-index: 99995;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(7, 10, 18, 0.56);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        opacity: 0;
+        transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      #ynTaskLoader.ynt-open { opacity: 1; }
+      #ynTaskLoader.ynt-closing { opacity: 0; pointer-events: none; }
+
+      .ynt-card {
+        position: relative;
+        width: min(92vw, 356px);
+        padding: 24px 24px 22px;
+        border-radius: 18px;
+        background: var(--ynl-card-bg);
+        border: 1px solid var(--ynl-card-border);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.36);
+        color: var(--ynl-ink);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        overflow: hidden;
+        transform: translateY(10px) scale(0.97);
+        transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      #ynTaskLoader.ynt-open .ynt-card { transform: translateY(0) scale(1); }
+      #ynTaskLoader.ynt-closing .ynt-card { transform: translateY(4px) scale(0.98); }
+
+      .ynt-card-glow {
+        position: absolute;
+        top: -48px;
+        left: 50%;
+        width: 240px;
+        height: 140px;
+        transform: translateX(-50%);
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(59, 130, 246, 0.22) 0%, transparent 72%);
+        pointer-events: none;
+      }
+      .ynt-svg {
+        position: relative;
+        z-index: 1;
+        width: 224px;
+        height: auto;
+        overflow: visible;
+        display: block;
+      }
+      .ynt-ring-orbit {
+        transform-origin: 48px 48px;
+        animation: yntOrbit 2.4s linear infinite;
+      }
+      .ynt-ring-top, .ynt-ring-bot {
+        stroke: var(--ynl-acc);
+        fill: none;
+        stroke-width: 4.2;
+        stroke-linecap: round;
+      }
+      .ynt-med {
+        fill: var(--ynl-med);
+        transform-origin: 48px 48px;
+        animation: yntPulse 1.8s ease-in-out infinite;
+      }
+      .ynt-y, .ynt-n {
+        fill: var(--ynl-mono);
+        font-family: Georgia, 'Times New Roman', serif;
+        font-weight: 700;
+      }
+      .ynt-swoosh { fill: var(--ynl-mono); }
+      .ynt-word {
+        fill: var(--ynl-ink);
+        font-family: 'Plus Jakarta Sans', 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+        font-weight: 800;
+        font-size: 50px;
+        letter-spacing: -0.5px;
+      }
+      .ynt-crescent {
+        fill: var(--ynl-acc);
+        animation: yntCrescentPulse 1.8s ease-in-out infinite;
+      }
+      .ynt-tag {
+        fill: var(--ynl-sub);
+        font-family: 'Plus Jakarta Sans', 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+        font-weight: 700;
+        font-size: 10.4px;
+        letter-spacing: 2.1px;
+      }
+      .ynt-progress-wrap {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        margin-top: 18px;
+      }
+      .ynt-progress-track {
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--ynl-track);
+        overflow: hidden;
+      }
+      .ynt-progress-fill {
+        position: relative;
+        height: 100%;
+        width: 6%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #2563eb 0%, #60a5fa 100%);
+        transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .ynt-progress-fill::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 48px;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
+        animation: ynlBarShimmer 0.95s linear infinite;
+      }
+
+      /* Top slim bar for quick navigation feedback */
+      #ynTopBar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 3px;
+        width: 0%;
+        z-index: 100000;
+        background: linear-gradient(90deg, #1d4ed8, #60a5fa);
+        box-shadow: 0 0 10px rgba(59, 130, 246, 0.65);
+        pointer-events: none;
+        transition: width 0.25s ease, opacity 0.25s ease;
+        opacity: 0;
       }
 
       @keyframes ynlDrawArc {
@@ -322,17 +478,30 @@
         100% { transform: translateX(75%); opacity: 0; }
       }
       @keyframes ynlBarShimmer {
-        0% { transform: translateX(-44px); }
-        100% { transform: translateX(64px); }
+        0% { transform: translateX(-48px); }
+        100% { transform: translateX(68px); }
       }
       @keyframes ynlMonoSlide {
         0% { transform: translateX(130px) scale(1.32); }
         55% { transform: translateX(130px) scale(1.32); }
         100% { transform: translateX(0px) scale(1); }
       }
+      @keyframes yntOrbit {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      @keyframes yntPulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(0.955); }
+      }
+      @keyframes yntCrescentPulse {
+        0%, 100% { opacity: 0.82; }
+        50% { opacity: 1; }
+      }
 
       @media (prefers-reduced-motion: reduce) {
-        #ynScreenLoader *, #ynScreenLoader *::before, #ynScreenLoader *::after {
+        #ynScreenLoader *, #ynScreenLoader *::before, #ynScreenLoader *::after,
+        #ynTaskLoader *, #ynTaskLoader *::before, #ynTaskLoader *::after {
           animation-duration: 0.01ms !important;
           animation-delay: 0ms !important;
           transition-duration: 0.12s !important;
@@ -342,6 +511,9 @@
     (doc.head || doc.documentElement).appendChild(style);
   }
 
+  /* =========================================================================
+     A. FULL-SCREEN INITIALIZATION LOADER
+     ========================================================================= */
   let loaderEl = null;
   let progressTimer = null;
   let failsafeTimer = null;
@@ -473,7 +645,6 @@
 
     setProgress(8, opts.label || DEFAULT_LABEL);
 
-    // Smooth staged initialization progress curve
     progressTimer = setInterval(() => {
       if (!loaderEl || isDismissing) return;
       if (currentPct < 42) {
@@ -497,6 +668,229 @@
     }
   }
 
+  /* =========================================================================
+     B. IN-APP TASK / UPLOAD / LOGIN / SCAN PROGRESS LOADER
+     ========================================================================= */
+  let taskEl = null;
+  let taskTimer = null;
+  let taskFailsafe = null;
+  let taskCloseTimer = null;
+  let taskPct = 0;
+  let taskManualMode = false;
+
+  function clearTaskTimers() {
+    if (taskTimer) { clearInterval(taskTimer); taskTimer = null; }
+    if (taskFailsafe) { clearTimeout(taskFailsafe); taskFailsafe = null; }
+    if (taskCloseTimer) { clearTimeout(taskCloseTimer); taskCloseTimer = null; }
+  }
+
+  function setTopBar(pct) {
+    injectStyles();
+    let bar = doc.getElementById("ynTopBar");
+    if (!bar) {
+      bar = doc.createElement("div");
+      bar.id = "ynTopBar";
+      (doc.body || doc.documentElement).appendChild(bar);
+    }
+    if (pct <= 0) {
+      bar.style.opacity = "0";
+      bar.style.width = "0%";
+      return;
+    }
+    bar.style.opacity = "1";
+    bar.style.width = Math.min(100, Math.max(4, pct)) + "%";
+    if (pct >= 100) {
+      setTimeout(() => {
+        if (bar) {
+          bar.style.opacity = "0";
+          setTimeout(() => { if (bar) bar.style.width = "0%"; }, 240);
+        }
+      }, 220);
+    }
+  }
+
+  function startTask(label = "Loading...", opts = {}) {
+    injectStyles();
+    clearTaskTimers();
+    taskPct = Math.max(4, Number(opts.initialPct || 8));
+    taskManualMode = Boolean(opts.determinate);
+
+    const saved = readSavedPreset();
+    const theme = opts.theme || saved.theme || "dark";
+    const tagline = (opts.tagline || saved.tagline || "LEARN • PRACTICE • GROW").trim();
+
+    if (!taskEl || !taskEl.parentNode) {
+      const existing = doc.getElementById("ynTaskLoader");
+      if (existing) existing.remove();
+
+      const wrap = doc.createElement("div");
+      wrap.id = "ynTaskLoader";
+      wrap.setAttribute("data-theme", theme);
+      wrap.setAttribute("role", "progressbar");
+      wrap.setAttribute("aria-valuemin", "0");
+      wrap.setAttribute("aria-valuemax", "100");
+      wrap.setAttribute("aria-valuenow", String(taskPct));
+
+      wrap.innerHTML = `
+        <div class="ynt-card">
+          <div class="ynt-card-glow"></div>
+          <svg class="ynt-svg" viewBox="0 0 360 98" aria-hidden="true">
+            <g>
+              <g class="ynt-ring-orbit">
+                <path class="ynt-ring-top" d="M 5.3 37.4 A 44 44 0 0 1 90.7 37.4" />
+                <path class="ynt-ring-bot" d="M 90.7 58.6 A 44 44 0 0 1 5.3 58.6" />
+              </g>
+              <circle class="ynt-med" cx="48" cy="48" r="37.2" />
+              <text class="ynt-y" x="20.5" y="50.5" font-size="38">Y</text>
+              <text class="ynt-n" x="44.5" y="75.5" font-size="37">N</text>
+              <path class="ynt-swoosh" d="M 16.5 69.5 C 31.5 51, 55 34.5, 80.5 31.5 C 58 38.5, 36.5 56, 20.5 72.5 Z" />
+            </g>
+            <path class="ynt-crescent" d="M 248 27.5 C 276 6, 322 1, 351 16.5 C 321 6.5, 278 13, 250 29 Z" />
+            <text class="ynt-word" x="106" y="61">You Nex</text>
+            <text class="ynt-tag" id="yntTagline" x="224" y="81.8" text-anchor="middle"></text>
+          </svg>
+          <div class="ynt-progress-wrap">
+            <div class="ynt-progress-track">
+              <div class="ynt-progress-fill" id="yntProgressFill"></div>
+            </div>
+            <div class="ynl-progress-meta">
+              <span class="ynl-label" id="yntStatusLabel"></span>
+              <span class="ynl-pct" id="yntPercent">0%</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      wrap.querySelector("#yntTagline").textContent = tagline;
+      (doc.body || doc.documentElement).appendChild(wrap);
+      taskEl = wrap;
+      requestAnimationFrame(() => {
+        if (taskEl) taskEl.classList.add("ynt-open");
+      });
+    } else {
+      taskEl.setAttribute("data-theme", theme);
+      taskEl.classList.remove("ynt-closing");
+      taskEl.classList.add("ynt-open");
+    }
+
+    applyTaskProgress(taskPct, label);
+    setTopBar(taskPct);
+
+    if (!taskManualMode) {
+      taskTimer = setInterval(() => {
+        if (!taskEl || taskManualMode) return;
+        if (taskPct < 45) applyTaskProgress(taskPct + 6);
+        else if (taskPct < 78) applyTaskProgress(taskPct + 3);
+        else if (taskPct < 92) applyTaskProgress(taskPct + 1);
+      }, 150);
+    }
+
+    const timeoutMs = Number(opts.timeoutMs) || 25000;
+    taskFailsafe = setTimeout(() => {
+      failTask();
+    }, timeoutMs);
+  }
+
+  function applyTaskProgress(pct, label) {
+    if (!taskEl) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    taskPct = clamped;
+    const fill = taskEl.querySelector("#yntProgressFill");
+    const pctEl = taskEl.querySelector("#yntPercent");
+    const lblEl = taskEl.querySelector("#yntStatusLabel");
+    if (fill) fill.style.width = clamped + "%";
+    if (pctEl) pctEl.textContent = clamped + "%";
+    if (label && lblEl) lblEl.textContent = label;
+    taskEl.setAttribute("aria-valuenow", String(clamped));
+    setTopBar(clamped);
+  }
+
+  function updateTask(pct, label) {
+    if (!taskEl) {
+      startTask(label || "Processing...", { determinate: true, initialPct: pct });
+      return;
+    }
+    taskManualMode = true;
+    if (taskTimer) { clearInterval(taskTimer); taskTimer = null; }
+    applyTaskProgress(Math.max(taskPct, pct), label);
+  }
+
+  function removeTaskNode(delayMs) {
+    if (!taskEl) return;
+    const node = taskEl;
+    taskCloseTimer = setTimeout(() => {
+      node.classList.remove("ynt-open");
+      node.classList.add("ynt-closing");
+      setTimeout(() => {
+        if (node && node.parentNode) node.remove();
+        if (taskEl === node) taskEl = null;
+      }, 240);
+    }, delayMs);
+  }
+
+  function endTask(doneLabel) {
+    clearTaskTimers();
+    if (!taskEl) {
+      setTopBar(100);
+      return;
+    }
+    applyTaskProgress(100, doneLabel || "Done");
+    removeTaskNode(200);
+  }
+
+  function failTask() {
+    clearTaskTimers();
+    setTopBar(0);
+    if (!taskEl) return;
+    removeTaskNode(0);
+  }
+
+  async function wrap(label, asyncFn, doneLabel) {
+    startTask(label);
+    try {
+      const res = await asyncFn((pct, stepLabel) => updateTask(pct, stepLabel));
+      endTask(doneLabel || "Done");
+      return res;
+    } catch (err) {
+      failTask();
+      throw err;
+    }
+  }
+
+  /* =========================================================================
+     C. SAME-ORIGIN PORTAL NAVIGATION PROGRESS + BFCACHE CLEANUP
+     ========================================================================= */
+  function attachNavHooks() {
+    doc.addEventListener("click", (ev) => {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      const a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+      if (!a) return;
+      if (a.hasAttribute("download") || a.getAttribute("target") === "_blank") return;
+      const rawHref = a.getAttribute("href") || "";
+      if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:") || rawHref.startsWith("javascript:")) return;
+
+      let url;
+      try {
+        url = new URL(a.href, global.location.href);
+      } catch (_) {
+        return;
+      }
+      if (url.origin !== global.location.origin) return;
+      if (url.pathname === global.location.pathname && url.search === global.location.search && url.hash) return;
+
+      const text = (a.getAttribute("data-nav-label") || a.textContent || "").trim().replace(/\s+/g, " ");
+      const navLabel = text && text.length <= 36 ? `Opening ${text}...` : "Opening You Nex...";
+      startTask(navLabel, { initialPct: 24, timeoutMs: 8000 });
+    }, true);
+
+    global.addEventListener("pageshow", (ev) => {
+      if (ev.persisted) {
+        failTask();
+        if (loaderEl) dismissNow();
+      }
+    });
+  }
+
   function saveThemePreset(preset) {
     try {
       if (global.localStorage && preset && typeof preset === "object") {
@@ -512,8 +906,16 @@
     show,
     setProgress,
     done,
+    startTask,
+    updateTask,
+    endTask,
+    failTask,
+    wrap,
+    setTopBar,
     saveThemePreset
   };
+
+  attachNavHooks();
 
   if (!SKIP_AUTO) {
     show({ label: DEFAULT_LABEL });
