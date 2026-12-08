@@ -4,7 +4,7 @@
   "private": true,
   "description": "Multi-Tenant Coaching ERP with Admin, Teacher, Student, and Super Admin Portals",
   "scripts": {
-    "dev": "node scripts/dev-server.js",
+    "dev": "PORT=3000 node scripts/dev-server.js",
     "start": "node scripts/dev-server.js",
     "build": "node --check db-config.js && node --check younex-loader.js && node --check core.js && node --check modules/dashboard.js && node --check modules/academics.js && node --check modules/students.js && node --check modules/attendance-fees.js && node --check modules/full-exam-system.js && node --check modules/omr-exam.js && node --check modules/content-ops.js && node --check modules/print-studio.js && node --check modules/exams-business.js && node --check student-app/student-core.js && node --check student-app/modules/s-exams-results.js && node --check teacher-app/teacher-core.js && node --check teacher-app/modules/t-exams-pro.js",
     "lint": "node --check scripts/dev-server.js && node --check db-config.js && node --check younex-loader.js && node --check core.js && node --check modules/dashboard.js && node --check modules/academics.js && node --check modules/students.js && node --check modules/attendance-fees.js && node --check modules/full-exam-system.js && node --check modules/omr-exam.js && node --check modules/content-ops.js && node --check modules/print-studio.js && node --check modules/exams-business.js && node --check student-app/student-core.js && node --check student-app/modules/s-exams-results.js && node --check teacher-app/teacher-core.js && node --check teacher-app/modules/t-exams-pro.js"

@@ -2,7 +2,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = Number(process.env.PORT) || 3000;
+const rawPort = Number(process.env.PORT);
+const nginxPort = Number(process.env.NGINX_PORT);
+const PORT = (rawPort && rawPort !== nginxPort)
+  ? rawPort
+  : (Number(process.env.DEFAULT_APP_PORT) || 3000);
 const HOST = '0.0.0.0';
 const ROOT_DIR = path.resolve(__dirname, '..');
 
@@ -25,7 +29,7 @@ const MIME_TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
-function sendFile(res, filePath, extraHeaders = {}) {
+function sendFile(res, filePath, extraHeaders = {}, isHead = false) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   fs.readFile(filePath, (err, content) => {
@@ -34,15 +38,21 @@ function sendFile(res, filePath, extraHeaders = {}) {
       res.end('Internal Server Error');
       return;
     }
-    res.writeHead(200, { 'Content-Type': contentType, ...extraHeaders });
-    res.end(content);
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': content.length,
+      ...extraHeaders,
+    });
+    res.end(isHead ? undefined : content);
   });
 }
 
 const server = http.createServer((req, res) => {
-  const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const isHead = req.method === 'HEAD';
+  let urlObj;
   let pathname;
   try {
+    urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     pathname = decodeURIComponent(urlObj.pathname);
   } catch {
     res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -54,7 +64,7 @@ const server = http.createServer((req, res) => {
     return sendFile(res, path.join(ROOT_DIR, 'sw.js'), {
       'Service-Worker-Allowed': '/',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
-    });
+    }, isHead);
   }
 
   const hostHeader = String(req.headers.host || '').split(':')[0].toLowerCase();
@@ -70,7 +80,7 @@ const server = http.createServer((req, res) => {
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
   ) {
-    return sendFile(res, path.join(ROOT_DIR, 'super-admin', 'index.html'));
+    return sendFile(res, path.join(ROOT_DIR, 'super-admin', 'index.html'), {}, isHead);
   }
 
   if (
@@ -86,7 +96,7 @@ const server = http.createServer((req, res) => {
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
   ) {
-    return sendFile(res, path.join(ROOT_DIR, 'ssc-gd', 'index.html'));
+    return sendFile(res, path.join(ROOT_DIR, 'ssc-gd', 'index.html'), {}, isHead);
   }
 
   // Redirect subdirectory portals without trailing slash so relative assets resolve
@@ -120,18 +130,30 @@ const server = http.createServer((req, res) => {
     const stat = fs.statSync(candidate);
     if (stat.isDirectory()) {
       const idx = path.join(candidate, 'index.html');
-      if (fs.existsSync(idx)) return sendFile(res, idx);
+      if (fs.existsSync(idx)) return sendFile(res, idx, {}, isHead);
     } else {
-      return sendFile(res, candidate);
+      return sendFile(res, candidate, {}, isHead);
     }
   } else if (fs.existsSync(candidate + '.html')) {
-    return sendFile(res, candidate + '.html');
+    return sendFile(res, candidate + '.html', {}, isHead);
   }
 
   // Fallback to root index.html
-  sendFile(res, path.join(ROOT_DIR, 'index.html'));
+  sendFile(res, path.join(ROOT_DIR, 'index.html'), {}, isHead);
+});
+
+server.on('error', (err) => {
+  console.error('Server error:', err);
+  process.exit(1);
 });
 
 server.listen(PORT, HOST, () => {
   console.log(`Static preview server running at http://${HOST}:${PORT}`);
 });
+
+function shutdown() {
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
