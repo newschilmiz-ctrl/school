@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Allow: /portal
 Allow: /admission
+Allow: /institute
+Allow: /results
 Allow: /student-app/
 Allow: /teacher-app/
 Disallow: /super-admin/

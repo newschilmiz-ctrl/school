@@ -1,359 +1,1584 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Institute Website &amp; Online Admission — You Nex</title>
-  <meta name="description" content="Official Coaching Institute Website — Courses, Batches, Published Toppers, Notices, and Direct Online Admission Form." />
-  <meta name="theme-color" content="#1a56db" />
+  <title>Official Institute Website &amp; Online Admission</title>
+  <meta name="description" content="Official Coaching Institute Website — Academic Programs, Running Batches, Published Exam Toppers, Notices, and Online Admission Desk." />
+  <meta name="theme-color" content="#0b192c" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="You Nex" />
+  <meta name="apple-mobile-web-app-title" content="Institute Portal" />
   <link rel="manifest" href="/site.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-  <script src="/younex-loader.js"></script>
+  <script src="/younex-loader.js" data-label="Loading Institute Portal..."></script>
   <script src="/db-config.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/younex-pwa.js" defer></script>
+
   <style>
     :root {
-      --bg: #f8fafc;
-      --surface: #ffffff;
+      --canvas: #ffffff;
+      --stone: #f4f6f9;
+      --navy: #0b192c;
+      --navy-soft: #132642;
       --ink: #0f172a;
-      --muted: #475569;
-      --border: #e2e8f0;
+      --body: #334155;
+      --muted: #64748b;
+      --rule: #e2e8f0;
+      --rule-strong: #cbd5e1;
       --accent: #1d4ed8;
-      --accent-dark: #1e40af;
-      --accent-soft: #eff6ff;
+      --accent-hover: #1e40af;
       --success: #15803d;
-      --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body { font-family: var(--font-sans); background: var(--bg); color: var(--ink); line-height: 1.6; }
-    .container { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+      --danger: #b91c1c;
 
-    /* Top Bar Contract: 3 zones */
-    .topbar {
-      position: sticky; top: 0; z-index: 80;
-      background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .topbar-inner {
-      height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 24px;
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--ink);
+      font-size: 15.5px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
+
+    img { display: block; max-width: 100%; }
+    a { color: inherit; }
+    button { font-family: inherit; }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ================= TOP NAVIGATION (STRICT 3-ZONE CONTRACT) ================= */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .header-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
     .brand-link {
-      display: inline-flex; align-items: center; gap: 10px;
-      text-decoration: none; color: var(--ink); font-weight: 800; font-size: 16px;
-      white-space: nowrap; flex-shrink: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      max-width: 300px;
     }
+
+    .brand-link span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .brand-logo {
-      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
-      border: 1px solid var(--border); background: #fff; flex-shrink: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      object-fit: cover;
+      border: 1px solid var(--rule);
+      background: var(--canvas);
+      flex-shrink: 0;
     }
+
     .nav-links {
-      display: flex; align-items: center; gap: 24px;
+      display: flex;
+      align-items: center;
+      gap: 28px;
     }
+
     .nav-links a {
-      text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 600;
-      white-space: nowrap; transition: color 0.16s ease;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--body);
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 4px 0;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
     }
-    .nav-links a:hover { color: var(--ink); }
-    .top-cta {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: var(--accent); color: #fff; text-decoration: none;
-      padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
-      white-space: nowrap; flex-shrink: 0; transition: background-color 0.16s ease;
-    }
-    .top-cta:hover { background: var(--accent-dark); }
 
-    /* Hero */
-    .hero {
-      padding: 56px 0 44px; background: var(--surface); border-bottom: 1px solid var(--border);
+    .nav-links a:hover {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
     }
-    .hero-grid {
-      display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 36px; align-items: stretch;
+
+    .header-action {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
     }
-    .meta-line {
-      font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 12px;
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+
+    .btn-nav {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 8px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--navy);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.16s var(--ease);
     }
-    .hero h1 {
-      font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; letter-spacing: -0.03em;
-      line-height: 1.12; text-wrap: balance; margin-bottom: 14px;
+
+    .btn-nav:hover { background: var(--accent); }
+
+    .mobile-toggle {
+      display: none;
+      width: 44px;
+      height: 44px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      background: var(--canvas);
+      color: var(--ink);
+      cursor: pointer;
     }
-    .hero p.lead {
-      font-size: 16px; color: var(--muted); max-width: 58ch; margin-bottom: 24px;
+
+    .mobile-drawer {
+      display: none;
+      border-top: 1px solid var(--rule);
+      background: var(--canvas);
+      padding: 16px 24px 22px;
     }
-    .action-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .mobile-drawer.open { display: block; }
+
+    .mobile-drawer-links {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 16px;
+    }
+
+    .mobile-drawer-links a {
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      padding: 12px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    /* ================= BUTTONS & TEXT LINKS ================= */
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 10px 18px; border-radius: 8px; font-size: 13.5px; font-weight: 700;
-      border: 1px solid transparent; cursor: pointer; text-decoration: none;
-      white-space: nowrap; transition: background-color 0.16s ease, border-color 0.16s ease;
-    }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-primary:hover { background: var(--accent-dark); }
-    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
-    .btn-outline:hover { background: #f1f5f9; }
-
-    .hero-panel {
-      background: #f8fafc; border: 1px solid var(--border); border-radius: 14px;
-      padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
-    }
-    .stat-row {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
-      padding-top: 16px; border-top: 1px solid var(--border);
-    }
-    .stat-num {
-      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
-      font-size: 24px; font-weight: 700; color: var(--ink);
-    }
-    .stat-lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
-
-    /* Sections */
-    .section { padding: 48px 0; }
-    .section-head {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
-      gap: 12px; margin-bottom: 24px;
-    }
-    .section-head h2 {
-      font-size: 24px; font-weight: 800; letter-spacing: -0.02em;
-    }
-    .section-head p { font-size: 14px; color: var(--muted); }
-
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      padding: 20px; display: flex; flex-direction: column; gap: 10px;
-    }
-    .card h3 { font-size: 16px; font-weight: 800; color: var(--ink); }
-    .card-meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .price-tag {
-      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
-      font-size: 18px; font-weight: 700; color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 22px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease), transform 0.16s var(--ease);
     }
 
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); }
-    th { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; background: #f8fafc; }
-    td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
 
-    /* Admission Form */
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
+    .btn-dark {
+      background: var(--navy);
+      color: #ffffff;
+    }
+    .btn-dark:hover { background: var(--navy-soft); }
+
+    .btn-outline {
+      background: var(--canvas);
+      color: var(--ink);
+      border-color: var(--rule-strong);
+    }
+    .btn-outline:hover { background: var(--stone); border-color: #94a3b8; }
+
+    .text-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 4px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      text-decoration: none;
+      white-space: nowrap;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.16s var(--ease);
+    }
+    .text-link:hover { color: var(--accent); }
+
+    /* ================= HERO SECTION ================= */
+    .hero {
+      padding: 56px 0 0;
+      background: var(--canvas);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .hero-split {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 48px;
+      align-items: stretch;
+      padding-bottom: 48px;
+    }
+
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(2.25rem, 4.1vw, 3.55rem);
+      font-weight: 600;
+      line-height: 1.09;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      text-wrap: balance;
+      margin-bottom: 18px;
+    }
+
+    .hero-desc {
+      font-size: 16px;
+      line-height: 1.68;
+      color: var(--body);
+      max-width: 54ch;
+      margin-bottom: 28px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px 22px;
+      margin-bottom: 22px;
+    }
+
+    .hero-sublinks {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--rule);
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .hero-sublinks a {
+      text-decoration: none;
+      font-weight: 600;
+      color: var(--body);
+      transition: color 0.16s var(--ease);
+    }
+    .hero-sublinks a:hover { color: var(--accent); }
+
+    /* Hero Campus Photo Frame */
+    .hero-media {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      min-height: 380px;
+      background: linear-gradient(145deg, #0b192c 0%, #1e3a5f 100%);
+      border: 1px solid var(--rule);
+    }
+
+    .hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    .hero-media-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(11, 25, 44, 0.88) 0%, rgba(11, 25, 44, 0.34) 45%, rgba(11, 25, 44, 0.04) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 24px;
+      color: #f8fafc;
+    }
+
+    .campus-caption-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    .campus-caption-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .campus-address {
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+      line-height: 1.4;
+    }
+
+    .campus-helpline {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #ffffff;
+      text-decoration: none;
+      white-space: nowrap;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      transition: background-color 0.16s var(--ease);
+    }
+    .campus-helpline:hover { background: rgba(255, 255, 255, 0.24); }
+
+    /* 4-Column Institutional Metrics Strip (Full-Width Below Split Hero) */
+    .metrics-rail {
+      border-top: 1px solid var(--rule);
+      background: var(--stone);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .metric-cell {
+      padding: 22px 20px;
+      border-right: 1px solid var(--rule);
+    }
+    .metric-cell:first-child { padding-left: 0; }
+    .metric-cell:last-child { border-right: none; padding-right: 0; }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 26px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.2;
+      margin-bottom: 4px;
+    }
+
+    .metric-label {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* ================= STANDARD SECTIONS ================= */
+    .section {
+      padding: 72px 0;
+    }
+
+    .section-stone {
+      background: var(--stone);
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      margin-bottom: 36px;
+    }
+
+    .section-kicker {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+      font-weight: 600;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+
+    .section-desc {
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 48ch;
+    }
+
+    /* Interactive Segmented Filter Control */
+    .filter-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 4px;
+      background: var(--stone);
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+    }
+
+    .section-stone .filter-bar {
+      background: var(--canvas);
+    }
+
+    .filter-btn {
+      min-height: 36px;
+      padding: 6px 14px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--body);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.16s var(--ease), color 0.16s var(--ease);
+    }
+
+    .filter-btn:hover { color: var(--ink); }
+    .filter-btn.active {
+      background: var(--navy);
+      color: #ffffff;
+    }
+
+    /* ================= PROGRAMS DIRECTORY ================= */
+    .programs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .program-card {
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.18s var(--ease), transform 0.18s var(--ease);
+    }
+
+    .program-card:hover {
+      border-color: #94a3b8;
+      transform: translateY(-2px);
+    }
+
+    .program-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .program-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.28;
+      color: var(--ink);
+    }
+
+    .program-subjects {
+      font-size: 14px;
+      color: var(--body);
+      line-height: 1.55;
+    }
+
+    .program-foot {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .program-fee {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .program-apply {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      white-space: nowrap;
+      padding: 6px 0;
+    }
+    .program-apply:hover { text-decoration: underline; }
+
+    /* ================= BATCH SCHEDULE TABLE & MOBILE LIST ================= */
+    .table-wrap {
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .schedule-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    .schedule-table th {
+      text-align: left;
+      padding: 14px 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      background: #f8fafc;
+      border-bottom: 1px solid var(--rule);
+      white-space: nowrap;
+    }
+
+    .schedule-table td {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--rule);
+      color: var(--body);
+      vertical-align: middle;
+    }
+
+    .schedule-table tr:last-child td { border-bottom: none; }
+    .schedule-table tbody tr:hover { background: #f8fafc; }
+
+    .schedule-table th.num,
+    .schedule-table td.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .batch-name-cell {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .batch-mobile-list {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .batch-mobile-card {
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* ================= DIGITAL CAMPUS DARK BAND ================= */
+    .campus-band {
+      background: var(--navy);
+      color: #f8fafc;
+      padding: 76px 0;
+    }
+
+    .campus-split {
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 48px;
+      align-items: stretch;
+    }
+
+    .cbt-photo-frame {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--navy-soft);
+      min-height: 320px;
+    }
+
+    .cbt-photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .campus-band .section-kicker { color: #93c5fd; }
+    .campus-band .section-title { color: #ffffff; margin-bottom: 14px; }
+    .campus-band .section-desc { color: #cbd5e1; max-width: 56ch; margin-bottom: 28px; }
+
+    .portal-rows {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .portal-tile {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 20px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      text-decoration: none;
+      color: #ffffff;
+      transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+    }
+
+    .portal-tile:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(147, 197, 253, 0.45);
+    }
+
+    .portal-tile-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #93c5fd;
+    }
+
+    .portal-tile h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .portal-tile p {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+
+    .portal-tile-cta {
+      font-size: 13px;
+      font-weight: 600;
+      color: #93c5fd;
+      margin-top: 4px;
+    }
+
+    /* ================= TOPPERS & NOTICES EDITORIAL LEDGER ================= */
+    .ledger-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      align-items: start;
+    }
+
+    .ledger-col-head {
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--ink);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .ledger-col-head h3 {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .ledger-col-head a {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .ledger-col-head a:hover { text-decoration: underline; }
+
+    .ledger-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .topper-rank {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--accent);
+      width: 34px;
+      flex-shrink: 0;
+    }
+
+    .ledger-main { flex: 1; min-width: 0; }
+    .ledger-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+    .ledger-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .ledger-body { font-size: 14px; color: var(--body); margin-top: 6px; line-height: 1.55; }
+
+    .score-box {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .score-pct {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--success);
+    }
+
+    .empty-note {
+      padding: 24px 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* ================= ADMISSION DESK & FORM ================= */
+    .admission-grid {
+      display: grid;
+      grid-template-columns: 0.88fr 1.12fr;
+      gap: 48px;
+      align-items: start;
+    }
+
+    .steps-list {
+      margin: 24px 0 28px;
+      border-top: 1px solid var(--rule);
+    }
+
+    .step-item {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 12px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      padding-top: 2px;
+    }
+
+    .step-item h4 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .step-item p {
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .desk-contact-box {
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .desk-contact-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .desk-contact-row:last-of-type { border-bottom: none; padding-bottom: 0; }
+    .desk-contact-row span:first-child { color: var(--muted); }
+    .desk-contact-row span:last-child,
+    .desk-contact-row a { font-weight: 600; color: var(--ink); text-align: right; text-decoration: none; }
+
+    .desk-contact-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 6px;
+    }
+
+    /* Form Container */
+    .form-surface {
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      padding: 32px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
     .field.full { grid-column: 1 / -1; }
-    .field label { font-size: 12.5px; font-weight: 700; color: #334155; }
+
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
     .input {
-      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-      font-size: 14px; font-family: inherit; background: #fff; color: var(--ink); outline: none;
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule-strong);
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14.5px;
+      transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
     }
-    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29,78,216,0.12); }
 
-    /* Tenant Lookup Box (when opened without ?t= or custom domain) */
-    .lookup-box {
-      max-width: 520px; margin: 72px auto; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 14px; padding: 28px;
+    textarea.input {
+      min-height: 92px;
+      resize: vertical;
     }
 
-    footer {
-      border-top: 1px solid var(--border); background: var(--surface);
-      padding: 24px 0; font-size: 13px; color: var(--muted);
+    .input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
     }
-    .footer-row {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-    }
-    .powered-link { color: var(--muted); text-decoration: none; font-weight: 600; }
-    .powered-link:hover { color: var(--accent); }
 
-    @media (max-width: 900px) {
-      .nav-links { display: none; }
-      .hero-grid, .grid-3, .grid-2, .form-grid { grid-template-columns: 1fr; }
+    .form-foot {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .form-note {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .form-error {
+      margin-top: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--danger);
+      display: none;
+    }
+
+    /* Receipt Confirmation State */
+    .receipt-box {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .receipt-head {
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .receipt-kicker {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--success);
+      margin-bottom: 4px;
+    }
+
+    .receipt-ref {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .receipt-summary {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 20px;
+      font-size: 14px;
+    }
+
+    .receipt-summary div span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ================= TENANT LOOKUP FALLBACK ================= */
+    .lookup-section {
+      padding: 80px 0;
+    }
+
+    .lookup-card {
+      max-width: 540px;
+      margin: 0 auto;
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+    }
+
+    .lookup-card h1 {
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    .lookup-form {
+      display: flex;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    /* ================= FOOTER ================= */
+    .site-footer {
+      background: var(--navy);
+      color: #cbd5e1;
+      padding: 40px 0 32px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .footer-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .footer-brand {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 13.5px;
+    }
+
+    .footer-links a {
+      text-decoration: none;
+      color: #cbd5e1;
+      transition: color 0.16s var(--ease);
+    }
+    .footer-links a:hover { color: #ffffff; }
+
+    .footer-bottom {
+      padding-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+
+    .powered-link {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .powered-link:hover { color: #ffffff; text-decoration: underline; }
+
+    /* ================= RESPONSIVE BREAKPOINTS ================= */
+    @media (max-width: 1024px) {
+      .hero-split,
+      .campus-split,
+      .admission-grid {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+      .hero-media { min-height: 300px; }
+      .programs-grid { grid-template-columns: repeat(2, 1fr); }
+      .ledger-grid { gap: 36px; }
+    }
+
+    @media (max-width: 860px) {
+      .nav-links,
+      .btn-nav { display: none; }
+      .mobile-toggle { display: inline-flex; }
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+      .metric-cell {
+        padding: 18px 14px;
+        border-bottom: 1px solid var(--rule);
+      }
+      .metric-cell:nth-child(odd) { padding-left: 0; }
+      .metric-cell:nth-child(even) { border-right: none; padding-right: 0; }
+      .metric-cell:nth-last-child(-n+2) { border-bottom: none; }
+    }
+
+    @media (max-width: 720px) {
+      .container { padding: 0 16px; }
+      .hero { padding-top: 32px; }
+      .hero-split { padding-bottom: 32px; }
+      .section { padding: 48px 0; }
+      .campus-band { padding: 52px 0; }
+      .programs-grid,
+      .portal-rows,
+      .ledger-grid,
+      .form-grid,
+      .receipt-summary {
+        grid-template-columns: 1fr;
+      }
+      .table-wrap { display: none; }
+      .batch-mobile-list { display: flex; }
+      .form-surface { padding: 22px 18px; }
+      .lookup-card { padding: 24px 18px; }
+      .lookup-form { flex-direction: column; }
+      .campus-caption-grid { grid-template-columns: 1fr; align-items: start; }
+      .hero-actions .btn { width: 100%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
+  <!-- ================= 3-ZONE TOP BAR ================= -->
+  <header class="site-header">
+    <div class="container header-inner">
       <a href="#top" class="brand-link" id="navBrandLink">
         <img id="navBrandLogo" class="brand-logo" src="/public/pwa-192x192.png" alt="Institute Logo" referrerpolicy="no-referrer" />
         <span id="navBrandName">Institute Portal</span>
       </a>
-      <nav class="nav-links" aria-label="Institute navigation">
-        <a href="#courses">Courses</a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#programs">Programs</a>
         <a href="#batches">Batches</a>
-        <a href="#toppers">Toppers &amp; Notices</a>
+        <a href="#portals">Portals</a>
+        <a href="#results-notices">Toppers &amp; Notices</a>
         <a id="navResultsLink" href="/results">Results</a>
       </nav>
-      <a href="#admission" class="top-cta">Apply Online</a>
+
+      <div class="header-action">
+        <a href="#admission" class="btn-nav">Apply Online</a>
+        <button type="button" class="mobile-toggle" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false" onclick="toggleMobileMenu()">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="3" y1="5.5" x2="17" y2="5.5"></line>
+            <line x1="3" y1="10" x2="17" y2="10"></line>
+            <line x1="3" y1="14.5" x2="17" y2="14.5"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer" id="mobileDrawer">
+      <div class="mobile-drawer-links">
+        <a href="#programs" onclick="toggleMobileMenu(false)">Programs &amp; Fees</a>
+        <a href="#batches" onclick="toggleMobileMenu(false)">Running Batches</a>
+        <a href="#portals" onclick="toggleMobileMenu(false)">Student &amp; Faculty Portals</a>
+        <a href="#results-notices" onclick="toggleMobileMenu(false)">Toppers &amp; Notices</a>
+        <a id="mobileResultsLink" href="/results" onclick="toggleMobileMenu(false)">Public Results &amp; Admit Card</a>
+      </div>
+      <a href="#admission" class="btn btn-primary" style="width:100%;" onclick="toggleMobileMenu(false)">Apply for Admission</a>
     </div>
   </header>
 
   <main id="top">
-    <div id="lookupView" class="container" style="display:none;">
-      <div class="lookup-box">
-        <h1 style="font-size:22px;font-weight:800;margin-bottom:8px;">Open Coaching Institute Website</h1>
-        <p style="font-size:13.5px;color:var(--muted);margin-bottom:18px;">Enter your coaching Institute Tenant ID to view courses, batches, toppers, and online admission form.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input class="input" id="manualTidInp" placeholder="e.g. TEN-1001" style="flex:1;min-width:180px;" />
-          <button type="button" class="btn btn-primary" onclick="openManualTenant()">Open Website</button>
-        </div>
-        <div style="margin-top:14px;font-size:12.5px;color:var(--muted);">
-          Want to preview a live example? <a href="/institute?demo=1" style="color:var(--accent);font-weight:700;">Preview Demo Institute</a>
+    <!-- ================= TENANT LOOKUP (ONLY IF OPENED WITHOUT ?t= OR DOMAIN) ================= -->
+    <section id="lookupView" class="lookup-section" style="display:none;">
+      <div class="container">
+        <div class="lookup-card">
+          <h1>Find Your Coaching Institute</h1>
+          <p style="font-size:14.5px;color:var(--body);">Enter your Institute ID to view official courses, running batch timings, published results, and the online admission form.</p>
+          <form class="lookup-form" onsubmit="event.preventDefault(); openManualTenant();">
+            <input class="input" id="manualTidInp" placeholder="Enter Institute ID (e.g. TEN-7060)" required />
+            <button type="submit" class="btn btn-primary">Open Website</button>
+          </form>
+          <p style="margin-top:16px;font-size:13.5px;color:var(--muted);">
+            Want to see a live institute example? <a href="/institute?demo=1" style="color:var(--accent);font-weight:600;text-decoration:none;">Open Demo Institute →</a>
+          </p>
         </div>
       </div>
-    </div>
+    </section>
 
+    <!-- ================= MAIN WHITE-LABEL INSTITUTE WEBSITE ================= -->
     <div id="siteView" style="display:none;">
+
+      <!-- 1. EDITORIAL HERO -->
       <section class="hero">
-        <div class="container hero-grid">
-          <div>
-            <div class="meta-line" id="heroMetaLine">Official Coaching Portal</div>
-            <h1 id="heroTitle">Loading Institute...</h1>
-            <p class="lead" id="heroSubtitle">Structured classroom batches, digital SSC CBT &amp; OMR test series, live attendance tracking, and verified result publishing.</p>
-            <div class="action-row">
-              <a href="#admission" class="btn btn-primary">Apply for Admission</a>
-              <a id="ctaStudentLogin" href="/student-app/" class="btn btn-outline">Student Login</a>
-              <a id="ctaResults" href="/results" class="btn btn-outline">Results &amp; Admit Card</a>
-              <span data-pwa-install-slot data-pwa-variant="outline"></span>
-            </div>
-          </div>
-
-          <div class="hero-panel">
-            <div>
-              <div style="font-size:13px;font-weight:700;color:var(--muted);margin-bottom:8px;">Direct Portals &amp; Campus Info</div>
-              <div style="font-size:14px;color:var(--ink);line-height:1.8;" id="campusDetails"></div>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <a id="ctaTeacherLogin" href="/teacher-app/" class="btn btn-outline" style="padding:7px 12px;font-size:12.5px;">Teacher Portal</a>
-              <a id="ctaAdminLogin" href="/portal" class="btn btn-outline" style="padding:7px 12px;font-size:12.5px;">Admin Login</a>
-            </div>
-            <div class="stat-row">
-              <div><div class="stat-num" id="statCourses">0</div><div class="stat-lbl">Courses</div></div>
-              <div><div class="stat-num" id="statBatches">0</div><div class="stat-lbl">Batches</div></div>
-              <div><div class="stat-num" id="statStudents">0</div><div class="stat-lbl">Students</div></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="courses">
         <div class="container">
-          <div class="section-head">
-            <div>
-              <h2>Courses &amp; Fee Structure</h2>
-              <p>Active academic programs offered at this institute.</p>
-            </div>
-          </div>
-          <div class="grid-3" id="coursesGrid"></div>
-        </div>
-      </section>
+          <div class="hero-split">
+            <div class="hero-copy">
+              <div class="meta-strip" id="heroMetaLine">Admissions Open</div>
+              <h1 class="hero-title" id="heroTitle">Loading Institute...</h1>
+              <p class="hero-desc" id="heroSubtitle">
+                Classroom teaching backed by structured batch schedules, SSC-pattern CBT and OMR testing, daily attendance tracking, and transparent published results.
+              </p>
 
-      <section class="section" id="batches" style="padding-top:0;">
-        <div class="container">
-          <div class="section-head">
-            <div>
-              <h2>Running Batches &amp; Timings</h2>
-              <p>Choose your preferred shift while applying online.</p>
-            </div>
-          </div>
-          <div class="card" style="padding:0;overflow:hidden;">
-            <div style="overflow-x:auto;">
-              <table>
-                <thead><tr><th>Batch Name</th><th>Course</th><th>Timing</th><th>Branch</th><th class="num">Seats</th></tr></thead>
-                <tbody id="batchesBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
+              <div class="hero-actions">
+                <a href="#admission" class="btn btn-primary">Apply for Admission</a>
+                <a id="ctaStudentLogin" href="/student-app/" class="text-link">Student Login →</a>
+                <a id="ctaResults" href="/results" class="text-link">Results &amp; Admit Card →</a>
+              </div>
 
-      <section class="section" id="toppers" style="padding-top:0;">
-        <div class="container grid-2">
-          <div class="card">
-            <h3>Published Toppers &amp; Hall of Fame</h3>
-            <p class="card-meta">Top performers from published CBT and classroom exams.</p>
-            <div id="toppersList" style="margin-top:6px;"></div>
-          </div>
-          <div class="card">
-            <h3>Latest Official Notices</h3>
-            <p class="card-meta">Announcements published by the institute administration.</p>
-            <div id="noticesList" style="margin-top:6px;"></div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="admission" style="padding-top:0;">
-        <div class="container">
-          <div class="card" style="padding:28px;">
-            <div class="section-head" style="margin-bottom:18px;">
-              <div>
-                <h2>Online Admission &amp; Enquiry Form</h2>
-                <p>Submit your details directly to the institute admission desk. You will receive an instant reference number.</p>
+              <div class="hero-sublinks">
+                <span data-pwa-install-slot data-pwa-variant="outline"></span>
+                <a id="ctaTeacherLoginHero" href="/teacher-app/">Faculty Login</a>
+                <span aria-hidden="true">·</span>
+                <a id="ctaAdminLoginHero" href="/portal">Office Admin ERP</a>
               </div>
             </div>
-            <form id="onlineAdmForm" onsubmit="submitOnlineAdmission(event)">
-              <div class="form-grid">
-                <div class="field">
-                  <label for="admName">Student Full Name *</label>
-                  <input class="input" id="admName" required placeholder="Enter student full name" />
-                </div>
-                <div class="field">
-                  <label for="admMobile">Mobile Number (WhatsApp) *</label>
-                  <input class="input" id="admMobile" type="tel" required pattern="[0-9+\-\s]{10,15}" placeholder="10-digit mobile number" />
-                </div>
-                <div class="field">
-                  <label for="admCourse">Select Course *</label>
-                  <select class="input" id="admCourse" required></select>
-                </div>
-                <div class="field">
-                  <label for="admBatch">Preferred Batch</label>
-                  <select class="input" id="admBatch"></select>
-                </div>
-                <div class="field">
-                  <label for="admCity">City / Locality</label>
-                  <input class="input" id="admCity" placeholder="Your city or area" />
-                </div>
-                <div class="field">
-                  <label for="admFather">Father / Guardian Name</label>
-                  <input class="input" id="admFather" placeholder="Guardian name" />
-                </div>
-                <div class="field full">
-                  <label for="admNote">Message / Question (Optional)</label>
-                  <textarea class="input" id="admNote" rows="3" placeholder="Any scholarship or batch timing question..."></textarea>
+
+            <div class="hero-media">
+              <img
+                src="/src/assets/images/institute_campus_hero_1796726962807.jpg"
+                alt="Institute classroom and study hall"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none'"
+              />
+              <div class="hero-media-scrim">
+                <div class="campus-caption-title" id="campusDirectorLine">Academic Campus</div>
+                <div class="campus-caption-grid">
+                  <div class="campus-address" id="campusAddressLine">Main Campus</div>
+                  <a id="campusPhoneLink" href="#admission" class="campus-helpline">Admission Desk</a>
                 </div>
               </div>
-              <div style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
-                <button type="submit" class="btn btn-primary" id="admSubmitBtn">Submit Admission Enquiry</button>
-                <div id="admStatusMsg" style="font-size:13.5px;font-weight:700;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-COLUMN METRICS RAIL -->
+        <div class="metrics-rail">
+          <div class="container">
+            <div class="metrics-grid">
+              <div class="metric-cell">
+                <div class="metric-value" id="statCourses">0</div>
+                <div class="metric-label">Academic Programs</div>
               </div>
-            </form>
+              <div class="metric-cell">
+                <div class="metric-value" id="statBatches">0</div>
+                <div class="metric-label">Running Batches</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-value" id="statStudents">0</div>
+                <div class="metric-label">Active Students</div>
+              </div>
+              <div class="metric-cell">
+                <div class="metric-value" id="statToppers">0</div>
+                <div class="metric-label">Published Exam Toppers</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. COURSES & FEE STRUCTURE -->
+      <section class="section" id="programs">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Academic Programs</div>
+              <h2 class="section-title">Courses &amp; Fee Structure</h2>
+            </div>
+            <div id="courseFilterHost"></div>
+          </div>
+          <div class="programs-grid" id="coursesGrid"></div>
+        </div>
+      </section>
+
+      <!-- 3. RUNNING BATCHES & TIMINGS -->
+      <section class="section section-stone" id="batches">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Classroom Timetable</div>
+              <h2 class="section-title">Running Batches &amp; Seat Availability</h2>
+            </div>
+            <div id="branchFilterHost"></div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="schedule-table">
+              <thead>
+                <tr>
+                  <th>Batch Name</th>
+                  <th>Course</th>
+                  <th>Timing</th>
+                  <th>Branch</th>
+                  <th class="num">Capacity</th>
+                  <th style="text-align:right;">Admission</th>
+                </tr>
+              </thead>
+              <tbody id="batchesBody"></tbody>
+            </table>
+          </div>
+
+          <div class="batch-mobile-list" id="batchesMobileList"></div>
+        </div>
+      </section>
+
+      <!-- 4. DIGITAL CAMPUS & CBT PORTALS (DARK ANCHOR BAND) -->
+      <section class="campus-band" id="portals">
+        <div class="container">
+          <div class="campus-split">
+            <div class="cbt-photo-frame">
+              <img
+                src="/src/assets/images/institute_cbt_lab_1796726961468.jpg"
+                alt="Computer-based test laboratory and digital exam center"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none'"
+              />
+            </div>
+
+            <div>
+              <div class="section-kicker">Connected Digital Campus</div>
+              <h2 class="section-title">Direct access for students, parents, and faculty.</h2>
+              <p class="section-desc">
+                Attempt scheduled SSC-style CBT exams, download verified admit cards and marksheets, track daily attendance, and access chapter notes directly from your phone or computer.
+              </p>
+
+              <div class="portal-rows">
+                <a id="tileStudent" href="/student-app/" class="portal-tile">
+                  <div>
+                    <div class="portal-tile-num">01</div>
+                    <h3>Student App &amp; CBT</h3>
+                    <p>Daily attendance, chapter PDFs, SSC mock tests, and digital QR ID card.</p>
+                  </div>
+                  <div class="portal-tile-cta">Open Student App →</div>
+                </a>
+
+                <a id="tileResults" href="/results" class="portal-tile">
+                  <div>
+                    <div class="portal-tile-num">02</div>
+                    <h3>Results &amp; Admit Cards</h3>
+                    <p>Download published scorecards and exam admit cards using Roll No &amp; Mobile.</p>
+                  </div>
+                  <div class="portal-tile-cta">Check Results →</div>
+                </a>
+
+                <a id="tileTeacher" href="/teacher-app/" class="portal-tile">
+                  <div>
+                    <div class="portal-tile-num">03</div>
+                    <h3>Teacher Faculty App</h3>
+                    <p>Batch attendance marking, homework uploads, doubt desk, and marks entry.</p>
+                  </div>
+                  <div class="portal-tile-cta">Faculty Sign In →</div>
+                </a>
+
+                <a id="tileAdmin" href="/portal" class="portal-tile">
+                  <div>
+                    <div class="portal-tile-num">04</div>
+                    <h3>Office Admin Portal</h3>
+                    <p>Institute desk for admissions, fee receipts, OMR/CBT exams, and reports.</p>
+                  </div>
+                  <div class="portal-tile-cta">Admin Sign In →</div>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. PUBLISHED TOPPERS & OFFICIAL NOTICES -->
+      <section class="section" id="results-notices">
+        <div class="container">
+          <div class="ledger-grid">
+            <div>
+              <div class="ledger-col-head">
+                <h3>Published Exam Toppers</h3>
+                <a id="toppersResultLink" href="/results">Verify Result →</a>
+              </div>
+              <div id="toppersList"></div>
+            </div>
+
+            <div>
+              <div class="ledger-col-head">
+                <h3>Official Notice Board</h3>
+                <a href="#admission">Ask Office →</a>
+              </div>
+              <div id="noticesList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. ADMISSION DESK & ONLINE APPLICATION -->
+      <section class="section section-stone" id="admission">
+        <div class="container">
+          <div class="admission-grid">
+            <div>
+              <div class="section-kicker">Admission Desk</div>
+              <h2 class="section-title">Apply online in under two minutes.</h2>
+              <p class="section-desc" style="margin-top:10px;">
+                Submit your course preference to receive an instant enquiry reference number. Our counselling desk will confirm your demo class and batch seat.
+              </p>
+
+              <div class="steps-list">
+                <div class="step-item">
+                  <div class="step-num">01.</div>
+                  <div>
+                    <h4>Submit Online Enquiry</h4>
+                    <p>Choose your course and preferred batch shift with your active WhatsApp number.</p>
+                  </div>
+                </div>
+                <div class="step-item">
+                  <div class="step-num">02.</div>
+                  <div>
+                    <h4>Counselling &amp; Demo Class</h4>
+                    <p>Attend a free orientation session at the campus or speak with our faculty advisor.</p>
+                  </div>
+                </div>
+                <div class="step-item">
+                  <div class="step-num">03.</div>
+                  <div>
+                    <h4>Roll Number &amp; Student App</h4>
+                    <p>Confirm enrollment to receive your official Roll No, ID card, and Student App login.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="desk-contact-box">
+                <div class="desk-contact-row">
+                  <span>Director</span>
+                  <span id="deskDirector">Institute Administration</span>
+                </div>
+                <div class="desk-contact-row">
+                  <span>Campus Address</span>
+                  <span id="deskAddress">Main Campus</span>
+                </div>
+                <div class="desk-contact-row">
+                  <span>Admission Helpline</span>
+                  <a id="deskPhone" href="tel:">Contact Office</a>
+                </div>
+                <div class="desk-contact-actions">
+                  <a id="deskCallBtn" href="tel:" class="btn btn-outline" style="flex:1;">Call Office</a>
+                  <a id="deskWaBtn" href="#admission" target="_blank" rel="noopener noreferrer" class="btn btn-dark" style="flex:1;">WhatsApp Desk</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-surface">
+              <form id="onlineAdmForm" onsubmit="submitOnlineAdmission(event)" novalidate>
+                <div style="margin-bottom:22px;">
+                  <h3 style="font-family:var(--font-display);font-size:22px;font-weight:600;margin-bottom:4px;">Online Admission Form</h3>
+                  <p style="font-size:13.5px;color:var(--muted);">Fields marked with * are required for enquiry confirmation.</p>
+                </div>
+
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="admName">Student Full Name *</label>
+                    <input class="input" id="admName" required autocomplete="name" placeholder="e.g. Aarav Sharma" />
+                  </div>
+                  <div class="field">
+                    <label for="admMobile">Mobile / WhatsApp Number *</label>
+                    <input class="input tabular" id="admMobile" type="tel" inputmode="numeric" required placeholder="10-digit mobile number" />
+                  </div>
+                  <div class="field">
+                    <label for="admCourse">Select Course *</label>
+                    <select class="input" id="admCourse" required></select>
+                  </div>
+                  <div class="field">
+                    <label for="admBatch">Preferred Batch</label>
+                    <select class="input" id="admBatch"></select>
+                  </div>
+                  <div class="field">
+                    <label for="admFather">Father / Guardian Name</label>
+                    <input class="input" id="admFather" placeholder="Guardian full name" />
+                  </div>
+                  <div class="field">
+                    <label for="admCity">City / Locality</label>
+                    <input class="input" id="admCity" placeholder="Your city or town" />
+                  </div>
+                  <div class="field full">
+                    <label for="admNote">Message or Question (Optional)</label>
+                    <textarea class="input" id="admNote" placeholder="Ask about demo classes, scholarship test, or hostel/timing details..."></textarea>
+                  </div>
+                </div>
+
+                <div id="admErrorMsg" class="form-error" role="alert"></div>
+
+                <div class="form-foot">
+                  <button type="submit" class="btn btn-primary" id="admSubmitBtn">Submit Admission Enquiry</button>
+                  <span class="form-note">Direct submission to institute office</span>
+                </div>
+              </form>
+
+              <!-- CONFIRMATION RECEIPT -->
+              <div id="admReceiptBox" class="receipt-box" aria-live="polite">
+                <div class="receipt-head">
+                  <div class="receipt-kicker">Application Received</div>
+                  <div class="receipt-ref" id="receiptRefId">ENQ-00000</div>
+                  <p style="font-size:14px;color:var(--body);margin-top:6px;">
+                    Your admission enquiry has been registered directly with the institute desk. Please note your reference number.
+                  </p>
+                </div>
+                <div class="receipt-summary" id="receiptSummary"></div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:8px;">
+                  <a id="receiptWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Send Reference on WhatsApp</a>
+                  <button type="button" class="btn btn-outline" onclick="resetAdmissionForm()">Submit Another Enquiry</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
     </div>
   </main>
 
-  <footer>
-    <div class="container footer-row">
-      <div id="footerInstituteText">Official Institute Website</div>
-      <div id="footerPoweredBy"><a class="powered-link" href="https://sarkarisetu.site" target="_blank" rel="noopener noreferrer">Powered by You Nex</a></div>
+  <!-- ================= QUIET INSTITUTIONAL FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand" id="footerBrandName">Official Institute Website</div>
+        <div class="footer-links">
+          <a href="#programs">Programs</a>
+          <a href="#batches">Batches</a>
+          <a id="footerStudentLink" href="/student-app/">Student App</a>
+          <a id="footerResultsLink" href="/results">Results</a>
+          <a href="#admission">Admissions</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div id="footerCopyright">All rights reserved.</div>
+        <div id="footerPoweredBy">
+          <a class="powered-link" href="https://sarkarisetu.site" target="_blank" rel="noopener noreferrer">Powered by You Nex</a>
+        </div>
+      </div>
     </div>
   </footer>
 
   <script>
-    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    let activeTenantId = "";
-    let isDemoMode = false;
-    let demoDb = null;
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    const state = {
+      tenantId: "",
+      isDemo: false,
+      demoDb: null,
+      meta: null,
+      courses: [],
+      batches: [],
+      courseFilter: "ALL",
+      branchFilter: "ALL"
+    };
+
+    function toggleMobileMenu(force) {
+      const drawer = document.getElementById("mobileDrawer");
+      const btn = document.getElementById("mobileMenuBtn");
+      if (!drawer || !btn) return;
+      const next = typeof force === "boolean" ? force : !drawer.classList.contains("open");
+      drawer.classList.toggle("open", next);
+      btn.setAttribute("aria-expanded", next ? "true" : "false");
+    }
 
     function openManualTenant() {
       const val = (document.getElementById("manualTidInp").value || "").trim().toUpperCase();
@@ -368,161 +1593,389 @@
       return (q || "").trim().toUpperCase();
     }
 
+    function selectProgramForAdmission(courseName, batchName) {
+      const cSel = document.getElementById("admCourse");
+      const bSel = document.getElementById("admBatch");
+      if (cSel && courseName) {
+        if (![...cSel.options].some((o) => o.value === courseName)) {
+          const opt = document.createElement("option");
+          opt.value = courseName;
+          opt.textContent = courseName;
+          cSel.appendChild(opt);
+        }
+        cSel.value = courseName;
+      }
+      if (bSel && batchName) {
+        if ([...bSel.options].some((o) => o.value === batchName)) {
+          bSel.value = batchName;
+        }
+      }
+      resetAdmissionForm(true);
+      const sec = document.getElementById("admission");
+      if (sec) sec.scrollIntoView({ behavior: "smooth" });
+      const nameInp = document.getElementById("admName");
+      if (nameInp) setTimeout(() => nameInp.focus({ preventScroll: true }), 420);
+    }
+
+    function renderCourses() {
+      const host = document.getElementById("coursesGrid");
+      const filterHost = document.getElementById("courseFilterHost");
+      const all = state.courses;
+
+      const durations = [...new Set(all.map((c) => (c.duration || "").trim()).filter(Boolean))];
+      if (durations.length > 1) {
+        const tabs = ["ALL", ...durations.slice(0, 4)];
+        filterHost.innerHTML = `<div class="filter-bar" role="tablist" aria-label="Filter courses">${
+          tabs.map((d) => `<button type="button" class="filter-btn ${state.courseFilter === d ? "active" : ""}" onclick="setCourseFilter('${esc(d).replace(/'/g, "\\'")}')">${d === "ALL" ? "All Programs" : esc(d)}</button>`).join("")
+        }</div>`;
+      } else {
+        filterHost.innerHTML = "";
+      }
+
+      const filtered = state.courseFilter === "ALL"
+        ? all
+        : all.filter((c) => (c.duration || "").trim() === state.courseFilter);
+
+      if (!filtered.length) {
+        host.innerHTML = `<div class="program-card"><div class="program-subjects" style="color:var(--muted);">Academic courses will be listed here once published by the institute.</div></div>`;
+        return;
+      }
+
+      host.innerHTML = filtered.map((c, idx) => {
+        const num = String(idx + 1).padStart(2, "0");
+        const feeText = Number(c.fee) > 0 ? "₹" + Number(c.fee).toLocaleString("en-IN") : "Fee on Enquiry";
+        const safeName = esc(c.name).replace(/'/g, "\\'");
+        return `
+          <article class="program-card">
+            <div class="program-top">
+              <span class="tabular">${num}.</span>
+              <span>${esc(c.duration || "Regular Batch")}</span>
+            </div>
+            <h3 class="program-title">${esc(c.name)}</h3>
+            <p class="program-subjects">${esc(c.subjects || "Complete syllabus coverage, printed study material, and scheduled test series.")}</p>
+            <div class="program-foot">
+              <span class="program-fee">${feeText}</span>
+              <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeName}', '')">Apply Now →</a>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function setCourseFilter(val) {
+      state.courseFilter = val;
+      renderCourses();
+    }
+
+    function renderBatches() {
+      const tbody = document.getElementById("batchesBody");
+      const mobileList = document.getElementById("batchesMobileList");
+      const filterHost = document.getElementById("branchFilterHost");
+      const all = state.batches;
+
+      const branches = [...new Set(all.map((b) => (b.branch || "Main Branch").trim()).filter(Boolean))];
+      if (branches.length > 1) {
+        const tabs = ["ALL", ...branches];
+        filterHost.innerHTML = `<div class="filter-bar" role="tablist" aria-label="Filter batches by branch">${
+          tabs.map((br) => `<button type="button" class="filter-btn ${state.branchFilter === br ? "active" : ""}" onclick="setBranchFilter('${esc(br).replace(/'/g, "\\'")}')">${br === "ALL" ? "All Branches" : esc(br)}</button>`).join("")
+        }</div>`;
+      } else {
+        filterHost.innerHTML = "";
+      }
+
+      const filtered = state.branchFilter === "ALL"
+        ? all
+        : all.filter((b) => (b.branch || "Main Branch").trim() === state.branchFilter);
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px;">No active batches published yet.</td></tr>`;
+        mobileList.innerHTML = `<div class="batch-mobile-card"><div style="font-size:14px;color:var(--muted);">No active batches published yet.</div></div>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((b) => {
+        const safeCourse = esc(b.course || "").replace(/'/g, "\\'");
+        const safeBatch = esc(b.name || "").replace(/'/g, "\\'");
+        return `
+          <tr>
+            <td class="batch-name-cell">${esc(b.name)}</td>
+            <td>${esc(b.course || "General")}</td>
+            <td class="tabular" style="font-size:13px;">${esc(b.timing || "Contact Office")}</td>
+            <td>${esc(b.branch || "Main Branch")}</td>
+            <td class="num">${Number(b.capacity || 60)} seats</td>
+            <td style="text-align:right;">
+              <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeCourse}', '${safeBatch}')">Book Seat →</a>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      mobileList.innerHTML = filtered.map((b) => {
+        const safeCourse = esc(b.course || "").replace(/'/g, "\\'");
+        const safeBatch = esc(b.name || "").replace(/'/g, "\\'");
+        return `
+          <div class="batch-mobile-card">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+              <strong style="font-size:15.5px;color:var(--ink);">${esc(b.name)}</strong>
+              <span class="tabular" style="font-size:12.5px;color:var(--muted);">${Number(b.capacity || 60)} seats</span>
+            </div>
+            <div style="font-size:13.5px;color:var(--body);">${esc(b.course || "General")} · ${esc(b.branch || "Main Branch")}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--rule);">
+              <span class="tabular" style="font-size:13px;color:var(--ink);font-weight:600;">${esc(b.timing || "Contact Office")}</span>
+              <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeCourse}', '${safeBatch}')">Book Seat →</a>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function setBranchFilter(val) {
+      state.branchFilter = val;
+      renderBatches();
+    }
+
+    function cleanDigits(phone) {
+      const d = String(phone || "").replace(/\D/g, "");
+      if (d.length === 10) return "91" + d;
+      return d;
+    }
+
     async function loadInstituteSite() {
       const params = new URLSearchParams(location.search);
-      isDemoMode = params.get("demo") === "1";
+      state.isDemo = params.get("demo") === "1";
 
       let meta = null;
       let tData = null;
 
-      if (isDemoMode && window.YouNexDemo) {
-        demoDb = YouNexDemo.createMockDB();
-        activeTenantId = YouNexDemo.TENANT_ID;
-        meta = (await demoDb.ref(`edusaas_v1/coachings/${activeTenantId}`).once("value")).val();
-        tData = (await demoDb.ref(`edusaas_tenants/${activeTenantId}`).once("value")).val();
+      if (state.isDemo && window.YouNexDemo) {
+        state.demoDb = YouNexDemo.createMockDB();
+        state.tenantId = YouNexDemo.TENANT_ID;
+        meta = (await state.demoDb.ref(`edusaas_v1/coachings/${state.tenantId}`).once("value")).val();
+        tData = (await state.demoDb.ref(`edusaas_tenants/${state.tenantId}`).once("value")).val();
         YouNexDemo.mountDemoBanner("Institute Website");
       } else {
         const resolved = await YouNexDB.resolveCustomDomain();
-        activeTenantId = (resolved && resolved.matched && resolved.tenantId) ? resolved.tenantId : detectTenantFromPath();
-        if (!activeTenantId) {
+        state.tenantId = (resolved && resolved.matched && resolved.tenantId) ? resolved.tenantId : detectTenantFromPath();
+        if (!state.tenantId) {
           document.getElementById("lookupView").style.display = "block";
           return;
         }
         try {
-          meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${activeTenantId}`);
-          tData = await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${activeTenantId}`);
+          meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${state.tenantId}`);
+          tData = await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${state.tenantId}`);
         } catch (_) {}
       }
 
       if (!meta) {
         document.getElementById("lookupView").style.display = "block";
-        document.getElementById("manualTidInp").value = activeTenantId;
+        document.getElementById("manualTidInp").value = state.tenantId;
         return;
       }
 
+      state.meta = meta;
       tData = tData || {};
+      const instName = meta.name || state.tenantId;
+
       document.getElementById("siteView").style.display = "block";
-      document.title = `${meta.name} — Official Website & Online Admission`;
-      document.getElementById("navBrandName").textContent = meta.name || activeTenantId;
+      document.title = `${instName} — Official Website & Online Admission`;
+      document.getElementById("navBrandName").textContent = instName;
+      document.getElementById("footerBrandName").textContent = instName;
+
       if (meta.logoUrl) {
-        document.getElementById("navBrandLogo").src = meta.logoUrl;
-        document.getElementById("navBrandLogo").alt = meta.name || "Logo";
+        const logoImg = document.getElementById("navBrandLogo");
+        logoImg.src = meta.logoUrl;
+        logoImg.alt = instName;
       }
 
-      const qSuffix = isDemoMode ? "?demo=1" : `?t=${encodeURIComponent(activeTenantId)}`;
-      document.getElementById("ctaStudentLogin").href = `/student-app/${qSuffix}`;
-      document.getElementById("ctaTeacherLogin").href = `/teacher-app/${qSuffix}`;
-      document.getElementById("ctaAdminLogin").href = `/portal${qSuffix}`;
-      document.getElementById("ctaResults").href = `/results${qSuffix}`;
-      document.getElementById("navResultsLink").href = `/results${qSuffix}`;
+      const domQuery = params.get("domain") ? `&domain=${encodeURIComponent(params.get("domain"))}` : "";
+      const qSuffix = state.isDemo
+        ? "?demo=1"
+        : `?t=${encodeURIComponent(state.tenantId)}${domQuery}`;
 
+      const linkMap = {
+        ctaStudentLogin: `/student-app/${qSuffix}`,
+        ctaTeacherLoginHero: `/teacher-app/${qSuffix}`,
+        ctaAdminLoginHero: `/portal${qSuffix}`,
+        ctaResults: `/results${qSuffix}`,
+        navResultsLink: `/results${qSuffix}`,
+        mobileResultsLink: `/results${qSuffix}`,
+        tileStudent: `/student-app/${qSuffix}`,
+        tileResults: `/results${qSuffix}`,
+        tileTeacher: `/teacher-app/${qSuffix}`,
+        tileAdmin: `/portal${qSuffix}`,
+        toppersResultLink: `/results${qSuffix}`,
+        footerStudentLink: `/student-app/${qSuffix}`,
+        footerResultsLink: `/results${qSuffix}`
+      };
+      Object.entries(linkMap).forEach(([id, href]) => {
+        const el = document.getElementById(id);
+        if (el) el.href = href;
+      });
+
+      const isWL = YouNexDB.isWhiteLabelTenant(meta);
       document.getElementById("heroMetaLine").textContent = [
         meta.city || "India",
-        meta.customDomain && meta.customDomainStatus === "Active" ? meta.customDomain : `Institute ID: ${activeTenantId}`
+        "Admissions Open " + new Date().getFullYear(),
+        isWL ? meta.customDomain : `Institute Code: ${state.tenantId}`
       ].filter(Boolean).join(" · ");
-      document.getElementById("heroTitle").textContent = meta.name || activeTenantId;
-      document.getElementById("campusDetails").innerHTML = `
-        <div><strong>Director:</strong> ${esc(meta.owner || "Administration")}</div>
-        <div><strong>Address:</strong> ${esc(meta.city || "Main Campus")}</div>
-        <div><strong>Helpline:</strong> ${esc(meta.mobile || "Contact Office")}</div>
-      `;
 
-      const courses = Object.values(tData.courses || {}).filter((c) => (c.status || "Active") !== "Inactive");
-      const batches = Object.values(tData.batches || {});
+      document.getElementById("heroTitle").textContent = instName;
+
+      const director = meta.owner || "Academic Administration";
+      const address = meta.city || "Main Campus";
+      const phone = meta.mobile || "";
+      const waDigits = cleanDigits(phone);
+
+      document.getElementById("campusDirectorLine").textContent = `Director: ${director}`;
+      document.getElementById("campusAddressLine").textContent = address;
+      const phoneLink = document.getElementById("campusPhoneLink");
+      if (phone) {
+        phoneLink.textContent = phone;
+        phoneLink.href = `tel:${phone.replace(/\s+/g, "")}`;
+      }
+
+      document.getElementById("deskDirector").textContent = director;
+      document.getElementById("deskAddress").textContent = address;
+      const deskPhone = document.getElementById("deskPhone");
+      const deskCall = document.getElementById("deskCallBtn");
+      const deskWa = document.getElementById("deskWaBtn");
+      if (phone) {
+        deskPhone.textContent = phone;
+        deskPhone.href = `tel:${phone.replace(/\s+/g, "")}`;
+        deskCall.href = `tel:${phone.replace(/\s+/g, "")}`;
+      } else {
+        deskCall.style.display = "none";
+      }
+      if (waDigits.length >= 10) {
+        const waMsg = encodeURIComponent(`Namaste ${instName}, mujhe new batch aur admission details chahiye.`);
+        deskWa.href = `https://wa.me/${waDigits}?text=${waMsg}`;
+      } else {
+        deskWa.style.display = "none";
+      }
+
+      state.courses = Object.values(tData.courses || {}).filter((c) => (c.status || "Active") !== "Inactive");
+      state.batches = Object.values(tData.batches || {});
       const activeStudents = Object.values(tData.students || {}).filter((s) => (s.status || "Active") === "Active");
-      document.getElementById("statCourses").textContent = courses.length;
-      document.getElementById("statBatches").textContent = batches.length;
-      document.getElementById("statStudents").textContent = activeStudents.length;
 
-      document.getElementById("coursesGrid").innerHTML = courses.length ? courses.map((c) => `
-        <article class="card">
-          <div class="card-meta">${esc(c.duration || "Regular Program")}</div>
-          <h3>${esc(c.name)}</h3>
-          <div class="card-meta">${esc(c.subjects || "Complete syllabus coverage & test series")}</div>
-          <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-            <span class="price-tag">${Number(c.fee) > 0 ? "₹" + Number(c.fee).toLocaleString("en-IN") : "Contact Office"}</span>
-            <a href="#admission" onclick="document.getElementById('admCourse').value='${esc(c.name).replace(/'/g, "")}'" style="font-size:13px;font-weight:700;color:var(--accent);text-decoration:none;">Apply →</a>
-          </div>
-        </article>
-      `).join("") : `<div class="card"><div class="card-meta">Course catalog will appear here once added by the institute.</div></div>`;
-
-      document.getElementById("batchesBody").innerHTML = batches.length ? batches.map((b) => `
-        <tr>
-          <td><strong>${esc(b.name)}</strong></td>
-          <td>${esc(b.course || "—")}</td>
-          <td>${esc(b.timing || "—")}</td>
-          <td>${esc(b.branch || "Main Branch")}</td>
-          <td class="num">${Number(b.capacity || 60)}</td>
-        </tr>
-      `).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No batches published yet.</td></tr>`;
-
-      // Published toppers only (strictly resultPublished === true)
+      // Published toppers strictly where resultPublished === true
       const toppers = [];
       const tests = tData.mcqTests || {};
-      const attempts = tData.mcqAttempts || {};
+      const attemptsMap = tData.examAttempts || tData.mcqAttempts || {};
       Object.values(tests).forEach((t) => {
-        if (t && t.resultPublished === true && attempts[t.id]) {
-          const list = Object.values(attempts[t.id]).sort((a, b) => Number(b.score || 0) - Number(a.score || 0)).slice(0, 3);
-          list.forEach((a, idx) => toppers.push({
-            rank: idx + 1, name: a.studentName || "Student", exam: t.title || "CBT Exam",
-            score: `${a.score}/${a.maxMarks}`, pct: Number(a.pct || 0)
-          }));
+        if (t && t.resultPublished === true && attemptsMap[t.id]) {
+          const list = Object.values(attemptsMap[t.id])
+            .filter((a) => a && a.submittedAt)
+            .sort((a, b) => Number(b.score || 0) - Number(a.score || 0))
+            .slice(0, 3);
+          list.forEach((a, idx) => {
+            toppers.push({
+              rank: idx + 1,
+              name: a.studentName || "Student",
+              exam: t.title || "CBT Exam",
+              score: `${a.score}/${a.maxMarks}`,
+              pct: Number(a.pct || 0)
+            });
+          });
         }
       });
+
+      document.getElementById("statCourses").textContent = state.courses.length;
+      document.getElementById("statBatches").textContent = state.batches.length;
+      document.getElementById("statStudents").textContent = activeStudents.length;
+      document.getElementById("statToppers").textContent = toppers.length;
+
+      renderCourses();
+      renderBatches();
+
       document.getElementById("toppersList").innerHTML = toppers.length ? toppers.slice(0, 6).map((tp) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:10px;">
-          <div>
-            <div style="font-weight:700;font-size:14px;">#${tp.rank} ${esc(tp.name)}</div>
-            <div class="card-meta">${esc(tp.exam)}</div>
+        <div class="ledger-row">
+          <div class="topper-rank">#${tp.rank}</div>
+          <div class="ledger-main">
+            <div class="ledger-title">${esc(tp.name)}</div>
+            <div class="ledger-sub">${esc(tp.exam)}</div>
           </div>
-          <div style="text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;">
-            <div style="font-weight:700;color:var(--success);">${tp.pct}%</div>
-            <div class="card-meta">${esc(tp.score)}</div>
+          <div class="score-box">
+            <div class="score-pct">${tp.pct}%</div>
+            <div class="ledger-sub tabular">${esc(tp.score)}</div>
           </div>
         </div>
-      `).join("") : `<div class="card-meta">Published exam toppers will appear here automatically.</div>`;
+      `).join("") : `<div class="empty-note">Top performers from published CBT and classroom examinations will appear here automatically.</div>`;
 
-      const notices = Object.values(tData.notifications || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 5);
+      const notices = Object.values(tData.notifications || {})
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+        .slice(0, 5);
+
       document.getElementById("noticesList").innerHTML = notices.length ? notices.map((n) => `
-        <div style="padding:10px 0;border-bottom:1px solid var(--border);">
-          <div style="font-weight:700;font-size:14px;">${esc(n.title)}</div>
-          <div class="card-meta">${esc(n.date || "")} · ${esc(n.batch || "All Batches")}</div>
-          <div style="font-size:13px;color:var(--muted);margin-top:3px;">${esc(n.msg || "")}</div>
+        <div class="ledger-row" style="display:block;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;">
+            <div class="ledger-title">${esc(n.title || "Official Notice")}</div>
+            <div class="ledger-sub tabular" style="white-space:nowrap;">${esc(n.date || "")}</div>
+          </div>
+          <div class="ledger-sub">${esc(n.batch || "All Batches")}</div>
+          ${n.msg ? `<div class="ledger-body">${esc(n.msg)}</div>` : ""}
         </div>
-      `).join("") : `<div class="card-meta">No public notices published yet.</div>`;
+      `).join("") : `<div class="empty-note">No public notices have been issued yet.</div>`;
 
-      document.getElementById("admCourse").innerHTML = courses.length
-        ? courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")
-        : `<option value="General Course">General Course</option>`;
-      document.getElementById("admBatch").innerHTML = `<option value="Any Batch">Any Available Batch</option>` +
-        batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)} (${esc(b.timing || "")})</option>`).join("");
+      document.getElementById("admCourse").innerHTML = state.courses.length
+        ? state.courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")
+        : `<option value="General Program">General Program</option>`;
 
-      document.getElementById("footerInstituteText").textContent = `© ${new Date().getFullYear()} ${meta.name}. All rights reserved.`;
-      if (YouNexDB.isWhiteLabelTenant(meta)) {
+      document.getElementById("admBatch").innerHTML = `<option value="Any Available Batch">Any Available Batch</option>` +
+        state.batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)}${b.timing ? " (" + esc(b.timing) + ")" : ""}</option>`).join("");
+
+      document.getElementById("footerCopyright").textContent = `© ${new Date().getFullYear()} ${instName}. All rights reserved.`;
+      if (isWL) {
         document.getElementById("footerPoweredBy").style.display = "none";
       }
+    }
+
+    function resetAdmissionForm(keepValues) {
+      const form = document.getElementById("onlineAdmForm");
+      const receipt = document.getElementById("admReceiptBox");
+      const err = document.getElementById("admErrorMsg");
+      if (err) err.style.display = "none";
+      if (!keepValues && form) form.reset();
+      if (form) form.style.display = "block";
+      if (receipt) receipt.style.display = "none";
     }
 
     async function submitOnlineAdmission(ev) {
       ev.preventDefault();
       const btn = document.getElementById("admSubmitBtn");
-      const msg = document.getElementById("admStatusMsg");
+      const errEl = document.getElementById("admErrorMsg");
+      errEl.style.display = "none";
+
       const name = document.getElementById("admName").value.trim();
-      const mobile = document.getElementById("admMobile").value.trim();
+      const mobileRaw = document.getElementById("admMobile").value.trim();
+      const mobileDigits = mobileRaw.replace(/\D/g, "");
       const course = document.getElementById("admCourse").value;
       const batch = document.getElementById("admBatch").value;
       const city = document.getElementById("admCity").value.trim();
       const father = document.getElementById("admFather").value.trim();
       const note = document.getElementById("admNote").value.trim();
-      if (!name || !mobile || !activeTenantId) return;
+
+      if (name.length < 2) {
+        errEl.textContent = "Please enter the student's full name.";
+        errEl.style.display = "block";
+        document.getElementById("admName").focus();
+        return;
+      }
+      if (mobileDigits.length < 10 || mobileDigits.length > 13) {
+        errEl.textContent = "Please enter a valid 10-digit mobile / WhatsApp number.";
+        errEl.style.display = "block";
+        document.getElementById("admMobile").focus();
+        return;
+      }
+      if (!state.tenantId) return;
 
       btn.disabled = true;
-      btn.textContent = "Submitting...";
+      btn.textContent = "Submitting Application...";
+
       const enqId = "ENQ-" + Math.floor(10000 + Math.random() * 89999);
       const payload = {
         id: enqId,
         name,
-        mobile,
+        mobile: mobileRaw,
         father,
         city,
         course,
@@ -535,17 +1988,35 @@
       };
 
       try {
-        if (isDemoMode && demoDb) {
-          await demoDb.ref(`edusaas_tenants/${activeTenantId}/enquiries/${enqId}`).set(payload);
+        if (state.isDemo && state.demoDb) {
+          await state.demoDb.ref(`edusaas_tenants/${state.tenantId}/enquiries/${enqId}`).set(payload);
         } else {
-          await YouNexDB.tenantRef(activeTenantId, `enquiries/${enqId}`).set(payload);
+          await YouNexDB.tenantRef(state.tenantId, `enquiries/${enqId}`).set(payload);
         }
-        document.getElementById("onlineAdmForm").reset();
-        msg.style.color = "var(--success)";
-        msg.textContent = `Application submitted! Reference #${enqId}. Institute team will contact you shortly.`;
-      } catch (err) {
-        msg.style.color = "#b91c1c";
-        msg.textContent = "Submission failed. Please try again or contact institute office.";
+
+        document.getElementById("onlineAdmForm").style.display = "none";
+        document.getElementById("receiptRefId").textContent = enqId;
+        document.getElementById("receiptSummary").innerHTML = `
+          <div><span>Student Name</span><strong>${esc(name)}</strong></div>
+          <div><span>Mobile</span><strong class="tabular">${esc(mobileRaw)}</strong></div>
+          <div><span>Selected Course</span><strong>${esc(course)}</strong></div>
+          <div><span>Preferred Batch</span><strong>${esc(batch)}</strong></div>
+        `;
+
+        const waBtn = document.getElementById("receiptWaBtn");
+        const waDigits = cleanDigits(state.meta && state.meta.mobile);
+        if (waDigits.length >= 10) {
+          const msg = encodeURIComponent(`Namaste ${state.meta.name}, maine online admission enquiry submit ki hai.\nRef: ${enqId}\nName: ${name}\nCourse: ${course}\nBatch: ${batch}`);
+          waBtn.href = `https://wa.me/${waDigits}?text=${msg}`;
+          waBtn.style.display = "inline-flex";
+        } else {
+          waBtn.style.display = "none";
+        }
+
+        document.getElementById("admReceiptBox").style.display = "flex";
+      } catch (_) {
+        errEl.textContent = "Could not submit your application right now. Please try again or call the institute helpline.";
+        errEl.style.display = "block";
       } finally {
         btn.disabled = false;
         btn.textContent = "Submit Admission Enquiry";

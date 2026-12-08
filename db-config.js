@@ -369,11 +369,27 @@
       document.querySelectorAll(".yn-brand-title, [data-wl-brand-name]").forEach((el) => {
         el.textContent = meta.name;
       });
+      document.querySelectorAll(".yn-kicker").forEach((el) => {
+        el.textContent = `${meta.name} · ${opts.portalSuffix || "Official Portal"}`;
+      });
+      document.querySelectorAll(".yn-auth-footer").forEach((el) => {
+        el.textContent = `${meta.name}${meta.city ? " · " + meta.city : ""} — Official ${opts.portalSuffix || "Portal"}`;
+      });
     }
     if (meta.logoUrl) {
-      document.querySelectorAll(".yn-brand-logo img, [data-wl-brand-logo]").forEach((img) => {
+      document.querySelectorAll("img.yn-brand-logo, .yn-brand-logo img, [data-wl-brand-logo]").forEach((img) => {
         img.src = meta.logoUrl;
         img.alt = meta.name || "Institute Logo";
+        img.style.maxHeight = "38px";
+        img.style.objectFit = "contain";
+      });
+    } else if (meta.name) {
+      document.querySelectorAll("img.yn-brand-logo").forEach((img) => {
+        img.style.display = "none";
+        if (img.nextElementSibling) {
+          img.nextElementSibling.textContent = meta.name;
+          img.nextElementSibling.style.display = "inline";
+        }
       });
     }
     return resolved;

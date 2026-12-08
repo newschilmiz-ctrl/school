@@ -1636,8 +1636,16 @@
       document.addEventListener("DOMContentLoaded", () => {
         if (window.YouNexDB && typeof window.YouNexDB.resolveCustomDomain === "function") {
           window.YouNexDB.resolveCustomDomain().then(mapped => {
-            if (mapped && mapped.tenantId) {
-              const target = mapped.defaultPortal || "/institute";
+            if (mapped && mapped.matched && mapped.tenantId) {
+              const routeMap = {
+                institute: "/institute",
+                student: "/student-app/",
+                teacher: "/teacher-app/",
+                portal: "/portal",
+                results: "/results"
+              };
+              const rawTarget = String(mapped.defaultPortal || "institute").trim();
+              const target = routeMap[rawTarget] || (rawTarget.startsWith("/") ? rawTarget : "/institute");
               const q = new URLSearchParams(location.search);
               const domParam = q.get("domain") ? `&domain=${encodeURIComponent(q.get("domain"))}` : "";
               const sep = target.includes("?") ? "&" : "?";

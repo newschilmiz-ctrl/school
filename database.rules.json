@@ -12,6 +12,10 @@
         ".read": true,
         ".write": "auth != null"
       },
+      "customDomains": {
+        ".read": true,
+        ".write": "auth != null"
+      },
       "payments": {
         ".read": "auth != null",
         ".write": "auth != null"
@@ -55,7 +59,9 @@
           "status": { ".write": "auth != null" },
           "expiry": { ".write": "auth != null" },
           "featureOverrides": { ".write": "auth != null" },
-          "activeFeatures": { ".write": "auth != null" }
+          "activeFeatures": { ".write": "auth != null" },
+          "customDomain": { ".write": "auth != null" },
+          "customDomainStatus": { ".write": "auth != null" }
         }
       }
     },
