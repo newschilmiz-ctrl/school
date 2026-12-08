@@ -7,9 +7,13 @@
   <meta name="description" content="Log in to You Nex Teacher Faculty App to mark batch attendance, upload study notes, assign homework, solve student doubts, and manage exam results." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="canonical" href="https://sarkarisetu.site/teacher-app/" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/public/assets/aistudio/You.Nex.png" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="You Nex" />
@@ -209,6 +213,7 @@
           <div class="page-title" id="topTitle">Dashboard</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          <span data-pwa-install-slot data-pwa-variant="outline"></span>
           <span class="pill" id="syncStatusPill">Live</span>
           <button class="btn btn-outline btn-sm" onclick="TeacherApp.switchTab('profile')" title="Profile">
             <span class="material-icons-round">account_circle</span>
@@ -239,8 +244,10 @@
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
-  <!-- Centralized Database & Core Engine -->
+  <!-- Centralized Database, Demo Sandbox, PWA & Core Engine -->
   <script src="/db-config.js"></script>
+  <script src="/demo-sandbox.js"></script>
+  <script src="/younex-pwa.js" defer></script>
   <script src="teacher-core.js"></script>
 
   <!-- Feature Modules -->

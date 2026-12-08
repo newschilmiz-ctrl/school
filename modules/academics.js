@@ -480,7 +480,7 @@ EduSaaS.registerModule({
           <button class="btn btn-primary btn-sm" onclick="AcadMod.openTeacherModal()">+ Add Teacher</button>
         </div>
         <div class="toolbar">
-          <input class="input" placeholder="Search teacher or subject..." value="${app.esc(AcadMod.teaSearch)}" oninput="AcadMod.teaSearch=this.value.toLowerCase();app.renderAll()" style="flex:1;" />
+          <input class="input" placeholder="Search teacher or subject..." value="${app.esc(AcadMod.teaSearch)}" oninput="AcadMod.teaSearch=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;" />
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Batches</th><th>Salary</th><th>Status</th><th>Action</th></tr></thead>

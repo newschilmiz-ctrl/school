@@ -137,7 +137,10 @@ window.StudentApp = {
   },
 
   printA4(html) {
-    document.getElementById("printArea").innerHTML = html;
+    const isWL = window.YouNexDB && window.YouNexDB.isWhiteLabelTenant(this.tenantMeta);
+    const footer = isWL ? "" : `<div style="margin-top:14px;padding-top:8px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#64748b;font-family:'DM Sans',sans-serif;"><span>${this.esc(this.tenantMeta.name || "Institute")} · Student Document</span><span>Powered by <b style="color:#0f172a;">You Nex</b> · sarkarisetu.site</span></div>`;
+    const hasFooter = /Powered by\s*(<[^>]+>)?\s*You Nex/i.test(String(html || ""));
+    document.getElementById("printArea").innerHTML = footer && !hasFooter ? (String(html || "") + footer) : html;
     setTimeout(() => window.print(), 250);
   },
 
@@ -238,8 +241,13 @@ window.StudentApp = {
   },
 
   logout() {
+    const wasDemo = Boolean(this.session && this.session.isDemo);
     this.detachListeners();
     sessionStorage.removeItem("edusaas_stu_mod");
+    if (wasDemo) {
+      location.href = "/";
+      return;
+    }
     location.reload();
   },
 
@@ -446,10 +454,30 @@ window.StudentApp = {
       const el = document.getElementById("sec-" + m.id);
       if (el && typeof m.render === "function") m.render(el, this);
     });
+  },
+
+  openExternalUrl(url) {
+    if (!url || !/^https?:\/\//i.test(String(url))) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 };
+window.app = window.StudentApp;
 
 window.addEventListener("DOMContentLoaded", () => {
+  if (window.YouNexDemo && window.YouNexDemo.isDemoRequested()) {
+    StudentApp.db = window.YouNexDemo.createMockDB();
+    StudentApp.session = { ...window.YouNexDemo.studentSession };
+    StudentApp.boot();
+    window.YouNexDemo.mountDemoBanner("Student App — SSC CBT");
+    return;
+  }
+
   const inp = document.getElementById("sLoginTenant");
   if (inp && !inp.value) {
     const q = new URLSearchParams(location.search).get("t");
@@ -457,6 +485,13 @@ window.addEventListener("DOMContentLoaded", () => {
     try { remembered = localStorage.getItem("younex_last_tenant") || ""; } catch (_) {}
     const prefill = (q || remembered).trim().toUpperCase();
     if (prefill) inp.value = prefill;
+  }
+  if (window.YouNexDB && typeof window.YouNexDB.applyWhiteLabelBranding === "function") {
+    window.YouNexDB.applyWhiteLabelBranding({
+      tenantInputId: "sLoginTenant",
+      portalSuffix: "Student App",
+      titleSelector: ".yn-auth-h1"
+    });
   }
   const saved = sessionStorage.getItem("edusaas_stu_mod");
   if (saved) {

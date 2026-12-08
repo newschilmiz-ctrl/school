@@ -164,10 +164,20 @@ window.EduSaaS = {
     document.getElementById("universalModal").classList.remove("open");
   },
 
+  getPrintBrandFooter() {
+    if (window.YouNexDB && window.YouNexDB.isWhiteLabelTenant(this.tenantMeta)) return "";
+    return `<div style="margin-top:14px;padding-top:8px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#64748b;font-family:'DM Sans',sans-serif;">
+      <span>Verified Digital Document · ${this.esc(this.tenantMeta.name || "Institute")}</span>
+      <span>Powered by <b style="color:#0f172a;">You Nex</b> · sarkarisetu.site</span>
+    </div>`;
+  },
+
   printA4(html, docTitle = "") {
     const area = document.getElementById("printArea");
     if (!area) return;
-    area.innerHTML = html;
+    const footer = this.getPrintBrandFooter();
+    const hasFooter = /Powered by\s*(<[^>]+>)?\s*You Nex/i.test(String(html || ""));
+    area.innerHTML = footer && !hasFooter ? (String(html || "") + footer) : html;
     const prevTitle = document.title;
     if (docTitle) {
       document.title = String(docTitle).replace(/[^\w\s\-().]/g, "").trim() || prevTitle;
@@ -329,7 +339,12 @@ window.EduSaaS = {
   },
 
   logout() {
+    const wasDemo = Boolean(this.session && this.session.isDemo);
     sessionStorage.removeItem("coach_mod_session");
+    if (wasDemo) {
+      location.href = "/";
+      return;
+    }
     location.reload();
   },
 
@@ -459,6 +474,17 @@ window.EduSaaS = {
     });
   },
 
+  openExternalUrl(url) {
+    if (!url || !/^https?:\/\//i.test(String(url))) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  },
+
   requestUpgrade(featName) {
     const id = "TKT-" + Math.floor(100 + Math.random() * 899);
     this.db.ref(`${this.SAAS_ROOT}/tickets/${id}`).set({
@@ -469,8 +495,17 @@ window.EduSaaS = {
     }).then(() => this.toast("Upgrade request sent to Super Admin!"));
   }
 };
+window.app = window.EduSaaS;
 
 window.addEventListener("DOMContentLoaded", () => {
+  if (window.YouNexDemo && window.YouNexDemo.isDemoRequested()) {
+    EduSaaS.db = window.YouNexDemo.createMockDB();
+    EduSaaS.session = { ...window.YouNexDemo.adminSession };
+    EduSaaS.boot();
+    window.YouNexDemo.mountDemoBanner("Admin ERP");
+    return;
+  }
+
   const saved = sessionStorage.getItem("coach_mod_session");
   if (saved) {
     EduSaaS.session = JSON.parse(saved);
@@ -484,5 +519,12 @@ window.addEventListener("DOMContentLoaded", () => {
     try { remembered = localStorage.getItem("younex_last_tenant") || ""; } catch (_) {}
     const prefill = (qTid || remembered || "").trim().toUpperCase();
     if (prefill) tidInp.value = prefill;
+  }
+  if (window.YouNexDB && typeof window.YouNexDB.applyWhiteLabelBranding === "function") {
+    window.YouNexDB.applyWhiteLabelBranding({
+      tenantInputId: "loginTenantId",
+      portalSuffix: "Coaching Admin ERP",
+      titleSelector: ".yn-auth-h1"
+    });
   }
 });

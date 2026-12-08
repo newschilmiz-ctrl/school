@@ -7,9 +7,13 @@
   <meta name="description" content="Log in to You Nex Student App in Hindi or English for attendance %, digital QR ID card, study notes, homework, online MCQ tests, and marksheets." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#1a56db" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="canonical" href="https://sarkarisetu.site/student-app/" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/public/assets/aistudio/You.Nex.png" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="You Nex" />
@@ -212,6 +216,7 @@
           <div class="page-title" id="topTitle">Home</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          <span data-pwa-install-slot data-pwa-variant="outline"></span>
           <button class="btn btn-outline btn-sm" onclick="StudentApp.toggleLanguage()" id="langToggleBtn">हिन्दी / EN</button>
           <button class="icon-btn" onclick="StudentApp.switchTab('profile')" title="QR ID Card & Profile">
             <span class="material-icons-round">qr_code_2</span>
@@ -244,8 +249,10 @@
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
-  <!-- Centralized Database & Core Engine -->
+  <!-- Centralized Database, Demo Sandbox, PWA & Core Engine -->
   <script src="/db-config.js"></script>
+  <script src="/demo-sandbox.js"></script>
+  <script src="/younex-pwa.js" defer></script>
   <script src="student-core.js"></script>
 
   <!-- Feature Modules -->

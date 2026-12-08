@@ -88,6 +88,9 @@ body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x:
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.8px;
 }
 .banner.danger { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.banner.warn { background: var(--warning-bg); border: 1px solid #fde68a; color: var(--warning); font-weight: 600; }
+body.dark-theme .banner.danger { background: rgba(220, 38, 38, 0.16); border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; }
+body.dark-theme .banner.warn { background: rgba(217, 119, 6, 0.18); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
 
 /* Hero Banner */
 .hero-card {
@@ -166,6 +169,7 @@ th { background: rgba(148, 163, 184, 0.08); font-weight: 600; color: var(--muted
 .b-red { background: var(--danger-bg); color: var(--danger); }
 .b-blue { background: var(--primary-soft); color: var(--primary); }
 .b-purple { background: var(--purple-bg); color: var(--purple); }
+.b-gray { background: rgba(148, 163, 184, 0.18); color: var(--muted); }
 
 /* CBT Exam Interface & Authentic SSC / TCS iON Exam Panel */
 .cbt-header {

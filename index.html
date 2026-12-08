@@ -20,8 +20,11 @@
   <link rel="alternate" hreflang="x-default" href="https://sarkarisetu.site/" />
 
   <!-- Brand Favicons & App Manifest -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/public/assets/aistudio/You.Nex.png" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
 
   <!-- OpenGraph Social Card -->
@@ -264,6 +267,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="landing.css" />
+  <script src="/db-config.js"></script>
+  <script src="/younex-pwa.js" defer></script>
 </head>
 <body>
   <script src="/younex-loader.js" data-label="Initializing You Nex..."></script>
@@ -290,6 +295,8 @@
       </nav>
 
       <div class="header-cta">
+        <span data-pwa-install-slot data-pwa-variant="outline"></span>
+        <a href="/portal?demo=1" class="btn btn-outline" style="white-space:nowrap;">Live Demo</a>
         <a href="/portal" class="btn btn-primary">Coaching Login</a>
         <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu" aria-expanded="false">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -341,8 +348,8 @@
               Helping Indian coaching institutes automate admissions, fees, QR attendance, and A4 OMR exams.
             </p>
             <div class="studio-actions">
-              <a href="#plans" class="btn-studio">Explore plans <span aria-hidden="true">→</span></a>
-              <a href="/portal" class="btn-link">Open Coaching Portal →</a>
+              <a href="/portal?demo=1" class="btn-studio">Try Live Demo (No Signup) <span aria-hidden="true">→</span></a>
+              <a href="#plans" class="btn-link">Explore SaaS Plans →</a>
             </div>
             <div class="studio-trust-row" aria-label="You Nex Suite">
               <span>Admin ERP</span>
@@ -389,8 +396,8 @@
               Built for Class 9th–12th boards and competitive coaching institutes. Give your office, teachers, and students dedicated portals synced in real time—without spreadsheets or paper registers.
             </p>
             <div class="hero-actions">
-              <a href="#plans" class="btn btn-accent">View SaaS Plans</a>
-              <a href="/portal" class="btn-link">Open Coaching Portal →</a>
+              <a href="/portal?demo=1" class="btn btn-accent">Try Live Demo (No Signup)</a>
+              <a href="#plans" class="btn-link">View SaaS Plans →</a>
             </div>
             <div class="hero-meta-line">
               <span>Serial Roll Numbers (1, 2, 3...)</span>
@@ -710,7 +717,10 @@
               <li>A4 ID card, receipt &amp; OMR print studio</li>
               <li>Role-based access for staff</li>
             </ul>
-            <a href="/portal" class="portal-cta">Open Coaching Admin →</a>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+              <a href="/portal" class="portal-cta">Open Coaching Admin →</a>
+              <a href="/portal?demo=1" style="font-size:13px;font-weight:700;color:#38bdf8;text-decoration:none;">Try Live Demo</a>
+            </div>
           </article>
 
           <article class="portal-card">
@@ -725,7 +735,10 @@
               <li>Homework, notes &amp; doubt desk</li>
               <li>Exam marks &amp; question paper tools</li>
             </ul>
-            <a href="/teacher-app/" class="portal-cta">Open Teacher App →</a>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+              <a href="/teacher-app/" class="portal-cta">Open Teacher App →</a>
+              <a href="/teacher-app/?demo=1" style="font-size:13px;font-weight:700;color:#38bdf8;text-decoration:none;">Try Live Demo</a>
+            </div>
           </article>
 
           <article class="portal-card">
@@ -734,14 +747,28 @@
               <span class="portal-role">Students · Parents (Hindi &amp; English)</span>
             </div>
             <h3 class="portal-name">Student Learning App</h3>
-            <p class="portal-desc">Bilingual classroom portal where students log in with their Roll No or mobile to view notes, attempt MCQ tests, and download receipts.</p>
+            <p class="portal-desc">Bilingual classroom portal where students log in with their Roll No or mobile to view notes, attempt SSC-style CBT tests, and download receipts.</p>
             <ul class="portal-features">
               <li>Digital QR ID card &amp; attendance %</li>
-              <li>Online MCQ tests &amp; verified marksheets</li>
+              <li>SSC CBT exams &amp; verified marksheets</li>
               <li>Fee history &amp; WhatsApp progress card</li>
             </ul>
-            <a href="/student-app/" class="portal-cta">Open Student App →</a>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+              <a href="/student-app/" class="portal-cta">Open Student App →</a>
+              <a href="/student-app/?demo=1" style="font-size:13px;font-weight:700;color:#38bdf8;text-decoration:none;">Try SSC CBT Demo</a>
+            </div>
           </article>
+        </div>
+
+        <div style="margin-top:24px;padding:18px 22px;border:1px solid rgba(255,255,255,0.12);border-radius:12px;background:rgba(255,255,255,0.03);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#38bdf8;margin-bottom:4px;">Public Growth Portals · White-Label Ready</div>
+            <div style="font-size:15px;font-weight:700;color:#f8fafc;">Every coaching also gets a White-Label Institute Website &amp; Zero-Login Public Result / Admit Card Portal.</div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="/institute?demo=1" style="display:inline-flex;align-items:center;padding:9px 14px;border-radius:8px;background:#1d4ed8;color:#fff;font-size:13px;font-weight:700;text-decoration:none;">Preview Institute Website →</a>
+            <a href="/results?demo=1" style="display:inline-flex;align-items:center;padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);color:#e2e8f0;font-size:13px;font-weight:700;text-decoration:none;">Preview Result &amp; Admit Portal →</a>
+          </div>
         </div>
       </div>
     </section>
@@ -1607,6 +1634,18 @@
       };
 
       document.addEventListener("DOMContentLoaded", () => {
+        if (window.YouNexDB && typeof window.YouNexDB.resolveCustomDomain === "function") {
+          window.YouNexDB.resolveCustomDomain().then(mapped => {
+            if (mapped && mapped.tenantId) {
+              const target = mapped.defaultPortal || "/institute";
+              const q = new URLSearchParams(location.search);
+              const domParam = q.get("domain") ? `&domain=${encodeURIComponent(q.get("domain"))}` : "";
+              const sep = target.includes("?") ? "&" : "?";
+              location.replace(`${target}${sep}t=${encodeURIComponent(mapped.tenantId)}${domParam}`);
+            }
+          }).catch(() => {});
+        }
+
         const menuBtn = document.getElementById("mobileMenuBtn");
         if (menuBtn) menuBtn.addEventListener("click", () => YouNexLanding.toggleMenu());
         const form = document.getElementById("onboardingForm");

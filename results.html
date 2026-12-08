@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Public Result &amp; Admit Card Portal — You Nex</title>
+  <meta name="description" content="Official Coaching Result Verification and A4 Admit Card Download Portal — Check published CBT, OMR, and Classroom Exam Results with Roll Number." />
+  <meta name="theme-color" content="#1a56db" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="You Nex" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/younex-loader.js"></script>
+  <script src="/db-config.js"></script>
+  <script src="/demo-sandbox.js"></script>
+  <script src="/younex-pwa.js" defer></script>
+  <style>
+    :root {
+      --bg: #f8fafc; --surface: #ffffff; --ink: #0f172a; --muted: #475569;
+      --border: #e2e8f0; --accent: #1d4ed8; --accent-dark: #1e40af;
+      --success: #15803d; --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.55; }
+    .container { max-width: 980px; margin: 0 auto; padding: 0 18px; }
+    .topbar { background: #fff; border-bottom: 1px solid var(--border); }
+    .topbar-inner { height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+    .brand img { width: 32px; height: 32px; border-radius: 7px; object-fit: cover; border: 1px solid var(--border); }
+    .nav { display: flex; gap: 20px; }
+    .nav a { font-size: 13.5px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
+    .nav a:hover { color: var(--ink); }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; margin-top: 22px; }
+    .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 5px; }
+    .input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; font-family: inherit; outline: none; }
+    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29,78,216,0.12); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 700;
+      border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-outline { background: #fff; color: var(--ink); border-color: var(--border); }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-sm { padding: 6px 11px; font-size: 12px; }
+
+    .seg { display: inline-flex; gap: 4px; padding: 4px; background: #f1f5f9; border-radius: 9px; margin-bottom: 16px; }
+    .seg button { border: none; background: transparent; padding: 7px 14px; border-radius: 7px; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; }
+    .seg button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: #f8fafc; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+    #printArea { display: none; }
+    @page { size: A4 portrait; margin: 12mm; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { display: block !important; position: fixed; left: 0; top: 0; width: 100%; background: #fff; color: #000; }
+    }
+    @media (max-width: 720px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="/" class="brand">
+        <img id="resBrandLogo" src="/public/pwa-192x192.png" alt="Logo" referrerpolicy="no-referrer" />
+        <span id="resBrandName">Result &amp; Admit Card Portal</span>
+      </a>
+      <nav class="nav">
+        <a id="linkInstitute" href="/institute">Institute Website</a>
+        <a id="linkStudent" href="/student-app/">Student App</a>
+      </nav>
+      <span data-pwa-install-slot data-pwa-variant="outline"></span>
+    </div>
+  </header>
+
+  <main class="container" style="padding-bottom:48px;">
+    <section class="card">
+      <h1 style="font-size:22px;font-weight:800;letter-spacing:-0.02em;">Official Result &amp; Admit Card Lookup</h1>
+      <p style="font-size:13.5px;color:var(--muted);margin-top:4px;">Verify your Roll Number and last 4 digits of registered Mobile Number to view published results or print A4 Admit Cards without login.</p>
+      <form onsubmit="lookupStudent(event)">
+        <div class="form-grid">
+          <div class="field">
+            <label for="rTenant">Institute Tenant ID *</label>
+            <input class="input" id="rTenant" required placeholder="e.g. TEN-1001" />
+          </div>
+          <div class="field">
+            <label for="rRoll">Student Roll / Adm No *</label>
+            <input class="input" id="rRoll" required placeholder="e.g. 101" />
+          </div>
+          <div class="field">
+            <label for="rMob4">Last 4 Digits of Mobile *</label>
+            <input class="input" id="rMob4" required maxlength="4" pattern="[0-9]{4}" placeholder="e.g. 1111" />
+          </div>
+        </div>
+        <div style="margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+          <button type="submit" class="btn btn-primary" id="lookupBtn">Verify &amp; View Records</button>
+          <a href="/results?demo=1" style="font-size:13px;font-weight:700;color:var(--accent);text-decoration:none;">Try Live Demo Result</a>
+          <span id="lookupErr" style="font-size:13px;font-weight:700;color:var(--danger);"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="studentOutput" style="display:none;">
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-size:18px;font-weight:800;" id="outStuName"></div>
+            <div style="font-size:13px;color:var(--muted);" id="outStuMeta"></div>
+          </div>
+          <div class="seg" role="tablist">
+            <button type="button" id="tabResBtn" class="active" onclick="switchOutTab('results')">Published Results</button>
+            <button type="button" id="tabAdmBtn" onclick="switchOutTab('admit')">Exam Admit Cards</button>
+          </div>
+        </div>
+        <div id="outResultsPane"></div>
+        <div id="outAdmitPane" style="display:none;"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer style="border-top:1px solid var(--border);background:#fff;padding:18px 0;font-size:12.5px;color:var(--muted);">
+    <div class="container" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+      <span id="resFooterLeft">Verified Digital Examination Portal</span>
+      <span id="resFooterPowered"><a href="https://sarkarisetu.site" target="_blank" rel="noopener noreferrer" style="color:var(--muted);font-weight:700;text-decoration:none;">Powered by You Nex</a></span>
+    </div>
+  </footer>
+
+  <div id="printArea"></div>
+
+  <script>
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    let state = { meta: null, data: null, student: null, tenantId: "", results: [], admits: [] };
+
+    function switchOutTab(tab) {
+      document.getElementById("tabResBtn").classList.toggle("active", tab === "results");
+      document.getElementById("tabAdmBtn").classList.toggle("active", tab === "admit");
+      document.getElementById("outResultsPane").style.display = tab === "results" ? "block" : "none";
+      document.getElementById("outAdmitPane").style.display = tab === "admit" ? "block" : "none";
+    }
+
+    function printBrandFooter() {
+      if (state.meta && YouNexDB.isWhiteLabelTenant(state.meta)) return "";
+      return `<div style="margin-top:22px;padding-top:8px;border-top:1px dashed #cbd5e1;text-align:center;font-size:10.5px;color:#64748b;">Verified via You Nex Examination Portal · sarkarisetu.site</div>`;
+    }
+
+    function printResultCard(idx) {
+      const r = state.results[idx];
+      const s = state.student;
+      const m = state.meta || {};
+      if (!r || !s) return;
+      document.getElementById("printArea").innerHTML = `
+        <div style="border:2px solid #0f172a;padding:24px;font-family:'Plus Jakarta Sans',sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1d4ed8;padding-bottom:12px;margin-bottom:16px;">
+            <div>
+              <h1 style="font-size:20px;margin:0;text-transform:uppercase;">${esc(m.name || state.tenantId)}</h1>
+              <div style="font-size:12px;color:#475569;">${esc(m.city || "")} ${m.mobile ? "· Helpline: " + esc(m.mobile) : ""}</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:800;color:#1d4ed8;font-size:14px;">STATEMENT OF MARKS</div>
+              <div style="font-size:11.5px;color:#475569;">Date: ${esc(r.date || new Date().toISOString().split("T")[0])}</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-size:13px;line-height:1.75;">
+            <div>
+              <div><b>Student Name:</b> ${esc(s.name)}</div>
+              <div><b>Roll / Adm No:</b> ${esc(s.admNo)}</div>
+              <div><b>Father's Name:</b> ${esc(s.father || "—")}</div>
+              <div><b>Course / Batch:</b> ${esc(s.course || "")} (${esc(s.batch || "")})</div>
+            </div>
+            <div id="pubPrintQr"></div>
+          </div>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:13px;">
+            <tr style="background:#f1f5f9;">
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Examination</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Mode</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:right;">Marks Obtained</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:right;">Max Marks</th>
+              <th style="border:1px solid #cbd5e1;padding:8px;text-align:right;">Percentage</th>
+            </tr>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:9px;"><b>${esc(r.title)}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:9px;">${esc(r.type)}</td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:right;"><b>${esc(r.score)}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:right;">${esc(r.maxMarks)}</td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:right;"><b>${esc(r.pct)}%</b></td>
+            </tr>
+          </table>
+          <div style="display:flex;justify-content:space-between;margin-top:36px;font-size:12px;">
+            <span>Digitally Verified Score Card</span>
+            <span style="border-top:1px solid #000;padding-top:4px;">Controller of Examinations</span>
+          </div>
+          ${printBrandFooter()}
+        </div>
+      `;
+      setTimeout(() => {
+        const box = document.getElementById("pubPrintQr");
+        if (box && window.QRCode) new QRCode(box, { text: `RES|${state.tenantId}|ROLL:${s.admNo}|EXAM:${r.title}|SCORE:${r.score}/${r.maxMarks}`, width: 72, height: 72 });
+        setTimeout(() => window.print(), 120);
+      }, 60);
+    }
+
+    function printAdmitCard(idx) {
+      const ex = state.admits[idx];
+      const s = state.student;
+      const m = state.meta || {};
+      if (!ex || !s) return;
+      document.getElementById("printArea").innerHTML = `
+        <div style="border:2px solid #0f172a;padding:24px;font-family:'Plus Jakarta Sans',sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1d4ed8;padding-bottom:12px;margin-bottom:16px;">
+            <div>
+              <h1 style="font-size:20px;margin:0;text-transform:uppercase;">${esc(m.name || state.tenantId)}</h1>
+              <div style="font-size:12px;color:#475569;">${esc(m.city || "")}</div>
+            </div>
+            <div style="font-weight:800;color:#1d4ed8;font-size:15px;">EXAMINATION ADMIT CARD</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:16px;font-size:13px;line-height:1.8;margin-bottom:16px;">
+            <div>
+              <div><b>Candidate Name:</b> ${esc(s.name)}</div>
+              <div><b>Roll Number:</b> ${esc(s.admNo)}</div>
+              <div><b>Father's Name:</b> ${esc(s.father || "—")}</div>
+              <div><b>Course / Batch:</b> ${esc(s.course || "")} (${esc(s.batch || "")})</div>
+              <div><b>Examination:</b> ${esc(ex.title)} (${esc(ex.mode)})</div>
+              <div><b>Schedule / Room:</b> ${esc(ex.schedule || "As per notice")}</div>
+            </div>
+            <div style="text-align:center;">
+              <div id="pubAdmitQr" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px;display:inline-block;"></div>
+              <div style="font-size:10.5px;color:#475569;margin-top:4px;">Gate Verification QR</div>
+            </div>
+          </div>
+          <div style="font-size:12px;color:#334155;border-top:1px solid #e2e8f0;padding-top:10px;line-height:1.6;">
+            <b>Instructions:</b> Report 15 minutes before scheduled exam time. Carry this printed Admit Card and valid ID. Electronic gadgets are strictly prohibited inside examination hall.
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;">
+            <span style="border-top:1px solid #000;padding-top:4px;">Candidate Signature</span>
+            <span style="border-top:1px solid #000;padding-top:4px;">Authorized Signatory</span>
+          </div>
+          ${printBrandFooter()}
+        </div>
+      `;
+      setTimeout(() => {
+        const box = document.getElementById("pubAdmitQr");
+        if (box && window.QRCode) new QRCode(box, { text: `ADMIT|${state.tenantId}|ROLL:${s.admNo}|EXAM:${ex.title}`, width: 82, height: 82 });
+        setTimeout(() => window.print(), 120);
+      }, 60);
+    }
+
+    async function lookupStudent(ev) {
+      if (ev) ev.preventDefault();
+      const err = document.getElementById("lookupErr");
+      err.textContent = "";
+      const tid = document.getElementById("rTenant").value.trim().toUpperCase();
+      const roll = document.getElementById("rRoll").value.trim().toLowerCase();
+      const mob4 = document.getElementById("rMob4").value.trim();
+
+      const btn = document.getElementById("lookupBtn");
+      btn.disabled = true;
+      btn.textContent = "Verifying...";
+
+      try {
+        let meta, tData;
+        if (tid === "TEN-DEMO" && window.YouNexDemo) {
+          const mock = YouNexDemo.createMockDB();
+          meta = (await mock.ref(`edusaas_v1/coachings/${tid}`).once("value")).val();
+          tData = (await mock.ref(`edusaas_tenants/${tid}`).once("value")).val();
+        } else {
+          meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${tid}`);
+          tData = await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${tid}`);
+        }
+        if (!meta || !tData) {
+          err.textContent = "Institute Tenant ID not found.";
+          return;
+        }
+        const students = Object.values(tData.students || {});
+        const stu = students.find((s) => {
+          const rMatch = String(s.admNo || "").trim().toLowerCase() === roll;
+          const m1 = String(s.mobile || "").replace(/\D/g, "").slice(-4);
+          const m2 = String(s.parentMobile || "").replace(/\D/g, "").slice(-4);
+          return rMatch && (mob4 === m1 || mob4 === m2);
+        });
+        if (!stu) {
+          err.textContent = "No student matched this Roll Number & last 4 mobile digits.";
+          return;
+        }
+
+        // Collect strictly PUBLISHED results only
+        const results = [];
+        Object.values(tData.mcqTests || {}).forEach((t) => {
+          if (t && t.resultPublished === true) {
+            const att = ((tData.mcqAttempts || {})[t.id] || {})[stu.id];
+            if (att) {
+              results.push({
+                title: t.title || "SSC CBT Exam",
+                type: "SSC CBT Online",
+                score: att.score,
+                maxMarks: att.maxMarks || 100,
+                pct: att.pct || 0,
+                date: att.submittedAt || t.createdAt || ""
+              });
+            }
+          }
+        });
+        Object.values(tData.omrResults || {}).forEach((exMap) => {
+          const r = exMap && exMap[stu.id];
+          if (r) {
+            results.push({
+              title: r.examTitle || r.examName || "OMR Exam",
+              type: "OMR Sheet",
+              score: r.score ?? r.obtained ?? 0,
+              maxMarks: r.totalMarks || 100,
+              pct: r.pct || 0,
+              date: r.date || ""
+            });
+          }
+        });
+        Object.values(tData.fullExams || {}).forEach((fe) => {
+          if (fe && fe.resultPublished === true && fe.results && fe.results[stu.id]) {
+            const r = fe.results[stu.id];
+            results.push({
+              title: fe.name || "Classroom Exam",
+              type: "Full Exam OMR",
+              score: r.marks ?? r.score ?? 0,
+              maxMarks: fe.totalMarks || 100,
+              pct: r.pct || 0,
+              date: fe.date || ""
+            });
+          }
+        });
+
+        // Collect Admit Cards (published CBT + scheduled Full Exams)
+        const admits = [];
+        Object.values(tData.mcqTests || {}).forEach((t) => {
+          if (t && t.published && (!t.batch || t.batch === "All Batches" || t.batch === stu.batch)) {
+            admits.push({
+              title: t.title,
+              mode: "SSC CBT Exam",
+              schedule: t.startAt ? `${t.startAt.replace("T", " ")} (${t.durationMin || 60} min)` : `${t.durationMin || 60} min`
+            });
+          }
+        });
+        Object.values(tData.fullExams || {}).forEach((fe) => {
+          if (fe && (!fe.batch || fe.batch === stu.batch)) {
+            const seat = (fe.seating || {})[stu.id];
+            admits.push({
+              title: fe.name || "Offline Exam",
+              mode: "Offline OMR Exam",
+              schedule: [fe.date, fe.timing, seat ? `Room ${seat.room}, Seat ${seat.seatNo}` : ""].filter(Boolean).join(" · ")
+            });
+          }
+        });
+
+        state = { meta, data: tData, student: stu, tenantId: tid, results, admits };
+        document.getElementById("resBrandName").textContent = meta.name || "Result Portal";
+        if (meta.logoUrl) document.getElementById("resBrandLogo").src = meta.logoUrl;
+        if (YouNexDB.isWhiteLabelTenant(meta)) document.getElementById("resFooterPowered").style.display = "none";
+
+        document.getElementById("outStuName").textContent = `${stu.name} (Roll ${stu.admNo})`;
+        document.getElementById("outStuMeta").textContent = `${meta.name} · ${stu.course || ""} · ${stu.batch || ""}`;
+        document.getElementById("studentOutput").style.display = "block";
+
+        document.getElementById("outResultsPane").innerHTML = results.length ? `
+          <div style="overflow-x:auto;"><table>
+            <thead><tr><th>Exam Title</th><th>Mode</th><th>Score</th><th>Percentage</th><th>Print</th></tr></thead>
+            <tbody>${results.map((r, i) => `
+              <tr>
+                <td><strong>${esc(r.title)}</strong><div style="font-size:11.5px;color:var(--muted);">${esc(r.date)}</div></td>
+                <td>${esc(r.type)}</td>
+                <td class="mono"><strong>${esc(r.score)} / ${esc(r.maxMarks)}</strong></td>
+                <td class="mono" style="font-weight:700;color:${Number(r.pct) >= 40 ? 'var(--success)' : 'var(--danger)'};">${esc(r.pct)}%</td>
+                <td><button type="button" class="btn btn-outline btn-sm" onclick="printResultCard(${i})">Print A4</button></td>
+              </tr>
+            `).join("")}</tbody>
+          </table></div>
+        ` : `<div style="font-size:13.5px;color:var(--muted);padding:12px 0;">No published results found yet. Unpublished CBT/OMR results appear automatically once the institute publishes them.</div>`;
+
+        document.getElementById("outAdmitPane").innerHTML = admits.length ? `
+          <div style="overflow-x:auto;"><table>
+            <thead><tr><th>Examination</th><th>Mode</th><th>Schedule &amp; Venue</th><th>Download</th></tr></thead>
+            <tbody>${admits.map((a, i) => `
+              <tr>
+                <td><strong>${esc(a.title)}</strong></td>
+                <td>${esc(a.mode)}</td>
+                <td>${esc(a.schedule)}</td>
+                <td><button type="button" class="btn btn-primary btn-sm" onclick="printAdmitCard(${i})">Print Admit Card</button></td>
+              </tr>
+            `).join("")}</tbody>
+          </table></div>
+        ` : `<div style="font-size:13.5px;color:var(--muted);padding:12px 0;">No upcoming exam admit cards scheduled for your batch right now.</div>`;
+      } catch (_) {
+        err.textContent = "Unable to connect to database. Please try again.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Verify & View Records";
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const params = new URLSearchParams(location.search);
+      const resolved = await YouNexDB.applyWhiteLabelBranding({ tenantInputId: "rTenant", portalSuffix: "Results & Admit Card" });
+      if (resolved && resolved.matched) {
+        document.getElementById("resBrandName").textContent = resolved.tenantMeta?.name || "Result Portal";
+        if (resolved.tenantMeta?.logoUrl) document.getElementById("resBrandLogo").src = resolved.tenantMeta.logoUrl;
+        if (YouNexDB.isWhiteLabelTenant(resolved.tenantMeta)) document.getElementById("resFooterPowered").style.display = "none";
+      } else if (params.get("demo") === "1") {
+        document.getElementById("rTenant").value = "TEN-DEMO";
+        document.getElementById("rRoll").value = "101";
+        document.getElementById("rMob4").value = "1111";
+        if (window.YouNexDemo) YouNexDemo.mountDemoBanner("Public Result Portal");
+        lookupStudent();
+      } else if (params.get("t")) {
+        const tid = params.get("t").trim().toUpperCase();
+        document.getElementById("rTenant").value = tid;
+        document.getElementById("linkInstitute").href = `/institute?t=${encodeURIComponent(tid)}`;
+        document.getElementById("linkStudent").href = `/student-app/?t=${encodeURIComponent(tid)}`;
+      }
+    });
+  </script>
+</body>
+</html>

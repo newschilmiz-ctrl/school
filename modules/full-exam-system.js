@@ -2060,12 +2060,12 @@ EduSaaS.registerModule({
 
         <!-- Complete Top-Level 6-Step Examination Sequence -->
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'seating' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='seating';app.renderAll()">1. Admit &amp; Seating (${seatedCount})</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'omr' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='omr';app.renderAll()">2. OMR Sheets (${split.all.length})</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'paper' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='paper';app.renderAll()">3. Question Paper (${masterQs.length}Q)</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'attendance' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='attendance';app.renderAll()">4. Attendance (${presentCount}/${split.all.length})</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'scanner' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='scanner';app.renderAll()">5. OMR Scanner &amp; Bulk</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'results' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='results';app.renderAll()">6. Results (${merit.length})</button>
+          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'seating' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='seating';EduSaaS.renderAll()">1. Admit &amp; Seating (${seatedCount})</button>
+          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'omr' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='omr';EduSaaS.renderAll()">2. OMR Sheets (${split.all.length})</button>
+          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'paper' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='paper';EduSaaS.renderAll()">3. Question Paper (${masterQs.length}Q)</button>
+          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'attendance' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='attendance';EduSaaS.renderAll()">4. Attendance (${presentCount}/${split.all.length})</button>
+          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'scanner' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='scanner';EduSaaS.renderAll()">5. OMR Scanner &amp; Bulk</button>
+          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'results' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='results';EduSaaS.renderAll()">6. Results (${merit.length})</button>
         </div>
       </div>
 
@@ -2318,7 +2318,7 @@ EduSaaS.registerModule({
                     <div style="font-size:12px;color:#334155;">Roll: <b>${app.esc(matchedStu.admNo)}</b> • OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> • Set: <b>SET-${st.detectedSet}</b></div>
                   ` : `
                     <div style="font-size:12px;font-weight:700;color:#b45309;">QR blur ya cut hai — Student manually chunein:</div>
-                    <select class="input" style="margin-top:4px;" onchange="FullExamMod.scanState.selectedStuId=this.value;app.renderAll()">
+                    <select class="input" style="margin-top:4px;" onchange="FullExamMod.scanState.selectedStuId=this.value;EduSaaS.renderAll()">
                       <option value="">-- Select Student --</option>
                       ${split.all.map(s => `<option value="${s.id}" ${st.selectedStuId === s.id ? 'selected' : ''}>${s._serialCode} | ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
                     </select>
@@ -2342,7 +2342,7 @@ EduSaaS.registerModule({
             ${st.lastResult && st.lastResult.totalKeyQs === 0 ? `
               <div class="banner warn">
                 <span>Answer Key save nahi hai — Tab 2 me <b>Auto-Generate Papers & Save Keys</b> dabayein.</span>
-                <button class="btn btn-primary btn-sm" onclick="FullExamMod.workspaceTab='paper';app.renderAll()">Open Tab 2 →</button>
+                <button class="btn btn-primary btn-sm" onclick="FullExamMod.workspaceTab='paper';EduSaaS.renderAll()">Open Tab 2 →</button>
               </div>
             ` : ""}
 
@@ -2355,7 +2355,7 @@ EduSaaS.registerModule({
                 <span class="material-icons-round">upload_file</span> Next OMR
                 <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAdvancedAdjust=!FullExamMod.showAdvancedAdjust;app.renderAll()">
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAdvancedAdjust=!FullExamMod.showAdvancedAdjust;EduSaaS.renderAll()">
                 ${FullExamMod.showAdvancedAdjust ? 'Hide Adjust' : 'Adjust / Edit'}
               </button>
             </div>
@@ -2426,9 +2426,9 @@ EduSaaS.registerModule({
           </div>
 
           <div class="toolbar">
-            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'ALL' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='ALL';app.renderAll()">All (${merit.length})</button>
-            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'MALE' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='MALE';app.renderAll()">Male</button>
-            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'FEMALE' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='FEMALE';app.renderAll()">Female</button>
+            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'ALL' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='ALL';EduSaaS.renderAll()">All (${merit.length})</button>
+            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'MALE' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='MALE';EduSaaS.renderAll()">Male</button>
+            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'FEMALE' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='FEMALE';EduSaaS.renderAll()">Female</button>
           </div>
 
           <div class="table-wrap"><table>

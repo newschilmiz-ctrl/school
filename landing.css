@@ -1824,6 +1824,13 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   margin-bottom: 24px;
 }
 
+.cofounder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 .cofounder-cutout-col {
   display: flex;
   align-items: flex-end;

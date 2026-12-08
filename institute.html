@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Institute Website &amp; Online Admission — You Nex</title>
+  <meta name="description" content="Official Coaching Institute Website — Courses, Batches, Published Toppers, Notices, and Direct Online Admission Form." />
+  <meta name="theme-color" content="#1a56db" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="You Nex" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="/younex-loader.js"></script>
+  <script src="/db-config.js"></script>
+  <script src="/demo-sandbox.js"></script>
+  <script src="/younex-pwa.js" defer></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #1d4ed8;
+      --accent-dark: #1e40af;
+      --accent-soft: #eff6ff;
+      --success: #15803d;
+      --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--ink); line-height: 1.6; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+
+    /* Top Bar Contract: 3 zones */
+    .topbar {
+      position: sticky; top: 0; z-index: 80;
+      background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    }
+    .brand-link {
+      display: inline-flex; align-items: center; gap: 10px;
+      text-decoration: none; color: var(--ink); font-weight: 800; font-size: 16px;
+      white-space: nowrap; flex-shrink: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis;
+    }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
+      border: 1px solid var(--border); background: #fff; flex-shrink: 0;
+    }
+    .nav-links {
+      display: flex; align-items: center; gap: 24px;
+    }
+    .nav-links a {
+      text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 600;
+      white-space: nowrap; transition: color 0.16s ease;
+    }
+    .nav-links a:hover { color: var(--ink); }
+    .top-cta {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--accent); color: #fff; text-decoration: none;
+      padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
+      white-space: nowrap; flex-shrink: 0; transition: background-color 0.16s ease;
+    }
+    .top-cta:hover { background: var(--accent-dark); }
+
+    /* Hero */
+    .hero {
+      padding: 56px 0 44px; background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .hero-grid {
+      display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 36px; align-items: stretch;
+    }
+    .meta-line {
+      font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .hero h1 {
+      font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; letter-spacing: -0.03em;
+      line-height: 1.12; text-wrap: balance; margin-bottom: 14px;
+    }
+    .hero p.lead {
+      font-size: 16px; color: var(--muted); max-width: 58ch; margin-bottom: 24px;
+    }
+    .action-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 18px; border-radius: 8px; font-size: 13.5px; font-weight: 700;
+      border: 1px solid transparent; cursor: pointer; text-decoration: none;
+      white-space: nowrap; transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .btn-outline:hover { background: #f1f5f9; }
+
+    .hero-panel {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 14px;
+      padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    }
+    .stat-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+      padding-top: 16px; border-top: 1px solid var(--border);
+    }
+    .stat-num {
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+      font-size: 24px; font-weight: 700; color: var(--ink);
+    }
+    .stat-lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    /* Sections */
+    .section { padding: 48px 0; }
+    .section-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+      gap: 12px; margin-bottom: 24px;
+    }
+    .section-head h2 {
+      font-size: 24px; font-weight: 800; letter-spacing: -0.02em;
+    }
+    .section-head p { font-size: 14px; color: var(--muted); }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card h3 { font-size: 16px; font-weight: 800; color: var(--ink); }
+    .card-meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .price-tag {
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+      font-size: 18px; font-weight: 700; color: var(--accent);
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; background: #f8fafc; }
+    td.num, th.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* Admission Form */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 12.5px; font-weight: 700; color: #334155; }
+    .input {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 14px; font-family: inherit; background: #fff; color: var(--ink); outline: none;
+    }
+    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29,78,216,0.12); }
+
+    /* Tenant Lookup Box (when opened without ?t= or custom domain) */
+    .lookup-box {
+      max-width: 520px; margin: 72px auto; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 14px; padding: 28px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border); background: var(--surface);
+      padding: 24px 0; font-size: 13px; color: var(--muted);
+    }
+    .footer-row {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .powered-link { color: var(--muted); text-decoration: none; font-weight: 600; }
+    .powered-link:hover { color: var(--accent); }
+
+    @media (max-width: 900px) {
+      .nav-links { display: none; }
+      .hero-grid, .grid-3, .grid-2, .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand-link" id="navBrandLink">
+        <img id="navBrandLogo" class="brand-logo" src="/public/pwa-192x192.png" alt="Institute Logo" referrerpolicy="no-referrer" />
+        <span id="navBrandName">Institute Portal</span>
+      </a>
+      <nav class="nav-links" aria-label="Institute navigation">
+        <a href="#courses">Courses</a>
+        <a href="#batches">Batches</a>
+        <a href="#toppers">Toppers &amp; Notices</a>
+        <a id="navResultsLink" href="/results">Results</a>
+      </nav>
+      <a href="#admission" class="top-cta">Apply Online</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <div id="lookupView" class="container" style="display:none;">
+      <div class="lookup-box">
+        <h1 style="font-size:22px;font-weight:800;margin-bottom:8px;">Open Coaching Institute Website</h1>
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:18px;">Enter your coaching Institute Tenant ID to view courses, batches, toppers, and online admission form.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input class="input" id="manualTidInp" placeholder="e.g. TEN-1001" style="flex:1;min-width:180px;" />
+          <button type="button" class="btn btn-primary" onclick="openManualTenant()">Open Website</button>
+        </div>
+        <div style="margin-top:14px;font-size:12.5px;color:var(--muted);">
+          Want to preview a live example? <a href="/institute?demo=1" style="color:var(--accent);font-weight:700;">Preview Demo Institute</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="siteView" style="display:none;">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="meta-line" id="heroMetaLine">Official Coaching Portal</div>
+            <h1 id="heroTitle">Loading Institute...</h1>
+            <p class="lead" id="heroSubtitle">Structured classroom batches, digital SSC CBT &amp; OMR test series, live attendance tracking, and verified result publishing.</p>
+            <div class="action-row">
+              <a href="#admission" class="btn btn-primary">Apply for Admission</a>
+              <a id="ctaStudentLogin" href="/student-app/" class="btn btn-outline">Student Login</a>
+              <a id="ctaResults" href="/results" class="btn btn-outline">Results &amp; Admit Card</a>
+              <span data-pwa-install-slot data-pwa-variant="outline"></span>
+            </div>
+          </div>
+
+          <div class="hero-panel">
+            <div>
+              <div style="font-size:13px;font-weight:700;color:var(--muted);margin-bottom:8px;">Direct Portals &amp; Campus Info</div>
+              <div style="font-size:14px;color:var(--ink);line-height:1.8;" id="campusDetails"></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <a id="ctaTeacherLogin" href="/teacher-app/" class="btn btn-outline" style="padding:7px 12px;font-size:12.5px;">Teacher Portal</a>
+              <a id="ctaAdminLogin" href="/portal" class="btn btn-outline" style="padding:7px 12px;font-size:12.5px;">Admin Login</a>
+            </div>
+            <div class="stat-row">
+              <div><div class="stat-num" id="statCourses">0</div><div class="stat-lbl">Courses</div></div>
+              <div><div class="stat-num" id="statBatches">0</div><div class="stat-lbl">Batches</div></div>
+              <div><div class="stat-num" id="statStudents">0</div><div class="stat-lbl">Students</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="courses">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Courses &amp; Fee Structure</h2>
+              <p>Active academic programs offered at this institute.</p>
+            </div>
+          </div>
+          <div class="grid-3" id="coursesGrid"></div>
+        </div>
+      </section>
+
+      <section class="section" id="batches" style="padding-top:0;">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Running Batches &amp; Timings</h2>
+              <p>Choose your preferred shift while applying online.</p>
+            </div>
+          </div>
+          <div class="card" style="padding:0;overflow:hidden;">
+            <div style="overflow-x:auto;">
+              <table>
+                <thead><tr><th>Batch Name</th><th>Course</th><th>Timing</th><th>Branch</th><th class="num">Seats</th></tr></thead>
+                <tbody id="batchesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="toppers" style="padding-top:0;">
+        <div class="container grid-2">
+          <div class="card">
+            <h3>Published Toppers &amp; Hall of Fame</h3>
+            <p class="card-meta">Top performers from published CBT and classroom exams.</p>
+            <div id="toppersList" style="margin-top:6px;"></div>
+          </div>
+          <div class="card">
+            <h3>Latest Official Notices</h3>
+            <p class="card-meta">Announcements published by the institute administration.</p>
+            <div id="noticesList" style="margin-top:6px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="admission" style="padding-top:0;">
+        <div class="container">
+          <div class="card" style="padding:28px;">
+            <div class="section-head" style="margin-bottom:18px;">
+              <div>
+                <h2>Online Admission &amp; Enquiry Form</h2>
+                <p>Submit your details directly to the institute admission desk. You will receive an instant reference number.</p>
+              </div>
+            </div>
+            <form id="onlineAdmForm" onsubmit="submitOnlineAdmission(event)">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="admName">Student Full Name *</label>
+                  <input class="input" id="admName" required placeholder="Enter student full name" />
+                </div>
+                <div class="field">
+                  <label for="admMobile">Mobile Number (WhatsApp) *</label>
+                  <input class="input" id="admMobile" type="tel" required pattern="[0-9+\-\s]{10,15}" placeholder="10-digit mobile number" />
+                </div>
+                <div class="field">
+                  <label for="admCourse">Select Course *</label>
+                  <select class="input" id="admCourse" required></select>
+                </div>
+                <div class="field">
+                  <label for="admBatch">Preferred Batch</label>
+                  <select class="input" id="admBatch"></select>
+                </div>
+                <div class="field">
+                  <label for="admCity">City / Locality</label>
+                  <input class="input" id="admCity" placeholder="Your city or area" />
+                </div>
+                <div class="field">
+                  <label for="admFather">Father / Guardian Name</label>
+                  <input class="input" id="admFather" placeholder="Guardian name" />
+                </div>
+                <div class="field full">
+                  <label for="admNote">Message / Question (Optional)</label>
+                  <textarea class="input" id="admNote" rows="3" placeholder="Any scholarship or batch timing question..."></textarea>
+                </div>
+              </div>
+              <div style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
+                <button type="submit" class="btn btn-primary" id="admSubmitBtn">Submit Admission Enquiry</button>
+                <div id="admStatusMsg" style="font-size:13.5px;font-weight:700;"></div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <div id="footerInstituteText">Official Institute Website</div>
+      <div id="footerPoweredBy"><a class="powered-link" href="https://sarkarisetu.site" target="_blank" rel="noopener noreferrer">Powered by You Nex</a></div>
+    </div>
+  </footer>
+
+  <script>
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    let activeTenantId = "";
+    let isDemoMode = false;
+    let demoDb = null;
+
+    function openManualTenant() {
+      const val = (document.getElementById("manualTidInp").value || "").trim().toUpperCase();
+      if (!val) return;
+      location.href = `/institute?t=${encodeURIComponent(val)}`;
+    }
+
+    function detectTenantFromPath() {
+      const m = location.pathname.match(/^\/i\/([^/?#]+)/i);
+      if (m && m[1]) return decodeURIComponent(m[1]).trim().toUpperCase();
+      const q = new URLSearchParams(location.search).get("t");
+      return (q || "").trim().toUpperCase();
+    }
+
+    async function loadInstituteSite() {
+      const params = new URLSearchParams(location.search);
+      isDemoMode = params.get("demo") === "1";
+
+      let meta = null;
+      let tData = null;
+
+      if (isDemoMode && window.YouNexDemo) {
+        demoDb = YouNexDemo.createMockDB();
+        activeTenantId = YouNexDemo.TENANT_ID;
+        meta = (await demoDb.ref(`edusaas_v1/coachings/${activeTenantId}`).once("value")).val();
+        tData = (await demoDb.ref(`edusaas_tenants/${activeTenantId}`).once("value")).val();
+        YouNexDemo.mountDemoBanner("Institute Website");
+      } else {
+        const resolved = await YouNexDB.resolveCustomDomain();
+        activeTenantId = (resolved && resolved.matched && resolved.tenantId) ? resolved.tenantId : detectTenantFromPath();
+        if (!activeTenantId) {
+          document.getElementById("lookupView").style.display = "block";
+          return;
+        }
+        try {
+          meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${activeTenantId}`);
+          tData = await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${activeTenantId}`);
+        } catch (_) {}
+      }
+
+      if (!meta) {
+        document.getElementById("lookupView").style.display = "block";
+        document.getElementById("manualTidInp").value = activeTenantId;
+        return;
+      }
+
+      tData = tData || {};
+      document.getElementById("siteView").style.display = "block";
+      document.title = `${meta.name} — Official Website & Online Admission`;
+      document.getElementById("navBrandName").textContent = meta.name || activeTenantId;
+      if (meta.logoUrl) {
+        document.getElementById("navBrandLogo").src = meta.logoUrl;
+        document.getElementById("navBrandLogo").alt = meta.name || "Logo";
+      }
+
+      const qSuffix = isDemoMode ? "?demo=1" : `?t=${encodeURIComponent(activeTenantId)}`;
+      document.getElementById("ctaStudentLogin").href = `/student-app/${qSuffix}`;
+      document.getElementById("ctaTeacherLogin").href = `/teacher-app/${qSuffix}`;
+      document.getElementById("ctaAdminLogin").href = `/portal${qSuffix}`;
+      document.getElementById("ctaResults").href = `/results${qSuffix}`;
+      document.getElementById("navResultsLink").href = `/results${qSuffix}`;
+
+      document.getElementById("heroMetaLine").textContent = [
+        meta.city || "India",
+        meta.customDomain && meta.customDomainStatus === "Active" ? meta.customDomain : `Institute ID: ${activeTenantId}`
+      ].filter(Boolean).join(" · ");
+      document.getElementById("heroTitle").textContent = meta.name || activeTenantId;
+      document.getElementById("campusDetails").innerHTML = `
+        <div><strong>Director:</strong> ${esc(meta.owner || "Administration")}</div>
+        <div><strong>Address:</strong> ${esc(meta.city || "Main Campus")}</div>
+        <div><strong>Helpline:</strong> ${esc(meta.mobile || "Contact Office")}</div>
+      `;
+
+      const courses = Object.values(tData.courses || {}).filter((c) => (c.status || "Active") !== "Inactive");
+      const batches = Object.values(tData.batches || {});
+      const activeStudents = Object.values(tData.students || {}).filter((s) => (s.status || "Active") === "Active");
+      document.getElementById("statCourses").textContent = courses.length;
+      document.getElementById("statBatches").textContent = batches.length;
+      document.getElementById("statStudents").textContent = activeStudents.length;
+
+      document.getElementById("coursesGrid").innerHTML = courses.length ? courses.map((c) => `
+        <article class="card">
+          <div class="card-meta">${esc(c.duration || "Regular Program")}</div>
+          <h3>${esc(c.name)}</h3>
+          <div class="card-meta">${esc(c.subjects || "Complete syllabus coverage & test series")}</div>
+          <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="price-tag">${Number(c.fee) > 0 ? "₹" + Number(c.fee).toLocaleString("en-IN") : "Contact Office"}</span>
+            <a href="#admission" onclick="document.getElementById('admCourse').value='${esc(c.name).replace(/'/g, "")}'" style="font-size:13px;font-weight:700;color:var(--accent);text-decoration:none;">Apply →</a>
+          </div>
+        </article>
+      `).join("") : `<div class="card"><div class="card-meta">Course catalog will appear here once added by the institute.</div></div>`;
+
+      document.getElementById("batchesBody").innerHTML = batches.length ? batches.map((b) => `
+        <tr>
+          <td><strong>${esc(b.name)}</strong></td>
+          <td>${esc(b.course || "—")}</td>
+          <td>${esc(b.timing || "—")}</td>
+          <td>${esc(b.branch || "Main Branch")}</td>
+          <td class="num">${Number(b.capacity || 60)}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No batches published yet.</td></tr>`;
+
+      // Published toppers only (strictly resultPublished === true)
+      const toppers = [];
+      const tests = tData.mcqTests || {};
+      const attempts = tData.mcqAttempts || {};
+      Object.values(tests).forEach((t) => {
+        if (t && t.resultPublished === true && attempts[t.id]) {
+          const list = Object.values(attempts[t.id]).sort((a, b) => Number(b.score || 0) - Number(a.score || 0)).slice(0, 3);
+          list.forEach((a, idx) => toppers.push({
+            rank: idx + 1, name: a.studentName || "Student", exam: t.title || "CBT Exam",
+            score: `${a.score}/${a.maxMarks}`, pct: Number(a.pct || 0)
+          }));
+        }
+      });
+      document.getElementById("toppersList").innerHTML = toppers.length ? toppers.slice(0, 6).map((tp) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:10px;">
+          <div>
+            <div style="font-weight:700;font-size:14px;">#${tp.rank} ${esc(tp.name)}</div>
+            <div class="card-meta">${esc(tp.exam)}</div>
+          </div>
+          <div style="text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;">
+            <div style="font-weight:700;color:var(--success);">${tp.pct}%</div>
+            <div class="card-meta">${esc(tp.score)}</div>
+          </div>
+        </div>
+      `).join("") : `<div class="card-meta">Published exam toppers will appear here automatically.</div>`;
+
+      const notices = Object.values(tData.notifications || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 5);
+      document.getElementById("noticesList").innerHTML = notices.length ? notices.map((n) => `
+        <div style="padding:10px 0;border-bottom:1px solid var(--border);">
+          <div style="font-weight:700;font-size:14px;">${esc(n.title)}</div>
+          <div class="card-meta">${esc(n.date || "")} · ${esc(n.batch || "All Batches")}</div>
+          <div style="font-size:13px;color:var(--muted);margin-top:3px;">${esc(n.msg || "")}</div>
+        </div>
+      `).join("") : `<div class="card-meta">No public notices published yet.</div>`;
+
+      document.getElementById("admCourse").innerHTML = courses.length
+        ? courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")
+        : `<option value="General Course">General Course</option>`;
+      document.getElementById("admBatch").innerHTML = `<option value="Any Batch">Any Available Batch</option>` +
+        batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)} (${esc(b.timing || "")})</option>`).join("");
+
+      document.getElementById("footerInstituteText").textContent = `© ${new Date().getFullYear()} ${meta.name}. All rights reserved.`;
+      if (YouNexDB.isWhiteLabelTenant(meta)) {
+        document.getElementById("footerPoweredBy").style.display = "none";
+      }
+    }
+
+    async function submitOnlineAdmission(ev) {
+      ev.preventDefault();
+      const btn = document.getElementById("admSubmitBtn");
+      const msg = document.getElementById("admStatusMsg");
+      const name = document.getElementById("admName").value.trim();
+      const mobile = document.getElementById("admMobile").value.trim();
+      const course = document.getElementById("admCourse").value;
+      const batch = document.getElementById("admBatch").value;
+      const city = document.getElementById("admCity").value.trim();
+      const father = document.getElementById("admFather").value.trim();
+      const note = document.getElementById("admNote").value.trim();
+      if (!name || !mobile || !activeTenantId) return;
+
+      btn.disabled = true;
+      btn.textContent = "Submitting...";
+      const enqId = "ENQ-" + Math.floor(10000 + Math.random() * 89999);
+      const payload = {
+        id: enqId,
+        name,
+        mobile,
+        father,
+        city,
+        course,
+        preferredBatch: batch,
+        source: "Institute Website",
+        status: "New",
+        note: [batch ? `Batch: ${batch}` : "", city ? `City: ${city}` : "", note].filter(Boolean).join(" | "),
+        date: new Date().toISOString().split("T")[0],
+        ts: Date.now()
+      };
+
+      try {
+        if (isDemoMode && demoDb) {
+          await demoDb.ref(`edusaas_tenants/${activeTenantId}/enquiries/${enqId}`).set(payload);
+        } else {
+          await YouNexDB.tenantRef(activeTenantId, `enquiries/${enqId}`).set(payload);
+        }
+        document.getElementById("onlineAdmForm").reset();
+        msg.style.color = "var(--success)";
+        msg.textContent = `Application submitted! Reference #${enqId}. Institute team will contact you shortly.`;
+      } catch (err) {
+        msg.style.color = "#b91c1c";
+        msg.textContent = "Submission failed. Please try again or contact institute office.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Submit Admission Enquiry";
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", loadInstituteSite);
+  </script>
+</body>
+</html>

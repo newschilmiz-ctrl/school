@@ -37,6 +37,15 @@
       "continue": true
     },
     {
+      "src": "^/sw\\.js$",
+      "headers": {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Service-Worker-Allowed": "/",
+        "Cache-Control": "no-cache, no-store, must-revalidate"
+      },
+      "continue": true
+    },
+    {
       "src": "^/super-admin(/.*)?$",
       "headers": {
         "X-Robots-Tag": "noindex, nofollow, noarchive"
@@ -109,6 +118,18 @@
     {
       "src": "^/admission/?$",
       "dest": "/admission.html"
+    },
+    {
+      "src": "^/i/[^/]+/?$",
+      "dest": "/institute.html"
+    },
+    {
+      "src": "^/institute/?$",
+      "dest": "/institute.html"
+    },
+    {
+      "src": "^/results/?$",
+      "dest": "/results.html"
     },
     {
       "src": "^/(privacy|terms|refund)/?$",

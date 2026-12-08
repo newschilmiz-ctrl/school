@@ -22,7 +22,7 @@ window.OpsBoardMod = {
       date: TeacherApp.today(), startedAt: TeacherApp.nowStamp(), status: "Live Now"
     }).then(() => {
       TeacherApp.toast("Live Class room created!");
-      window.open(meetUrl, "_blank");
+      TeacherApp.openExternalUrl(meetUrl);
     });
   },
 

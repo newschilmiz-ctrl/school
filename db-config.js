@@ -276,6 +276,109 @@
     return out;
   }
 
+  /* =========================================================================
+     CUSTOM DOMAIN MAPPING & WHITE-LABEL BRANDING RESOLVER
+     Maps any coaching custom domain (e.g. portal.sharmacoaching.in) or
+     ?domain= preview param to its Tenant ID & institute branding automatically.
+     ========================================================================= */
+  const CORE_PLATFORM_HOSTS = [
+    "localhost", "127.0.0.1", "0.0.0.0",
+    "sarkarisetu.site", "www.sarkarisetu.site",
+    "admin.sarkarisetu.site", "sscgd.sarkarisetu.site"
+  ];
+
+  function sanitizeDomainKey(host) {
+    return String(host || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .replace(/:\d+$/, "")
+      .replace(/[^a-z0-9.-]/g, "")
+      .replace(/\./g, "_");
+  }
+
+  function isPlatformCoreHost(host) {
+    const h = String(host || "").trim().toLowerCase().replace(/:\d+$/, "");
+    if (!h) return true;
+    if (CORE_PLATFORM_HOSTS.includes(h)) return true;
+    if (h.endsWith(".run.app") || h.endsWith(".vercel.app") || h.endsWith(".web.app") || h.endsWith(".firebaseapp.com")) {
+      return true;
+    }
+    return false;
+  }
+
+  function isWhiteLabelTenant(tenantMeta) {
+    return Boolean(tenantMeta && tenantMeta.customDomain && tenantMeta.customDomainStatus === "Active");
+  }
+
+  let _domainPromise = null;
+  function resolveCustomDomain(forceHost) {
+    if (_domainPromise && !forceHost) return _domainPromise;
+    const run = async () => {
+      try {
+        const params = new URLSearchParams(global.location.search || "");
+        const previewHost = (forceHost || params.get("domain") || "").trim().toLowerCase();
+        const actualHost = (global.location.hostname || "").trim().toLowerCase();
+        const targetHost = previewHost || (!isPlatformCoreHost(actualHost) ? actualHost : "");
+        if (!targetHost) {
+          global.YouNexDomain = { matched: false, domain: "", tenantId: "", tenantMeta: null };
+          return global.YouNexDomain;
+        }
+        const key = sanitizeDomainKey(targetHost);
+        const mapping = await fetchJson(`${SAAS_ROOT}/customDomains/${key}`);
+        if (!mapping || !mapping.tenantId || mapping.status === "Disabled") {
+          global.YouNexDomain = { matched: false, domain: targetHost, tenantId: "", tenantMeta: null };
+          return global.YouNexDomain;
+        }
+        const tenantMeta = await fetchJson(`${SAAS_ROOT}/coachings/${mapping.tenantId}`);
+        global.YouNexDomain = {
+          matched: true,
+          domain: mapping.domain || targetHost,
+          tenantId: mapping.tenantId,
+          defaultPortal: mapping.defaultPortal || "institute",
+          status: mapping.status || "Active",
+          tenantMeta: tenantMeta || { id: mapping.tenantId, name: mapping.coachingName || mapping.tenantId }
+        };
+        return global.YouNexDomain;
+      } catch (_) {
+        global.YouNexDomain = { matched: false, domain: "", tenantId: "", tenantMeta: null };
+        return global.YouNexDomain;
+      }
+    };
+    const p = run();
+    if (!forceHost) _domainPromise = p;
+    return p;
+  }
+
+  async function applyWhiteLabelBranding(opts = {}) {
+    const resolved = await resolveCustomDomain();
+    if (!resolved || !resolved.matched || !resolved.tenantId) return resolved;
+
+    const meta = resolved.tenantMeta || {};
+    const tidEl = opts.tenantInputId ? document.getElementById(opts.tenantInputId) : null;
+    if (tidEl) {
+      tidEl.value = resolved.tenantId;
+      tidEl.readOnly = true;
+      tidEl.style.background = "#f1f5f9";
+      tidEl.title = `Mapped automatically to ${resolved.domain}`;
+    }
+
+    if (meta.name) {
+      document.title = `${meta.name} — ${opts.portalSuffix || "Portal"}`;
+      document.querySelectorAll(".yn-brand-title, [data-wl-brand-name]").forEach((el) => {
+        el.textContent = meta.name;
+      });
+    }
+    if (meta.logoUrl) {
+      document.querySelectorAll(".yn-brand-logo img, [data-wl-brand-logo]").forEach((img) => {
+        img.src = meta.logoUrl;
+        img.alt = meta.name || "Institute Logo";
+      });
+    }
+    return resolved;
+  }
+
   global.YouNexDB = {
     firebaseConfig: FIREBASE_CONFIG,
     DB_URL,
@@ -296,6 +399,10 @@
     verifyPin,
     safeOpenExternal,
     sanitizeQuestionsForAttempt,
-    seededShuffle
+    seededShuffle,
+    sanitizeDomainKey,
+    resolveCustomDomain,
+    applyWhiteLabelBranding,
+    isWhiteLabelTenant
   };
 })(window);

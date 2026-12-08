@@ -1071,6 +1071,7 @@
         <div class="nav-item" data-tab="announcements"><span class="material-icons-round">campaign</span>Announcements</div>
         <div class="nav-item" data-tab="storage"><span class="material-icons-round">cloud_queue</span>Storage & Usage</div>
         <div class="nav-item" data-tab="audit"><span class="material-icons-round">security</span>Security & Audit Logs</div>
+        <div class="nav-item" data-tab="domains"><span class="material-icons-round">language</span>Custom Domains</div>
         <div class="nav-item" data-tab="logoanim"><span class="material-icons-round">movie_filter</span>Logo Animation</div>
         <div class="nav-item" data-tab="settings"><span class="material-icons-round">settings</span>Settings & Roles</div>
       </nav>
@@ -1633,6 +1634,75 @@
           </div>
         </section>
 
+        <!-- 11B. CUSTOM DOMAIN MAPPING MANAGER -->
+        <section class="section" id="sec-domains">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">language</span>Custom Domain Mapping &amp; White-Label Control</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Kisi bhi coaching ka apna domain (e.g., <b>portal.sharmacoaching.in</b>) unke Tenant ID se map karein. Active domain par Tenant ID auto-detect hota hai aur "Powered by You Nex" footer hide ho jata hai.</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="copyDnsGuide()">
+                <span class="material-icons-round">content_copy</span> Copy DNS Instructions
+              </button>
+            </div>
+
+            <div class="form-grid" style="margin-bottom:14px;">
+              <div class="form-group">
+                <label>Select Coaching Institute *</label>
+                <select class="input" id="cdTenantId"></select>
+              </div>
+              <div class="form-group">
+                <label>Custom Domain / Subdomain *</label>
+                <input class="input" id="cdDomain" placeholder="e.g. portal.sharmacoaching.in" />
+              </div>
+              <div class="form-group">
+                <label>Default Landing Target</label>
+                <select class="input" id="cdTarget">
+                  <option value="institute">Institute Website + Admission Form</option>
+                  <option value="student">Student App (CBT &amp; Notes)</option>
+                  <option value="portal">Coaching Admin ERP</option>
+                  <option value="results">Public Result &amp; Admit Card Portal</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Verification Status</label>
+                <select class="input" id="cdStatus">
+                  <option value="Active">Active (White-Label Enabled)</option>
+                  <option value="Pending DNS">Pending DNS Propagation</option>
+                  <option value="Disabled">Disabled</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
+              <div style="font-size:12.5px;color:#334155;line-height:1.6;">
+                <b>Client DNS CNAME Record:</b> Type: <code>CNAME</code> · Host/Name: <code>portal</code> (ya subdomain) · Target/Value: <code>cname.vercel-dns.com</code> · TTL: Auto
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="saveCustomDomain()">
+                <span class="material-icons-round">add_link</span> Save Domain Mapping
+              </button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Custom Domain</th>
+                    <th>Mapped Institute</th>
+                    <th>Default Target</th>
+                    <th>Status</th>
+                    <th>White-Label Live Preview</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="customDomainsBody">
+                  <tr><td colspan="6" style="text-align:center;color:var(--muted);">No custom domains mapped yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- 12. YOU NEX LOGO ANIMATION STUDIO -->
         <section class="section" id="sec-logoanim">
           <div class="card">
@@ -2140,6 +2210,7 @@
       users: {},
       tickets: {},
       announcements: {},
+      customDomains: {},
       logs: {},
       settings: {
         brandName: "You Nex",
@@ -2416,6 +2487,7 @@
         state.users = val.users || {};
         state.tickets = val.tickets || {};
         state.announcements = val.announcements || {};
+        state.customDomains = val.customDomains || {};
         state.logs = val.logs || {};
         state.adminRoles = val.adminRoles || {};
         state.settings = { ...state.settings, ...(val.settings || {}) };
@@ -2538,7 +2610,108 @@
       renderAnnouncements();
       renderStorage();
       renderLogs();
+      renderCustomDomains();
       renderSettings();
+    }
+
+    function renderCustomDomains() {
+      const sel = document.getElementById("cdTenantId");
+      const tbody = document.getElementById("customDomainsBody");
+      if (!sel || !tbody) return;
+      const coachings = Object.values(state.coachings || {});
+      const prevVal = sel.value;
+      sel.innerHTML = coachings.map(c =>
+        `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`
+      ).join("") || `<option value="">No coachings found</option>`;
+      if (prevVal && coachings.some(c => c.id === prevVal)) sel.value = prevVal;
+
+      const list = Object.entries(state.customDomains || {}).map(([key, d]) => ({ _key: key, ...d }))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+      tbody.innerHTML = list.length ? list.map(d => {
+        const c = state.coachings[d.tenantId] || {};
+        const stCls = d.status === "Active" ? "b-active" : d.status === "Disabled" ? "b-expired" : "b-trial";
+        const domQ = encodeURIComponent(d.domain || "");
+        return `<tr>
+          <td><b style="font-family:monospace;">${esc(d.domain)}</b><div style="font-size:11px;color:var(--muted);">Updated ${esc(d.updatedDate || "")}</div></td>
+          <td><b>${esc(c.name || d.coachingName || d.tenantId)}</b><div style="font-size:11px;color:var(--muted);">${esc(d.tenantId)}</div></td>
+          <td>${esc(d.defaultPortal || "institute")}</td>
+          <td><span class="badge ${stCls}">${esc(d.status || "Active")}</span></td>
+          <td style="white-space:nowrap;">
+            <a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="/institute?domain=${domQ}">Site</a>
+            <a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="/portal?domain=${domQ}">Admin</a>
+            <a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="/student-app/?domain=${domQ}">Student</a>
+            <a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="/results?domain=${domQ}">Results</a>
+          </td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleCustomDomainStatus('${esc(d._key)}')">${d.status === "Active" ? "Pause" : "Activate"}</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteCustomDomain('${esc(d._key)}','${esc(d.tenantId)}')">Delete</button>
+          </td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Abhi koi custom domain map nahi kiya gaya hai.</td></tr>`;
+    }
+
+    async function saveCustomDomain() {
+      const tenantId = (document.getElementById("cdTenantId")?.value || "").trim().toUpperCase();
+      const rawDomain = (document.getElementById("cdDomain")?.value || "").trim().toLowerCase()
+        .replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "");
+      const defaultPortal = document.getElementById("cdTarget")?.value || "institute";
+      const status = document.getElementById("cdStatus")?.value || "Active";
+      if (!tenantId || !rawDomain || !rawDomain.includes(".")) {
+        return toast("Valid Coaching Institute aur domain name (e.g. portal.academy.in) dalein");
+      }
+      const key = window.YouNexDB ? YouNexDB.sanitizeDomainKey(rawDomain) : rawDomain.replace(/\./g, "_");
+      const c = state.coachings[tenantId] || {};
+      const payload = {
+        domain: rawDomain,
+        tenantId,
+        coachingName: c.name || tenantId,
+        defaultPortal,
+        status,
+        updatedDate: todayISO(),
+        updatedAt: Date.now()
+      };
+      try {
+        await db.ref(`${DB_ROOT}/customDomains/${key}`).set(payload);
+        await db.ref(`${DB_ROOT}/coachings/${tenantId}`).update({
+          customDomain: rawDomain,
+          customDomainStatus: status
+        });
+        logAudit("CUSTOM_DOMAIN_MAPPED", `${rawDomain} → ${tenantId} (${status})`);
+        document.getElementById("cdDomain").value = "";
+        toast(`Domain ${rawDomain} mapped to ${tenantId}!`);
+      } catch (e) {
+        toast("Domain save failed: " + (e.message || e));
+      }
+    }
+
+    async function toggleCustomDomainStatus(key) {
+      const d = (state.customDomains || {})[key];
+      if (!d) return;
+      const next = d.status === "Active" ? "Disabled" : "Active";
+      await db.ref(`${DB_ROOT}/customDomains/${key}/status`).set(next);
+      if (d.tenantId) {
+        await db.ref(`${DB_ROOT}/coachings/${d.tenantId}/customDomainStatus`).set(next);
+      }
+      logAudit("CUSTOM_DOMAIN_STATUS", `${d.domain} → ${next}`);
+      toast(`${d.domain} marked ${next}`);
+    }
+
+    async function deleteCustomDomain(key, tenantId) {
+      const d = (state.customDomains || {})[key];
+      await db.ref(`${DB_ROOT}/customDomains/${key}`).remove();
+      if (tenantId && state.coachings[tenantId]) {
+        await db.ref(`${DB_ROOT}/coachings/${tenantId}`).update({ customDomain: "", customDomainStatus: "" });
+      }
+      logAudit("CUSTOM_DOMAIN_DELETED", d ? d.domain : key);
+      toast("Custom domain mapping removed");
+    }
+
+    function copyDnsGuide() {
+      const txt = "You Nex Custom Domain DNS Setup:\n1. Open your Domain DNS Panel (GoDaddy / Hostinger / Cloudflare)\n2. Add a CNAME Record:\n   - Type: CNAME\n   - Name/Host: portal (or your subdomain)\n   - Target/Points to: cname.vercel-dns.com\n   - TTL: Auto\n3. Save and inform Super Admin for instant SSL & White-Label activation.";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => toast("DNS CNAME setup guide copied!"));
+      }
     }
 
     function applyBranding() {

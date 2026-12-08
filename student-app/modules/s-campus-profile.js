@@ -65,7 +65,7 @@ window.StuCampusMod = {
     const due = StudentApp.getMyDueFee();
     const msg = encodeURIComponent(`*${StudentApp.tenantMeta.name} — Student Progress Report*\nName: ${s.name} (${s.admNo})\nClass/Batch: ${s.course} (${s.batch})\nAttendance: ${att.pct}% (${att.present}/${att.total} days)\nFee Paid: ₹${s.paidFee || 0} | Due: ₹${due}`);
     const phone = (s.parentMobile || "").replace(/\D/g, "");
-    window.open(`https://wa.me/${phone ? '91' + phone : ''}?text=${msg}`, "_blank");
+    StudentApp.openExternalUrl(`https://wa.me/${phone ? '91' + phone : ''}?text=${msg}`);
   }
 };
 
@@ -173,8 +173,8 @@ StudentApp.registerModule({
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <button class="btn btn-success btn-sm" onclick="StuCampusMod.shareParentReportWhatsApp()">Share Report to Parent (WhatsApp)</button>
-            <button class="btn btn-outline btn-sm" onclick="app.toggleLanguage()">Language: ${app.lang === 'hi' ? 'हिन्दी' : 'English'}</button>
-            <button class="btn btn-outline btn-sm" onclick="app.toggleDarkTheme()">Dark / Light Theme</button>
+            <button class="btn btn-outline btn-sm" onclick="StudentApp.toggleLanguage()">Language: ${app.lang === 'hi' ? 'हिन्दी' : 'English'}</button>
+            <button class="btn btn-outline btn-sm" onclick="StudentApp.toggleDarkTheme()">Dark / Light Theme</button>
           </div>
         </div>
       </div>

@@ -162,7 +162,7 @@ window.AttFeeMod = {
     const abs = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && rec[s.id] === "Absent");
     if (!abs.length) return EduSaaS.toast("Koi bhi student Absent nahi hai!");
     const names = abs.map(s => `${s.name} (Roll ${s.admNo})`).join(", ");
-    window.open(`https://wa.me/?text=${encodeURIComponent(`*${EduSaaS.tenantMeta.name} — Absent Alert (${EduSaaS.formatDMY(this.attDate)})*\nBatch: ${batch}\nAbsent Students: ${names}`)}`, "_blank");
+    EduSaaS.openExternalUrl(`https://wa.me/?text=${encodeURIComponent(`*${EduSaaS.tenantMeta.name} — Absent Alert (${EduSaaS.formatDMY(this.attDate)})*\nBatch: ${batch}\nAbsent Students: ${names}`)}`);
   },
 
   /* ---------------- FEES & A4 LOGO RECEIPTS ---------------- */
@@ -257,7 +257,7 @@ window.AttFeeMod = {
     const phone = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
     const duePart = s.nextFeeDueDate ? ` (Due Date: ${EduSaaS.formatDMY(s.nextFeeDueDate)})` : "";
     const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (Roll ${s.admNo}) ki ₹${due} course fee due hai${duePart}. Kripya samay par jama karein.`);
-    window.open(`https://wa.me/91${phone}?text=${msg}`, "_blank");
+    EduSaaS.openExternalUrl(`https://wa.me/91${phone}?text=${msg}`);
   },
 
   exportFeeCSV() {
@@ -328,19 +328,19 @@ EduSaaS.registerModule({
       <div class="card-header">
         <div class="card-title">Attendance & Teacher Leave Manager</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn ${AttFeeMod.attSubTab === 'daily' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='daily';app.renderAll()">1. Daily Student</button>
-          <button class="btn ${AttFeeMod.attSubTab === 'monthly' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='monthly';app.renderAll()">2. Monthly Report</button>
-          <button class="btn ${AttFeeMod.attSubTab === 'teacher' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='teacher';app.renderAll()">3. Teacher Attendance</button>
-          <button class="btn ${AttFeeMod.attSubTab === 'leaves' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='leaves';app.renderAll()">4. Leave Requests ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'daily' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='daily';EduSaaS.renderAll()">1. Daily Student</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'monthly' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='monthly';EduSaaS.renderAll()">2. Monthly Report</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'teacher' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='teacher';EduSaaS.renderAll()">3. Teacher Attendance</button>
+          <button class="btn ${AttFeeMod.attSubTab === 'leaves' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='leaves';EduSaaS.renderAll()">4. Leave Requests ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
         </div>
       </div>
 
       ${AttFeeMod.attSubTab === "daily" ? `
         <div class="toolbar">
-          <select onchange="AttFeeMod.attBatch=this.value;app.renderAll()">
+          <select onchange="AttFeeMod.attBatch=this.value;EduSaaS.renderAll()">
             ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
           </select>
-          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;app.renderAll()" />
+          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
           <button class="btn ${qrUnlocked ? 'btn-primary' : 'btn-warning'} btn-sm" onclick="AttFeeMod.startQrGateScanner()">
             <span class="material-icons-round">qr_code_scanner</span> ${qrUnlocked ? 'Scan QR ID' : 'QR Scan (Growth)'}
           </button>
@@ -367,10 +367,10 @@ EduSaaS.registerModule({
         </table></div>
       ` : AttFeeMod.attSubTab === "monthly" ? `
         <div class="toolbar">
-          <select onchange="AttFeeMod.attBatch=this.value;app.renderAll()">
+          <select onchange="AttFeeMod.attBatch=this.value;EduSaaS.renderAll()">
             ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
           </select>
-          <input type="month" class="input" value="${AttFeeMod.attMonth}" onchange="AttFeeMod.attMonth=this.value;app.renderAll()" />
+          <input type="month" class="input" value="${AttFeeMod.attMonth}" onchange="AttFeeMod.attMonth=this.value;EduSaaS.renderAll()" />
           <button class="btn btn-primary btn-sm" onclick="AttFeeMod.exportMonthlyAttCSV()">Export Monthly CSV</button>
         </div>
         <div class="table-wrap"><table>
@@ -386,7 +386,7 @@ EduSaaS.registerModule({
         </table></div>
       ` : AttFeeMod.attSubTab === "teacher" ? `
         <div class="toolbar">
-          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;app.renderAll()" />
+          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Status (${app.formatDMY(AttFeeMod.attDate)})</th><th>Mark</th></tr></thead>
@@ -461,18 +461,18 @@ EduSaaS.registerModule({
         <div class="card-header">
           <div class="card-title">Student Fee Ledger, Installment Due Dates & WhatsApp Recovery</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            ${overdueCount > 0 ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.feeFilter='OVERDUE';app.renderAll()">Overdue Today: ${overdueCount}</button>` : ''}
+            ${overdueCount > 0 ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.feeFilter='OVERDUE';EduSaaS.renderAll()">Overdue Today: ${overdueCount}</button>` : ''}
             <button class="btn btn-outline btn-sm" onclick="AttFeeMod.exportFeeCSV()">Export Fee CSV</button>
             <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal()">+ Collect Fee</button>
           </div>
         </div>
         <div class="toolbar">
-          <input class="input" placeholder="Search roll, name, mobile..." value="${app.esc(AttFeeMod.feeSearch)}" oninput="AttFeeMod.feeSearch=this.value.toLowerCase();app.renderAll()" style="flex:1;min-width:170px;" />
-          <select onchange="AttFeeMod.feeBatch=this.value;app.renderAll()">
+          <input class="input" placeholder="Search roll, name, mobile..." value="${app.esc(AttFeeMod.feeSearch)}" oninput="AttFeeMod.feeSearch=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:170px;" />
+          <select onchange="AttFeeMod.feeBatch=this.value;EduSaaS.renderAll()">
             <option value="ALL">All Batches</option>
             ${batches.map(b => `<option value="${app.esc(b.name)}" ${AttFeeMod.feeBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
           </select>
-          <select onchange="AttFeeMod.feeFilter=this.value;app.renderAll()">
+          <select onchange="AttFeeMod.feeFilter=this.value;EduSaaS.renderAll()">
             <option value="ALL" ${AttFeeMod.feeFilter === 'ALL' ? 'selected' : ''}>All Status</option>
             <option value="OVERDUE" ${AttFeeMod.feeFilter === 'OVERDUE' ? 'selected' : ''}>Overdue Installments (${overdueCount})</option>
             <option value="DUE" ${AttFeeMod.feeFilter === 'DUE' ? 'selected' : ''}>All Due Pending</option>

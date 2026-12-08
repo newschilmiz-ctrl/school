@@ -77,7 +77,7 @@ StudentApp.registerModule({
             <div style="font-size:19px;font-weight:800;margin:2px 0;">${app.t("स्वागत है,", "Welcome,")} ${app.esc(me.name)}</div>
             <div style="font-size:12px;opacity:0.9;">Roll No: <b>${app.esc(me.admNo)}</b> • ${app.esc(me.course)}</div>
           </div>
-          <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="app.switchTab('profile')">
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="StudentApp.switchTab('profile')">
             <span class="material-icons-round">qr_code_2</span> ID Card
           </button>
         </div>
@@ -85,14 +85,14 @@ StudentApp.registerModule({
 
       <!-- 8 Quick Actions (PRD Section 2) -->
       <div class="qa-grid">
-        <button class="qa-btn" onclick="StuStudyMod.studyTab='notes';app.switchTab('study')"><span class="material-icons-round">description</span>${app.t("स्टडी नोट्स", "Study Notes")}</button>
-        <button class="qa-btn" onclick="StuStudyMod.studyTab='videos';app.switchTab('study')"><span class="material-icons-round">play_circle</span>${app.t("वीडियो क्लास", "Video Lectures")}</button>
-        <button class="qa-btn" onclick="app.switchTab('exams')"><span class="material-icons-round">quiz</span>${app.t("ऑनलाइन टेस्ट", "Online Test")}</button>
-        <button class="qa-btn" onclick="app.switchTab('homework')"><span class="material-icons-round">assignment</span>${app.t("होमवर्क", "Homework")}</button>
-        <button class="qa-btn" onclick="app.switchTab('doubts')"><span class="material-icons-round">help_center</span>${app.t("डाउट पूछें", "Ask Doubt")}</button>
-        <button class="qa-btn" onclick="app.switchTab('results')"><span class="material-icons-round">emoji_events</span>${app.t("मेरा रिजल्ट", "My Results")}</button>
-        <button class="qa-btn" onclick="StuStudyMod.studyTab='syllabus';app.switchTab('study')"><span class="material-icons-round">checklist</span>${app.t("सिलेबस प्लानर", "Syllabus")}</button>
-        <button class="qa-btn" onclick="app.switchTab('timetable')"><span class="material-icons-round">schedule</span>${app.t("टाइमटेबल", "Timetable")}</button>
+        <button class="qa-btn" onclick="StuStudyMod.studyTab='notes';StudentApp.switchTab('study')"><span class="material-icons-round">description</span>${app.t("स्टडी नोट्स", "Study Notes")}</button>
+        <button class="qa-btn" onclick="StuStudyMod.studyTab='videos';StudentApp.switchTab('study')"><span class="material-icons-round">play_circle</span>${app.t("वीडियो क्लास", "Video Lectures")}</button>
+        <button class="qa-btn" onclick="StudentApp.switchTab('exams')"><span class="material-icons-round">quiz</span>${app.t("ऑनलाइन टेस्ट", "Online Test")}</button>
+        <button class="qa-btn" onclick="StudentApp.switchTab('homework')"><span class="material-icons-round">assignment</span>${app.t("होमवर्क", "Homework")}</button>
+        <button class="qa-btn" onclick="StudentApp.switchTab('doubts')"><span class="material-icons-round">help_center</span>${app.t("डाउट पूछें", "Ask Doubt")}</button>
+        <button class="qa-btn" onclick="StudentApp.switchTab('results')"><span class="material-icons-round">emoji_events</span>${app.t("मेरा रिजल्ट", "My Results")}</button>
+        <button class="qa-btn" onclick="StuStudyMod.studyTab='syllabus';StudentApp.switchTab('study')"><span class="material-icons-round">checklist</span>${app.t("सिलेबस प्लानर", "Syllabus")}</button>
+        <button class="qa-btn" onclick="StudentApp.switchTab('timetable')"><span class="material-icons-round">schedule</span>${app.t("टाइमटेबल", "Timetable")}</button>
       </div>
 
       <div class="kpi-grid">
@@ -133,7 +133,7 @@ StudentApp.registerModule({
         <span class="material-icons-round" style="font-size:40px;color:var(--danger);">lock</span>
         <h3 style="margin:8px 0;">Study Notes & Videos Locked</h3>
         <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">आपकी ₹${app.getMyDueFee()} कोर्स फीस बकाया है। ऑफिस में फीस जमा करते ही सभी नोट्स और वीडियो अनलॉक हो जाएंगे।</p>
-        <button class="btn btn-primary" onclick="app.switchTab('fees')">View Fee Ledger</button>
+        <button class="btn btn-primary" onclick="StudentApp.switchTab('fees')">View Fee Ledger</button>
       </div>`;
       return;
     }
@@ -166,10 +166,10 @@ StudentApp.registerModule({
 
     el.innerHTML = `
       <div class="seg-bar">
-        <button class="seg-pill ${StuStudyMod.studyTab === 'notes' ? 'active' : ''}" onclick="StuStudyMod.studyTab='notes';app.renderAll()">PDF & Notes (${noteMats.length})</button>
-        <button class="seg-pill ${StuStudyMod.studyTab === 'videos' ? 'active' : ''}" onclick="StuStudyMod.studyTab='videos';app.renderAll()">Video Lectures (${videoMats.length})</button>
-        <button class="seg-pill ${StuStudyMod.studyTab === 'syllabus' ? 'active' : ''}" onclick="StuStudyMod.studyTab='syllabus';app.renderAll()">Syllabus & Study Planner</button>
-        <button class="seg-pill ${StuStudyMod.studyTab === 'library' ? 'active' : ''}" onclick="StuStudyMod.studyTab='library';app.renderAll()">Saved Library (${savedMats.length})</button>
+        <button class="seg-pill ${StuStudyMod.studyTab === 'notes' ? 'active' : ''}" onclick="StuStudyMod.studyTab='notes';StudentApp.renderAll()">PDF & Notes (${noteMats.length})</button>
+        <button class="seg-pill ${StuStudyMod.studyTab === 'videos' ? 'active' : ''}" onclick="StuStudyMod.studyTab='videos';StudentApp.renderAll()">Video Lectures (${videoMats.length})</button>
+        <button class="seg-pill ${StuStudyMod.studyTab === 'syllabus' ? 'active' : ''}" onclick="StuStudyMod.studyTab='syllabus';StudentApp.renderAll()">Syllabus & Study Planner</button>
+        <button class="seg-pill ${StuStudyMod.studyTab === 'library' ? 'active' : ''}" onclick="StuStudyMod.studyTab='library';StudentApp.renderAll()">Saved Library (${savedMats.length})</button>
       </div>
 
       ${StuStudyMod.studyTab === "syllabus" ? `
@@ -213,12 +213,12 @@ StudentApp.registerModule({
       ` : `
         <div class="card">
           <div class="toolbar">
-            <select onchange="StuStudyMod.subFilter=this.value;app.renderAll()">
+            <select onchange="StuStudyMod.subFilter=this.value;StudentApp.renderAll()">
               <option value="ALL">All Subjects</option>
               ${subjects.map(s => `<option value="${app.esc(s)}" ${StuStudyMod.subFilter === s ? 'selected' : ''}>${app.esc(s)}</option>`).join("")}
             </select>
             <input class="input" placeholder="Search chapter or note title..." value="${app.esc(StuStudyMod.searchTxt)}"
-              oninput="StuStudyMod.searchTxt=this.value.toLowerCase();app.renderAll()" style="flex:1;" />
+              oninput="StuStudyMod.searchTxt=this.value.toLowerCase();StudentApp.renderAll()" style="flex:1;" />
           </div>
 
           <div class="table-wrap"><table>

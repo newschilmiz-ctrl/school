@@ -831,9 +831,9 @@ EduSaaS.registerModule({
         </div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
-          <button class="btn ${OmrExamMod.subTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='exams';app.renderAll()">1. OMR Exams & Full-Fit A4 Print</button>
-          <button class="btn ${OmrExamMod.subTab === 'key' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='key';app.renderAll()">2. Answer Key (SET A–D)</button>
-          <button class="btn ${OmrExamMod.subTab === 'evaluate' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='evaluate';app.renderAll()">3. OMR Checking & Result</button>
+          <button class="btn ${OmrExamMod.subTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='exams';EduSaaS.renderAll()">1. OMR Exams & Full-Fit A4 Print</button>
+          <button class="btn ${OmrExamMod.subTab === 'key' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='key';EduSaaS.renderAll()">2. Answer Key (SET A–D)</button>
+          <button class="btn ${OmrExamMod.subTab === 'evaluate' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="OmrExamMod.subTab='evaluate';EduSaaS.renderAll()">3. OMR Checking & Result</button>
         </div>
 
         ${OmrExamMod.subTab === "exams" ? `
@@ -855,10 +855,10 @@ EduSaaS.registerModule({
           </table></div>
         ` : !curExam ? `<div style="color:var(--muted);font-size:13px;">Pehle ek OMR Exam create karein.</div>` : OmrExamMod.subTab === "key" ? `
           <div class="toolbar">
-            <select onchange="OmrExamMod.activeExamId=this.value;app.renderAll()">
+            <select onchange="OmrExamMod.activeExamId=this.value;EduSaaS.renderAll()">
               ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)}</option>`).join("")}
             </select>
-            <select onchange="OmrExamMod.activeSet=this.value;app.renderAll()">
+            <select onchange="OmrExamMod.activeSet=this.value;EduSaaS.renderAll()">
               ${["A", "B", "C", "D"].map(s => `<option value="${s}" ${OmrExamMod.activeSet === s ? 'selected' : ''}>Set-${s}</option>`).join("")}
             </select>
             <button class="btn btn-success btn-sm" onclick="OmrExamMod.printOmrSheets('${curExam.id}','answer_key')">
@@ -880,16 +880,16 @@ EduSaaS.registerModule({
         ` : `
           <div class="toolbar">
             <button class="btn btn-warning btn-sm" onclick="OmrExamMod.scanStudentOmrQr()"><span class="material-icons-round">qr_code_scanner</span> Scan OMR QR</button>
-            <select onchange="OmrExamMod.activeExamId=this.value;app.renderAll()">
+            <select onchange="OmrExamMod.activeExamId=this.value;EduSaaS.renderAll()">
               ${exams.map(ex => `<option value="${ex.id}" ${ex.id === curExam.id ? 'selected' : ''}>${app.esc(ex.name)}</option>`).join("")}
             </select>
-            <select onchange="OmrExamMod.evalStuId=this.value;OmrExamMod.evalResponses={};app.renderAll()">
+            <select onchange="OmrExamMod.evalStuId=this.value;OmrExamMod.evalResponses={};EduSaaS.renderAll()">
               <option value="">-- Select Student --</option>
               ${Object.values(app.data.students || {}).filter(s => s.batch === curExam.batch && s.status === "Active").map(s =>
                 `<option value="${s.id}" ${OmrExamMod.evalStuId === s.id ? 'selected' : ''}>${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`
               ).join("")}
             </select>
-            <select onchange="OmrExamMod.evalSet=this.value;app.renderAll()">
+            <select onchange="OmrExamMod.evalSet=this.value;EduSaaS.renderAll()">
               ${["A", "B", "C", "D"].map(s => `<option value="${s}" ${OmrExamMod.evalSet === s ? 'selected' : ''}>Set-${s}</option>`).join("")}
             </select>
             <button class="btn btn-primary btn-sm" onclick="OmrExamMod.calculateAndPublishOmrScore()">Calculate & Publish Result</button>

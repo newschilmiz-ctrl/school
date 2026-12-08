@@ -1438,6 +1438,44 @@ EduSaaS.registerModule({
           Apne institute ke saare Students, Fees, Receipts, Attendance, Exams, Notices aur Staff records ka complete backup ek click me JSON file me download karein.
         </p>
         <button class="btn btn-outline" onclick="BizExamMod.downloadFullBackupJSON()"><span class="material-icons-round" style="font-size:17px;">download</span> Download Full Institute Backup (.json)</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">5. Public Institute Website, Result Portal &amp; Custom Domain</div>
+          <span class="badge ${m.customDomain && m.customDomainStatus === 'Active' ? 'b-green' : 'b-blue'}">${m.customDomain ? app.esc(m.customDomain) + ' (' + app.esc(m.customDomainStatus || 'Active') + ')' : 'Standard URL Active'}</span>
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+          Apne students aur parents ke sath direct portal links share karein. Online Admission form se aane wali enquiries seedha <b>Admission Enquiries</b> me save hoti hain.
+        </p>
+        ${(() => {
+          const origin = location.origin;
+          const tid = encodeURIComponent(m.id || app.session.tenantId || "");
+          const links = [
+            { lbl: "White-Label Institute Website & Online Admission", url: `${origin}/i/${tid}` },
+            { lbl: "Public Result & Admit Card Portal (No Login)", url: `${origin}/results?t=${tid}` },
+            { lbl: "Student App Direct Login Link", url: `${origin}/student-app/?t=${tid}` },
+            { lbl: "Teacher App Direct Login Link", url: `${origin}/teacher-app/?t=${tid}` }
+          ];
+          return links.map(item => `
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-bottom:8px;background:#f8fafc;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12px;font-weight:700;color:var(--text);">${item.lbl}</div>
+                <div style="font-size:11.5px;color:var(--muted);font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${app.esc(item.url)}</div>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="navigator.clipboard&&navigator.clipboard.writeText('${app.esc(item.url)}').then(()=>EduSaaS.toast('Link copied!'))">Copy Link</button>
+                <a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="${app.esc(item.url)}">Open</a>
+              </div>
+            </div>
+          `).join("");
+        })()}
+        <div style="margin-top:12px;padding:12px;border:1px dashed #cbd5e1;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.55;">
+            <b>Custom Domain Mapping (White-Label):</b> Apne coaching domain (e.g. <code>portal.yourcoaching.in</code>) ko CNAME <code>cname.vercel-dns.com</code> par point karke Super Admin se activate karwayein.
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.requestUpgrade('Custom Domain Mapping Setup')">Request Custom Domain</button>
+        </div>
       </div>`;
   }
 });

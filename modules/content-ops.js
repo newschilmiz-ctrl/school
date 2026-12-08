@@ -6,6 +6,10 @@ window.ContentOpsMod = {
   adminSubTab: "staff",
   matBatchFilter: "All",
   logSearch: "",
+  logCategory: "ALL",
+  logDateFrom: "",
+  logDateTo: "",
+  waSentIds: {},
   noticeDraft: {
     ref: "",
     date: "",
@@ -509,15 +513,323 @@ window.ContentOpsMod = {
     });
   },
 
-  /* ---------------- 6. AUDIT LOGS CSV ---------------- */
-  exportLogsCSV() {
-    const logs = Object.values(EduSaaS.data.logs || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    if (!logs.length) return EduSaaS.toast("Export karne ke liye koi log nahi hai.");
+  /* ---------------- 5B. WHATSAPP BATCH BROADCAST QUEUE ---------------- */
+  openWhatsAppBroadcastModal() {
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const inst = EduSaaS.tenantMeta?.name || "Institute";
+    const defaultMsg = `*${inst} — Official Update*\nDear Student/Parent, please check the latest notice & exam schedule in your Student App.\nPortal: ${location.origin}/student-app/?t=${encodeURIComponent(EduSaaS.session.tenantId || "")}`;
+    this.waSentIds = {};
+    EduSaaS.modal("WhatsApp Batch Broadcast Queue", `
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Target Audience</label>
+          <select class="input" id="waBcTarget" onchange="ContentOpsMod.renderWaQueue()">
+            <option value="ALL">All Active Students</option>
+            <option value="DEFAULTERS">Fee Due Students Only</option>
+            ${batches.map(b => `<option value="${EduSaaS.esc(b.name)}">Batch: ${EduSaaS.esc(b.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Quick Message Template</label>
+          <select class="input" id="waBcTpl" onchange="ContentOpsMod.applyWaTemplate(this.value)">
+            <option value="notice">General Notice / Class Update</option>
+            <option value="fee">Fee Due Installment Reminder</option>
+            <option value="cbt">SSC CBT Online Exam Schedule</option>
+            <option value="result">Published Exam Result Alert</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Broadcast Message (Use {name}, {roll}, {due} placeholders)</label>
+          <textarea class="input" id="waBcMsg" rows="3" oninput="ContentOpsMod.renderWaQueue()">${EduSaaS.esc(defaultMsg)}</textarea>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <div id="waBcSummary" style="font-size:12px;font-weight:700;color:var(--primary);">Loading recipients...</div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('waBcMsg').value).then(()=>EduSaaS.toast('Broadcast message copied!'))">Copy Text</button>
+      </div>
+      <div id="waBcQueueBox" style="max-height:280px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;"></div>
+    `, "680px");
+    setTimeout(() => this.renderWaQueue(), 30);
+  },
+
+  applyWaTemplate(type) {
+    const inst = EduSaaS.tenantMeta?.name || "Institute";
+    const tid = encodeURIComponent(EduSaaS.session.tenantId || "");
+    const el = document.getElementById("waBcMsg");
+    if (!el) return;
+    if (type === "fee") {
+      el.value = `Namaste, *${inst}* se reminder: Student *{name}* (Roll {roll}) ki ₹{due} course fee due hai. Kripya samay par jama karein.`;
+    } else if (type === "cbt") {
+      el.value = `*${inst} — SSC CBT Exam Alert*\nDear {name} (Roll {roll}), aapka upcoming SSC CBT Online Test schedule ho gaya hai. Login karein: ${location.origin}/student-app/?t=${tid}`;
+    } else if (type === "result") {
+      el.value = `*${inst} — Result Published*\nDear {name} (Roll {roll}), aapka exam result publish ho gaya hai. Score card & rank yaha dekhein: ${location.origin}/results?t=${tid}`;
+    } else {
+      el.value = `*${inst} — Official Notice*\nDear {name} (Roll {roll}), kripya Student App me naya notice aur class schedule check karein: ${location.origin}/student-app/?t=${tid}`;
+    }
+    this.renderWaQueue();
+  },
+
+  _getWaRecipients() {
+    const target = document.getElementById("waBcTarget")?.value || "ALL";
+    const stus = Object.values(EduSaaS.data.students || {}).filter(s => (s.status || "Active") === "Active");
+    return stus.filter(s => {
+      const phone = String(s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+      if (phone.length < 10) return false;
+      if (target === "DEFAULTERS") {
+        const net = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
+        return Math.max(0, net - Number(s.paidFee || 0)) > 0;
+      }
+      if (target !== "ALL") return s.batch === target;
+      return true;
+    });
+  },
+
+  renderWaQueue() {
+    const box = document.getElementById("waBcQueueBox");
+    const sum = document.getElementById("waBcSummary");
+    if (!box || !sum) return;
+    const list = this._getWaRecipients();
+    const sentCnt = list.filter(s => this.waSentIds[s.id]).length;
+    sum.textContent = `Recipients Ready: ${list.length} · Sent: ${sentCnt}/${list.length}`;
+    if (!list.length) {
+      box.innerHTML = `<div style="padding:18px;text-align:center;font-size:12.5px;color:var(--muted);">No matching students with valid 10-digit mobile numbers.</div>`;
+      return;
+    }
+    box.innerHTML = `<table style="width:100%;font-size:12.5px;">
+      <thead><tr><th>Student</th><th>Batch</th><th>Phone</th><th>Action</th></tr></thead>
+      <tbody>${list.map(s => {
+        const phone = String(s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+        const sent = Boolean(this.waSentIds[s.id]);
+        return `<tr>
+          <td><b>${EduSaaS.esc(s.name)}</b> <span style="color:var(--muted);">(Roll ${EduSaaS.esc(s.admNo)})</span></td>
+          <td>${EduSaaS.esc(s.batch || "—")}</td>
+          <td style="font-family:monospace;">${EduSaaS.esc(phone)}</td>
+          <td><button type="button" class="btn ${sent ? 'btn-success' : 'btn-primary'} btn-sm" onclick="ContentOpsMod.sendWaBroadcastRow('${s.id}')">${sent ? 'Sent ✓' : 'Send WhatsApp'}</button></td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+  },
+
+  sendWaBroadcastRow(stuId) {
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return;
+    const phone = String(s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+    const net = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
+    const due = Math.max(0, net - Number(s.paidFee || 0));
+    const raw = document.getElementById("waBcMsg")?.value || "";
+    const text = raw
+      .replace(/\{name\}/gi, s.name || "Student")
+      .replace(/\{roll\}/gi, s.admNo || "")
+      .replace(/\{due\}/gi, String(due));
+    this.waSentIds[stuId] = true;
+    this.renderWaQueue();
+    EduSaaS.openExternalUrl(`https://wa.me/91${phone}?text=${encodeURIComponent(text)}`);
+    EduSaaS.log("WHATSAPP_BROADCAST", `Sent to ${s.name} (Roll ${s.admNo})`);
+  },
+
+  /* ---------------- 5C. MULTI-BRANCH ANALYTICS & PROFITABILITY ---------------- */
+  computeBranchAnalytics() {
+    const branches = Object.values(EduSaaS.data.branches || {});
+    const branchNames = ["Main Branch", ...branches.map(b => b.name).filter(n => n && n !== "Main Branch")];
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const batchBranchMap = {};
+    batches.forEach(b => { batchBranchMap[b.name] = b.branch || "Main Branch"; });
+
+    const students = Object.values(EduSaaS.data.students || {});
+    const teachers = Object.values(EduSaaS.data.teachers || {});
+    const staff = Object.values(EduSaaS.data.staff || {});
+    const expenses = Object.values(EduSaaS.data.expenses || {});
+    const attendance = EduSaaS.data.attendance || {};
+
+    // Ensure any custom branch name referenced on student/expense also appears
+    students.forEach(s => {
+      const bn = s.branch || batchBranchMap[s.batch] || "Main Branch";
+      if (!branchNames.includes(bn)) branchNames.push(bn);
+    });
+
+    return branchNames.map(bName => {
+      const meta = branches.find(b => b.name === bName);
+      const bStus = students.filter(s => (s.branch || batchBranchMap[s.batch] || "Main Branch") === bName);
+      const activeStus = bStus.filter(s => (s.status || "Active") === "Active");
+      const grossFee = activeStus.reduce((acc, s) => acc + Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0)), 0);
+      const collected = activeStus.reduce((acc, s) => acc + Number(s.paidFee || 0), 0);
+      const due = Math.max(0, grossFee - collected);
+      const colPct = grossFee > 0 ? Math.round((collected / grossFee) * 100) : 0;
+
+      const bExp = expenses
+        .filter(x => (x.branch || "Main Branch") === bName)
+        .reduce((acc, x) => acc + Number(x.amount || 0), 0);
+      const netSurplus = collected - bExp;
+
+      const bTea = teachers.filter(t => (t.branch || "Main Branch") === bName && t.status !== "Inactive").length;
+      const bStaff = staff.filter(st => (st.branch || "Main Branch") === bName && st.status !== "Inactive").length;
+
+      // Branch attendance % across recorded dates
+      let attTotal = 0, attPresent = 0;
+      const bBatches = new Set(batches.filter(b => (b.branch || "Main Branch") === bName).map(b => b.name));
+      Object.values(attendance).forEach(dateObj => {
+        Object.entries(dateObj || {}).forEach(([batName, rec]) => {
+          if (bBatches.has(batName) || (bName === "Main Branch" && !batchBranchMap[batName])) {
+            Object.values(rec || {}).forEach(st => {
+              attTotal++;
+              if (st === "Present" || st === "Late") attPresent++;
+            });
+          }
+        });
+      });
+      const attPct = attTotal > 0 ? Math.round((attPresent / attTotal) * 100) : 0;
+
+      return {
+        name: bName,
+        city: meta ? (meta.city || "-") : (EduSaaS.tenantMeta?.city || "-"),
+        manager: meta ? (meta.manager || "-") : (EduSaaS.tenantMeta?.owner || "Owner"),
+        activeStudents: activeStus.length,
+        totalStudents: bStus.length,
+        teamCount: bTea + bStaff,
+        grossFee,
+        collected,
+        due,
+        colPct,
+        expenses: bExp,
+        netSurplus,
+        attPct
+      };
+    });
+  },
+
+  exportBranchAnalyticsCSV() {
+    const rows = this.computeBranchAnalytics();
     EduSaaS.downloadCSV(
-      `audit-logs-${EduSaaS.today()}.csv`,
-      ["Time", "Actor", "Role", "Action", "Details"],
-      logs.map(l => [l.time || "", l.actor || "", l.role || "", l.action || "", l.details || ""])
+      `multi-branch-analytics-${EduSaaS.today()}.csv`,
+      ["Branch", "Manager", "Active Students", "Staff & Faculty", "Net Fee Expected", "Fee Collected", "Fee Due", "Collection %", "Expenses", "Net Surplus", "Attendance %"],
+      rows.map(r => [r.name, r.manager, r.activeStudents, r.teamCount, r.grossFee, r.collected, r.due, r.colPct + "%", r.expenses, r.netSurplus, r.attPct + "%"])
     );
+  },
+
+  printExecutiveBranchReport() {
+    const rows = this.computeBranchAnalytics();
+    const m = EduSaaS.tenantMeta || {};
+    const totCol = rows.reduce((a, r) => a + r.collected, 0);
+    const totDue = rows.reduce((a, r) => a + r.due, 0);
+    const totExp = rows.reduce((a, r) => a + r.expenses, 0);
+    const totNet = totCol - totExp;
+    const footer = typeof EduSaaS.getPrintBrandFooter === "function" ? EduSaaS.getPrintBrandFooter() : "";
+
+    EduSaaS.printA4(`
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;padding:10px;">
+        <div style="border-bottom:2px solid #1d4ed8;padding-bottom:10px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-end;">
+          <div>
+            <h1 style="font-size:20px;margin:0;text-transform:uppercase;">${EduSaaS.esc(m.name || "Institute")}</h1>
+            <div style="font-size:12px;color:#475569;">Executive Multi-Branch Financial &amp; Operations Report</div>
+          </div>
+          <div style="font-size:12px;text-align:right;">Generated: <b>${EduSaaS.formatDMY(EduSaaS.today())}</b><br/>Branches: <b>${rows.length}</b></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;font-size:12.5px;">
+          <div style="border:1px solid #cbd5e1;padding:10px;border-radius:8px;"><div style="color:#64748b;">Total Collected</div><b style="font-size:16px;color:#15803d;">₹${totCol.toLocaleString("en-IN")}</b></div>
+          <div style="border:1px solid #cbd5e1;padding:10px;border-radius:8px;"><div style="color:#64748b;">Total Fee Due</div><b style="font-size:16px;color:#b91c1c;">₹${totDue.toLocaleString("en-IN")}</b></div>
+          <div style="border:1px solid #cbd5e1;padding:10px;border-radius:8px;"><div style="color:#64748b;">Total Expenses</div><b style="font-size:16px;">₹${totExp.toLocaleString("en-IN")}</b></div>
+          <div style="border:1px solid #cbd5e1;padding:10px;border-radius:8px;"><div style="color:#64748b;">Net Surplus</div><b style="font-size:16px;color:#1d4ed8;">₹${totNet.toLocaleString("en-IN")}</b></div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:#f1f5f9;">
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:left;">Branch</th>
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:right;">Students</th>
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:right;">Collected</th>
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:right;">Due</th>
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:right;">Expenses</th>
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:right;">Net Surplus</th>
+              <th style="border:1px solid #cbd5e1;padding:7px;text-align:right;">Att %</th>
+            </tr>
+          </thead>
+          <tbody>${rows.map(r => `
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:7px;"><b>${EduSaaS.esc(r.name)}</b><br/><span style="color:#64748b;font-size:10.5px;">Mgr: ${EduSaaS.esc(r.manager)}</span></td>
+              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">${r.activeStudents}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;color:#15803d;"><b>₹${r.collected.toLocaleString("en-IN")}</b> (${r.colPct}%)</td>
+              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;color:#b91c1c;">₹${r.due.toLocaleString("en-IN")}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">₹${r.expenses.toLocaleString("en-IN")}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;"><b>₹${r.netSurplus.toLocaleString("en-IN")}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">${r.attPct}%</td>
+            </tr>
+          `).join("")}</tbody>
+        </table>
+        ${footer}
+      </div>
+    `);
+  },
+
+  /* ---------------- 6. AUDIT REPORTS & FILTERED EXPORT ---------------- */
+  _classifyLogCategory(action) {
+    const a = String(action || "").toUpperCase();
+    if (/FEE|RECEIPT|SALARY|PAYROLL|EXPENSE/.test(a)) return "FINANCE";
+    if (/EXAM|CBT|OMR|TEST|RESULT|QUESTION/.test(a)) return "EXAMS";
+    if (/STUDENT|ADMISSION|ATTENDANCE|BATCH|PROMOTE|LOCK/.test(a)) return "ACADEMICS";
+    if (/STAFF|BRANCH|PIN|SETTING|DOMAIN|DELETE|ARCHIVE/.test(a)) return "ADMIN";
+    return "OTHER";
+  },
+
+  getFilteredAuditLogs() {
+    const allLogs = Object.values(EduSaaS.data.logs || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const q = (this.logSearch || "").trim().toLowerCase();
+    const cat = this.logCategory || "ALL";
+    const fromMs = this.logDateFrom ? new Date(this.logDateFrom + "T00:00:00").getTime() : 0;
+    const toMs = this.logDateTo ? new Date(this.logDateTo + "T23:59:59").getTime() : 0;
+    return allLogs.filter(l => {
+      if (cat !== "ALL" && this._classifyLogCategory(l.action) !== cat) return false;
+      if (fromMs && l.ts && l.ts < fromMs) return false;
+      if (toMs && l.ts && l.ts > toMs) return false;
+      if (q) {
+        const hay = `${l.action || ""} ${l.details || ""} ${l.actor || ""} ${l.role || ""} ${l.time || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  },
+
+  exportLogsCSV() {
+    const logs = this.getFilteredAuditLogs();
+    if (!logs.length) return EduSaaS.toast("Export karne ke liye koi matching log nahi hai.");
+    EduSaaS.downloadCSV(
+      `audit-report-${EduSaaS.today()}.csv`,
+      ["Timestamp", "Category", "Actor", "Role", "Action", "Details"],
+      logs.map(l => [l.time || "", this._classifyLogCategory(l.action), l.actor || "", l.role || "", l.action || "", l.details || ""])
+    );
+  },
+
+  printAuditReportA4() {
+    const logs = this.getFilteredAuditLogs().slice(0, 200);
+    if (!logs.length) return EduSaaS.toast("Print karne ke liye koi matching log nahi hai.");
+    const m = EduSaaS.tenantMeta || {};
+    const footer = typeof EduSaaS.getPrintBrandFooter === "function" ? EduSaaS.getPrintBrandFooter() : "";
+    EduSaaS.printA4(`
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;padding:8px;">
+        <div style="border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;">
+          <div>
+            <h1 style="font-size:18px;margin:0;">${EduSaaS.esc(m.name || "Institute")} — Audit Trail Report</h1>
+            <div style="font-size:11.5px;color:#475569;">Category: ${EduSaaS.esc(this.logCategory)} · Records: ${logs.length}</div>
+          </div>
+          <div style="font-size:11.5px;">Printed: ${EduSaaS.formatDMY(EduSaaS.today())}</div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+          <thead><tr style="background:#f1f5f9;">
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Time</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Actor &amp; Role</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Action</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Details</th>
+          </tr></thead>
+          <tbody>${logs.map(l => `
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:5px;white-space:nowrap;">${EduSaaS.esc(l.time || "")}</td>
+              <td style="border:1px solid #cbd5e1;padding:5px;"><b>${EduSaaS.esc(l.actor || "Admin")}</b> (${EduSaaS.esc(l.role || "Owner")})</td>
+              <td style="border:1px solid #cbd5e1;padding:5px;"><b>${EduSaaS.esc(l.action || "")}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:5px;">${EduSaaS.esc(l.details || "")}</td>
+            </tr>
+          `).join("")}</tbody>
+        </table>
+        ${footer}
+      </div>
+    `);
   }
 };
 
@@ -574,6 +886,7 @@ EduSaaS.registerModule({
           <div class="form-group"><label>Notice Matter (Hindi / English) *</label><textarea id="ntBody" rows="4">${app.esc(d.body)}</textarea></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="ContentOpsMod.publishNotice()"><span class="material-icons-round" style="font-size:17px;">send</span> Publish to Student &amp; Teacher Apps</button>
+            <button class="btn btn-success" onclick="ContentOpsMod.openWhatsAppBroadcastModal()"><span class="material-icons-round" style="font-size:17px;">campaign</span> WhatsApp Batch Broadcast</button>
             <button class="btn btn-outline" onclick="ContentOpsMod.previewA4Notice()"><span class="material-icons-round" style="font-size:17px;">visibility</span> Preview A4 Notice</button>
             <button class="btn btn-outline" onclick="ContentOpsMod.printA4Notice()"><span class="material-icons-round" style="font-size:17px;">print</span> Print / Save A4 PDF</button>
           </div>
@@ -790,18 +1103,53 @@ EduSaaS.registerModule({
           </table></div>
         </div>`;
     } else if (tab === "branches") {
-      if (!app.hasFeature("fee_defaulter_lock")) {
-        bodyHtml = `
-          <div class="locked-box">
-            <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">domain</span></div>
-            <h3 style="font-size:17px;font-weight:800;margin-bottom:6px;">Multi-Branch Manager — Pro Plan Feature</h3>
-            <p style="font-size:13px;color:var(--muted);max-width:440px;margin:0 auto 14px;">Multiple coaching branches manage karne ke liye Pro Plan unlock karein. Main Branch default active rehta hai.</p>
-            <button class="btn btn-primary" onclick="EduSaaS.requestUpgrade('Multi-Branch Manager')">Request Upgrade</button>
-          </div>`;
-      } else {
-        bodyHtml = `
+      const bStats = ContentOpsMod.computeBranchAnalytics();
+      const totCol = bStats.reduce((a, r) => a + r.collected, 0);
+      const totDue = bStats.reduce((a, r) => a + r.due, 0);
+      const totExp = bStats.reduce((a, r) => a + r.expenses, 0);
+      const totNet = totCol - totExp;
+      const maxCol = Math.max(1, ...bStats.map(r => r.collected + r.due));
+      const multiUnlocked = app.hasFeature("fee_defaulter_lock");
+
+      bodyHtml = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-label">Active Branches</div><div class="kpi-val">${bStats.length}</div><div class="kpi-sub">Combined multi-campus view</div></div>
+          <div class="kpi-card"><div class="kpi-label">Combined Collection</div><div class="kpi-val" style="color:var(--success);">₹${totCol.toLocaleString("en-IN")}</div><div class="kpi-sub">Due: ₹${totDue.toLocaleString("en-IN")}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Combined Expenses</div><div class="kpi-val">₹${totExp.toLocaleString("en-IN")}</div><div class="kpi-sub">Across all branches</div></div>
+          <div class="kpi-card"><div class="kpi-label">Net Branch Surplus</div><div class="kpi-val" style="color:${totNet >= 0 ? 'var(--primary)' : 'var(--danger)'};">₹${totNet.toLocaleString("en-IN")}</div><div class="kpi-sub">Collection minus expenses</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Multi-Branch Analytics &amp; Profitability Comparison</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="ContentOpsMod.exportBranchAnalyticsCSV()">Export CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="ContentOpsMod.printExecutiveBranchReport()">Print A4 Executive Report</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Branch &amp; Manager</th><th>Students</th><th>Team</th><th>Collected</th><th>Fee Due</th><th>Expenses</th><th>Net Surplus</th><th>Att %</th></tr></thead>
+            <tbody>${bStats.map(r => `
+              <tr>
+                <td><b>${app.esc(r.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(r.manager)} · ${app.esc(r.city)}</div></td>
+                <td><b>${r.activeStudents}</b></td>
+                <td>${r.teamCount}</td>
+                <td>
+                  <div style="font-weight:700;color:var(--success);">₹${r.collected.toLocaleString("en-IN")} <span style="font-size:11px;color:var(--muted);">(${r.colPct}%)</span></div>
+                  <div class="prog-track" style="height:5px;width:96px;margin:3px 0 0;"><div class="prog-bar" style="width:${Math.round((r.collected / maxCol) * 100)}%;background:var(--success);"></div></div>
+                </td>
+                <td style="color:var(--danger);font-weight:700;">₹${r.due.toLocaleString("en-IN")}</td>
+                <td>₹${r.expenses.toLocaleString("en-IN")}</td>
+                <td style="font-weight:800;color:${r.netSurplus >= 0 ? 'var(--primary)' : 'var(--danger)'};">₹${r.netSurplus.toLocaleString("en-IN")}</td>
+                <td><span class="badge ${r.attPct >= 75 ? 'b-green' : 'b-yellow'}">${r.attPct}%</span></td>
+              </tr>
+            `).join("")}</tbody>
+          </table></div>
+        </div>
+
+        ${multiUnlocked ? `
           <div class="card">
-            <div class="card-header"><div class="card-title">Coaching Branches Manager (Auto-links to Batches & Students)</div></div>
+            <div class="card-header"><div class="card-title">Manage Coaching Branches (Auto-links to Batches, Staff &amp; Students)</div></div>
             <div class="toolbar">
               <input class="input" id="brName" placeholder="Branch Name (e.g. City Center Branch)" />
               <input class="input" id="brCity" placeholder="Address / Area" />
@@ -824,47 +1172,68 @@ EduSaaS.registerModule({
                 `).join("")}
               </tbody>
             </table></div>
-          </div>`;
-      }
+          </div>` : `
+          <div class="locked-box">
+            <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">domain</span></div>
+            <h3 style="font-size:17px;font-weight:800;margin-bottom:6px;">Add Extra Branches — Pro Plan Feature</h3>
+            <p style="font-size:13px;color:var(--muted);max-width:440px;margin:0 auto 14px;">Main Branch analytics live hain. Multiple extra branches add karne ke liye Pro Plan unlock karein.</p>
+            <button class="btn btn-primary" onclick="EduSaaS.requestUpgrade('Multi-Branch Manager')">Request Upgrade</button>
+          </div>`}`;
     } else {
-      const q = (ContentOpsMod.logSearch || "").toLowerCase();
-      const filteredLogs = allLogs.filter(l =>
-        !q ||
-        (l.action || "").toLowerCase().includes(q) ||
-        (l.details || "").toLowerCase().includes(q) ||
-        (l.actor || "").toLowerCase().includes(q) ||
-        (l.role || "").toLowerCase().includes(q)
-      ).slice(0, 150);
+      const filteredLogs = ContentOpsMod.getFilteredAuditLogs();
+      const finCnt = allLogs.filter(l => ContentOpsMod._classifyLogCategory(l.action) === "FINANCE").length;
+      const exmCnt = allLogs.filter(l => ContentOpsMod._classifyLogCategory(l.action) === "EXAMS").length;
+      const actorCnt = new Set(allLogs.map(l => l.actor || l.role || "Admin")).size;
 
       bodyHtml = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-label">Total Audit Events</div><div class="kpi-val">${allLogs.length}</div><div class="kpi-sub">Matching filter: ${filteredLogs.length}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Financial Actions</div><div class="kpi-val" style="color:var(--success);">${finCnt}</div><div class="kpi-sub">Fees, receipts, payroll &amp; expenses</div></div>
+          <div class="kpi-card"><div class="kpi-label">Exam &amp; CBT Actions</div><div class="kpi-val" style="color:var(--primary);">${exmCnt}</div><div class="kpi-sub">CBT publish, OMR &amp; results</div></div>
+          <div class="kpi-card"><div class="kpi-label">Active Staff Actors</div><div class="kpi-val">${actorCnt}</div><div class="kpi-sub">Distinct operators logged</div></div>
+        </div>
+
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Activity Audit Logs (${allLogs.length} Events)</div>
-            <button class="btn btn-outline btn-sm" onclick="ContentOpsMod.exportLogsCSV()">Export Logs CSV</button>
+            <div class="card-title">Security &amp; Operations Audit Reports</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="ContentOpsMod.exportLogsCSV()">Export Filtered CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="ContentOpsMod.printAuditReportA4()">Print A4 Audit Report</button>
+            </div>
           </div>
           <div class="toolbar">
-            <input class="input" placeholder="Search by Action, Staff Name, Role or Details..." value="${app.esc(ContentOpsMod.logSearch)}" oninput="ContentOpsMod.logSearch=this.value;EduSaaS.renderAll();" />
+            <input class="input" placeholder="Search action, staff name, role or details..." value="${app.esc(ContentOpsMod.logSearch)}" oninput="ContentOpsMod.logSearch=this.value;EduSaaS.renderAll();" style="flex:1;min-width:180px;" />
+            <select onchange="ContentOpsMod.logCategory=this.value;EduSaaS.renderAll();">
+              <option value="ALL" ${ContentOpsMod.logCategory === 'ALL' ? 'selected' : ''}>All Categories</option>
+              <option value="FINANCE" ${ContentOpsMod.logCategory === 'FINANCE' ? 'selected' : ''}>Fees, Payroll &amp; Expenses</option>
+              <option value="ACADEMICS" ${ContentOpsMod.logCategory === 'ACADEMICS' ? 'selected' : ''}>Students &amp; Attendance</option>
+              <option value="EXAMS" ${ContentOpsMod.logCategory === 'EXAMS' ? 'selected' : ''}>Exams, OMR &amp; CBT</option>
+              <option value="ADMIN" ${ContentOpsMod.logCategory === 'ADMIN' ? 'selected' : ''}>Staff, Branches &amp; Admin</option>
+            </select>
+            <input type="date" class="input" title="From Date" value="${app.esc(ContentOpsMod.logDateFrom)}" onchange="ContentOpsMod.logDateFrom=this.value;EduSaaS.renderAll();" />
+            <input type="date" class="input" title="To Date" value="${app.esc(ContentOpsMod.logDateTo)}" onchange="ContentOpsMod.logDateTo=this.value;EduSaaS.renderAll();" />
           </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Details</th></tr></thead>
-            <tbody>${filteredLogs.map(l => `
+            <thead><tr><th>Timestamp</th><th>Category</th><th>Actor</th><th>Role</th><th>Action</th><th>Details</th></tr></thead>
+            <tbody>${filteredLogs.slice(0, 180).map(l => `
               <tr>
                 <td style="font-size:12px;white-space:nowrap;">${app.esc(l.time || "")}</td>
+                <td><span class="badge b-gray">${ContentOpsMod._classifyLogCategory(l.action)}</span></td>
                 <td><b>${app.esc(l.actor || l.role || "Admin")}</b></td>
                 <td><span class="badge b-gray">${app.esc(l.role || "Owner Admin")}</span></td>
                 <td><span class="badge b-blue">${app.esc(l.action || "")}</span></td>
                 <td style="font-size:12.5px;">${app.esc(l.details || "")}</td>
               </tr>
-            `).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No matching audit logs found.</td></tr>`}</tbody>
+            `).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No matching audit logs found.</td></tr>`}</tbody>
           </table></div>
         </div>`;
     }
 
     el.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-        <button class="btn ${tab === "staff" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setAdminSubTab('staff')">1. Staff Accounts & RBAC (${staffList.length})</button>
-        <button class="btn ${tab === "branches" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setAdminSubTab('branches')">2. Multi-Branch (${branches.length + 1})</button>
-        <button class="btn ${tab === "logs" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setAdminSubTab('logs')">3. Audit Logs (${allLogs.length})</button>
+        <button class="btn ${tab === "staff" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setAdminSubTab('staff')">1. Staff Accounts &amp; RBAC (${staffList.length})</button>
+        <button class="btn ${tab === "branches" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setAdminSubTab('branches')">2. Multi-Branch Analytics (${branches.length + 1})</button>
+        <button class="btn ${tab === "logs" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setAdminSubTab('logs')">3. Audit Reports (${allLogs.length})</button>
       </div>
       ${bodyHtml}
     `;

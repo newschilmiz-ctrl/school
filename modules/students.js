@@ -452,12 +452,12 @@ EduSaaS.registerModule({
         </div>
         <div class="toolbar">
           <input class="input" placeholder="Search name, roll no, mobile..." value="${app.esc(StudentsMod.search)}"
-            oninput="StudentsMod.search=this.value.toLowerCase();app.renderAll()" style="flex:1;min-width:180px;" />
-          <select onchange="StudentsMod.batchFilter=this.value;app.renderAll()">
+            oninput="StudentsMod.search=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:180px;" />
+          <select onchange="StudentsMod.batchFilter=this.value;EduSaaS.renderAll()">
             <option value="ALL">All Batches</option>
             ${batches.map(b => `<option value="${app.esc(b.name)}" ${StudentsMod.batchFilter === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
           </select>
-          <select onchange="StudentsMod.statusFilter=this.value;app.renderAll()">
+          <select onchange="StudentsMod.statusFilter=this.value;EduSaaS.renderAll()">
             <option value="Active" ${StudentsMod.statusFilter === 'Active' ? 'selected' : ''}>Active Only</option>
             <option value="Archived" ${StudentsMod.statusFilter === 'Archived' ? 'selected' : ''}>Archived Only</option>
             <option value="ALL" ${StudentsMod.statusFilter === 'ALL' ? 'selected' : ''}>All Students</option>

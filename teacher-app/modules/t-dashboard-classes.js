@@ -125,19 +125,19 @@ TeacherApp.registerModule({
             <div style="font-size:19px;font-weight:800;margin:2px 0;">नमस्ते, ${app.esc(app.me.name)}</div>
             <div style="font-size:12px;opacity:0.9;">Subjects: ${app.esc(app.getMySubjects().join(", "))}</div>
           </div>
-          <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="app.switchTab('whiteboard')">
+          <button class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;" onclick="TeacherApp.switchTab('whiteboard')">
             <span class="material-icons-round">draw</span> Whiteboard
           </button>
         </div>
       </div>
 
       <div class="qa-grid">
-        <button class="qa-btn" onclick="app.switchTab('attendance')"><span class="material-icons-round">fact_check</span>Take Attendance</button>
-        <button class="qa-btn" onclick="app.switchTab('homework')"><span class="material-icons-round">assignment</span>Create Homework</button>
-        <button class="qa-btn" onclick="app.switchTab('materials')"><span class="material-icons-round">upload_file</span>Upload Notes</button>
-        <button class="qa-btn" onclick="app.switchTab('exams')"><span class="material-icons-round">quiz</span>Online Exam</button>
-        <button class="qa-btn" onclick="app.switchTab('exams')"><span class="material-icons-round">print</span>Offline Paper</button>
-        <button class="qa-btn" onclick="app.switchTab('doubts')"><span class="material-icons-round">question_answer</span>Doubts (${openDoubts})</button>
+        <button class="qa-btn" onclick="TeacherApp.switchTab('attendance')"><span class="material-icons-round">fact_check</span>Take Attendance</button>
+        <button class="qa-btn" onclick="TeacherApp.switchTab('homework')"><span class="material-icons-round">assignment</span>Create Homework</button>
+        <button class="qa-btn" onclick="TeacherApp.switchTab('materials')"><span class="material-icons-round">upload_file</span>Upload Notes</button>
+        <button class="qa-btn" onclick="TeacherApp.switchTab('exams')"><span class="material-icons-round">quiz</span>Online Exam</button>
+        <button class="qa-btn" onclick="TeacherApp.switchTab('exams')"><span class="material-icons-round">print</span>Offline Paper</button>
+        <button class="qa-btn" onclick="TeacherApp.switchTab('doubts')"><span class="material-icons-round">question_answer</span>Doubts (${openDoubts})</button>
       </div>
 
       <div class="kpi-grid">
@@ -180,7 +180,7 @@ TeacherApp.registerModule({
       <div class="card">
         <div class="card-header">
           <div class="card-title">My Assigned Classes (Bihar Board 9th–12th & Batches)</div>
-          <select onchange="TeaClassMod.classFilter=this.value;app.renderAll()">
+          <select onchange="TeaClassMod.classFilter=this.value;TeacherApp.renderAll()">
             ${streams.map(st => `<option value="${st}" ${TeaClassMod.classFilter === st ? 'selected' : ''}>${st}</option>`).join("")}
           </select>
         </div>
@@ -229,13 +229,13 @@ TeacherApp.registerModule({
       </div>
       ${lowAttCount > 0 ? `<div class="banner danger" style="margin-bottom:10px;"><div><b>Low Attendance Alert:</b> इस बैच में ${lowAttCount} छात्रों की उपस्थिति 75% से कम है।</div></div>` : ""}
       <div class="toolbar">
-        <select onchange="TeaClassMod.attBatch=this.value;app.renderAll()">
+        <select onchange="TeaClassMod.attBatch=this.value;TeacherApp.renderAll()">
           ${batches.map(b => `<option value="${app.esc(b)}" ${b === batch ? 'selected' : ''}>${app.esc(b)}</option>`).join("")}
         </select>
         <select onchange="TeaClassMod.attSubject=this.value">
           ${app.getMySubjects().map(sub => `<option value="${app.esc(sub)}">${app.esc(sub)}</option>`).join("")}
         </select>
-        <input type="date" class="input" value="${TeaClassMod.attDate}" onchange="TeaClassMod.attDate=this.value;app.renderAll()" />
+        <input type="date" class="input" value="${TeaClassMod.attDate}" onchange="TeaClassMod.attDate=this.value;TeacherApp.renderAll()" />
       </div>
       <div class="table-wrap"><table>
         <thead><tr><th>Roll No</th><th>Student</th><th>Overall %</th><th>Status</th><th>Mark Today</th></tr></thead>

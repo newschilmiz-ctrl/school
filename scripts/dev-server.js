@@ -25,7 +25,7 @@ const MIME_TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
-function sendFile(res, filePath) {
+function sendFile(res, filePath, extraHeaders = {}) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   fs.readFile(filePath, (err, content) => {
@@ -34,7 +34,7 @@ function sendFile(res, filePath) {
       res.end('Internal Server Error');
       return;
     }
-    res.writeHead(200, { 'Content-Type': contentType });
+    res.writeHead(200, { 'Content-Type': contentType, ...extraHeaders });
     res.end(content);
   });
 }
@@ -50,6 +50,13 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === '/sw.js') {
+    return sendFile(res, path.join(ROOT_DIR, 'sw.js'), {
+      'Service-Worker-Allowed': '/',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    });
+  }
+
   const hostHeader = String(req.headers.host || '').split(':')[0].toLowerCase();
   if (
     hostHeader === 'admin.sarkarisetu.site' &&
@@ -57,6 +64,8 @@ const server = http.createServer((req, res) => {
     !pathname.startsWith('/assets/') &&
     pathname !== '/db-config.js' &&
     pathname !== '/younex-loader.js' &&
+    pathname !== '/younex-pwa.js' &&
+    pathname !== '/demo-sandbox.js' &&
     pathname !== '/younex-logo.svg' &&
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
@@ -71,6 +80,8 @@ const server = http.createServer((req, res) => {
     !pathname.startsWith('/assets/') &&
     pathname !== '/db-config.js' &&
     pathname !== '/younex-loader.js' &&
+    pathname !== '/younex-pwa.js' &&
+    pathname !== '/demo-sandbox.js' &&
     pathname !== '/younex-logo.svg' &&
     pathname !== '/favicon.svg' &&
     pathname !== '/site.webmanifest'
@@ -90,6 +101,10 @@ const server = http.createServer((req, res) => {
     normalizedPath = '/portal.html';
   } else if (pathname === '/admission' || pathname === '/admission/') {
     normalizedPath = '/admission.html';
+  } else if (/^\/i\/[^/]+\/?$/i.test(pathname) || pathname === '/institute' || pathname === '/institute/') {
+    normalizedPath = '/institute.html';
+  } else if (pathname === '/results' || pathname === '/results/') {
+    normalizedPath = '/results.html';
   }
   const candidate = path.resolve(ROOT_DIR, '.' + normalizedPath);
 

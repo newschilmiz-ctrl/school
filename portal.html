@@ -7,9 +7,12 @@
   <meta name="description" content="Sign in to You Nex Coaching Admin ERP to manage admissions, fee receipts, QR attendance, portrait ID cards, A4 OMR exams, and batch timetables." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="canonical" href="https://sarkarisetu.site/portal" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="apple-touch-icon" href="/public/assets/aistudio/You.Nex.png" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
 
   <meta property="og:type" content="website" />
@@ -214,6 +217,7 @@
           <div class="page-title" id="topTitle">Dashboard</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
+          <span data-pwa-install-slot data-pwa-variant="outline"></span>
           <span class="pill" id="subTopPill">Active</span>
         </div>
       </header>
@@ -241,8 +245,10 @@
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
 
-  <!-- 1. Centralized Database Config & Core Engine -->
+  <!-- 1. Centralized Database Config, Demo Sandbox, PWA & Core Engine -->
   <script src="/db-config.js"></script>
+  <script src="/demo-sandbox.js"></script>
+  <script src="/younex-pwa.js" defer></script>
   <script src="core.js"></script>
 
   <!-- 2. All Feature Modules (Unified Sequence — No Duplicate Exam Tabs) -->
