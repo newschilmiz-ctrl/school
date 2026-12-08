@@ -558,6 +558,303 @@
       filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16));
     }
 
+    /* ================= YOU NEX LOGO ANIMATION STUDIO ================= */
+    .la-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
+    @media (max-width: 1020px) { .la-layout { grid-template-columns: 1fr; } }
+
+    .la-stage-wrap {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 18px; border-radius: 12px; background: #eef1f6; border: 1px solid var(--border);
+      min-height: 410px;
+    }
+    .la-stage {
+      --la-dur: 1;
+      --la-bg: radial-gradient(ellipse 75% 65% at 50% 42%, #182032 0%, #0b0d12 72%);
+      --la-ink: #ffffff;
+      --la-sub: rgba(226, 232, 240, 0.78);
+      --la-medallion: #ffffff;
+      --la-monogram: #0b0d12;
+      --la-accent: #3b82f6;
+      --la-grid: rgba(255, 255, 255, 0.04);
+      position: relative; width: 100%; max-width: 720px; aspect-ratio: 16 / 9;
+      border-radius: 14px; overflow: hidden;
+      background: var(--la-bg);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 56px -18px rgba(11, 13, 18, 0.42);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: aspect-ratio 0.25s ease, max-width 0.25s ease;
+    }
+    .la-stage[data-ratio="1:1"] { max-width: 420px; aspect-ratio: 1 / 1; }
+    .la-stage[data-ratio="9:16"] { max-width: 280px; aspect-ratio: 9 / 16; }
+
+    .la-stage[data-theme="light"] {
+      --la-bg: radial-gradient(ellipse 80% 65% at 50% 40%, #ffffff 0%, #eceff4 100%);
+      --la-ink: #0b0d12;
+      --la-sub: #475569;
+      --la-medallion: #0b0d12;
+      --la-monogram: #ffffff;
+      --la-accent: #1d4ed8;
+      --la-grid: rgba(15, 23, 42, 0.045);
+      border-color: var(--border-strong);
+      box-shadow: 0 20px 44px -18px rgba(15, 23, 42, 0.16);
+    }
+    .la-stage[data-theme="cobalt"] {
+      --la-bg: radial-gradient(ellipse 80% 70% at 50% 38%, #1e40af 0%, #0f172a 78%);
+      --la-ink: #ffffff;
+      --la-sub: rgba(219, 234, 254, 0.85);
+      --la-medallion: #ffffff;
+      --la-monogram: #1e3a8a;
+      --la-accent: #93c5fd;
+      --la-grid: rgba(255, 255, 255, 0.055);
+    }
+    .la-stage[data-theme="monogram"] {
+      --la-bg: radial-gradient(circle at 50% 45%, #161b26 0%, #07090e 75%);
+      --la-ink: #f8fafc;
+      --la-sub: rgba(148, 163, 184, 0.9);
+      --la-medallion: #ffffff;
+      --la-monogram: #0b0d12;
+      --la-accent: #60a5fa;
+      --la-grid: rgba(255, 255, 255, 0.03);
+    }
+
+    .la-grid-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(to right, var(--la-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--la-grid) 1px, transparent 1px);
+      background-size: 36px 36px;
+      mask-image: radial-gradient(circle at 50% 50%, black 25%, transparent 78%);
+      -webkit-mask-image: radial-gradient(circle at 50% 50%, black 25%, transparent 78%);
+    }
+    .la-ambient-glow {
+      position: absolute; width: 58%; aspect-ratio: 1 / 1; border-radius: 50%;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.24) 0%, rgba(29, 78, 216, 0.06) 46%, transparent 72%);
+      opacity: 0; transform: scale(0.5); pointer-events: none;
+    }
+    .la-stage[data-theme="light"] .la-ambient-glow {
+      background: radial-gradient(circle, rgba(29, 78, 216, 0.14) 0%, rgba(148, 163, 184, 0.05) 48%, transparent 72%);
+    }
+    .la-stage.is-playing .la-ambient-glow {
+      animation: laGlowBloom calc(2.4s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) forwards,
+                 laGlowBreathe 4.6s ease-in-out calc(2.4s * var(--la-dur)) infinite;
+    }
+
+    .la-sweep-beam {
+      position: absolute; inset: -30% -60%; pointer-events: none;
+      background: linear-gradient(108deg, transparent 42%, rgba(255, 255, 255, 0.14) 50%, transparent 58%);
+      transform: translateX(-65%); opacity: 0;
+    }
+    .la-stage[data-theme="light"] .la-sweep-beam {
+      background: linear-gradient(108deg, transparent 42%, rgba(29, 78, 216, 0.1) 50%, transparent 58%);
+    }
+    .la-stage.is-playing .la-sweep-beam {
+      animation: laLightSweep calc(1.35s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(1.55s * var(--la-dur)) forwards;
+    }
+
+    .la-canvas-inner {
+      position: relative; z-index: 2; width: 88%; max-width: 520px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .la-svg { width: 100%; height: auto; overflow: visible; display: block; }
+    .la-stage[data-ratio="9:16"] .la-canvas-inner { width: 92%; }
+
+    /* SVG animated parts */
+    .la-ring-top, .la-ring-bot {
+      stroke: var(--la-ink); fill: none; stroke-width: 3.8; stroke-linecap: round;
+      stroke-dasharray: 145; stroke-dashoffset: 145; opacity: 0;
+      transform-origin: 48px 48px;
+    }
+    .la-stage.is-playing .la-ring-top {
+      animation: laDrawArc calc(0.85s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.08s * var(--la-dur)) forwards;
+    }
+    .la-stage.is-playing .la-ring-bot {
+      animation: laDrawArc calc(0.85s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.22s * var(--la-dur)) forwards;
+    }
+
+    .la-emblem-group { transform-origin: 48px 48px; }
+    .la-stage[data-theme="monogram"].is-playing .la-emblem-group {
+      animation: laMonogramSlide calc(1.4s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.05s * var(--la-dur)) both;
+    }
+
+    .la-medallion {
+      fill: var(--la-medallion); transform-origin: 48px 48px;
+      opacity: 0; transform: scale(0.35);
+    }
+    .la-stage.is-playing .la-medallion {
+      animation: laPopIn calc(0.68s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.35s * var(--la-dur)) forwards;
+    }
+
+    .la-letter-y, .la-letter-n {
+      fill: var(--la-monogram); opacity: 0;
+      font-family: Georgia, 'Times New Roman', serif; font-weight: 700;
+    }
+    .la-stage.is-playing .la-letter-y {
+      animation: laSlideDiagY calc(0.55s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.62s * var(--la-dur)) forwards;
+    }
+    .la-stage.is-playing .la-letter-n {
+      animation: laSlideDiagN calc(0.55s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.72s * var(--la-dur)) forwards;
+    }
+
+    .la-swoosh {
+      fill: var(--la-monogram); opacity: 0; transform-origin: 48px 50px;
+    }
+    .la-stage.is-playing .la-swoosh {
+      animation: laSwooshSlice calc(0.6s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.92s * var(--la-dur)) forwards;
+    }
+
+    .la-word-char {
+      fill: var(--la-ink); opacity: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 52px;
+      transform-box: fill-box; transform-origin: center bottom;
+    }
+    .la-stage.is-playing .la-word-char {
+      animation: laCharRise calc(0.58s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc((1.08s + var(--ci, 0) * 0.065s) * var(--la-dur)) forwards;
+    }
+
+    .la-crescent {
+      fill: var(--la-accent); opacity: 0; transform-origin: 298px 18px;
+    }
+    .la-stage.is-playing .la-crescent {
+      animation: laCrescentSweep calc(0.68s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(1.52s * var(--la-dur)) forwards;
+    }
+
+    .la-tag-line-l, .la-tag-line-r {
+      stroke: var(--la-accent); stroke-width: 2.2; stroke-linecap: round;
+      stroke-dasharray: 28; stroke-dashoffset: 28; opacity: 0;
+    }
+    .la-stage.is-playing .la-tag-line-l,
+    .la-stage.is-playing .la-tag-line-r {
+      animation: laDrawTagLine calc(0.55s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(1.75s * var(--la-dur)) forwards;
+    }
+
+    .la-tagline-svg {
+      fill: var(--la-sub); opacity: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; font-size: 10.6px; letter-spacing: 2.3px;
+    }
+    .la-stage.is-playing .la-tagline-svg {
+      animation: laFadeUpSoft calc(0.65s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(1.82s * var(--la-dur)) forwards;
+    }
+
+    .la-presenter-line {
+      margin-top: 14px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11px;
+      font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--la-sub);
+      opacity: 0; transform: translateY(10px); text-align: center;
+    }
+    .la-stage.is-playing .la-presenter-line.has-text {
+      animation: laFadeUpDom calc(0.6s * var(--la-dur)) cubic-bezier(0.16, 1, 0.3, 1) calc(2.15s * var(--la-dur)) forwards;
+    }
+
+    /* Timeline progress scrubber */
+    .la-timeline-bar {
+      width: 100%; max-width: 720px; margin-top: 14px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .la-progress-track {
+      flex: 1; height: 5px; border-radius: 999px; background: #d6dbe5; overflow: hidden;
+    }
+    .la-progress-fill {
+      height: 100%; width: 0%; border-radius: 999px; background: var(--primary);
+      transition: width 0.06s linear;
+    }
+    .la-timecode {
+      font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 600;
+      color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+
+    /* Preset Selector Cards */
+    .la-preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+    .la-preset-btn {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+      padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border-strong);
+      background: #fff; cursor: pointer; text-align: left; transition: border-color 0.16s, background 0.16s;
+    }
+    .la-preset-btn:hover { border-color: var(--primary); background: #f8fafc; }
+    .la-preset-btn.active { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary); }
+    .la-preset-name { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .la-preset-desc { font-size: 11px; color: var(--muted); }
+
+    .la-seg { display: inline-flex; gap: 4px; padding: 3px; background: #eef1f6; border-radius: 8px; border: 1px solid var(--border); }
+    .la-seg button {
+      border: none; background: transparent; padding: 6px 11px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap;
+    }
+    .la-seg button.active { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(15,23,42,0.08); }
+
+    /* Fullscreen Theater Overlay */
+    .la-theater-overlay {
+      position: fixed; inset: 0; z-index: 900; background: rgba(7, 9, 14, 0.94);
+      backdrop-filter: blur(8px); display: none; flex-direction: column;
+      align-items: center; justify-content: center; padding: 24px; gap: 18px;
+    }
+    .la-theater-overlay.open { display: flex; }
+    .la-theater-bar {
+      width: 100%; max-width: 960px; display: flex; align-items: center; justify-content: space-between;
+      color: #e2e8f0; font-size: 13px; font-weight: 600;
+    }
+    .la-theater-host { width: 100%; max-width: 960px; display: flex; justify-content: center; }
+
+    @keyframes laDrawArc {
+      0% { stroke-dashoffset: 145; opacity: 0; transform: rotate(-42deg) scale(0.86); }
+      35% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 1; transform: rotate(0deg) scale(1); }
+    }
+    @keyframes laPopIn {
+      0% { opacity: 0; transform: scale(0.35); }
+      70% { opacity: 1; transform: scale(1.04); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes laSlideDiagY {
+      0% { opacity: 0; transform: translate(-10px, -10px); }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+    @keyframes laSlideDiagN {
+      0% { opacity: 0; transform: translate(10px, 10px); }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+    @keyframes laSwooshSlice {
+      0% { opacity: 0; transform: translate(-22px, 16px) scale(0.45); }
+      65% { opacity: 1; transform: translate(2px, -1px) scale(1.04); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1); }
+    }
+    @keyframes laCharRise {
+      0% { opacity: 0; transform: translateY(20px) scale(0.92); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes laCrescentSweep {
+      0% { opacity: 0; transform: translate(-26px, 8px) scaleX(0.25); }
+      100% { opacity: 1; transform: translate(0, 0) scaleX(1); }
+    }
+    @keyframes laDrawTagLine {
+      0% { stroke-dashoffset: 28; opacity: 0; }
+      100% { stroke-dashoffset: 0; opacity: 1; }
+    }
+    @keyframes laFadeUpSoft {
+      0% { opacity: 0; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes laFadeUpDom {
+      0% { opacity: 0; transform: translateY(10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes laGlowBloom {
+      0% { opacity: 0; transform: scale(0.48); }
+      100% { opacity: 0.9; transform: scale(1); }
+    }
+    @keyframes laGlowBreathe {
+      0%, 100% { opacity: 0.82; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.08); }
+    }
+    @keyframes laLightSweep {
+      0% { transform: translateX(-65%); opacity: 0; }
+      25% { opacity: 1; }
+      100% { transform: translateX(75%); opacity: 0; }
+    }
+    @keyframes laMonogramSlide {
+      0% { transform: translateX(132px) scale(1.38); }
+      58% { transform: translateX(132px) scale(1.38); }
+      100% { transform: translateX(0px) scale(1); }
+    }
+
     /* Ticket Chat Thread */
     .chat-box { max-height: 240px; overflow-y: auto; background: #f6f7f9; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
     .chat-msg { padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12.5px; background: #fff; border: 1px solid var(--border); }
@@ -773,6 +1070,7 @@
         <div class="nav-item" data-tab="announcements"><span class="material-icons-round">campaign</span>Announcements</div>
         <div class="nav-item" data-tab="storage"><span class="material-icons-round">cloud_queue</span>Storage & Usage</div>
         <div class="nav-item" data-tab="audit"><span class="material-icons-round">security</span>Security & Audit Logs</div>
+        <div class="nav-item" data-tab="logoanim"><span class="material-icons-round">movie_filter</span>Logo Animation</div>
         <div class="nav-item" data-tab="settings"><span class="material-icons-round">settings</span>Settings & Roles</div>
       </nav>
 
@@ -1334,7 +1632,165 @@
           </div>
         </section>
 
+        <!-- 12. YOU NEX LOGO ANIMATION STUDIO -->
+        <section class="section" id="sec-logoanim">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">movie_filter</span>You Nex — Brand Logo Animation Studio</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">Official You Nex emblem, concentric ring draw, diagonal swoosh, kinetic wordmark aur tagline ka live intro preview &amp; animated SVG export.</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="YouNexLogoStudio.replay()">
+                  <span class="material-icons-round">replay</span> Replay Intro
+                </button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="YouNexLogoStudio.openTheater()">
+                  <span class="material-icons-round">fullscreen</span> Theater Preview
+                </button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="YouNexLogoStudio.downloadAnimatedSVG()">
+                  <span class="material-icons-round">download</span> Download Animated SVG
+                </button>
+              </div>
+            </div>
+
+            <div class="la-layout">
+              <!-- Live Cinema Stage -->
+              <div>
+                <div class="la-stage-wrap">
+                  <div class="la-stage" id="laStage" data-theme="dark" data-ratio="16:9">
+                    <div class="la-grid-bg"></div>
+                    <div class="la-ambient-glow"></div>
+                    <div class="la-sweep-beam"></div>
+                    <div class="la-canvas-inner">
+                      <svg class="la-svg" id="laLogoSvg" viewBox="0 0 360 98" role="img" aria-label="You Nex Animated Logo">
+                        <g class="la-emblem-group">
+                          <path class="la-ring-top" d="M 5.3 37.4 A 44 44 0 0 1 90.7 37.4" />
+                          <path class="la-ring-bot" d="M 90.7 58.6 A 44 44 0 0 1 5.3 58.6" />
+                          <circle class="la-medallion" cx="48" cy="48" r="37.2" />
+                          <text class="la-letter-y" x="20.5" y="50.5" font-size="38">Y</text>
+                          <text class="la-letter-n" x="44.5" y="75.5" font-size="37">N</text>
+                          <path class="la-swoosh" d="M 16.5 69.5 C 31.5 51, 55 34.5, 80.5 31.5 C 58 38.5, 36.5 56, 20.5 72.5 Z" />
+                        </g>
+                        <path class="la-crescent" d="M 248 27.5 C 276 6, 322 1, 351 16.5 C 321 6.5, 278 13, 250 29 Z" />
+                        <g id="laWordmarkChars" aria-label="You Nex">
+                          <text class="la-word-char" style="--ci:0" x="106" y="61">Y</text>
+                          <text class="la-word-char" style="--ci:1" x="139" y="61">o</text>
+                          <text class="la-word-char" style="--ci:2" x="171" y="61">u</text>
+                          <text class="la-word-char" style="--ci:3" x="215" y="61">N</text>
+                          <text class="la-word-char" style="--ci:4" x="256" y="61">e</text>
+                          <text class="la-word-char" style="--ci:5" x="287" y="61">x</text>
+                        </g>
+                        <line class="la-tag-line-l" x1="108" y1="78" x2="128" y2="78" />
+                        <text class="la-tagline-svg" id="laTaglineText" x="224" y="81.8" text-anchor="middle">LEARN • PRACTICE • GROW</text>
+                        <line class="la-tag-line-r" x1="320" y1="78" x2="340" y2="78" />
+                      </svg>
+                      <div class="la-presenter-line" id="laPresenterLine"></div>
+                    </div>
+                  </div>
+
+                  <div class="la-timeline-bar">
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:5px 10px;" onclick="YouNexLogoStudio.replay()" title="Replay from start">
+                      <span class="material-icons-round" style="font-size:16px;">play_arrow</span>
+                    </button>
+                    <div class="la-progress-track">
+                      <div class="la-progress-fill" id="laProgressFill"></div>
+                    </div>
+                    <span class="la-timecode" id="laTimecode">0.0s / 3.0s</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Studio Controls Panel -->
+              <div style="border:1px solid var(--border);border-radius:12px;padding:16px;background:#fafbfc;">
+                <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:13.5px;margin-bottom:10px;">1. Motion &amp; Stage Style</div>
+                <div class="la-preset-grid" id="laPresetGrid">
+                  <button type="button" class="la-preset-btn active" data-theme="dark" onclick="YouNexLogoStudio.setTheme('dark')">
+                    <span class="la-preset-name">Signature Obsidian</span>
+                    <span class="la-preset-desc">Dark studio · Cobalt sweep</span>
+                  </button>
+                  <button type="button" class="la-preset-btn" data-theme="light" onclick="YouNexLogoStudio.setTheme('light')">
+                    <span class="la-preset-name">Editorial Light</span>
+                    <span class="la-preset-desc">Clean white · Ink emblem</span>
+                  </button>
+                  <button type="button" class="la-preset-btn" data-theme="cobalt" onclick="YouNexLogoStudio.setTheme('cobalt')">
+                    <span class="la-preset-name">Royal Cobalt</span>
+                    <span class="la-preset-desc">Keynote blue · Bright halo</span>
+                  </button>
+                  <button type="button" class="la-preset-btn" data-theme="monogram" onclick="YouNexLogoStudio.setTheme('monogram')">
+                    <span class="la-preset-name">Monogram Reveal</span>
+                    <span class="la-preset-desc">Center YN → Slide lockup</span>
+                  </button>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+                  <div>
+                    <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:5px;">Frame Ratio</div>
+                    <div class="la-seg" id="laRatioSeg">
+                      <button type="button" class="active" data-ratio="16:9" onclick="YouNexLogoStudio.setRatio('16:9')">16:9</button>
+                      <button type="button" data-ratio="1:1" onclick="YouNexLogoStudio.setRatio('1:1')">1:1</button>
+                      <button type="button" data-ratio="9:16" onclick="YouNexLogoStudio.setRatio('9:16')">9:16</button>
+                    </div>
+                  </div>
+                  <div>
+                    <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:5px;">Speed</div>
+                    <div class="la-seg" id="laSpeedSeg">
+                      <button type="button" data-speed="1.35" onclick="YouNexLogoStudio.setSpeed(1.35)">Slow</button>
+                      <button type="button" class="active" data-speed="1" onclick="YouNexLogoStudio.setSpeed(1)">1x</button>
+                      <button type="button" data-speed="0.72" onclick="YouNexLogoStudio.setSpeed(0.72)">Fast</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:9px;background:#fff;border:1px solid var(--border);margin-bottom:14px;">
+                  <div>
+                    <div style="font-size:12.5px;font-weight:700;">Auto-Loop Playback</div>
+                    <div style="font-size:11px;color:var(--muted);">Preview bar-bar automatically replay ho</div>
+                  </div>
+                  <label class="sa-switch">
+                    <input type="checkbox" id="laAutoLoop" checked onchange="YouNexLogoStudio.setLoop(this.checked)" />
+                    <span class="sa-switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="form-group">
+                  <label>Brand Tagline</label>
+                  <input class="input" id="laTaglineInput" value="LEARN • PRACTICE • GROW" placeholder="LEARN • PRACTICE • GROW" oninput="YouNexLogoStudio.updateCopy()" />
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                  <label>Optional Sub-Credit / Presenter Line</label>
+                  <input class="input" id="laPresenterInput" value="" placeholder="e.g., BY SUMIT SHARMA · COACHING ERP" oninput="YouNexLogoStudio.updateCopy()" />
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="YouNexLogoStudio.savePreset()">
+                    <span class="material-icons-round">save</span> Save Logo Preset
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="YouNexLogoStudio.resetDefaults()">
+                    Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
       </div>
+    </div>
+
+    <!-- Fullscreen Logo Animation Theater Modal -->
+    <div class="la-theater-overlay" id="laTheaterOverlay" role="dialog" aria-modal="true" aria-label="You Nex Logo Animation Theater">
+      <div class="la-theater-bar">
+        <span>You Nex — Fullscreen Logo Intro Preview</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="YouNexLogoStudio.replay()">
+            <span class="material-icons-round">replay</span> Replay
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.2);" onclick="YouNexLogoStudio.closeTheater()">
+            <span class="material-icons-round">close</span> Close
+          </button>
+        </div>
+      </div>
+      <div class="la-theater-host" id="laTheaterHost"></div>
     </div>
 
     <!-- Mobile Bottom Navigation -->
@@ -2039,6 +2495,11 @@
       const activeNav = document.querySelector(`.nav-item[data-tab="${tab}"]`);
       if (activeNav) document.getElementById("topTitle").textContent = activeNav.childNodes[1].textContent.trim();
       toggleSidebar(false);
+      if (tab === "logoanim" && window.YouNexLogoStudio) {
+        YouNexLogoStudio.onTabOpen();
+      } else if (window.YouNexLogoStudio) {
+        YouNexLogoStudio.stopTimers();
+      }
     }
 
     document.querySelectorAll(".nav-item").forEach(item => {
@@ -3632,6 +4093,264 @@
       a.click();
       logAudit("BACKUP_EXPORTED", "Downloaded full JSON snapshot");
     }
+
+    /* =========================================================================
+       YOU NEX LOGO ANIMATION STUDIO CONTROLLER
+       ========================================================================= */
+    window.YouNexLogoStudio = (function () {
+      let cfg = {
+        theme: "dark",
+        ratio: "16:9",
+        speed: 1,
+        loop: true,
+        tagline: "LEARN • PRACTICE • GROW",
+        presenter: ""
+      };
+      let rafId = null;
+      let loopTimer = null;
+      let startTs = 0;
+      let loadedFromDb = false;
+      let originalParent = null;
+      let originalNextSibling = null;
+
+      function getStage() { return document.getElementById("laStage"); }
+
+      function stopTimers() {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+      }
+
+      function syncControls() {
+        document.querySelectorAll("#laPresetGrid .la-preset-btn").forEach(b => {
+          b.classList.toggle("active", b.dataset.theme === cfg.theme);
+        });
+        document.querySelectorAll("#laRatioSeg button").forEach(b => {
+          b.classList.toggle("active", b.dataset.ratio === cfg.ratio);
+        });
+        document.querySelectorAll("#laSpeedSeg button").forEach(b => {
+          b.classList.toggle("active", Number(b.dataset.speed) === Number(cfg.speed));
+        });
+        const loopCb = document.getElementById("laAutoLoop");
+        if (loopCb) loopCb.checked = Boolean(cfg.loop);
+        const tagInp = document.getElementById("laTaglineInput");
+        if (tagInp && document.activeElement !== tagInp) tagInp.value = cfg.tagline;
+        const presInp = document.getElementById("laPresenterInput");
+        if (presInp && document.activeElement !== presInp) presInp.value = cfg.presenter;
+      }
+
+      function applyStageProps() {
+        const stage = getStage();
+        if (!stage) return;
+        stage.setAttribute("data-theme", cfg.theme);
+        stage.setAttribute("data-ratio", cfg.ratio);
+        stage.style.setProperty("--la-dur", String(cfg.speed));
+
+        const tagEl = document.getElementById("laTaglineText");
+        if (tagEl) tagEl.textContent = (cfg.tagline || "LEARN • PRACTICE • GROW").trim();
+
+        const presEl = document.getElementById("laPresenterLine");
+        if (presEl) {
+          const cleanPres = (cfg.presenter || "").trim();
+          presEl.textContent = cleanPres;
+          presEl.classList.toggle("has-text", Boolean(cleanPres));
+          presEl.style.display = cleanPres ? "block" : "none";
+        }
+      }
+
+      function replay() {
+        const stage = getStage();
+        if (!stage) return;
+        stopTimers();
+        applyStageProps();
+        stage.classList.remove("is-playing");
+        void stage.offsetWidth; // Force CSS animation restart cleanly
+        stage.classList.add("is-playing");
+
+        const totalSec = Number((3.0 * cfg.speed).toFixed(2));
+        startTs = performance.now();
+        const fill = document.getElementById("laProgressFill");
+        const tc = document.getElementById("laTimecode");
+
+        const tick = (now) => {
+          const elapsed = Math.min((now - startTs) / 1000, totalSec);
+          const pct = totalSec > 0 ? (elapsed / totalSec) * 100 : 100;
+          if (fill) fill.style.width = pct.toFixed(1) + "%";
+          if (tc) tc.textContent = `${elapsed.toFixed(1)}s / ${totalSec.toFixed(1)}s`;
+          if (elapsed < totalSec) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            rafId = null;
+            if (cfg.loop) {
+              loopTimer = setTimeout(() => {
+                const sec = document.getElementById("sec-logoanim");
+                const theater = document.getElementById("laTheaterOverlay");
+                if ((sec && sec.classList.contains("active")) || (theater && theater.classList.contains("open"))) {
+                  replay();
+                }
+              }, 1600);
+            }
+          }
+        };
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function onTabOpen() {
+        const saved = state.settings && state.settings.logoAnimation;
+        if (!loadedFromDb && saved && typeof saved === "object") {
+          cfg = { ...cfg, ...saved };
+          loadedFromDb = true;
+        }
+        syncControls();
+        replay();
+      }
+
+      function setTheme(theme) {
+        cfg.theme = theme;
+        syncControls();
+        replay();
+      }
+
+      function setRatio(ratio) {
+        cfg.ratio = ratio;
+        syncControls();
+        applyStageProps();
+      }
+
+      function setSpeed(speed) {
+        cfg.speed = Number(speed) || 1;
+        syncControls();
+        replay();
+      }
+
+      function setLoop(val) {
+        cfg.loop = Boolean(val);
+        if (cfg.loop && !rafId && !loopTimer) replay();
+        else if (!cfg.loop && loopTimer) { clearTimeout(loopTimer); loopTimer = null; }
+      }
+
+      function updateCopy() {
+        cfg.tagline = (document.getElementById("laTaglineInput")?.value || "").trim() || "LEARN • PRACTICE • GROW";
+        cfg.presenter = (document.getElementById("laPresenterInput")?.value || "").trim();
+        applyStageProps();
+      }
+
+      function openTheater() {
+        const stage = getStage();
+        const host = document.getElementById("laTheaterHost");
+        const overlay = document.getElementById("laTheaterOverlay");
+        if (!stage || !host || !overlay) return;
+        if (!originalParent) {
+          originalParent = stage.parentElement;
+          originalNextSibling = stage.nextSibling;
+        }
+        host.appendChild(stage);
+        overlay.classList.add("open");
+        replay();
+      }
+
+      function closeTheater() {
+        const stage = getStage();
+        const overlay = document.getElementById("laTheaterOverlay");
+        if (overlay) overlay.classList.remove("open");
+        if (stage && originalParent) {
+          originalParent.insertBefore(stage, originalNextSibling);
+        }
+      }
+
+      function savePreset() {
+        updateCopy();
+        try {
+          const database = ensureSuperAdminDB();
+          database.ref(`${DB_ROOT}/settings/logoAnimation`).set({ ...cfg }).then(() => {
+            logAudit("SETTINGS_UPDATED", `Saved You Nex Logo Animation preset (${cfg.theme})`);
+            showToast("Logo Animation preset saved!");
+          });
+        } catch (e) {
+          showToast("Save failed: " + e.message);
+        }
+      }
+
+      function resetDefaults() {
+        cfg = { theme: "dark", ratio: "16:9", speed: 1, loop: true, tagline: "LEARN • PRACTICE • GROW", presenter: "" };
+        syncControls();
+        replay();
+        showToast("Reset to default Signature Obsidian intro");
+      }
+
+      function downloadAnimatedSVG() {
+        updateCopy();
+        const isLight = cfg.theme === "light";
+        const isCobalt = cfg.theme === "cobalt";
+        const bg1 = isLight ? "#ffffff" : isCobalt ? "#1e40af" : "#182032";
+        const bg2 = isLight ? "#eceff4" : isCobalt ? "#0f172a" : "#0b0d12";
+        const ink = isLight ? "#0b0d12" : "#ffffff";
+        const sub = isLight ? "#475569" : "#cbd5e1";
+        const med = isLight ? "#0b0d12" : "#ffffff";
+        const mono = isLight ? "#ffffff" : isCobalt ? "#1e3a8a" : "#0b0d12";
+        const acc = isLight ? "#1d4ed8" : isCobalt ? "#93c5fd" : "#3b82f6";
+        const dur = Number(cfg.speed) || 1;
+        const safeTag = esc(cfg.tagline || "LEARN • PRACTICE • GROW");
+        const safePres = esc(cfg.presenter || "");
+
+        const svgCode = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="1280" height="720" role="img" aria-label="You Nex Animated Logo">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="${bg1}"/>
+      <stop offset="100%" stop-color="${bg2}"/>
+    </radialGradient>
+  </defs>
+  <style>
+    .ring { fill:none; stroke:${ink}; stroke-width:3.8; stroke-linecap:round; stroke-dasharray:145; stroke-dashoffset:145; transform-origin:48px 48px; animation:drawArc ${(0.85 * dur).toFixed(2)}s cubic-bezier(.16,1,.3,1) .1s forwards; }
+    .ring2 { animation-delay:${(0.22 * dur).toFixed(2)}s; }
+    .med { fill:${med}; opacity:0; transform-origin:48px 48px; animation:pop ${(0.68 * dur).toFixed(2)}s cubic-bezier(.16,1,.3,1) ${(0.35 * dur).toFixed(2)}s forwards; }
+    .y, .n { fill:${mono}; font-family:Georgia,serif; font-weight:700; opacity:0; animation:fadeIn ${(0.55 * dur).toFixed(2)}s ease ${(0.68 * dur).toFixed(2)}s forwards; }
+    .sw { fill:${mono}; opacity:0; transform-origin:48px 50px; animation:pop ${(0.6 * dur).toFixed(2)}s cubic-bezier(.16,1,.3,1) ${(0.92 * dur).toFixed(2)}s forwards; }
+    .wm { fill:${ink}; font-family:'Plus Jakarta Sans','Segoe UI',sans-serif; font-weight:800; font-size:52px; opacity:0; animation:rise ${(0.62 * dur).toFixed(2)}s cubic-bezier(.16,1,.3,1) ${(1.15 * dur).toFixed(2)}s forwards; }
+    .cr { fill:${acc}; opacity:0; transform-origin:298px 18px; animation:fadeIn ${(0.65 * dur).toFixed(2)}s ease ${(1.5 * dur).toFixed(2)}s forwards; }
+    .tl { stroke:${acc}; stroke-width:2.2; stroke-linecap:round; stroke-dasharray:28; stroke-dashoffset:28; animation:drawLine ${(0.55 * dur).toFixed(2)}s ease ${(1.72 * dur).toFixed(2)}s forwards; }
+    .tg { fill:${sub}; font-family:'Plus Jakarta Sans','Segoe UI',sans-serif; font-weight:700; font-size:10.6px; letter-spacing:2.2px; opacity:0; animation:fadeIn ${(0.6 * dur).toFixed(2)}s ease ${(1.8 * dur).toFixed(2)}s forwards; }
+    .pr { fill:${sub}; font-family:'Plus Jakarta Sans','Segoe UI',sans-serif; font-weight:600; font-size:11px; letter-spacing:2.4px; opacity:0; animation:fadeIn ${(0.6 * dur).toFixed(2)}s ease ${(2.1 * dur).toFixed(2)}s forwards; }
+    @keyframes drawArc { from { stroke-dashoffset:145; opacity:0; } to { stroke-dashoffset:0; opacity:1; } }
+    @keyframes drawLine { from { stroke-dashoffset:28; } to { stroke-dashoffset:0; } }
+    @keyframes pop { from { opacity:0; transform:scale(.4); } to { opacity:1; transform:scale(1); } }
+    @keyframes rise { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  </style>
+  <rect width="640" height="360" fill="url(#bgGrad)"/>
+  <g transform="translate(104, 118) scale(1.2)">
+    <path class="ring" d="M 5.3 37.4 A 44 44 0 0 1 90.7 37.4"/>
+    <path class="ring ring2" d="M 90.7 58.6 A 44 44 0 0 1 5.3 58.6"/>
+    <circle class="med" cx="48" cy="48" r="37.2"/>
+    <text class="y" x="20.5" y="50.5" font-size="38">Y</text>
+    <text class="n" x="44.5" y="75.5" font-size="37">N</text>
+    <path class="sw" d="M 16.5 69.5 C 31.5 51, 55 34.5, 80.5 31.5 C 58 38.5, 36.5 56, 20.5 72.5 Z"/>
+    <path class="cr" d="M 248 27.5 C 276 6, 322 1, 351 16.5 C 321 6.5, 278 13, 250 29 Z"/>
+    <text class="wm" x="106" y="61" letter-spacing="-1.4">You Nex</text>
+    <line class="tl" x1="108" y1="78" x2="128" y2="78"/>
+    <text class="tg" x="224" y="81.8" text-anchor="middle">${safeTag}</text>
+    <line class="tl" x1="320" y1="78" x2="340" y2="78"/>
+  </g>
+  ${safePres ? `<text class="pr" x="320" y="274" text-anchor="middle">${safePres}</text>` : ""}
+</svg>`;
+        const blob = new Blob([svgCode], { type: "image/svg+xml;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `YouNex_Logo_Animation_${cfg.theme}.svg`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast("Animated SVG downloaded!");
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeTheater();
+      });
+
+      return {
+        onTabOpen, replay, stopTimers, setTheme, setRatio, setSpeed,
+        setLoop, updateCopy, openTheater, closeTheater, savePreset, resetDefaults, downloadAnimatedSVG
+      };
+    })();
   </script>
 </body>
 </html>
