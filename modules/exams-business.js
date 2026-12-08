@@ -70,7 +70,7 @@ window.BizExamMod = {
     EduSaaS.switchTab("students");
     setTimeout(() => {
       if (window.StudentsMod && typeof StudentsMod.openAddModal === "function") {
-        StudentsMod.openAddModal("", { enqId: e.id, name: e.name, mobile: e.mobile, course: e.course });
+        StudentsMod.openAddModal("", { enqId: e.id, name: e.name, mobile: e.mobile, course: e.course, couponCode: e.couponCode || "" });
       }
     }, 90);
   },

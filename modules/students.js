@@ -8,6 +8,44 @@ window.StudentsMod = {
     return c ? Number(c.fee || 0) : 3000;
   },
 
+  applyAdmissionCoupon() {
+    const cpSel = document.getElementById("smCoupon");
+    const feeEl = document.getElementById("smFee");
+    const discEl = document.getElementById("smDiscount");
+    const infoEl = document.getElementById("smCouponInfo");
+    const courseEl = document.getElementById("smCourse");
+    if (!cpSel || !feeEl || !discEl || !infoEl) return;
+
+    const code = cpSel.value || "";
+    const baseFee = Math.max(0, Number(feeEl.value || 0));
+    const courseName = courseEl ? courseEl.value : "";
+
+    if (!code) {
+      infoEl.style.display = "none";
+      return;
+    }
+    const cp = (EduSaaS.data.coupons || {})[code];
+    if (!cp || !window.CouponsMod) {
+      infoEl.style.display = "none";
+      return;
+    }
+    const res = CouponsMod.computeDiscount(cp, baseFee, courseName);
+    infoEl.style.display = "block";
+    if (!res.valid) {
+      discEl.value = 0;
+      infoEl.style.background = "#fffbeb";
+      infoEl.style.borderColor = "#fde68a";
+      infoEl.style.color = "#92400e";
+      infoEl.textContent = `${code}: ${res.reason}`;
+      return;
+    }
+    discEl.value = res.discount;
+    infoEl.style.background = "#f0fdf4";
+    infoEl.style.borderColor = "#bbf7d0";
+    infoEl.style.color = "#166534";
+    infoEl.innerHTML = `Coupon <b>${EduSaaS.esc(code)}</b> applied: Course Fee ₹${baseFee.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = <b>Net Payable ₹${res.finalFee.toLocaleString("en-IN")}</b>`;
+  },
+
   openAddModal(editId = "", prefill = null) {
     if (!EduSaaS.canWrite()) return;
     const s = editId ? (EduSaaS.data.students || {})[editId] : null;
@@ -42,7 +80,7 @@ window.StudentsMod = {
         </div>
         <div class="form-group">
           <label>Course</label>
-          <select id="smCourse" onchange="if(!document.getElementById('smId').value){document.getElementById('smFee').value=StudentsMod.getCourseFee(this.value)}">
+          <select id="smCourse" onchange="if(!document.getElementById('smId').value){document.getElementById('smFee').value=StudentsMod.getCourseFee(this.value)}StudentsMod.applyAdmissionCoupon();">
             ${courses.length ? courses.map(c => `<option value="${EduSaaS.esc(c.name)}" ${defaultCourse === c.name ? 'selected' : ''}>${EduSaaS.esc(c.name)} (₹${c.fee || 0})</option>`).join("") : `<option value="General">General</option>`}
           </select>
         </div>
@@ -52,9 +90,20 @@ window.StudentsMod = {
             ${batches.length ? batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${s && s.batch === b.name ? 'selected' : ''}>${EduSaaS.esc(b.name)}</option>`).join("") : `<option value="Morning Batch">Morning Batch</option>`}
           </select>
         </div>
-        <div class="form-group"><label>Total Fees (₹)</label><input type="number" class="input" id="smFee" value="${defaultFee}" /></div>
+        <div class="form-group"><label>Total Fees (₹)</label><input type="number" class="input" id="smFee" value="${defaultFee}" oninput="StudentsMod.applyAdmissionCoupon()" /></div>
+        <div class="form-group"><label>Apply Offer Coupon (Auto Discount)</label>
+          <select id="smCoupon" onchange="StudentsMod.applyAdmissionCoupon()">
+            <option value="">No Coupon / Manual Concession</option>
+            ${(window.CouponsMod ? CouponsMod.getActiveCoupons() : []).map(cp => {
+              const selectedCode = s ? (s.couponCode || "") : (prefill?.couponCode || "");
+              const lbl = cp.type === "percent" ? `${cp.value}% OFF` : `₹${cp.value} OFF`;
+              return `<option value="${EduSaaS.esc(cp.code)}" ${selectedCode === cp.code ? "selected" : ""}>${EduSaaS.esc(cp.code)} — ${EduSaaS.esc(lbl)} (${EduSaaS.esc(cp.applicableCourse === "ALL" ? "All Courses" : cp.applicableCourse)})</option>`;
+            }).join("")}
+          </select>
+        </div>
         <div class="form-group"><label>Discount / Concession (₹)</label><input type="number" class="input" id="smDiscount" value="${s ? Number(s.discount || 0) : 0}" /></div>
         <div class="form-group"><label>Next Fee Due Date (Installment)</label><input type="date" class="input" id="smDueDate" value="${EduSaaS.esc(s ? (s.nextFeeDueDate || '') : '')}" /></div>
+        <div class="form-group full" id="smCouponInfo" style="display:none;padding:9px 12px;border:1px solid #bbf7d0;border-radius:8px;font-size:12.5px;"></div>
         <div class="form-group"><label>Date of Birth (Birthday Wish)</label><input type="date" class="input" id="smDob" value="${EduSaaS.esc(s ? (s.dob || '') : '')}" /></div>
         <div class="form-group"><label>Student App Access</label>
           <select id="smAppAccess">
@@ -71,6 +120,9 @@ window.StudentsMod = {
         <button class="btn btn-primary" onclick="StudentsMod.save()">${s ? 'Update Student' : 'Save Admission'}</button>
       </div>
     `, "620px");
+    if ((s && s.couponCode) || prefill?.couponCode) {
+      setTimeout(() => this.applyAdmissionCoupon(), 40);
+    }
   },
 
   async save() {
@@ -97,6 +149,8 @@ window.StudentsMod = {
     }
 
     const id = editId || "STU_" + Date.now();
+    const appliedCouponCode = (document.getElementById("smCoupon")?.value || "").trim();
+    const prevCouponCode = existingStu ? (existingStu.couponCode || "") : "";
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set({
       ...(existingStu || {}),
       id, admNo, name, mobile,
@@ -109,6 +163,7 @@ window.StudentsMod = {
       admDate: existingStu?.admDate || EduSaaS.today(),
       totalFee: Number(document.getElementById("smFee").value || 0),
       discount: Number(document.getElementById("smDiscount").value || 0),
+      couponCode: appliedCouponCode,
       nextFeeDueDate: document.getElementById("smDueDate")?.value || "",
       dob: document.getElementById("smDob")?.value || "",
       paidFee: existingStu ? Number(existingStu.paidFee || 0) : 0,
@@ -117,6 +172,10 @@ window.StudentsMod = {
       loginPin: (document.getElementById("smPin")?.value || "").trim(),
       photoUrl
     });
+
+    if (appliedCouponCode && appliedCouponCode !== prevCouponCode && window.CouponsMod) {
+      CouponsMod.incrementUsage(appliedCouponCode);
+    }
 
     const prefillEnqId = document.getElementById("smPrefillEnqId")?.value;
     if (prefillEnqId) {

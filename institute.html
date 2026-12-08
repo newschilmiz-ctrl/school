@@ -1290,6 +1290,15 @@
             </div>
             <div id="courseFilterHost"></div>
           </div>
+          <div id="instOfferBanner" style="display:none;margin-bottom:18px;padding:14px 18px;background:#fefce8;border:1px solid #fde68a;border-radius:10px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"></div>
+          <div id="instCouponBar" style="display:none;margin-bottom:20px;padding:12px 16px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="font-size:13.5px;color:var(--body);" id="instCouponFb">Have an admission or scholarship coupon code? Apply it to see instant discounted fees.</div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="instCouponInp" class="input" placeholder="e.g. EARLYBIRD20" style="width:170px;min-height:38px;padding:7px 10px;text-transform:uppercase;font-family:var(--font-mono);font-weight:600;" onkeydown="if(event.key==='Enter'){event.preventDefault();applyInstituteCoupon();}" />
+              <button type="button" class="btn btn-primary" style="min-height:38px;padding:8px 14px;font-size:13px;" onclick="applyInstituteCoupon()">Apply</button>
+              <button type="button" class="btn btn-outline" id="instCouponRmBtn" style="display:none;min-height:38px;padding:8px 12px;font-size:13px;" onclick="clearInstituteCoupon()">Remove</button>
+            </div>
+          </div>
           <div class="programs-grid" id="coursesGrid"></div>
         </div>
       </section>
@@ -1503,6 +1512,7 @@
                   </div>
                 </div>
 
+                <div id="admCouponSummary" style="display:none;margin-top:12px;padding:10px 14px;border:1px solid #bbf7d0;border-radius:8px;font-size:13.5px;"></div>
                 <div id="admErrorMsg" class="form-error" role="alert"></div>
 
                 <div class="form-foot">
@@ -1567,9 +1577,161 @@
       meta: null,
       courses: [],
       batches: [],
+      coupons: {},
+      appliedCoupon: null,
       courseFilter: "ALL",
       branchFilter: "ALL"
     };
+
+    function todayISO() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function evalInstituteCoupon(coupon, baseFee, courseName) {
+      const fee = Math.max(0, Number(baseFee || 0));
+      if (!coupon || coupon.status !== "Active") return { valid: false, discount: 0, finalFee: fee, reason: "This coupon is not active." };
+      if (coupon.expiry && coupon.expiry < todayISO()) return { valid: false, discount: 0, finalFee: fee, reason: "This offer has expired." };
+      if (Number(coupon.maxUses || 0) > 0 && Number(coupon.usedCount || 0) >= Number(coupon.maxUses)) {
+        return { valid: false, discount: 0, finalFee: fee, reason: "Maximum redemptions reached for this offer." };
+      }
+      if (coupon.applicableCourse && coupon.applicableCourse !== "ALL" && courseName && coupon.applicableCourse !== courseName) {
+        return { valid: false, discount: 0, finalFee: fee, reason: `Valid on ${coupon.applicableCourse} only.` };
+      }
+      if (Number(coupon.minFee || 0) > 0 && fee < Number(coupon.minFee)) {
+        return { valid: false, discount: 0, finalFee: fee, reason: `Minimum course fee ₹${Number(coupon.minFee).toLocaleString("en-IN")} required.` };
+      }
+      let disc = coupon.type === "percent"
+        ? Math.round((fee * Number(coupon.value || 0)) / 100)
+        : Number(coupon.value || 0);
+      if (coupon.type === "percent" && Number(coupon.maxDiscount || 0) > 0) {
+        disc = Math.min(disc, Number(coupon.maxDiscount));
+      }
+      disc = Math.max(0, Math.min(disc, fee));
+      return { valid: true, discount: disc, finalFee: Math.max(0, fee - disc), reason: "" };
+    }
+
+    function renderInstituteOfferUI() {
+      const today = todayISO();
+      const allActive = Object.values(state.coupons || {}).filter(c =>
+        c && c.status === "Active" && (!c.expiry || c.expiry >= today) && (!Number(c.maxUses) || Number(c.usedCount || 0) < Number(c.maxUses))
+      );
+      const bar = document.getElementById("instCouponBar");
+      if (bar) bar.style.display = allActive.length ? "flex" : "none";
+
+      const banner = document.getElementById("instOfferBanner");
+      const bannerCp = allActive.find(c => c.showBanner);
+      if (banner) {
+        if (!bannerCp) {
+          banner.style.display = "none";
+        } else {
+          const discTxt = bannerCp.type === "percent" ? `${bannerCp.value}% OFF` : `₹${Number(bannerCp.value).toLocaleString("en-IN")} OFF`;
+          banner.style.display = "flex";
+          banner.innerHTML = `
+            <div style="font-size:14px;color:var(--ink);line-height:1.5;">
+              <strong style="color:#92400e;">${esc(bannerCp.title)}</strong>
+              <span> · </span>
+              <strong class="tabular">${esc(discTxt)}</strong>
+              ${bannerCp.applicableCourse && bannerCp.applicableCourse !== "ALL" ? ` on ${esc(bannerCp.applicableCourse)}` : " across courses"}
+              ${bannerCp.expiry ? ` <span style="color:var(--muted);font-size:12.5px;">(Valid till ${esc(bannerCp.expiry)})</span>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <code style="padding:5px 10px;border-radius:6px;background:#fff;border:1px dashed #b45309;font-family:var(--font-mono);font-size:13px;font-weight:700;color:#92400e;">${esc(bannerCp.code)}</code>
+              <button type="button" class="btn btn-primary" style="min-height:36px;padding:6px 14px;font-size:13px;" onclick="applyInstituteCoupon('${esc(bannerCp.code)}')">Apply Offer</button>
+            </div>
+          `;
+        }
+      }
+      updateAdmissionCouponSummary();
+    }
+
+    function applyInstituteCoupon(presetCode, silent) {
+      const inp = document.getElementById("instCouponInp");
+      const fb = document.getElementById("instCouponFb");
+      const rmBtn = document.getElementById("instCouponRmBtn");
+      const raw = String(presetCode || (inp ? inp.value : "")).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      if (inp && raw) inp.value = raw;
+      if (!raw) {
+        if (fb && !silent) { fb.style.color = "#b91c1c"; fb.textContent = "Please enter a coupon code."; }
+        return;
+      }
+      const cp = (state.coupons || {})[raw];
+      if (!cp) {
+        state.appliedCoupon = null;
+        if (rmBtn) rmBtn.style.display = "none";
+        if (fb && !silent) { fb.style.color = "#b91c1c"; fb.textContent = `Coupon "${raw}" not found.`; }
+        renderCourses();
+        updateAdmissionCouponSummary();
+        return;
+      }
+      const sampleCourse = (cp.applicableCourse && cp.applicableCourse !== "ALL")
+        ? state.courses.find(c => c.name === cp.applicableCourse)
+        : state.courses.reduce((best, c) => (Number(c.fee || 0) > Number(best?.fee || 0) ? c : best), state.courses[0]);
+      const testFee = sampleCourse ? Number(sampleCourse.fee || 0) : 1000;
+      const check = evalInstituteCoupon(cp, testFee, sampleCourse ? sampleCourse.name : "");
+      if (!check.valid) {
+        state.appliedCoupon = null;
+        if (rmBtn) rmBtn.style.display = "none";
+        if (fb) { fb.style.color = "#b91c1c"; fb.textContent = `${raw}: ${check.reason}`; }
+        renderCourses();
+        updateAdmissionCouponSummary();
+        return;
+      }
+      state.appliedCoupon = cp;
+      if (rmBtn) rmBtn.style.display = "";
+      const discTxt = cp.type === "percent" ? `${cp.value}% OFF` : `₹${Number(cp.value).toLocaleString("en-IN")} OFF`;
+      if (fb) {
+        fb.style.color = "#15803d";
+        fb.innerHTML = `<strong>${esc(cp.code)}</strong> applied (${esc(discTxt)}) — ${esc(cp.title)}`;
+      }
+      renderCourses();
+      updateAdmissionCouponSummary();
+    }
+
+    function clearInstituteCoupon() {
+      state.appliedCoupon = null;
+      const inp = document.getElementById("instCouponInp");
+      const fb = document.getElementById("instCouponFb");
+      const rmBtn = document.getElementById("instCouponRmBtn");
+      if (inp) inp.value = "";
+      if (rmBtn) rmBtn.style.display = "none";
+      if (fb) {
+        fb.style.color = "var(--body)";
+        fb.textContent = "Have an admission or scholarship coupon code? Apply it to see instant discounted fees.";
+      }
+      renderCourses();
+      updateAdmissionCouponSummary();
+    }
+
+    function updateAdmissionCouponSummary() {
+      const box = document.getElementById("admCouponSummary");
+      const sel = document.getElementById("admCourse");
+      if (!box || !sel) return;
+      if (!state.appliedCoupon) {
+        box.style.display = "none";
+        return;
+      }
+      const courseName = sel.value;
+      const courseObj = state.courses.find(c => c.name === courseName);
+      const baseFee = Number(courseObj?.fee || 0);
+      const res = evalInstituteCoupon(state.appliedCoupon, baseFee, courseName);
+      box.style.display = "block";
+      if (res.valid && res.discount > 0) {
+        box.style.background = "#f0fdf4";
+        box.style.borderColor = "#bbf7d0";
+        box.style.color = "#166534";
+        box.innerHTML = `Coupon <strong>${esc(state.appliedCoupon.code)}</strong> applied: Fee ₹${baseFee.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = <strong>Final Fee ₹${res.finalFee.toLocaleString("en-IN")}</strong>`;
+      } else if (res.valid) {
+        box.style.background = "#f0fdf4";
+        box.style.borderColor = "#bbf7d0";
+        box.style.color = "#166534";
+        box.innerHTML = `Coupon <strong>${esc(state.appliedCoupon.code)}</strong> will be attached to your enquiry.`;
+      } else {
+        box.style.background = "#fffbeb";
+        box.style.borderColor = "#fde68a";
+        box.style.color = "#92400e";
+        box.textContent = `Coupon ${state.appliedCoupon.code}: ${res.reason}`;
+      }
+    }
 
     function toggleMobileMenu(force) {
       const drawer = document.getElementById("mobileDrawer");
@@ -1611,6 +1773,7 @@
         }
       }
       resetAdmissionForm(true);
+      updateAdmissionCouponSummary();
       const sec = document.getElementById("admission");
       if (sec) sec.scrollIntoView({ behavior: "smooth" });
       const nameInp = document.getElementById("admName");
@@ -1643,7 +1806,14 @@
 
       host.innerHTML = filtered.map((c, idx) => {
         const num = String(idx + 1).padStart(2, "0");
-        const feeText = Number(c.fee) > 0 ? "₹" + Number(c.fee).toLocaleString("en-IN") : "Fee on Enquiry";
+        const baseFee = Number(c.fee || 0);
+        const cpCheck = state.appliedCoupon && baseFee > 0 ? evalInstituteCoupon(state.appliedCoupon, baseFee, c.name) : null;
+        const hasDisc = Boolean(cpCheck && cpCheck.valid && cpCheck.discount > 0);
+        const feeHtml = baseFee > 0
+          ? (hasDisc
+            ? `<div><span class="tabular" style="font-size:13px;color:var(--muted);text-decoration:line-through;margin-right:6px;">₹${baseFee.toLocaleString("en-IN")}</span><span class="program-fee" style="color:#15803d;">₹${cpCheck.finalFee.toLocaleString("en-IN")}</span><div class="tabular" style="font-size:11.5px;font-weight:600;color:#15803d;">Save ₹${cpCheck.discount.toLocaleString("en-IN")} (${esc(state.appliedCoupon.code)})</div></div>`
+            : `<span class="program-fee">₹${baseFee.toLocaleString("en-IN")}</span>`)
+          : `<span class="program-fee">Fee on Enquiry</span>`;
         const safeName = esc(c.name).replace(/'/g, "\\'");
         return `
           <article class="program-card">
@@ -1654,7 +1824,7 @@
             <h3 class="program-title">${esc(c.name)}</h3>
             <p class="program-subjects">${esc(c.subjects || "Complete syllabus coverage, printed study material, and scheduled test series.")}</p>
             <div class="program-foot">
-              <span class="program-fee">${feeText}</span>
+              ${feeHtml}
               <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeName}', '')">Apply Now →</a>
             </div>
           </article>
@@ -1855,6 +2025,7 @@
 
       state.courses = Object.values(tData.courses || {}).filter((c) => (c.status || "Active") !== "Inactive");
       state.batches = Object.values(tData.batches || {});
+      state.coupons = tData.coupons || {};
       const activeStudents = Object.values(tData.students || {}).filter((s) => (s.status || "Active") === "Active");
 
       // Published toppers strictly where resultPublished === true
@@ -1916,12 +2087,18 @@
         </div>
       `).join("") : `<div class="empty-note">No public notices have been issued yet.</div>`;
 
-      document.getElementById("admCourse").innerHTML = state.courses.length
-        ? state.courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")
+      const admCourseEl = document.getElementById("admCourse");
+      admCourseEl.innerHTML = state.courses.length
+        ? state.courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}${Number(c.fee) > 0 ? ` (₹${Number(c.fee).toLocaleString("en-IN")})` : ""}</option>`).join("")
         : `<option value="General Program">General Program</option>`;
+      admCourseEl.onchange = updateAdmissionCouponSummary;
 
       document.getElementById("admBatch").innerHTML = `<option value="Any Available Batch">Any Available Batch</option>` +
         state.batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)}${b.timing ? " (" + esc(b.timing) + ")" : ""}</option>`).join("");
+
+      renderInstituteOfferUI();
+      const urlCoupon = params.get("coupon");
+      if (urlCoupon) applyInstituteCoupon(urlCoupon, true);
 
       document.getElementById("footerCopyright").textContent = `© ${new Date().getFullYear()} ${instName}. All rights reserved.`;
       if (isWL) {
@@ -1972,6 +2149,13 @@
       btn.textContent = "Submitting Application...";
 
       const enqId = "ENQ-" + Math.floor(10000 + Math.random() * 89999);
+      const selectedCourseObj = state.courses.find(c => c.name === course);
+      const origFee = Number(selectedCourseObj?.fee || 0);
+      const cpCheck = state.appliedCoupon ? evalInstituteCoupon(state.appliedCoupon, origFee, course) : null;
+      const usedCoupon = (cpCheck && cpCheck.valid) ? state.appliedCoupon.code : "";
+      const discAmt = usedCoupon ? cpCheck.discount : 0;
+      const finalFee = usedCoupon ? cpCheck.finalFee : origFee;
+
       const payload = {
         id: enqId,
         name,
@@ -1980,9 +2164,13 @@
         city,
         course,
         preferredBatch: batch,
+        couponCode: usedCoupon,
+        originalFee: origFee,
+        discountAmount: discAmt,
+        finalFee: finalFee,
         source: "Institute Website",
         status: "New",
-        note: [batch ? `Batch: ${batch}` : "", city ? `City: ${city}` : "", note].filter(Boolean).join(" | "),
+        note: [batch ? `Batch: ${batch}` : "", usedCoupon ? `Coupon: ${usedCoupon}${discAmt > 0 ? ` (-₹${discAmt}, Final ₹${finalFee})` : ""}` : "", city ? `City: ${city}` : "", note].filter(Boolean).join(" | "),
         date: new Date().toISOString().split("T")[0],
         ts: Date.now()
       };
@@ -2001,12 +2189,13 @@
           <div><span>Mobile</span><strong class="tabular">${esc(mobileRaw)}</strong></div>
           <div><span>Selected Course</span><strong>${esc(course)}</strong></div>
           <div><span>Preferred Batch</span><strong>${esc(batch)}</strong></div>
+          ${usedCoupon ? `<div><span>Applied Coupon</span><strong style="color:#15803d;">${esc(usedCoupon)}${discAmt > 0 ? ` (−₹${discAmt.toLocaleString("en-IN")}, Final ₹${finalFee.toLocaleString("en-IN")})` : ""}</strong></div>` : ""}
         `;
 
         const waBtn = document.getElementById("receiptWaBtn");
         const waDigits = cleanDigits(state.meta && state.meta.mobile);
         if (waDigits.length >= 10) {
-          const msg = encodeURIComponent(`Namaste ${state.meta.name}, maine online admission enquiry submit ki hai.\nRef: ${enqId}\nName: ${name}\nCourse: ${course}\nBatch: ${batch}`);
+          const msg = encodeURIComponent(`Namaste ${state.meta.name}, maine online admission enquiry submit ki hai.\nRef: ${enqId}\nName: ${name}\nCourse: ${course}\nBatch: ${batch}${usedCoupon ? `\nCoupon: ${usedCoupon}${discAmt > 0 ? ` (Discount ₹${discAmt}, Final Fee ₹${finalFee})` : ""}` : ""}`);
           waBtn.href = `https://wa.me/${waDigits}?text=${msg}`;
           waBtn.style.display = "inline-flex";
         } else {

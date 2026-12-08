@@ -20,7 +20,7 @@ window.EduSaaS = {
     attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
     exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
     notices: {}, notifications: {}, materials: {},
-    homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {}
+    homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {}
   },
 
   _modules: [],
@@ -31,11 +31,11 @@ window.EduSaaS = {
     "Owner Admin": null,
     "Branch Manager": [
       "dashboard", "enquiries", "courses", "batches", "teachers", "students",
-      "timetable", "attendance", "fees", "fullexam", "mcq",
+      "timetable", "attendance", "fees", "coupons", "fullexam", "mcq",
       "contentops", "printstudio", "expenses", "adminops"
     ],
     "Accountant": [
-      "dashboard", "enquiries", "students", "fees", "expenses", "printstudio"
+      "dashboard", "enquiries", "students", "fees", "coupons", "expenses", "printstudio"
     ],
     "Teacher": [
       "dashboard", "courses", "batches", "students", "timetable",
@@ -399,7 +399,7 @@ window.EduSaaS = {
         attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
         exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
         notices: {}, notifications: {}, materials: {},
-        homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, settings: {}, logs: {},
+        homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {},
         ...incoming
       };
       this.renderAll();

@@ -174,14 +174,26 @@ window.AttFeeMod = {
     if (!stus.length) return EduSaaS.toast("Pehle active student add karein");
     const selectedStu = stus.find(s => s.id === stuId) || stus[0];
     const defaultDue = Math.max(0, this.getNetFee(selectedStu) - Number(selectedStu.paidFee || 0));
+    const activeCoupons = window.CouponsMod ? CouponsMod.getActiveCoupons() : [];
 
     EduSaaS.modal("Collect Student Fee", `
       <div class="form-group"><label>Select Active Student</label>
-        <select id="fmStu">${stus.map(s => {
+        <select id="fmStu" onchange="AttFeeMod.onFeeStudentChange()">${stus.map(s => {
           const d = Math.max(0, AttFeeMod.getNetFee(s) - Number(s.paidFee || 0));
-          return `<option value="${EduSaaS.esc(s.id)}" ${s.id === stuId ? 'selected' : ''}>Roll ${EduSaaS.esc(s.admNo)} — ${EduSaaS.esc(s.name)} (Due: ₹${d})</option>`;
+          return `<option value="${EduSaaS.esc(s.id)}" ${s.id === selectedStu.id ? 'selected' : ''}>Roll ${EduSaaS.esc(s.admNo)} — ${EduSaaS.esc(s.name)} (Due: ₹${d})</option>`;
         }).join("")}</select>
       </div>
+      ${activeCoupons.length ? `<div class="form-group">
+        <label>Apply Offer Coupon (Optional Extra Discount on Due Fee)</label>
+        <select id="fmCoupon" onchange="AttFeeMod.applyFeeCoupon()">
+          <option value="">No Coupon Applied</option>
+          ${activeCoupons.map(cp => {
+            const lbl = cp.type === "percent" ? `${cp.value}% OFF` : `₹${cp.value} OFF`;
+            return `<option value="${EduSaaS.esc(cp.code)}">${EduSaaS.esc(cp.code)} — ${EduSaaS.esc(lbl)} (${EduSaaS.esc(cp.applicableCourse === "ALL" ? "All Courses" : cp.applicableCourse)})</option>`;
+          }).join("")}
+        </select>
+        <div id="fmCouponInfo" style="display:none;margin-top:6px;padding:7px 10px;border:1px solid #bbf7d0;border-radius:7px;font-size:12px;"></div>
+      </div>` : `<input type="hidden" id="fmCoupon" value="" />`}
       <div class="form-grid">
         <div class="form-group"><label>Amount Paying (₹) *</label><input type="number" class="input" id="fmAmt" value="${defaultDue > 0 ? defaultDue : 1000}" /></div>
         <div class="form-group"><label>Payment Mode</label><select id="fmMode"><option value="Cash">Cash</option><option value="UPI">UPI / QR</option><option value="Bank">Bank</option></select></div>
@@ -196,28 +208,102 @@ window.AttFeeMod = {
     `);
   },
 
+  onFeeStudentChange() {
+    const stuId = document.getElementById("fmStu")?.value;
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return;
+    const due = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+    const amtEl = document.getElementById("fmAmt");
+    const dueEl = document.getElementById("fmNextDue");
+    if (amtEl) amtEl.value = due > 0 ? due : 1000;
+    if (dueEl) dueEl.value = s.nextFeeDueDate || "";
+    this.applyFeeCoupon();
+  },
+
+  applyFeeCoupon() {
+    const stuId = document.getElementById("fmStu")?.value;
+    const s = (EduSaaS.data.students || {})[stuId];
+    const cpSel = document.getElementById("fmCoupon");
+    const infoEl = document.getElementById("fmCouponInfo");
+    const amtEl = document.getElementById("fmAmt");
+    if (!s || !cpSel || !amtEl) return;
+
+    const baseDue = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+    const code = cpSel.value || "";
+    if (!code) {
+      if (infoEl) infoEl.style.display = "none";
+      amtEl.value = baseDue > 0 ? baseDue : 1000;
+      return;
+    }
+    const cp = (EduSaaS.data.coupons || {})[code];
+    if (!cp || !window.CouponsMod) return;
+    const res = CouponsMod.computeDiscount(cp, baseDue > 0 ? baseDue : Number(s.totalFee || 0), s.course || "");
+    if (infoEl) infoEl.style.display = "block";
+    if (!res.valid) {
+      amtEl.value = baseDue > 0 ? baseDue : 1000;
+      if (infoEl) {
+        infoEl.style.background = "#fffbeb";
+        infoEl.style.borderColor = "#fde68a";
+        infoEl.style.color = "#92400e";
+        infoEl.textContent = `${code}: ${res.reason}`;
+      }
+      return;
+    }
+    const payable = Math.max(0, baseDue - res.discount);
+    amtEl.value = payable;
+    if (infoEl) {
+      infoEl.style.background = "#f0fdf4";
+      infoEl.style.borderColor = "#bbf7d0";
+      infoEl.style.color = "#166534";
+      infoEl.innerHTML = `Coupon <b>${EduSaaS.esc(code)}</b> applied: Due ₹${baseDue.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = <b>Payable ₹${payable.toLocaleString("en-IN")}</b>`;
+    }
+  },
+
   saveFee() {
     if (!EduSaaS.canWrite()) return;
     const stuId = document.getElementById("fmStu").value;
     const s = (EduSaaS.data.students || {})[stuId];
     const amt = Number(document.getElementById("fmAmt").value || 0);
-    if (!s || amt <= 0) return EduSaaS.toast("Valid amount dalein");
+    const cpCode = (document.getElementById("fmCoupon")?.value || "").trim();
+    if (!s) return EduSaaS.toast("Student select karein");
+
+    let extraDisc = 0;
+    let appliedCp = "";
+    if (cpCode && window.CouponsMod) {
+      const cp = (EduSaaS.data.coupons || {})[cpCode];
+      const baseDue = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+      const res = CouponsMod.computeDiscount(cp, baseDue > 0 ? baseDue : Number(s.totalFee || 0), s.course || "");
+      if (res.valid && res.discount > 0) {
+        extraDisc = res.discount;
+        appliedCp = cpCode;
+      }
+    }
+
+    if (amt <= 0 && extraDisc <= 0) return EduSaaS.toast("Valid amount dalein");
     const recId = "REC-" + Math.floor(100000 + Math.random() * 900000);
+    const updatedDiscount = Number(s.discount || 0) + extraDisc;
+    const updatedNetFee = Math.max(0, Number(s.totalFee || 0) - updatedDiscount);
     const newPaid = Number(s.paidFee || 0) + amt;
-    const remDue = Math.max(0, this.getNetFee(s) - newPaid);
+    const remDue = Math.max(0, updatedNetFee - newPaid);
     const nextDue = remDue > 0 ? (document.getElementById("fmNextDue")?.value || s.nextFeeDueDate || "") : "";
 
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/feePayments/${recId}`).set({
       id: recId, studentId: stuId, studentName: s.name, admNo: s.admNo,
-      amount: amt, mode: document.getElementById("fmMode").value,
+      amount: amt, couponCode: appliedCp, couponDiscount: extraDisc,
+      mode: document.getElementById("fmMode").value,
       date: document.getElementById("fmDate").value, note: document.getElementById("fmNote").value, status: "Paid"
     }).then(() => {
       const updates = { paidFee: newPaid, nextFeeDueDate: nextDue };
+      if (extraDisc > 0) {
+        updates.discount = updatedDiscount;
+        updates.couponCode = appliedCp;
+      }
       if (remDue <= 0 && s.appAccess === "Disabled") updates.appAccess = "Enabled";
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${stuId}`).update(updates);
-      EduSaaS.log("FEE_COLLECTED", `₹${amt} from ${s.name} [${recId}]`);
+      if (appliedCp && window.CouponsMod) CouponsMod.incrementUsage(appliedCp);
+      EduSaaS.log("FEE_COLLECTED", `₹${amt} from ${s.name} [${recId}]${appliedCp ? ` (Coupon ${appliedCp}: -₹${extraDisc})` : ""}`);
       EduSaaS.closeModal();
-      EduSaaS.toast("Fee collected!");
+      EduSaaS.toast(appliedCp ? `Fee collected with Coupon ${appliedCp} (−₹${extraDisc})!` : "Fee collected!");
     });
   },
 
@@ -296,7 +382,7 @@ window.AttFeeMod = {
         <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
           <tr style="background:#f1f5f9;"><th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Particulars</th><th style="border:1px solid #cbd5e1;padding:8px;text-align:right;">Amount (₹)</th></tr>
           <tr><td style="border:1px solid #cbd5e1;padding:9px;">Course Tuition Fee Received (${EduSaaS.esc(p.note || 'Installment')})</td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;"><b>₹${p.amount}.00</b></td></tr>
-          ${Number(s.discount || 0) > 0 ? `<tr><td style="border:1px solid #cbd5e1;padding:9px;">Fee Discount / Concession Applied</td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;">₹${s.discount}.00</td></tr>` : ""}
+          ${Number(s.discount || 0) > 0 ? `<tr><td style="border:1px solid #cbd5e1;padding:9px;color:#15803d;">Fee Discount / Concession Applied${(p.couponCode || s.couponCode) ? ` (Coupon: <b>${EduSaaS.esc(p.couponCode || s.couponCode)}</b>)` : ""}</td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;color:#15803d;">− ₹${s.discount}.00</td></tr>` : ""}
           <tr><td style="border:1px solid #cbd5e1;padding:9px;"><b>Remaining Balance Due</b></td><td style="border:1px solid #cbd5e1;padding:9px;text-align:right;color:#dc2626;"><b>₹${due}.00</b></td></tr>
         </table>
         <div style="display:flex;justify-content:space-between;margin-top:34px;font-size:12px;"><span>Thank you!</span><span style="border-top:1px solid #000;padding-top:4px;">Authorized Signatory</span></div>

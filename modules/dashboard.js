@@ -153,6 +153,7 @@ EduSaaS.registerModule({
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           ${app.canAccessTab("students") ? `<button class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('students');setTimeout(()=>StudentsMod.openAddModal(),80)">+ New Admission</button>` : ""}
           ${app.canAccessTab("fees") ? `<button class="btn btn-success btn-sm" onclick="EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openCollectFeeModal(),80)">+ Collect Fee</button>` : ""}
+          ${app.canAccessTab("coupons") ? `<button class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('coupons');setTimeout(()=>CouponsMod.openCreateModal(),80)">+ Create Coupon</button>` : ""}
           ${app.canAccessTab("enquiries") ? `<button class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('enquiries');setTimeout(()=>BizExamMod.openShareAdmissionModal(),80)">Share Online Form QR</button>` : ""}
           ${app.canAccessTab("attendance") ? `<button class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('attendance')">Mark Attendance</button>` : ""}
           ${app.canAccessTab("printstudio") ? `<button class="btn btn-outline btn-sm" onclick="PrintStudioMod.subTab='admit';EduSaaS.switchTab('printstudio')">Print Admit Cards</button>` : ""}

@@ -1109,11 +1109,14 @@
         return new Date().toISOString().slice(0, 10);
       }
 
-      function evalCouponForPlan(coupon, basePrice, billingCycle) {
+      function evalCouponForPlan(coupon, basePrice, billingCycle, planId) {
         if (!coupon || coupon.status !== "Active") return { valid: false, discount: 0, finalPrice: basePrice, reason: "This coupon is not active." };
         if (coupon.expiry && coupon.expiry < todayISO()) return { valid: false, discount: 0, finalPrice: basePrice, reason: "This coupon has expired." };
         if (Number(coupon.maxUses || 0) > 0 && Number(coupon.usedCount || 0) >= Number(coupon.maxUses)) {
           return { valid: false, discount: 0, finalPrice: basePrice, reason: "This offer has reached its maximum redemption limit." };
+        }
+        if (coupon.applicablePlanId && coupon.applicablePlanId !== "ALL" && planId && coupon.applicablePlanId !== planId) {
+          return { valid: false, discount: 0, finalPrice: basePrice, reason: `Valid on ${coupon.applicablePlanName || coupon.applicablePlanId} only.` };
         }
         if (coupon.applicableCycle && coupon.applicableCycle !== "ALL" && billingCycle && coupon.applicableCycle.toLowerCase() !== String(billingCycle).toLowerCase()) {
           return { valid: false, discount: 0, finalPrice: basePrice, reason: `Valid on ${coupon.applicableCycle} plans only.` };
@@ -1174,7 +1177,8 @@
         const opt = sel.options[sel.selectedIndex];
         const basePrice = Number((opt && opt.dataset.price) || 0);
         const cycle = (opt && opt.dataset.cycle) || state.billing;
-        const check = evalCouponForPlan(state.appliedCoupon, basePrice, cycle);
+        const planId = (opt && opt.dataset.planid) || "";
+        const check = evalCouponForPlan(state.appliedCoupon, basePrice, cycle, planId);
         box.style.display = "block";
         if (check.valid && check.discount > 0) {
           box.style.background = "#f0fdf4";
@@ -1204,7 +1208,7 @@
           const feats = p.features || TIER_FEATURES[tierKey] || TIER_FEATURES.launch;
           const selectVal = `${displayName} ${state.billing}`;
           const basePrice = Number(p.price || 0);
-          const cpCheck = state.appliedCoupon ? evalCouponForPlan(state.appliedCoupon, basePrice, state.billing) : null;
+          const cpCheck = state.appliedCoupon ? evalCouponForPlan(state.appliedCoupon, basePrice, state.billing, p.id) : null;
           const hasDisc = Boolean(cpCheck && cpCheck.valid && cpCheck.discount > 0);
 
           const keyFeats = FEATURE_CATALOG.slice(0, 8);
@@ -1298,7 +1302,7 @@
           const cycle = p.billingCycle || "Yearly";
           const val = `${base} ${cycle}`;
           const unit = cycle === "Monthly" ? "/mo" : "/yr";
-          return `<option value="${esc(val)}" data-price="${Number(p.price || 0)}" data-cycle="${esc(cycle)}">${esc(val)} (${formatINR(p.price)}${unit})</option>`;
+          return `<option value="${esc(val)}" data-planid="${esc(p.id || '')}" data-price="${Number(p.price || 0)}" data-cycle="${esc(cycle)}">${esc(val)} (${formatINR(p.price)}${unit})</option>`;
         }).join("");
         if ([...sel.options].some(o => o.value === current)) sel.value = current;
         sel.onchange = updateFormCouponSummary;
@@ -1664,7 +1668,8 @@
         const pOpt = planSel && planSel.options[planSel.selectedIndex];
         const origPrice = Number((pOpt && pOpt.dataset.price) || 0);
         const pCycle = (pOpt && pOpt.dataset.cycle) || state.billing;
-        const cpRes = state.appliedCoupon ? evalCouponForPlan(state.appliedCoupon, origPrice, pCycle) : null;
+        const pId = (pOpt && pOpt.dataset.planid) || "";
+        const cpRes = state.appliedCoupon ? evalCouponForPlan(state.appliedCoupon, origPrice, pCycle, pId) : null;
         const usedCoupon = (cpRes && cpRes.valid && cpRes.discount > 0) ? state.appliedCoupon.code : "";
         const discountAmt = usedCoupon ? cpRes.discount : 0;
         const finalPay = usedCoupon ? cpRes.finalPrice : origPrice;
@@ -1791,8 +1796,11 @@
             YouNexLanding.setBilling(cp.applicableCycle);
           }
           const samplePlans = getPlansForCycle(state.billing);
-          const maxPlanPrice = samplePlans.reduce((m, p) => Math.max(m, Number(p.price || 0)), 0);
-          const check = evalCouponForPlan(cp, maxPlanPrice, state.billing);
+          const targetPlan = (cp.applicablePlanId && cp.applicablePlanId !== "ALL")
+            ? samplePlans.find(p => p.id === cp.applicablePlanId) || samplePlans[0]
+            : null;
+          const testPrice = targetPlan ? Number(targetPlan.price || 0) : samplePlans.reduce((m, p) => Math.max(m, Number(p.price || 0)), 0);
+          const check = evalCouponForPlan(cp, testPrice, state.billing, targetPlan ? targetPlan.id : "");
           if (!check.valid) {
             state.appliedCoupon = null;
             if (rmBtn) rmBtn.style.display = "none";

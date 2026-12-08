@@ -1755,27 +1755,33 @@
                 <input class="input" id="cpTitle" placeholder="e.g. Founding Institute 50% Off Offer" />
               </div>
               <div class="form-group">
+                <label>Select Plan (Auto-Calculate Discount)</label>
+                <select class="input" id="cpPlan" onchange="onCouponPlanChange()">
+                  <option value="ALL">All Plans (Any Plan)</option>
+                </select>
+              </div>
+              <div class="form-group">
                 <label>Discount Type</label>
-                <select class="input" id="cpType" onchange="toggleCouponCapField()">
+                <select class="input" id="cpType" onchange="toggleCouponCapField();updateCouponLivePreview();">
                   <option value="percent">Percentage (% OFF)</option>
                   <option value="flat">Flat Amount (₹ OFF)</option>
                 </select>
               </div>
               <div class="form-group">
                 <label id="cpValueLabel">Discount Value (%) *</label>
-                <input type="number" class="input" id="cpValue" min="1" placeholder="e.g. 50" />
+                <input type="number" class="input" id="cpValue" min="1" placeholder="e.g. 50" oninput="updateCouponLivePreview()" />
               </div>
               <div class="form-group" id="cpMaxCapWrap">
                 <label>Max Discount Cap (₹, 0 = No Limit)</label>
-                <input type="number" class="input" id="cpMaxDiscount" min="0" value="0" placeholder="e.g. 3000" />
+                <input type="number" class="input" id="cpMaxDiscount" min="0" value="0" placeholder="e.g. 3000" oninput="updateCouponLivePreview()" />
               </div>
               <div class="form-group">
                 <label>Minimum Plan Price (₹, 0 = Any)</label>
-                <input type="number" class="input" id="cpMinAmount" min="0" value="0" placeholder="e.g. 2999" />
+                <input type="number" class="input" id="cpMinAmount" min="0" value="0" placeholder="e.g. 2999" oninput="updateCouponLivePreview()" />
               </div>
               <div class="form-group">
                 <label>Valid Billing Cycle</label>
-                <select class="input" id="cpCycle">
+                <select class="input" id="cpCycle" onchange="updateCouponLivePreview()">
                   <option value="ALL">All Plans (Monthly &amp; Yearly)</option>
                   <option value="Yearly">Yearly Plans Only</option>
                   <option value="Monthly">Monthly Plans Only</option>
@@ -1797,6 +1803,8 @@
                 </select>
               </div>
             </div>
+
+            <div id="cpLiveCalc" style="display:none;padding:12px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;margin-bottom:12px;"></div>
 
             <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:16px;">
               <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;cursor:pointer;margin:0;">
@@ -2877,10 +2885,98 @@
       if (el) el.value = out;
     }
 
+    function populateCouponPlanSelect(selectedVal) {
+      const sel = document.getElementById("cpPlan");
+      if (!sel) return;
+      const prev = selectedVal !== undefined ? selectedVal : (sel.value || "ALL");
+      const plans = Object.values(state.plans || {}).sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      sel.innerHTML = `<option value="ALL" data-name="All Plans" data-price="0" data-cycle="ALL">All Plans (Any Plan)</option>` +
+        plans.map(p => {
+          const cyc = p.billingCycle || "Yearly";
+          const price = Number(p.price || 0);
+          return `<option value="${esc(p.id)}" data-name="${esc(p.name)}" data-price="${price}" data-cycle="${esc(cyc)}">${esc(p.name)} — ₹${price.toLocaleString("en-IN")} (${esc(cyc)})</option>`;
+        }).join("");
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+      else sel.value = "ALL";
+    }
+
+    function onCouponPlanChange() {
+      const sel = document.getElementById("cpPlan");
+      const opt = sel && sel.options[sel.selectedIndex];
+      if (opt && sel.value !== "ALL") {
+        const cyc = opt.dataset.cycle || "ALL";
+        const cycEl = document.getElementById("cpCycle");
+        if (cycEl && (cyc === "Yearly" || cyc === "Monthly")) cycEl.value = cyc;
+      }
+      updateCouponLivePreview();
+    }
+
+    function updateCouponLivePreview() {
+      const box = document.getElementById("cpLiveCalc");
+      if (!box) return;
+      const planId = document.getElementById("cpPlan")?.value || "ALL";
+      const type = document.getElementById("cpType")?.value || "percent";
+      const value = Number(document.getElementById("cpValue")?.value || 0);
+      const maxDiscount = type === "percent" ? Math.max(0, Number(document.getElementById("cpMaxDiscount")?.value || 0)) : 0;
+      const minAmount = Math.max(0, Number(document.getElementById("cpMinAmount")?.value || 0));
+      const cycle = document.getElementById("cpCycle")?.value || "ALL";
+
+      if (value <= 0) {
+        box.style.display = "none";
+        return;
+      }
+
+      const calcOne = (price) => {
+        if (minAmount > 0 && price < minAmount) return { eligible: false, disc: 0, final: price };
+        let d = type === "percent" ? Math.round((price * value) / 100) : value;
+        if (type === "percent" && maxDiscount > 0) d = Math.min(d, maxDiscount);
+        d = Math.max(0, Math.min(d, price));
+        return { eligible: true, disc: d, final: Math.max(0, price - d) };
+      };
+
+      const plans = Object.values(state.plans || {}).sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      if (planId !== "ALL") {
+        const p = plans.find(x => x.id === planId);
+        if (!p) { box.style.display = "none"; return; }
+        const price = Number(p.price || 0);
+        const r = calcOne(price);
+        box.style.display = "block";
+        box.innerHTML = r.eligible ? `
+          <div style="font-size:11.5px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;">Auto Discount Calculation — ${esc(p.name)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;font-size:13.5px;">
+            <div>Plan Price: <strong style="font-family:monospace;">₹${price.toLocaleString("en-IN")}</strong></div>
+            <div>Discount (${type === "percent" ? value + "%" : "Flat"}): <strong style="font-family:monospace;color:#dc2626;">− ₹${r.disc.toLocaleString("en-IN")}</strong></div>
+            <div>Final Payable: <strong style="font-family:monospace;font-size:16px;color:#15803d;">₹${r.final.toLocaleString("en-IN")}</strong></div>
+          </div>
+        ` : `<div style="font-size:13px;color:#b45309;font-weight:600;">${esc(p.name)} (₹${price.toLocaleString("en-IN")}) is below Minimum Plan Price ₹${minAmount.toLocaleString("en-IN")}.</div>`;
+        return;
+      }
+
+      const matching = plans.filter(p => cycle === "ALL" || String(p.billingCycle || "Yearly").toLowerCase() === cycle.toLowerCase());
+      if (!matching.length) { box.style.display = "none"; return; }
+      box.style.display = "block";
+      box.innerHTML = `
+        <div style="font-size:11.5px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;">Live Discount Preview Across ${cycle === "ALL" ? "All" : esc(cycle)} Plans (${type === "percent" ? value + "% OFF" : "Flat ₹" + value + " OFF"})</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">
+          ${matching.map(p => {
+            const price = Number(p.price || 0);
+            const r = calcOne(price);
+            return `<div style="background:#fff;border:1px solid #dcfce7;border-radius:8px;padding:8px 10px;font-size:12.5px;">
+              <div style="font-weight:700;color:#0f172a;">${esc(p.name)}</div>
+              ${r.eligible
+                ? `<div style="font-family:monospace;margin-top:3px;"><span style="color:#94a3b8;text-decoration:line-through;">₹${price.toLocaleString("en-IN")}</span> → <strong style="color:#15803d;">₹${r.final.toLocaleString("en-IN")}</strong> <span style="color:#dc2626;">(−₹${r.disc.toLocaleString("en-IN")})</span></div>`
+                : `<div style="font-size:11.5px;color:#94a3b8;margin-top:3px;">Not eligible (Min ₹${minAmount.toLocaleString("en-IN")})</div>`}
+            </div>`;
+          }).join("")}
+        </div>
+      `;
+    }
+
     function fillCouponPreset(kind) {
       const d = new Date();
       d.setDate(d.getDate() + 30);
       const exp = d.toISOString().slice(0, 10);
+      populateCouponPlanSelect("ALL");
       if (kind === "founder") {
         document.getElementById("cpCode").value = "FOUNDER50";
         document.getElementById("cpTitle").value = "Founding Institute Launch Offer — 50% OFF";
@@ -2919,12 +3015,14 @@
         document.getElementById("cpShowBanner").checked = true;
       }
       toggleCouponCapField();
-      showToast("Preset filled! Review details and click Save Coupon Offer.");
+      updateCouponLivePreview();
+      showToast("Preset filled! Review auto-calculated discount and click Save Coupon Offer.");
     }
 
     function resetCouponForm() {
       document.getElementById("cpCode").value = "";
       document.getElementById("cpTitle").value = "";
+      populateCouponPlanSelect("ALL");
       document.getElementById("cpType").value = "percent";
       document.getElementById("cpValue").value = "";
       document.getElementById("cpMaxDiscount").value = "0";
@@ -2937,6 +3035,7 @@
       document.getElementById("cpStatus").value = "Active";
       document.getElementById("cpShowBanner").checked = false;
       toggleCouponCapField();
+      updateCouponLivePreview();
     }
 
     function editCoupon(code) {
@@ -2944,6 +3043,7 @@
       if (!c) return;
       document.getElementById("cpCode").value = c.code || code;
       document.getElementById("cpTitle").value = c.title || "";
+      populateCouponPlanSelect(c.applicablePlanId || "ALL");
       document.getElementById("cpType").value = c.type || "percent";
       document.getElementById("cpValue").value = c.value || "";
       document.getElementById("cpMaxDiscount").value = c.maxDiscount || 0;
@@ -2954,12 +3054,17 @@
       document.getElementById("cpStatus").value = c.status || "Active";
       document.getElementById("cpShowBanner").checked = Boolean(c.showBanner);
       toggleCouponCapField();
+      updateCouponLivePreview();
       document.getElementById("sec-coupons").scrollIntoView({ behavior: "smooth" });
     }
 
     async function saveCoupon() {
       const code = sanitizeCouponCode(document.getElementById("cpCode")?.value);
       const title = (document.getElementById("cpTitle")?.value || "").trim();
+      const planSel = document.getElementById("cpPlan");
+      const planOpt = planSel && planSel.options[planSel.selectedIndex];
+      const applicablePlanId = (planSel && planSel.value) || "ALL";
+      const applicablePlanName = applicablePlanId === "ALL" ? "All Plans" : ((planOpt && planOpt.dataset.name) || applicablePlanId);
       const type = document.getElementById("cpType")?.value || "percent";
       const value = Number(document.getElementById("cpValue")?.value || 0);
       const maxDiscount = type === "percent" ? Math.max(0, Number(document.getElementById("cpMaxDiscount")?.value || 0)) : 0;
@@ -2981,6 +3086,8 @@
       const payload = {
         code,
         title,
+        applicablePlanId,
+        applicablePlanName,
         type,
         value,
         maxDiscount,
@@ -2997,7 +3104,7 @@
 
       try {
         await db.ref(`${DB_ROOT}/coupons/${code}`).set(payload);
-        logAudit("COUPON_SAVED", `${code} (${type === "percent" ? value + "% OFF" : "₹" + value + " OFF"}, Cycle: ${applicableCycle}, Exp: ${expiry})`);
+        logAudit("COUPON_SAVED", `${code} (${type === "percent" ? value + "% OFF" : "₹" + value + " OFF"}, Plan: ${applicablePlanName}, Exp: ${expiry})`);
         showToast(`Coupon ${code} saved successfully!`);
         resetCouponForm();
       } catch (e) {
@@ -3026,18 +3133,22 @@
       const c = (state.coupons || {})[code];
       if (!c) return;
       const discText = c.type === "percent" ? `${c.value}% OFF` : `₹${Number(c.value).toLocaleString("en-IN")} OFF`;
+      const planTxt = c.applicablePlanId && c.applicablePlanId !== "ALL" ? `\nApplicable Plan: ${c.applicablePlanName || c.applicablePlanId}` : "";
       const shareUrl = `https://sarkarisetu.site/?coupon=${encodeURIComponent(code)}#plans`;
-      const msg = `Special Offer — You Nex Coaching ERP!\n\n${c.title}\nUse Coupon Code: *${code}* (${discText})\nValid Till: ${c.expiry}\n\nApply directly here: ${shareUrl}`;
+      const msg = `Special Offer — You Nex Coaching ERP!\n\n${c.title}\nUse Coupon Code: *${code}* (${discText})${planTxt}\nValid Till: ${c.expiry}\n\nApply directly here: ${shareUrl}`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(msg).then(() => showToast(`WhatsApp promo message copied for ${code}!`));
       }
     }
 
-    function computeCouponDiscount(coupon, baseAmount, billingCycle) {
+    function computeCouponDiscount(coupon, baseAmount, billingCycle, planId) {
       if (!coupon || coupon.status !== "Active") return { valid: false, reason: "Coupon is inactive", discount: 0, finalAmount: baseAmount };
       if (coupon.expiry && coupon.expiry < todayISO()) return { valid: false, reason: "Coupon expired", discount: 0, finalAmount: baseAmount };
       if (Number(coupon.maxUses || 0) > 0 && Number(coupon.usedCount || 0) >= Number(coupon.maxUses)) {
         return { valid: false, reason: "Usage limit reached", discount: 0, finalAmount: baseAmount };
+      }
+      if (coupon.applicablePlanId && coupon.applicablePlanId !== "ALL" && planId && coupon.applicablePlanId !== planId) {
+        return { valid: false, reason: `Valid on ${coupon.applicablePlanName || coupon.applicablePlanId} only`, discount: 0, finalAmount: baseAmount };
       }
       if (coupon.applicableCycle && coupon.applicableCycle !== "ALL" && billingCycle && coupon.applicableCycle.toLowerCase() !== String(billingCycle).toLowerCase()) {
         return { valid: false, reason: `Valid on ${coupon.applicableCycle} plans only`, discount: 0, finalAmount: baseAmount };
@@ -3058,6 +3169,8 @@
     function renderCoupons() {
       const tbody = document.getElementById("couponsTableBody");
       if (!tbody) return;
+      populateCouponPlanSelect();
+      updateCouponLivePreview();
       const expEl = document.getElementById("cpExpiry");
       if (expEl && !expEl.value) {
         const d = new Date();
@@ -3086,6 +3199,7 @@
           ? `${c.value}% OFF${Number(c.maxDiscount) > 0 ? ` (Max ₹${Number(c.maxDiscount).toLocaleString("en-IN")})` : ""}`
           : `Flat ₹${Number(c.value).toLocaleString("en-IN")} OFF`;
         const usageStr = Number(c.maxUses || 0) > 0 ? `${Number(c.usedCount || 0)} / ${c.maxUses}` : `${Number(c.usedCount || 0)} / ∞`;
+        const planMeta = c.applicablePlanId && c.applicablePlanId !== "ALL" ? `Plan: ${c.applicablePlanName || c.applicablePlanId}` : `Cycle: ${c.applicableCycle || "ALL"}`;
 
         return `<tr>
           <td>
@@ -3094,7 +3208,7 @@
           </td>
           <td>
             <div style="font-weight:700;">${esc(c.title)}</div>
-            <div style="font-size:11.5px;color:var(--muted);">Cycle: ${esc(c.applicableCycle || "ALL")}${Number(c.minAmount) > 0 ? ` · Min ₹${Number(c.minAmount).toLocaleString("en-IN")}` : ""}</div>
+            <div style="font-size:11.5px;color:var(--muted);">${esc(planMeta)}${Number(c.minAmount) > 0 ? ` · Min ₹${Number(c.minAmount).toLocaleString("en-IN")}` : ""}</div>
           </td>
           <td style="font-weight:700;font-family:monospace;">${esc(discBadge)}</td>
           <td style="font-family:monospace;">${esc(usageStr)}</td>
@@ -4007,7 +4121,8 @@
         return;
       }
       const cp = (state.coupons || {})[code];
-      const res = computeCouponDiscount(cp, basePrice, cycle);
+      const planId = pSel ? pSel.value : "";
+      const res = computeCouponDiscount(cp, basePrice, cycle, planId);
       if (!res.valid) {
         document.getElementById("payAmount").value = basePrice;
         if (sumEl) {
