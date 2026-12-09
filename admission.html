@@ -291,6 +291,10 @@
               <label for="fMobile">Student Mobile / WhatsApp *</label>
               <input id="fMobile" required type="tel" placeholder="10-digit mobile number" autocomplete="tel" />
             </div>
+            <div class="field full">
+              <label for="fEmail">Student / Parent Email (For OTP Verification)</label>
+              <input id="fEmail" type="email" placeholder="e.g. student@gmail.com" autocomplete="email" />
+            </div>
             <div class="field">
               <label for="fFather">Father's Name</label>
               <input id="fFather" placeholder="Father / Guardian name" />
@@ -345,6 +349,7 @@
   </footer>
 
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script>
     const db = window.YouNexDB.getDB();
 
@@ -426,9 +431,37 @@
 
       const name = document.getElementById("fName").value.trim();
       const mobile = document.getElementById("fMobile").value.trim();
+      const email = (document.getElementById("fEmail")?.value || "").trim().toLowerCase();
       const digits = mobile.replace(/\D/g, "");
       if (!name || digits.length < 10) {
         errEl.textContent = "Valid Student Name aur 10-digit Mobile number dalein.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      const otpRequired = window.YouNexOtp ? await window.YouNexOtp.isFlowEnabled("onlineAdmission") : false;
+      let emailVerified = false;
+      if (otpRequired) {
+        if (!window.YouNexOtp.isValidEmail(email)) {
+          errEl.textContent = "Email OTP verification ke liye valid Student / Parent Email address dalein.";
+          errEl.style.display = "block";
+          return;
+        }
+        const otpRes = await window.YouNexOtp.openVerifyModal({
+          email,
+          purpose: "Online Admission",
+          title: "Verify Email via OTP",
+          subtitle: "Online Admission Enquiry confirm karne ke liye apne email par aaya 6-digit OTP enter karein.",
+          instituteName: activeMeta?.name || ""
+        });
+        if (!otpRes || !otpRes.verified) {
+          errEl.textContent = "Email OTP verification cancel ya incomplete rahi. Dobara try karein.";
+          errEl.style.display = "block";
+          return;
+        }
+        emailVerified = true;
+      } else if (email && window.YouNexOtp && !window.YouNexOtp.isValidEmail(email)) {
+        errEl.textContent = "Kripya valid email address dalein.";
         errEl.style.display = "block";
         return;
       }
@@ -443,7 +476,7 @@
       const course = document.getElementById("fCourse").value;
       const timing = document.getElementById("fTiming").value;
       const rawNote = document.getElementById("fNote").value.trim();
-      const note = [father ? `Father: ${father}` : "", parentMobile ? `Parent: ${parentMobile}` : "", `Timing: ${timing}`, rawNote].filter(Boolean).join(" | ");
+      const note = [father ? `Father: ${father}` : "", parentMobile ? `Parent: ${parentMobile}` : "", email ? `Email: ${email}${emailVerified ? " (Verified)" : ""}` : "", `Timing: ${timing}`, rawNote].filter(Boolean).join(" | ");
       const today = new Date().toISOString().slice(0, 10);
 
       if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting Admission Enquiry...", { initialPct: 24 });
@@ -452,6 +485,8 @@
           id,
           name,
           mobile,
+          email,
+          emailVerified,
           parentMobile,
           father,
           course,

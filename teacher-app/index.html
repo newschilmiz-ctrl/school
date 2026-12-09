@@ -173,6 +173,15 @@
             <span class="material-icons-round">login</span> Sign In to Faculty Portal
           </button>
 
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+            <button type="button" onclick="TeacherApp.loginWithEmailOtp()" style="background:none;border:none;padding:0;color:#1d4ed8;font-size:13px;font-weight:700;cursor:pointer;text-decoration:underline;">
+              Login via Email OTP
+            </button>
+            <button type="button" onclick="TeacherApp.openForgotPin()" style="background:none;border:none;padding:0;color:#475569;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">
+              Forgot PIN? Reset via OTP
+            </button>
+          </div>
+
           <p class="yn-auth-note">
             Default Faculty PIN aapke registered mobile ke aakhiri 4 digits hain. Custom PIN Coaching Admin dwara set kiya ja sakta hai.
           </p>
@@ -246,6 +255,7 @@
 
   <!-- Centralized Database, Demo Sandbox, PWA & Core Engine -->
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/younex-pwa.js" defer></script>
   <script src="teacher-core.js"></script>

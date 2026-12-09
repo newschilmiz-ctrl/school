@@ -1478,6 +1478,89 @@
             </div>
           </div>
 
+          <!-- FREE EMAIL OTP VERIFICATION (GOOGLE APPS SCRIPT) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title"><span class="material-icons-round" style="color:var(--primary);">mark_email_read</span>Free Email OTP Verification (Google Apps Script)</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px;">100% Free Gmail OTP Server — Bina kisi paid API ya backend ke sabhi portals me real 6-digit Email OTP verification active karein.</div>
+              </div>
+              <span class="badge b-pending" id="otpStatusBadge">Not Configured</span>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:0;">
+              <div>
+                <div class="form-group" style="display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+                  <input type="checkbox" id="otpEnabledToggle" style="width:18px;height:18px;cursor:pointer;" />
+                  <label for="otpEnabledToggle" style="margin:0;cursor:pointer;font-weight:700;font-size:13.5px;">Enable Email OTP System Globally</label>
+                </div>
+                <div class="form-group">
+                  <label>Google Apps Script Web App URL *</label>
+                  <input class="input" id="otpScriptUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+                  <div style="font-size:11px;color:var(--muted);margin-top:4px;">Deploy as Web App (Execute as: Me · Who has access: Anyone) aur URL yahan paste karein.</div>
+                </div>
+                <div class="form-group">
+                  <label>Email Sender / Brand Name</label>
+                  <input class="input" id="otpSenderName" placeholder="You Nex" />
+                </div>
+
+                <div style="font-weight:700;font-size:12.5px;margin:12px 0 8px;">Active OTP Verification Flows:</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;font-size:12.5px;">
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
+                    <input type="checkbox" id="otpFlowSignup" checked /> New Institute Signup
+                  </label>
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
+                    <input type="checkbox" id="otpFlowAdmission" checked /> Online Admission Form
+                  </label>
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
+                    <input type="checkbox" id="otpFlowForgot" checked /> Forgot PIN / Reset
+                  </label>
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
+                    <input type="checkbox" id="otpFlowAdminLogin" /> Coaching Admin Login 2FA
+                  </label>
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
+                    <input type="checkbox" id="otpFlowTeacherLogin" /> Teacher Login 2FA
+                  </label>
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
+                    <input type="checkbox" id="otpFlowStudentLogin" /> Student Login 2FA
+                  </label>
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-primary" onclick="saveEmailOtpSettings()">
+                    <span class="material-icons-round">save</span> Save Email OTP Config
+                  </button>
+                  <button class="btn btn-outline" onclick="testEmailOtpSetup()">
+                    <span class="material-icons-round">send</span> Send Test OTP
+                  </button>
+                </div>
+              </div>
+
+              <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:14px;">
+                <div style="font-weight:800;font-size:13.5px;margin-bottom:6px;color:var(--primary);">2-Minute Free Setup Guide (Google Apps Script)</div>
+                <ol style="font-size:12.5px;color:var(--text);padding-left:18px;line-height:1.65;margin-bottom:12px;">
+                  <li><b>script.google.com</b> kholein aur <b>New Project</b> par click karein.</li>
+                  <li>Neeche <b>Copy Apps Script Code</b> dabayein aur editor me paste kar dein.</li>
+                  <li>Upar <b>Deploy → New deployment → Web app</b> select karein.</li>
+                  <li><b>Execute as:</b> Me · <b>Who has access:</b> <u>Anyone</u> choose karke Deploy karein.</li>
+                  <li>Permission allow karke mila hua <code>https://script.google.com/macros/s/.../exec</code> URL left box me paste karke Save karein.</li>
+                </ol>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                  <button class="btn btn-primary btn-sm" onclick="copyAppsScriptCode()">
+                    <span class="material-icons-round">content_copy</span> Copy Apps Script Code
+                  </button>
+                  <a class="btn btn-outline btn-sm" href="/google-apps-script/email-otp.gs" download="younex-email-otp.gs">
+                    <span class="material-icons-round">download</span> Download .gs File
+                  </a>
+                </div>
+                <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">
+                  <b>Security Included:</b> OTP Google server par generate hota hai (browser ko kabhi nahi milta), SHA-256 hash me store hota hai, 5 minute me expire hota hai, aur 5 galat attempts / spam cooldown se protected hai.
+                </div>
+                <div id="otpTestStatus" style="margin-top:10px;font-size:12px;font-weight:600;display:none;padding:8px 10px;border-radius:8px;"></div>
+              </div>
+            </div>
+          </div>
+
           <!-- Homepage Leadership: Founder & Co-Founder Images -->
           <div class="card">
             <div class="card-header">
@@ -2324,6 +2407,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script>
     /* =========================================================================
        1. CENTRALIZED DATABASE & MEDIA CONNECTION (/db-config.js)
@@ -4569,6 +4653,34 @@
       const prev = document.getElementById("setLogoPreview");
       if (s.logoUrl) { prev.src = s.logoUrl; prev.style.display = "block"; }
 
+      // Email OTP (Google Apps Script) Settings
+      const otp = s.emailOtp || {};
+      const flows = otp.flows || {};
+      const enEl = document.getElementById("otpEnabledToggle");
+      if (enEl) {
+        enEl.checked = Boolean(otp.enabled);
+        document.getElementById("otpScriptUrl").value = otp.scriptUrl || "";
+        document.getElementById("otpSenderName").value = otp.senderName || s.brandName || "You Nex";
+        document.getElementById("otpFlowSignup").checked = flows.instituteSignup !== undefined ? Boolean(flows.instituteSignup) : true;
+        document.getElementById("otpFlowAdmission").checked = flows.onlineAdmission !== undefined ? Boolean(flows.onlineAdmission) : true;
+        document.getElementById("otpFlowForgot").checked = flows.forgotPassword !== undefined ? Boolean(flows.forgotPassword) : true;
+        document.getElementById("otpFlowAdminLogin").checked = Boolean(flows.adminLogin);
+        document.getElementById("otpFlowTeacherLogin").checked = Boolean(flows.teacherLogin);
+        document.getElementById("otpFlowStudentLogin").checked = Boolean(flows.studentLogin);
+        const badge = document.getElementById("otpStatusBadge");
+        const validUrl = window.YouNexOtp && window.YouNexOtp.isValidScriptUrl(otp.scriptUrl);
+        if (otp.enabled && validUrl) {
+          badge.className = "badge b-active";
+          badge.textContent = "Live (Google Apps Script)";
+        } else if (validUrl) {
+          badge.className = "badge b-pending";
+          badge.textContent = "Paused (URL Saved)";
+        } else {
+          badge.className = "badge b-pending";
+          badge.textContent = "Not Configured";
+        }
+      }
+
       // Leadership (Founder & Co-Founder)
       const lead = s.leadership || {};
       const f = lead.founder || {};
@@ -4811,6 +4923,81 @@
         logAudit("SETTINGS_UPDATED", "Updated global SaaS & Razorpay settings");
         showToast("Settings saved to Firebase!");
       });
+    }
+
+    function saveEmailOtpSettings() {
+      const enabled = document.getElementById("otpEnabledToggle").checked;
+      const scriptUrl = document.getElementById("otpScriptUrl").value.trim();
+      const senderName = document.getElementById("otpSenderName").value.trim() || "You Nex";
+      if (scriptUrl && (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl))) {
+        return showToast("Valid Google Apps Script URL dalein (https://script.google.com/macros/s/.../exec)");
+      }
+      if (enabled && !scriptUrl) {
+        return showToast("Enable karne se pehle Google Apps Script Web App URL paste karein.");
+      }
+      const emailOtp = {
+        enabled,
+        scriptUrl,
+        senderName,
+        flows: {
+          instituteSignup: document.getElementById("otpFlowSignup").checked,
+          onlineAdmission: document.getElementById("otpFlowAdmission").checked,
+          forgotPassword: document.getElementById("otpFlowForgot").checked,
+          adminLogin: document.getElementById("otpFlowAdminLogin").checked,
+          teacherLogin: document.getElementById("otpFlowTeacherLogin").checked,
+          studentLogin: document.getElementById("otpFlowStudentLogin").checked
+        },
+        updatedAt: Date.now()
+      };
+      db.ref(`${DB_ROOT}/settings/emailOtp`).set(emailOtp).then(() => {
+        logAudit("SETTINGS_UPDATED", `Updated Free Email OTP config (${enabled ? "Enabled" : "Disabled"})`);
+        showToast("Email OTP configuration saved!");
+      }).catch(err => showToast("Save failed: " + err.message));
+    }
+
+    async function testEmailOtpSetup() {
+      const scriptUrl = document.getElementById("otpScriptUrl").value.trim();
+      const testStatus = document.getElementById("otpTestStatus");
+      if (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl)) {
+        return showToast("Pehle valid Google Apps Script Web App URL paste karein.");
+      }
+      const targetEmail = (document.getElementById("setSupportEmail").value || "").trim() || (state.currentUser && state.currentUser.email) || "";
+      if (!window.YouNexOtp.isValidEmail(targetEmail)) {
+        return showToast("Test OTP bhejne ke liye upar Support Email box me apna valid email dalein.");
+      }
+      testStatus.style.display = "block";
+      testStatus.style.background = "#eff6ff";
+      testStatus.style.color = "#1e40af";
+      testStatus.textContent = `Testing Google Apps Script with ${targetEmail}...`;
+      const result = await window.YouNexOtp.openVerifyModal({
+        email: targetEmail,
+        purpose: "Setup Test",
+        title: "Test Google Apps Script OTP",
+        subtitle: "Apne email inbox me aaya hua 6-digit test OTP enter karke live verification check karein.",
+        scriptUrlOverride: scriptUrl
+      });
+      if (result && result.verified) {
+        testStatus.style.background = "#ecfdf5";
+        testStatus.style.color = "#047857";
+        testStatus.textContent = `Test Verified! Google Apps Script live email OTP perfectly kaam kar raha hai (${targetEmail}).`;
+        showToast("Test Email OTP Verified!");
+      } else {
+        testStatus.style.background = "#fffbeb";
+        testStatus.style.color = "#b45309";
+        testStatus.textContent = "Test modal band kiya gaya. Save karne ke baad sabhi portals par OTP active ho jayega.";
+      }
+    }
+
+    async function copyAppsScriptCode() {
+      try {
+        const res = await fetch("/google-apps-script/email-otp.gs");
+        if (!res.ok) throw new Error("Unable to load Apps Script template.");
+        const code = await res.text();
+        await navigator.clipboard.writeText(code);
+        showToast("Google Apps Script code clipboard me copy ho gaya!");
+      } catch (err) {
+        showToast("Copy failed: " + err.message + " — Download .gs button use karein.");
+      }
     }
 
     function openAdminRoleModal() {

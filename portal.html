@@ -177,6 +177,15 @@
             <span class="material-icons-round">login</span> Open Coaching Panel
           </button>
 
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+            <button type="button" onclick="EduSaaS.loginWithEmailOtp()" style="background:none;border:none;padding:0;color:#1d4ed8;font-size:13px;font-weight:700;cursor:pointer;text-decoration:underline;">
+              Login via Email OTP
+            </button>
+            <button type="button" onclick="EduSaaS.openForgotPin()" style="background:none;border:none;padding:0;color:#475569;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">
+              Forgot PIN? Reset via OTP
+            </button>
+          </div>
+
           <p class="yn-auth-note">
             New institute onboarding ke liye <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">You Nex Plans</a> dekhein ya Super Admin se Tenant ID prapt karein.
           </p>
@@ -247,6 +256,7 @@
 
   <!-- 1. Centralized Database Config, Demo Sandbox, PWA & Core Engine -->
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/younex-pwa.js" defer></script>
   <script src="core.js"></script>

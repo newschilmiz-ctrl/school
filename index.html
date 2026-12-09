@@ -895,6 +895,10 @@
                   <input type="tel" id="fMobile" placeholder="10-digit mobile number" required />
                 </div>
                 <div class="field">
+                  <label for="fEmail">Official Email (For OTP Verification) *</label>
+                  <input type="email" id="fEmail" placeholder="e.g., director@institute.com" autocomplete="email" required />
+                </div>
+                <div class="field">
                   <label for="fCity">City &amp; State *</label>
                   <input type="text" id="fCity" placeholder="e.g., Patna, Bihar" required />
                 </div>
@@ -996,6 +1000,7 @@
   </footer>
 
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script>
     (function () {
       const DB_URL = `${window.YouNexDB.DB_URL}/${window.YouNexDB.SAAS_ROOT}`;
@@ -1645,6 +1650,7 @@
         const institute = document.getElementById("fInstitute").value.trim();
         const owner = document.getElementById("fOwner").value.trim();
         const mobile = document.getElementById("fMobile").value.trim();
+        const email = (document.getElementById("fEmail")?.value || "").trim().toLowerCase();
         const city = document.getElementById("fCity").value.trim();
         const students = document.getElementById("fStudents").value;
         const plan = document.getElementById("fPlan").value;
@@ -1654,6 +1660,33 @@
         if (!institute || !owner || !city || digits.length < 10) {
           statusEl.className = "form-status error";
           statusEl.textContent = "Please enter Institute Name, Owner Name, City, and a valid 10-digit mobile number.";
+          return;
+        }
+
+        const otpRequired = window.YouNexOtp ? await window.YouNexOtp.isFlowEnabled("instituteSignup") : false;
+        let emailVerified = false;
+        if (otpRequired) {
+          if (!window.YouNexOtp.isValidEmail(email)) {
+            statusEl.className = "form-status error";
+            statusEl.textContent = "Email OTP verification ke liye valid Official Email address enter karein.";
+            return;
+          }
+          const otpRes = await window.YouNexOtp.openVerifyModal({
+            email,
+            purpose: "Institute Signup",
+            title: "Verify Institute Email",
+            subtitle: "New Institute onboarding request submit karne se pehle apne email par aaya 6-digit OTP enter karein.",
+            instituteName: institute
+          });
+          if (!otpRes || !otpRes.verified) {
+            statusEl.className = "form-status error";
+            statusEl.textContent = "Email OTP verification complete nahi hui. Dobara koshish karein.";
+            return;
+          }
+          emailVerified = true;
+        } else if (email && window.YouNexOtp && !window.YouNexOtp.isValidEmail(email)) {
+          statusEl.className = "form-status error";
+          statusEl.textContent = "Kripya valid email address dalein.";
           return;
         }
 
@@ -1679,7 +1712,9 @@
           id: leadId,
           coachingId: "NEW-INQUIRY",
           coachingName: institute,
-          subject: `New SaaS Plan Inquiry: ${plan}${usedCoupon ? ` [${usedCoupon}]` : ""}`,
+          email,
+          emailVerified,
+          subject: `New SaaS Plan Inquiry: ${plan}${usedCoupon ? ` [${usedCoupon}]` : ""}${emailVerified ? " [Email Verified]" : ""}`,
           priority: "High",
           status: "Open",
           couponCode: usedCoupon,
@@ -1688,8 +1723,8 @@
           finalPayable: finalPay,
           createdAt: now,
           replies: [{
-            sender: `${owner} (${mobile})`,
-            text: `Institute: ${institute} | City: ${city} | Students: ${students} | Plan: ${plan}${couponText}${notes ? " | Notes: " + notes : ""}`,
+            sender: `${owner} (${mobile}${email ? ", " + email : ""})`,
+            text: `Institute: ${institute} | City: ${city} | Students: ${students} | Plan: ${plan}${email ? ` | Email: ${email}${emailVerified ? " (OTP Verified)" : ""}` : ""}${couponText}${notes ? " | Notes: " + notes : ""}`,
             time: now,
             isAdmin: false
           }]

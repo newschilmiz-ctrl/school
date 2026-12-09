@@ -157,8 +157,8 @@
             <input class="yn-input" id="sLoginTenant" placeholder="Enter Institute Tenant ID (e.g., TEN-1001)" autocomplete="organization" onkeydown="if(event.key==='Enter')StudentApp.login()" />
           </div>
           <div class="yn-field">
-            <label for="sLoginIdentity">Roll / Admission No. OR Registered Mobile *</label>
-            <input class="yn-input" id="sLoginIdentity" placeholder="e.g., 1 or 98XXXXXXXX" autocomplete="username" onkeydown="if(event.key==='Enter')StudentApp.login()" />
+            <label for="sLoginIdentity">Roll No, Registered Mobile, or Email *</label>
+            <input class="yn-input" id="sLoginIdentity" placeholder="e.g., 1, 98XXXXXXXX, or student@gmail.com" autocomplete="username" onkeydown="if(event.key==='Enter')StudentApp.login()" />
           </div>
           <div class="yn-field">
             <label for="sLoginPin">Student Security PIN *</label>
@@ -174,8 +174,17 @@
             <span class="material-icons-round">login</span> Login to My Classroom
           </button>
 
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+            <button type="button" onclick="StudentApp.loginWithEmailOtp()" style="background:none;border:none;padding:0;color:#1d4ed8;font-size:13px;font-weight:700;cursor:pointer;text-decoration:underline;">
+              Login via Email OTP
+            </button>
+            <button type="button" onclick="StudentApp.openForgotPin()" style="background:none;border:none;padding:0;color:#475569;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">
+              Forgot PIN? Reset via OTP
+            </button>
+          </div>
+
           <p class="yn-auth-note">
-            First-time default PIN aapke registered mobile ke aakhiri 4 digits hain. Bhool jane par Coaching Office se PIN reset karwayein.
+            First-time default PIN aapke registered mobile ke aakhiri 4 digits hain. Bhool jane par Email OTP se reset karein ya Coaching Office se sampark karein.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>
@@ -251,6 +260,7 @@
 
   <!-- Centralized Database, Demo Sandbox, PWA & Core Engine -->
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/younex-pwa.js" defer></script>
   <script src="student-core.js"></script>

@@ -283,6 +283,7 @@ window.EduSaaS = {
 
       let resolvedRole = role;
       let staffName = c.owner || "Owner Admin";
+      let accountEmail = String(c.email || "").trim().toLowerCase();
 
       if (isOwnerMatch) {
         const settingsSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings`).once("value");
@@ -324,6 +325,24 @@ window.EduSaaS = {
         }
         resolvedRole = matchedStaff.role || role;
         staffName = matchedStaff.name || resolvedRole;
+        accountEmail = String(matchedStaff.email || "").trim().toLowerCase();
+      }
+
+      // Optional Email OTP 2FA when enabled in Super Admin Settings
+      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("adminLogin") && window.YouNexOtp.isValidEmail(accountEmail)) {
+        if (window.YouNexLoader) window.YouNexLoader.endTask("Email OTP Required");
+        const otpRes = await window.YouNexOtp.openVerifyModal({
+          email: accountEmail,
+          purpose: "Admin Login",
+          title: "Verify Admin Login OTP",
+          subtitle: "2-Step Email Security active hai. Registered email par bheja gaya 6-digit OTP enter karein.",
+          instituteName: c.name || tid
+        });
+        if (!otpRes || !otpRes.verified) {
+          errEl.textContent = "Email OTP verification complete nahi hui.";
+          errEl.style.display = "block";
+          return;
+        }
       }
 
       if (window.YouNexLoader) window.YouNexLoader.updateTask(72, "Syncing Institute ERP Workspace...");
@@ -336,6 +355,107 @@ window.EduSaaS = {
       errEl.textContent = "Login Error: " + (e.message || "Please try again");
       errEl.style.display = "block";
     }
+  },
+
+  async _resolveAdminAccount(tid, rawIdent) {
+    const ident = String(rawIdent || "").trim().toLowerCase();
+    const cleanDigits = ident.replace(/\D/g, "").slice(-10);
+    const snap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
+    const c = snap.val();
+    if (!c) throw new Error(`Tenant ID "${tid}" nahi mila.`);
+
+    const ownerMobDigits = String(c.mobile || "").replace(/\D/g, "").slice(-10);
+    const isOwner =
+      (cleanDigits.length >= 8 && ownerMobDigits === cleanDigits) ||
+      (c.email && String(c.email).toLowerCase() === ident);
+    if (isOwner) {
+      return {
+        isOwner: true,
+        coach: c,
+        email: String(c.email || "").trim().toLowerCase(),
+        role: document.getElementById("loginRole")?.value || "Owner Admin",
+        staffName: c.owner || "Owner Admin",
+        accountLabel: `${c.owner || "Owner Admin"} (${c.name || tid})`,
+        instituteName: c.name || tid,
+        savePin: async (newPin) => {
+          await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings/ownerPin`).set(String(newPin));
+        }
+      };
+    }
+
+    const staffSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff`).once("value");
+    const staffMap = staffSnap.val() || {};
+    const entry = Object.entries(staffMap).find(([, st]) => {
+      if (!st || st.status === "Inactive") return false;
+      const stMob = String(st.mobile || "").replace(/\D/g, "").slice(-10);
+      return (cleanDigits.length >= 8 && stMob === cleanDigits) || (st.email && String(st.email).toLowerCase() === ident);
+    });
+    if (!entry) throw new Error("Mobile/Email match nahi kar raha. Owner ya active Staff details dalein.");
+    const [staffKey, st] = entry;
+    return {
+      isOwner: false,
+      coach: c,
+      email: String(st.email || "").trim().toLowerCase(),
+      role: st.role || "Branch Manager",
+      staffName: st.name || st.role || "Staff",
+      accountLabel: `${st.name || "Staff"} (${st.role || "Staff"})`,
+      instituteName: c.name || tid,
+      savePin: async (newPin) => {
+        await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff/${staffKey}/pin`).set(String(newPin));
+      }
+    };
+  },
+
+  async loginWithEmailOtp() {
+    const errEl = document.getElementById("authError");
+    errEl.style.display = "none";
+    const tid = (document.getElementById("loginTenantId")?.value || "").trim().toUpperCase();
+    const ident = (document.getElementById("loginIdentity")?.value || "").trim().toLowerCase();
+    if (!tid || !ident) {
+      errEl.textContent = "Email OTP Login ke liye Tenant ID aur Registered Email/Mobile dalein.";
+      errEl.style.display = "block";
+      return;
+    }
+    if (!window.YouNexOtp || !(await window.YouNexOtp.isConfigured(true))) {
+      errEl.textContent = "Email OTP abhi configure nahi hai. Super Admin -> Settings -> Free Email OTP me Google Apps Script URL save aur Enable karein.";
+      errEl.style.display = "block";
+      return;
+    }
+    try {
+      const acc = await this._resolveAdminAccount(tid, ident);
+      if (!window.YouNexOtp.isValidEmail(acc.email)) {
+        errEl.textContent = "Is account par koi valid Email registered nahi hai. Super Admin ya Settings me email update karein.";
+        errEl.style.display = "block";
+        return;
+      }
+      const otpRes = await window.YouNexOtp.openVerifyModal({
+        email: acc.email,
+        purpose: "Admin Login",
+        title: "Coaching Admin Email OTP Login",
+        subtitle: "Registered email par bheja gaya 6-digit OTP verify karke seedha login karein.",
+        instituteName: acc.instituteName
+      });
+      if (!otpRes || !otpRes.verified) return;
+      this.session = { tenantId: tid, role: acc.role, identity: acc.email, staffName: acc.staffName };
+      sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
+      try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
+      this.boot();
+    } catch (e) {
+      errEl.textContent = e.message || "Email OTP Login failed.";
+      errEl.style.display = "block";
+    }
+  },
+
+  async openForgotPin() {
+    if (!window.YouNexOtp) return;
+    await window.YouNexOtp.openForgotPinModal({
+      title: "Reset Coaching Admin / Staff PIN",
+      defaultTenantId: document.getElementById("loginTenantId")?.value || "",
+      defaultIdentity: document.getElementById("loginIdentity")?.value || "",
+      identityLabel: "Registered Owner / Staff Email or Mobile *",
+      identityPlaceholder: "Enter registered email or mobile",
+      resolveAccount: async (tid, ident) => await this._resolveAdminAccount(tid, ident)
+    });
   },
 
   logout() {
