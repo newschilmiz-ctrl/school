@@ -247,96 +247,164 @@ window.EduSaaS = {
     });
   },
 
-  /* --- 5. AUTHENTICATION (OWNER + STAFF RBAC) & WORKSPACE BOOT --- */
-  async login() {
-    const tid = document.getElementById("loginTenantId").value.trim().toUpperCase();
-    const ident = document.getElementById("loginIdentity").value.trim().toLowerCase();
-    const pinInput = (document.getElementById("loginPin")?.value || "").trim();
-    const role = document.getElementById("loginRole").value;
+  /* --- 5. AUTHENTICATION (UNIFIED EMAIL PASSWORD / OTP + AUTO TENANT DETECTION) --- */
+  _loginMode: "password",
+
+  setLoginMode(mode) {
+    this._loginMode = mode === "otp" ? "otp" : "password";
+    const isOtp = this._loginMode === "otp";
+    const tabPwd = document.getElementById("adminTabPwd");
+    const tabOtp = document.getElementById("adminTabOtp");
+    const pwdBox = document.getElementById("adminPwdBox");
+    const otpBox = document.getElementById("adminOtpBox");
+    const swLink = document.getElementById("adminSwitchModeLink");
     const errEl = document.getElementById("authError");
+    if (tabPwd) {
+      tabPwd.classList.toggle("is-active", !isOtp);
+      tabPwd.setAttribute("aria-selected", String(!isOtp));
+    }
+    if (tabOtp) {
+      tabOtp.classList.toggle("is-active", isOtp);
+      tabOtp.setAttribute("aria-selected", String(isOtp));
+    }
+    if (pwdBox) pwdBox.style.display = isOtp ? "none" : "block";
+    if (otpBox) otpBox.style.display = isOtp ? "block" : "none";
+    if (swLink) swLink.textContent = isOtp ? "Use Password Instead" : "Use Email OTP Instead";
+    if (errEl) errEl.style.display = "none";
+  },
+
+  submitAuth() {
+    if (this._loginMode === "otp") {
+      this.loginWithEmailOtp();
+      return;
+    }
+    const pwdEl = document.getElementById("loginPassword");
+    if (pwdEl && !pwdEl.value) {
+      pwdEl.focus();
+      return;
+    }
+    this.login();
+  },
+
+  async _resolveAdminAccountByEmail(rawEmail) {
+    const auth = window.YouNexAuth;
+    if (!auth) throw new Error("Auth engine load nahi hua. Page reload karein.");
+    const email = auth.normalizeEmail(rawEmail);
+    if (!auth.isValidEmail(email)) {
+      throw new Error("Kripya valid registered Email Address enter karein.");
+    }
+    const matches = await auth.lookupEmailAccounts(email, "admin");
+    if (!matches.length) {
+      throw new Error("Is Email ID par koi active Coaching Admin ya Staff account nahi mila. Kripya sahi email dalein ya Super Admin se email sync karwayein.");
+    }
+    const chosen = await auth.pickAccountModal(matches, "Coaching Admin");
+    if (!chosen) return null;
+
+    const tid = String(chosen.tenantId).toUpperCase();
+    const coachSnap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
+    const c = coachSnap.val();
+    if (!c) throw new Error("Coaching institute record nahi mila.");
+
+    if (chosen.accountId === "OWNER" && auth.normalizeEmail(c.email) === email) {
+      const settingsSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings`).once("value");
+      const tSettings = settingsSnap.val() || {};
+      return {
+        tid,
+        isOwner: true,
+        coach: c,
+        email,
+        role: "Owner Admin",
+        staffName: c.owner || "Owner Admin",
+        passwordHash: String(tSettings.ownerPasswordHash || ""),
+        accountLabel: `${c.owner || "Owner Admin"} (${c.name || tid})`,
+        instituteName: c.name || tid,
+        savePasswordHash: async (pwdHash) => {
+          await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings/ownerPasswordHash`).set(String(pwdHash));
+        }
+      };
+    }
+
+    let staffKey = chosen.accountId;
+    let st = null;
+    if (staffKey && staffKey !== "OWNER") {
+      const sSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff/${staffKey}`).once("value");
+      st = sSnap.val();
+    }
+    if (!st || auth.normalizeEmail(st.email) !== email) {
+      const allStaffSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff`).once("value");
+      const staffMap = allStaffSnap.val() || {};
+      const foundEntry = Object.entries(staffMap).find(([, item]) => item && auth.normalizeEmail(item.email) === email);
+      if (foundEntry) {
+        staffKey = foundEntry[0];
+        st = foundEntry[1];
+      }
+    }
+    if (!st) throw new Error("Is Coaching me aapka Staff account nahi mila.");
+    if (st.status === "Inactive") throw new Error("Aapka Staff account abhi Inactive hai. Coaching Owner se sampark karein.");
+
+    return {
+      tid,
+      isOwner: false,
+      coach: c,
+      email,
+      role: st.role || "Branch Manager",
+      staffName: st.name || st.role || "Staff",
+      passwordHash: String(st.passwordHash || ""),
+      accountLabel: `${st.name || "Staff"} (${st.role || "Staff"} · ${c.name || tid})`,
+      instituteName: c.name || tid,
+      savePasswordHash: async (pwdHash) => {
+        await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff/${staffKey}/passwordHash`).set(String(pwdHash));
+      }
+    };
+  },
+
+  async login() {
+    const email = (document.getElementById("loginEmail")?.value || "").trim().toLowerCase();
+    const pwdInput = document.getElementById("loginPassword")?.value || "";
+    const errEl = document.getElementById("authError");
+    const btn = document.getElementById("adminSignInBtn");
     errEl.style.display = "none";
 
-    if (!tid || !ident || !pinInput) {
-      errEl.textContent = "Tenant ID, Mobile/Email aur Security PIN teeno zaroori hain.";
+    if (!email || !pwdInput) {
+      errEl.textContent = "Registered Email Address aur Password dono enter karein.";
       errEl.style.display = "block";
       return;
     }
 
-    if (window.YouNexLoader) window.YouNexLoader.startTask("Verifying Coaching Admin credentials...", { initialPct: 14 });
+    if (btn) { btn.disabled = true; btn.textContent = "Signing in..."; }
+    if (window.YouNexLoader) window.YouNexLoader.startTask("Finding your Coaching workspace...", { initialPct: 14 });
     try {
-      const snap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
-      const c = snap.val();
-      if (!c) {
+      const acc = await this._resolveAdminAccountByEmail(email);
+      if (!acc) {
+        if (window.YouNexLoader) window.YouNexLoader.endTask();
+        return;
+      }
+
+      if (!acc.passwordHash) {
         if (window.YouNexLoader) window.YouNexLoader.failTask();
-        errEl.textContent = `Tenant ID "${tid}" nahi mila.`;
+        errEl.textContent = "Is account par abhi Password set nahi hai. Pehli baar 'Email OTP' tab se login karein ya 'Forgot / Set Password via OTP' par click karein.";
         errEl.style.display = "block";
         return;
       }
 
-      if (window.YouNexLoader) window.YouNexLoader.updateTask(42, "Checking Security PIN...");
-      const cleanDigits = ident.replace(/\D/g, "").slice(-10);
-      const ownerMobDigits = String(c.mobile || "").replace(/\D/g, "").slice(-10);
-      const isOwnerMatch =
-        (cleanDigits.length >= 8 && ownerMobDigits === cleanDigits) ||
-        (c.mobile || "").toLowerCase().includes(ident) ||
-        (c.email || "").toLowerCase() === ident;
-
-      let resolvedRole = role;
-      let staffName = c.owner || "Owner Admin";
-      let accountEmail = String(c.email || "").trim().toLowerCase();
-
-      if (isOwnerMatch) {
-        const settingsSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings`).once("value");
-        const tSettings = settingsSnap.val() || {};
-        const pinCheck = window.YouNexDB.verifyPin(pinInput, tSettings.ownerPin, c.mobile);
-        if (!pinCheck.ok) {
-          if (window.YouNexLoader) window.YouNexLoader.failTask();
-          errEl.textContent = pinCheck.isCustom
-            ? "Owner Security PIN galat hai. Sahi PIN dalein."
-            : "Owner Security PIN galat hai. Default PIN aapke registered mobile ke last 4 digits hain (Settings me custom PIN set karein).";
-          errEl.style.display = "block";
-          return;
-        }
-      } else {
-        const staffSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff`).once("value");
-        const staffMap = staffSnap.val() || {};
-        const matchedStaff = Object.values(staffMap).find(st => {
-          if (st.status === "Inactive") return false;
-          const stMob = String(st.mobile || "").replace(/\D/g, "").slice(-10);
-          const mobOk = cleanDigits.length >= 8 && stMob === cleanDigits;
-          const emailOk = st.email && String(st.email).toLowerCase() === ident;
-          return mobOk || emailOk;
-        });
-
-        if (!matchedStaff) {
-          if (window.YouNexLoader) window.YouNexLoader.failTask();
-          errEl.textContent = "Mobile/Email match nahi kar raha. Owner ya registered Staff details dalein.";
-          errEl.style.display = "block";
-          return;
-        }
-        const pinCheck = window.YouNexDB.verifyPin(pinInput, matchedStaff.pin, matchedStaff.mobile);
-        if (!pinCheck.ok) {
-          if (window.YouNexLoader) window.YouNexLoader.failTask();
-          errEl.textContent = pinCheck.isCustom
-            ? "Staff PIN galat hai. Admin dwara diya gaya PIN dalein."
-            : "Staff PIN galat hai. Default PIN staff ke registered mobile ke last 4 digits hain.";
-          errEl.style.display = "block";
-          return;
-        }
-        resolvedRole = matchedStaff.role || role;
-        staffName = matchedStaff.name || resolvedRole;
-        accountEmail = String(matchedStaff.email || "").trim().toLowerCase();
+      if (window.YouNexLoader) window.YouNexLoader.updateTask(44, "Verifying Password...");
+      const pwdOk = await window.YouNexAuth.verifyPassword(pwdInput, acc.passwordHash);
+      if (!pwdOk) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
+        errEl.textContent = "Galat Password. Sahi password dalein ya 'Forgot / Set Password via OTP' use karein.";
+        errEl.style.display = "block";
+        return;
       }
 
       // Optional Email OTP 2FA when enabled in Super Admin Settings
-      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("adminLogin") && window.YouNexOtp.isValidEmail(accountEmail)) {
+      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("adminLogin") && window.YouNexOtp.isValidEmail(acc.email)) {
         if (window.YouNexLoader) window.YouNexLoader.endTask("Email OTP Required");
         const otpRes = await window.YouNexOtp.openVerifyModal({
-          email: accountEmail,
+          email: acc.email,
           purpose: "Admin Login",
           title: "Verify Admin Login OTP",
           subtitle: "2-Step Email Security active hai. Registered email par bheja gaya 6-digit OTP enter karein.",
-          instituteName: c.name || tid
+          instituteName: acc.instituteName
         });
         if (!otpRes || !otpRes.verified) {
           errEl.textContent = "Email OTP verification complete nahi hui.";
@@ -346,73 +414,26 @@ window.EduSaaS = {
       }
 
       if (window.YouNexLoader) window.YouNexLoader.updateTask(72, "Syncing Institute ERP Workspace...");
-      this.session = { tenantId: tid, role: resolvedRole, identity: ident, staffName };
+      this.session = { tenantId: acc.tid, role: acc.role, identity: acc.email, staffName: acc.staffName };
       sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
-      try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
+      try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
       if (window.YouNexLoader) window.YouNexLoader.failTask();
-      errEl.textContent = "Login Error: " + (e.message || "Please try again");
+      errEl.textContent = e.message || "Login failed. Please try again.";
       errEl.style.display = "block";
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">login</span> Sign In with Password`; }
     }
-  },
-
-  async _resolveAdminAccount(tid, rawIdent) {
-    const ident = String(rawIdent || "").trim().toLowerCase();
-    const cleanDigits = ident.replace(/\D/g, "").slice(-10);
-    const snap = await this.db.ref(`${this.SAAS_ROOT}/coachings/${tid}`).once("value");
-    const c = snap.val();
-    if (!c) throw new Error(`Tenant ID "${tid}" nahi mila.`);
-
-    const ownerMobDigits = String(c.mobile || "").replace(/\D/g, "").slice(-10);
-    const isOwner =
-      (cleanDigits.length >= 8 && ownerMobDigits === cleanDigits) ||
-      (c.email && String(c.email).toLowerCase() === ident);
-    if (isOwner) {
-      return {
-        isOwner: true,
-        coach: c,
-        email: String(c.email || "").trim().toLowerCase(),
-        role: document.getElementById("loginRole")?.value || "Owner Admin",
-        staffName: c.owner || "Owner Admin",
-        accountLabel: `${c.owner || "Owner Admin"} (${c.name || tid})`,
-        instituteName: c.name || tid,
-        savePin: async (newPin) => {
-          await this.db.ref(`${this.TENANT_ROOT}/${tid}/settings/ownerPin`).set(String(newPin));
-        }
-      };
-    }
-
-    const staffSnap = await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff`).once("value");
-    const staffMap = staffSnap.val() || {};
-    const entry = Object.entries(staffMap).find(([, st]) => {
-      if (!st || st.status === "Inactive") return false;
-      const stMob = String(st.mobile || "").replace(/\D/g, "").slice(-10);
-      return (cleanDigits.length >= 8 && stMob === cleanDigits) || (st.email && String(st.email).toLowerCase() === ident);
-    });
-    if (!entry) throw new Error("Mobile/Email match nahi kar raha. Owner ya active Staff details dalein.");
-    const [staffKey, st] = entry;
-    return {
-      isOwner: false,
-      coach: c,
-      email: String(st.email || "").trim().toLowerCase(),
-      role: st.role || "Branch Manager",
-      staffName: st.name || st.role || "Staff",
-      accountLabel: `${st.name || "Staff"} (${st.role || "Staff"})`,
-      instituteName: c.name || tid,
-      savePin: async (newPin) => {
-        await this.db.ref(`${this.TENANT_ROOT}/${tid}/staff/${staffKey}/pin`).set(String(newPin));
-      }
-    };
   },
 
   async loginWithEmailOtp() {
     const errEl = document.getElementById("authError");
+    const btn = document.getElementById("adminOtpBtn");
     errEl.style.display = "none";
-    const tid = (document.getElementById("loginTenantId")?.value || "").trim().toUpperCase();
-    const ident = (document.getElementById("loginIdentity")?.value || "").trim().toLowerCase();
-    if (!tid || !ident) {
-      errEl.textContent = "Email OTP Login ke liye Tenant ID aur Registered Email/Mobile dalein.";
+    const email = (document.getElementById("loginEmail")?.value || "").trim().toLowerCase();
+    if (!email) {
+      errEl.textContent = "Email OTP Login ke liye apna Registered Email Address enter karein.";
       errEl.style.display = "block";
       return;
     }
@@ -421,13 +442,10 @@ window.EduSaaS = {
       errEl.style.display = "block";
       return;
     }
+    if (btn) { btn.disabled = true; btn.textContent = "Checking Email..."; }
     try {
-      const acc = await this._resolveAdminAccount(tid, ident);
-      if (!window.YouNexOtp.isValidEmail(acc.email)) {
-        errEl.textContent = "Is account par koi valid Email registered nahi hai. Super Admin ya Settings me email update karein.";
-        errEl.style.display = "block";
-        return;
-      }
+      const acc = await this._resolveAdminAccountByEmail(email);
+      if (!acc) return;
       const otpRes = await window.YouNexOtp.openVerifyModal({
         email: acc.email,
         purpose: "Admin Login",
@@ -436,26 +454,36 @@ window.EduSaaS = {
         instituteName: acc.instituteName
       });
       if (!otpRes || !otpRes.verified) return;
-      this.session = { tenantId: tid, role: acc.role, identity: acc.email, staffName: acc.staffName };
+
+      if (!acc.passwordHash && window.YouNexAuth && typeof window.YouNexAuth.promptOptionalPasswordSetup === "function") {
+        await window.YouNexAuth.promptOptionalPasswordSetup({
+          onSave: async (pwdHash) => await acc.savePasswordHash(pwdHash)
+        });
+      }
+
+      this.session = { tenantId: acc.tid, role: acc.role, identity: acc.email, staffName: acc.staffName };
       sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
-      try { localStorage.setItem("younex_last_tenant", tid); } catch (_) {}
+      try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
       errEl.textContent = e.message || "Email OTP Login failed.";
       errEl.style.display = "block";
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">send</span> Send 6-Digit Login OTP`; }
     }
   },
 
-  async openForgotPin() {
+  async openForgotPassword() {
     if (!window.YouNexOtp) return;
-    await window.YouNexOtp.openForgotPinModal({
-      title: "Reset Coaching Admin / Staff PIN",
-      defaultTenantId: document.getElementById("loginTenantId")?.value || "",
-      defaultIdentity: document.getElementById("loginIdentity")?.value || "",
-      identityLabel: "Registered Owner / Staff Email or Mobile *",
-      identityPlaceholder: "Enter registered email or mobile",
-      resolveAccount: async (tid, ident) => await this._resolveAdminAccount(tid, ident)
+    await window.YouNexOtp.openResetPasswordModal({
+      title: "Reset / Set Coaching Admin Password",
+      defaultEmail: document.getElementById("loginEmail")?.value || "",
+      resolveAccount: async (email) => await this._resolveAdminAccountByEmail(email)
     });
+  },
+
+  async openForgotPin() {
+    return await this.openForgotPassword();
   },
 
   logout() {
@@ -503,15 +531,29 @@ window.EduSaaS = {
       .map(m => `<section class="section ${m.id === this.activeTab ? 'active' : ''}" id="sec-${m.id}"></section>`)
       .join("");
 
+    let metaReady = false;
+    let initialSynced = false;
+    let dirSynced = false;
+    const maybeSyncDirectory = () => {
+      if (dirSynced || !metaReady || !initialSynced || this.session.isDemo) return;
+      dirSynced = true;
+      if (window.YouNexAuth && typeof window.YouNexAuth.syncTenantDirectory === "function") {
+        window.YouNexAuth.syncTenantDirectory(this.session.tenantId, this.tenantMeta, this.data).catch(() => {});
+      }
+    };
+
     this.db.ref(`${this.SAAS_ROOT}/coachings/${this.session.tenantId}`).on("value", s => {
-      if (s.exists()) this.tenantMeta = s.val();
+      if (s.exists()) {
+        this.tenantMeta = s.val();
+        metaReady = true;
+        maybeSyncDirectory();
+      }
       this.renderAll();
     });
     this.db.ref(`${this.SAAS_ROOT}/plans`).on("value", s => {
       this.saasPlans = s.val() || {};
       this.renderAll();
     });
-    let initialSynced = false;
     this.db.ref(`${this.TENANT_ROOT}/${this.session.tenantId}`).on("value", s => {
       const incoming = s.val() || {};
       this.data = {
@@ -525,6 +567,7 @@ window.EduSaaS = {
       this.renderAll();
       if (!initialSynced) {
         initialSynced = true;
+        maybeSyncDirectory();
         if (window.YouNexLoader) window.YouNexLoader.endTask("Workspace Ready");
       }
     });
@@ -632,17 +675,8 @@ window.addEventListener("DOMContentLoaded", () => {
     EduSaaS.boot();
     return;
   }
-  const tidInp = document.getElementById("loginTenantId");
-  if (tidInp) {
-    const qTid = new URLSearchParams(location.search).get("t");
-    let remembered = "";
-    try { remembered = localStorage.getItem("younex_last_tenant") || ""; } catch (_) {}
-    const prefill = (qTid || remembered || "").trim().toUpperCase();
-    if (prefill) tidInp.value = prefill;
-  }
   if (window.YouNexDB && typeof window.YouNexDB.applyWhiteLabelBranding === "function") {
     window.YouNexDB.applyWhiteLabelBranding({
-      tenantInputId: "loginTenantId",
       portalSuffix: "Coaching Admin ERP",
       titleSelector: ".yn-auth-h1"
     });

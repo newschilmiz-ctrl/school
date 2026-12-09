@@ -16,6 +16,21 @@
         ".read": true,
         ".write": "auth != null"
       },
+      "authDirectory": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$emailHash": {
+          ".read": true,
+          "updatedAt": {
+            ".write": "auth != null || ($emailHash.matches(/^[a-f0-9]{64}$/) && newData.isNumber())"
+          },
+          "entries": {
+            "$entryKey": {
+              ".write": "auth != null || ($emailHash.matches(/^[a-f0-9]{64}$/) && (!newData.exists() || (newData.hasChildren(['tenantId', 'portal', 'accountId']) && root.child('edusaas_v1/coachings').child(newData.child('tenantId').val()).exists())))"
+            }
+          }
+        }
+      },
       "coupons": {
         ".read": true,
         ".write": "auth != null"

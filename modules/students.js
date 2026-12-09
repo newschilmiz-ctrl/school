@@ -222,7 +222,7 @@ window.StudentsMod = {
             <option value="Disabled" ${s && s.appAccess === 'Disabled' ? 'selected' : ''}>Disabled (Locked)</option>
           </select>
         </div>
-        <div class="form-group"><label>App Security PIN (Blank = Mobile Last 4)</label><input class="input" id="smPin" value="${EduSaaS.esc(s ? (s.loginPin || '') : '')}" placeholder="e.g., 4321 (optional)" maxlength="10" /></div>
+        <div class="form-group"><label>${s && s.passwordHash ? 'Reset App Password (Blank = Keep Current)' : 'Set App Password (Optional, min 6 chars)'}</label><input type="password" class="input" id="smPwd" placeholder="${s && s.passwordHash ? 'Leave blank to keep existing' : 'Blank = Student uses Email OTP'}" autocomplete="new-password" /></div>
         ${branches.length ? `<div class="form-group"><label>Branch</label><select id="smBranch"><option value="Main Branch">Main Branch</option>${branches.map(br => `<option value="${EduSaaS.esc(br.name)}" ${s && s.branch === br.name ? 'selected' : ''}>${EduSaaS.esc(br.name)}</option>`).join("")}</select></div>` : `<input type="hidden" id="smBranch" value="${EduSaaS.esc(s ? (s.branch || 'Main Branch') : 'Main Branch')}" />`}
         <div class="form-group full"><label>Passport Photo (~35KB) ${(s && s.photoUrl) || prefill?.photoUrl ? '(Leave blank to keep existing)' : ''}</label><input type="file" id="smPhoto" accept="image/*" class="input" /></div>
         ${!s ? `
@@ -283,6 +283,18 @@ window.StudentsMod = {
     const batch = document.getElementById("smBatch").value;
     const today = EduSaaS.today();
 
+    const rawPwd = document.getElementById("smPwd")?.value || "";
+    if (rawPwd && rawPwd.length < 6) {
+      return EduSaaS.toast("Student App Password kam se kam 6 characters ka hona chahiye.");
+    }
+    let passwordHash = existingStu ? (existingStu.passwordHash || "") : "";
+    if (rawPwd && window.YouNexAuth) {
+      passwordHash = await window.YouNexAuth.hashPassword(rawPwd);
+    }
+
+    const appAccessVal = document.getElementById("smAppAccess").value;
+    const stuStatus = existingStu?.status || "Active";
+
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set({
       ...(existingStu || {}),
       id,
@@ -307,11 +319,37 @@ window.StudentsMod = {
       nextFeeDueDate: document.getElementById("smDueDate")?.value || "",
       dob: document.getElementById("smDob")?.value || "",
       paidFee: existingStu ? Number(existingStu.paidFee || 0) : 0,
-      status: existingStu?.status || "Active",
-      appAccess: document.getElementById("smAppAccess").value,
-      loginPin: (document.getElementById("smPin")?.value || "").trim(),
+      status: stuStatus,
+      appAccess: appAccessVal,
+      passwordHash,
       photoUrl
     });
+
+    if (window.YouNexAuth) {
+      const prevEmail = existingStu && existingStu.email ? String(existingStu.email).trim().toLowerCase() : "";
+      if (prevEmail && prevEmail !== email) {
+        await window.YouNexAuth.unregisterAccount({
+          email: prevEmail,
+          tenantId: EduSaaS.session.tenantId,
+          portal: "student",
+          accountId: id
+        });
+      }
+      if (email && window.YouNexAuth.isValidEmail(email)) {
+        const isInactive = stuStatus === "Archived" || stuStatus === "Inactive" || appAccessVal === "Disabled";
+        await window.YouNexAuth.registerAccount({
+          email,
+          tenantId: EduSaaS.session.tenantId,
+          coachingName: EduSaaS.tenantMeta?.name || EduSaaS.session.tenantId,
+          portal: "student",
+          role: "Student",
+          accountId: id,
+          name,
+          admNo,
+          status: isInactive ? "Inactive" : "Active"
+        });
+      }
+    }
 
     if (appliedCouponCode && appliedCouponCode !== prevCouponCode && window.CouponsMod) {
       CouponsMod.incrementUsage(appliedCouponCode);
@@ -484,7 +522,29 @@ window.StudentsMod = {
       if (found) targetStuId = found.id;
     }
     if (targetStuId && (EduSaaS.data.students || {})[targetStuId] && Object.keys(stuUpdates).length) {
+      const prevStu = (EduSaaS.data.students || {})[targetStuId];
       await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/students/${targetStuId}`).update(stuUpdates);
+      if (window.YouNexAuth && (stuUpdates.email || stuUpdates.name)) {
+        const oldEm = String(prevStu.email || "").trim().toLowerCase();
+        const newEm = String(stuUpdates.email || prevStu.email || "").trim().toLowerCase();
+        if (oldEm && oldEm !== newEm) {
+          await window.YouNexAuth.unregisterAccount({ email: oldEm, tenantId: tid, portal: "student", accountId: targetStuId });
+        }
+        if (newEm && window.YouNexAuth.isValidEmail(newEm)) {
+          const isInactive = prevStu.status === "Archived" || prevStu.status === "Inactive" || prevStu.appAccess === "Disabled";
+          await window.YouNexAuth.registerAccount({
+            email: newEm,
+            tenantId: tid,
+            coachingName: EduSaaS.tenantMeta?.name || tid,
+            portal: "student",
+            role: "Student",
+            accountId: targetStuId,
+            name: stuUpdates.name || prevStu.name || "Student",
+            admNo: prevStu.admNo || "",
+            status: isInactive ? "Inactive" : "Active"
+          });
+        }
+      }
     }
 
     // Apply to onlineAdmissions record if linked
@@ -558,6 +618,21 @@ window.StudentsMod = {
       if (activeCnt >= limit) return EduSaaS.toast(`Student Limit Reached (${activeCnt}/${limit})`);
     }
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}/status`).set(nextStatus).then(() => {
+      const st = (EduSaaS.data.students || {})[id];
+      if (st && st.email && window.YouNexAuth) {
+        const isInactive = nextStatus === "Archived" || nextStatus === "Inactive" || st.appAccess === "Disabled";
+        window.YouNexAuth.registerAccount({
+          email: st.email,
+          tenantId: EduSaaS.session.tenantId,
+          coachingName: EduSaaS.tenantMeta?.name || EduSaaS.session.tenantId,
+          portal: "student",
+          role: "Student",
+          accountId: id,
+          name: st.name || "Student",
+          admNo: st.admNo || "",
+          status: isInactive ? "Inactive" : "Active"
+        }).catch(() => {});
+      }
       EduSaaS.syncCountsToSuperAdmin();
       EduSaaS.log("STUDENT_STATUS", `${id} -> ${nextStatus}`);
       EduSaaS.toast(nextStatus === "Active" ? "Student restored!" : "Student archived");
@@ -567,6 +642,21 @@ window.StudentsMod = {
   toggleAppAccess(id, nextState) {
     if (!EduSaaS.canWrite()) return;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}/appAccess`).set(nextState).then(() => {
+      const st = (EduSaaS.data.students || {})[id];
+      if (st && st.email && window.YouNexAuth) {
+        const isInactive = st.status === "Archived" || st.status === "Inactive" || nextState === "Disabled";
+        window.YouNexAuth.registerAccount({
+          email: st.email,
+          tenantId: EduSaaS.session.tenantId,
+          coachingName: EduSaaS.tenantMeta?.name || EduSaaS.session.tenantId,
+          portal: "student",
+          role: "Student",
+          accountId: id,
+          name: st.name || "Student",
+          admNo: st.admNo || "",
+          status: isInactive ? "Inactive" : "Active"
+        }).catch(() => {});
+      }
       EduSaaS.log("APP_ACCESS_TOGGLED", `${id} -> ${nextState}`);
       EduSaaS.toast(`Student App Access: ${nextState}`);
     });

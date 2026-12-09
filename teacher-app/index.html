@@ -149,41 +149,57 @@
           </div>
 
           <h2 class="auth-heading">Sign in to Teacher App</h2>
-          <p class="auth-sub">Institute Tenant ID aur registered Faculty Mobile ya Email ke saath login karein.</p>
+          <p class="auth-sub">Sirf apna registered Faculty Email ID dalein — coaching aur batches automatically load ho jayenge.</p>
 
-          <div class="yn-field">
-            <label for="tLoginTenant">Coaching Tenant ID *</label>
-            <input class="yn-input" id="tLoginTenant" placeholder="Enter Institute Tenant ID (e.g., TEN-1001)" autocomplete="organization" onkeydown="if(event.key==='Enter')TeacherApp.login()" />
-          </div>
-          <div class="yn-field">
-            <label for="tLoginIdentity">Registered Mobile or Email *</label>
-            <input class="yn-input" id="tLoginIdentity" placeholder="Teacher or Owner Mobile / Email" autocomplete="username" onkeydown="if(event.key==='Enter')TeacherApp.login()" />
-          </div>
-          <div class="yn-field">
-            <label for="tLoginPin">Faculty Security PIN *</label>
-            <div class="yn-input-wrap">
-              <input type="password" class="yn-input has-toggle" id="tLoginPin" placeholder="Default: Mobile ke last 4 digits (ya Admin PIN)" autocomplete="current-password" onkeydown="if(event.key==='Enter')TeacherApp.login()" />
-              <button type="button" class="yn-vis-btn" aria-label="Toggle PIN visibility" onclick="(function(b){var i=document.getElementById('tLoginPin');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
-                <span class="material-icons-round" style="font-size:19px;">visibility</span>
-              </button>
-            </div>
-          </div>
-
-          <button type="button" class="yn-btn-cobalt" id="tSignInBtn" onclick="TeacherApp.login()">
-            <span class="material-icons-round">login</span> Sign In to Faculty Portal
-          </button>
-
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
-            <button type="button" onclick="TeacherApp.loginWithEmailOtp()" style="background:none;border:none;padding:0;color:#1d4ed8;font-size:13px;font-weight:700;cursor:pointer;text-decoration:underline;">
-              Login via Email OTP
+          <div class="yn-auth-tabs" role="tablist" aria-label="Faculty Login Method">
+            <button type="button" id="tTabPwd" class="yn-auth-tab is-active" role="tab" aria-selected="true" onclick="TeacherApp.setLoginMode('password')">
+              <span class="material-icons-round">lock</span> Password
             </button>
-            <button type="button" onclick="TeacherApp.openForgotPin()" style="background:none;border:none;padding:0;color:#475569;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">
-              Forgot PIN? Reset via OTP
+            <button type="button" id="tTabOtp" class="yn-auth-tab" role="tab" aria-selected="false" onclick="TeacherApp.setLoginMode('otp')">
+              <span class="material-icons-round">mark_email_read</span> Email OTP
+            </button>
+          </div>
+
+          <div class="yn-field">
+            <label for="tLoginEmail">Registered Faculty Email *</label>
+            <input type="email" class="yn-input" id="tLoginEmail" placeholder="teacher@coaching.com" autocomplete="email" onkeydown="if(event.key==='Enter')TeacherApp.submitAuth()" />
+          </div>
+
+          <div id="tPwdBox">
+            <div class="yn-field">
+              <label for="tLoginPassword">Password *</label>
+              <div class="yn-input-wrap">
+                <input type="password" class="yn-input has-toggle" id="tLoginPassword" placeholder="Enter your faculty password" autocomplete="current-password" onkeydown="if(event.key==='Enter')TeacherApp.login()" />
+                <button type="button" class="yn-vis-btn" aria-label="Toggle Password visibility" onclick="(function(b){var i=document.getElementById('tLoginPassword');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
+                  <span class="material-icons-round" style="font-size:19px;">visibility</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="yn-btn-cobalt" id="tSignInBtn" onclick="TeacherApp.login()">
+              <span class="material-icons-round">login</span> Sign In to Faculty Portal
+            </button>
+          </div>
+
+          <div id="tOtpBox" style="display:none;">
+            <div class="yn-otp-hint-box">
+              Registered faculty email par 6-digit OTP aayega — verify karte hi aapka Teacher App open ho jayega.
+            </div>
+            <button type="button" class="yn-btn-cobalt" id="tOtpBtn" onclick="TeacherApp.loginWithEmailOtp()">
+              <span class="material-icons-round">send</span> Send 6-Digit Login OTP
+            </button>
+          </div>
+
+          <div class="yn-auth-links-row">
+            <button type="button" class="yn-text-btn" id="tSwitchModeLink" onclick="TeacherApp.setLoginMode(TeacherApp._loginMode === 'otp' ? 'password' : 'otp')">
+              Use Email OTP Instead
+            </button>
+            <button type="button" class="yn-text-btn muted" onclick="TeacherApp.openForgotPassword()">
+              Forgot / Set Password via OTP
             </button>
           </div>
 
           <p class="yn-auth-note">
-            Default Faculty PIN aapke registered mobile ke aakhiri 4 digits hain. Custom PIN Coaching Admin dwara set kiya ja sakta hai.
+            First-time faculty login? <b>Email OTP</b> tab se instant login karein aur apna password set kar lein.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>

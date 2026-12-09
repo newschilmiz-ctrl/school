@@ -440,9 +440,9 @@ window.ContentOpsMod = {
             ${["Branch Manager", "Accountant", "Teacher"].map(r => `<option value="${r}" ${st?.role === r ? "selected" : ""}>${r}</option>`).join("")}
           </select>
         </div>
-        <div class="form-group"><label>Mobile Number (Login ID) *</label><input class="input" id="sfMob" value="${EduSaaS.esc(st?.mobile || '')}" placeholder="9876543210" /></div>
-        <div class="form-group"><label>Email (Optional Login ID)</label><input class="input" id="sfEmail" value="${EduSaaS.esc(st?.email || '')}" placeholder="staff@coaching.com" /></div>
-        <div class="form-group"><label>Login Security PIN *</label><input class="input" id="sfPin" value="${EduSaaS.esc(st?.pin || '')}" placeholder="4-6 digit PIN (e.g. 4321)" /></div>
+        <div class="form-group"><label>Mobile Number *</label><input class="input" id="sfMob" value="${EduSaaS.esc(st?.mobile || '')}" placeholder="9876543210" /></div>
+        <div class="form-group"><label>Staff Email (Login ID) *</label><input type="email" class="input" id="sfEmail" value="${EduSaaS.esc(st?.email || '')}" placeholder="staff@coaching.com" /></div>
+        <div class="form-group"><label>${st && st.passwordHash ? 'Reset Login Password (Blank = Keep Current)' : 'Set Login Password (Optional, min 6 chars)'}</label><input type="password" class="input" id="sfPwd" placeholder="${st && st.passwordHash ? 'Leave blank to keep existing' : 'Blank = Staff uses Email OTP'}" autocomplete="new-password" /></div>
         <div class="form-group"><label>Branch</label>
           <select id="sfBranch">
             <option value="Main Branch">Main Branch</option>
@@ -451,7 +451,7 @@ window.ContentOpsMod = {
         </div>
       </div>
       <div style="font-size:11.5px;color:var(--muted);background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:9px;margin-bottom:12px;">
-        <b>Role Permissions:</b> Branch Manager (All ops except Settings/PIN) • Accountant (Fees, Expenses, Students, Enquiries) • Teacher (Batches, Attendance, Exams, MCQ, Notes & HW).
+        <b>Role Permissions:</b> Branch Manager (All ops except Settings/Password) • Accountant (Fees, Expenses, Students, Enquiries) • Teacher (Batches, Attendance, Exams, MCQ, Notes & HW).
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
@@ -460,35 +460,85 @@ window.ContentOpsMod = {
     `, "580px");
   },
 
-  saveStaff(editId = "") {
+  async saveStaff(editId = "") {
     if (!EduSaaS.canWrite()) return;
     const name = document.getElementById("sfName").value.trim();
     const mobile = document.getElementById("sfMob").value.trim();
-    const pin = document.getElementById("sfPin").value.trim();
-    if (!name || !mobile || !pin) return EduSaaS.toast("Name, Mobile aur Security PIN zaroori hain.");
+    const email = (document.getElementById("sfEmail").value || "").trim().toLowerCase();
+    const rawPwd = document.getElementById("sfPwd")?.value || "";
+    const role = document.getElementById("sfRole").value;
+    if (!name || !mobile || !email) return EduSaaS.toast("Name, Mobile aur Email zaroori hain.");
+    if (window.YouNexAuth && !window.YouNexAuth.isValidEmail(email)) {
+      return EduSaaS.toast("Staff login ke liye valid Email Address enter karein.");
+    }
+    if (rawPwd && rawPwd.length < 6) {
+      return EduSaaS.toast("Staff Login Password kam se kam 6 characters ka hona chahiye.");
+    }
+
     const id = editId || ("STF_" + Date.now());
     const existing = editId ? (EduSaaS.data.staff || {})[editId] : null;
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/staff/${id}`).set({
+    let passwordHash = existing ? (existing.passwordHash || "") : "";
+    if (rawPwd && window.YouNexAuth) {
+      passwordHash = await window.YouNexAuth.hashPassword(rawPwd);
+    }
+
+    const status = existing?.status || "Active";
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/staff/${id}`).set({
+      ...(existing || {}),
       id,
       name,
-      role: document.getElementById("sfRole").value,
+      role,
       mobile,
-      email: document.getElementById("sfEmail").value.trim().toLowerCase(),
-      pin,
+      email,
+      passwordHash,
       branch: document.getElementById("sfBranch").value || "Main Branch",
-      status: existing?.status || "Active",
+      status,
       createdAt: existing?.createdAt || EduSaaS.today()
-    }).then(() => {
-      EduSaaS.log(editId ? "Update Staff" : "Create Staff", `${name} (${document.getElementById("sfRole").value})`);
-      EduSaaS.closeModal();
-      EduSaaS.toast(editId ? "Staff updated!" : "Staff account created! Ab wo apne Mobile + PIN se login kar sakte hain.");
     });
+
+    if (window.YouNexAuth) {
+      if (existing && existing.email && existing.email.toLowerCase() !== email) {
+        await window.YouNexAuth.unregisterAccount({
+          email: existing.email,
+          tenantId: EduSaaS.session.tenantId,
+          portal: "admin",
+          accountId: id
+        });
+      }
+      await window.YouNexAuth.registerAccount({
+        email,
+        tenantId: EduSaaS.session.tenantId,
+        coachingName: EduSaaS.tenantMeta?.name || EduSaaS.session.tenantId,
+        portal: "admin",
+        role,
+        accountId: id,
+        name,
+        status
+      });
+    }
+
+    EduSaaS.log(editId ? "Update Staff" : "Create Staff", `${name} (${role})`);
+    EduSaaS.closeModal();
+    EduSaaS.toast(editId ? "Staff updated!" : "Staff account created! Ab wo apne Email + Password ya Email OTP se login kar sakte hain.");
   },
 
   toggleStaffStatus(id, current) {
     if (!EduSaaS.canWrite()) return;
     const next = current === "Active" ? "Inactive" : "Active";
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/staff/${id}/status`).set(next).then(() => {
+      const st = (EduSaaS.data.staff || {})[id];
+      if (st && st.email && window.YouNexAuth) {
+        window.YouNexAuth.registerAccount({
+          email: st.email,
+          tenantId: EduSaaS.session.tenantId,
+          coachingName: EduSaaS.tenantMeta?.name || EduSaaS.session.tenantId,
+          portal: "admin",
+          role: st.role || "Branch Manager",
+          accountId: id,
+          name: st.name || "Staff",
+          status: next
+        }).catch(() => {});
+      }
       EduSaaS.log("Staff Status", `${id} -> ${next}`);
       EduSaaS.toast(`Staff status: ${next}`);
     });
@@ -1081,16 +1131,16 @@ EduSaaS.registerModule({
             <button class="btn btn-primary btn-sm" onclick="ContentOpsMod.openStaffModal()">+ Add Staff Account</button>
           </div>
           <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">
-            Yaha banaye gaye Staff apne <b>Tenant ID (${app.esc(app.session.tenantId)})</b> + <b>Mobile/Email</b> + <b>PIN</b> se Coaching Admin Portal me sirf apne role ke sections access kar sakte hain.
+            Yaha banaye gaye Staff bina Tenant ID ke seedha apne registered <b>Email + Password</b> ya <b>Email OTP</b> se Coaching Admin Portal me apne role ke sections access kar sakte hain.
           </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Name</th><th>Role</th><th>Mobile / Email</th><th>PIN</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th>Email / Mobile</th><th>Login Auth</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>${staffList.map(st => `
               <tr>
                 <td><b>${app.esc(st.name)}</b></td>
                 <td><span class="badge b-blue">${app.esc(st.role)}</span></td>
-                <td>${app.esc(st.mobile)}<br/><span style="font-size:11px;color:var(--muted);">${app.esc(st.email || "")}</span></td>
-                <td><code>${app.esc(st.pin || "—")}</code></td>
+                <td><b>${app.esc(st.email || "No Email")}</b><br/><span style="font-size:11px;color:var(--muted);">${app.esc(st.mobile || "")}</span></td>
+                <td><span class="badge ${st.passwordHash ? "b-green" : "b-yellow"}">${st.passwordHash ? "Password + OTP" : "Email OTP Only"}</span></td>
                 <td>${app.esc(st.branch || "Main Branch")}</td>
                 <td><span class="badge ${st.status === "Inactive" ? "b-red" : "b-green"}">${app.esc(st.status || "Active")}</span></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">

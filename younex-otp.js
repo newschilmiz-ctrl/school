@@ -687,6 +687,225 @@
     });
   }
 
+  /* Two-step Set / Reset Account Password via Email OTP (Zero Tenant ID required) */
+  function openResetPasswordModal(options) {
+    injectStyles();
+    const opts = options || {};
+    const portalTitle = String(opts.title || "Set / Reset Password via Email OTP");
+    const defaultEmail = String(opts.defaultEmail || "").trim().toLowerCase();
+    const resolveAccount = opts.resolveAccount; // async (email) => { email, accountLabel, instituteName, savePasswordHash: async (hash) => void }
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "yn-otp-backdrop";
+      backdrop.innerHTML = `
+        <div class="yn-otp-box" role="dialog" aria-modal="true" aria-labelledby="ynRpTitle">
+          <div class="yn-otp-head">
+            <div>
+              <div class="yn-otp-kicker">PASSWORD RECOVERY &amp; SETUP</div>
+              <h3 class="yn-otp-title" id="ynRpTitle">${esc(portalTitle)}</h3>
+            </div>
+            <button type="button" class="yn-otp-close" id="ynRpCloseBtn" aria-label="Close">&times;</button>
+          </div>
+
+          <div id="ynRpStep1">
+            <p class="yn-otp-sub">Apna registered Email ID dalein. Hum aapki coaching automatically detect karke 6-digit OTP bhejenge, jiske baad aap naya Password set kar sakte hain.</p>
+            <label class="yn-otp-label" for="ynRpEmail">Registered Email Address *</label>
+            <input id="ynRpEmail" class="yn-otp-text-input" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(defaultEmail)}" />
+            <div class="yn-otp-actions">
+              <button type="button" class="yn-otp-btn yn-otp-btn-primary" id="ynRpSendBtn">Send Verification OTP</button>
+            </div>
+          </div>
+
+          <div id="ynRpStep2" style="display:none;">
+            <p class="yn-otp-sub" id="ynRpAccountInfo"></p>
+            <label class="yn-otp-label" for="ynRpOtp">Enter 6-Digit Email OTP *</label>
+            <input id="ynRpOtp" class="yn-otp-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="margin-bottom:12px;" />
+            <label class="yn-otp-label" for="ynRpNewPwd">New Password (min 6 characters) *</label>
+            <input id="ynRpNewPwd" class="yn-otp-text-input" type="password" autocomplete="new-password" placeholder="Kam se kam 6 characters" />
+            <label class="yn-otp-label" for="ynRpConfirmPwd">Confirm New Password *</label>
+            <input id="ynRpConfirmPwd" class="yn-otp-text-input" type="password" autocomplete="new-password" placeholder="Password dobara enter karein" />
+            <div class="yn-otp-actions">
+              <button type="button" class="yn-otp-btn yn-otp-btn-primary" id="ynRpSaveBtn">Verify OTP &amp; Save Password</button>
+            </div>
+            <div class="yn-otp-meta">
+              <span id="ynRpTimer">OTP valid for 5 minutes</span>
+              <button type="button" class="yn-otp-link" id="ynRpResendBtn" disabled>Resend OTP</button>
+            </div>
+          </div>
+
+          <div class="yn-otp-msg" id="ynRpMsg" role="alert"></div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+
+      const closeBtn = backdrop.querySelector("#ynRpCloseBtn");
+      const step1 = backdrop.querySelector("#ynRpStep1");
+      const step2 = backdrop.querySelector("#ynRpStep2");
+      const emailInp = backdrop.querySelector("#ynRpEmail");
+      const sendBtn = backdrop.querySelector("#ynRpSendBtn");
+      const accInfo = backdrop.querySelector("#ynRpAccountInfo");
+      const otpInp = backdrop.querySelector("#ynRpOtp");
+      const newPwdInp = backdrop.querySelector("#ynRpNewPwd");
+      const confPwdInp = backdrop.querySelector("#ynRpConfirmPwd");
+      const saveBtn = backdrop.querySelector("#ynRpSaveBtn");
+      const resendBtn = backdrop.querySelector("#ynRpResendBtn");
+      const timerEl = backdrop.querySelector("#ynRpTimer");
+      const msgEl = backdrop.querySelector("#ynRpMsg");
+
+      let resolvedAccount = null;
+      let challengeId = "";
+      let timerHandle = null;
+      let closed = false;
+
+      function setMsg(text, kind) {
+        msgEl.textContent = text || "";
+        msgEl.className = text ? `yn-otp-msg ${kind || "info"}` : "yn-otp-msg";
+      }
+
+      function cleanup(res) {
+        if (closed) return;
+        closed = true;
+        if (timerHandle) clearInterval(timerHandle);
+        backdrop.remove();
+        resolve(res);
+      }
+
+      function startCooldown(sec) {
+        let left = Math.max(10, Number(sec || 45));
+        resendBtn.disabled = true;
+        if (timerHandle) clearInterval(timerHandle);
+        const tick = () => {
+          if (left <= 0) {
+            clearInterval(timerHandle);
+            timerHandle = null;
+            timerEl.textContent = "OTP nahi mila? Resend karein.";
+            resendBtn.disabled = false;
+            return;
+          }
+          timerEl.textContent = `Valid 5 min · Resend in ${left}s`;
+          left -= 1;
+        };
+        tick();
+        timerHandle = setInterval(tick, 1000);
+      }
+
+      async function sendResetOtp() {
+        const email = String(emailInp.value || "").trim().toLowerCase();
+        if (!isValidEmail(email)) {
+          setMsg("Kripya valid registered Email ID dalein.", "err");
+          return;
+        }
+        const configured = await isConfigured(true);
+        if (!configured) {
+          setMsg("Email OTP abhi configure nahi hai. Super Admin -> Settings -> Free Email OTP me Google Apps Script URL save aur Enable karein.", "err");
+          return;
+        }
+
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Checking Account...";
+        setMsg("Aapki coaching aur account verify ho raha hai...", "info");
+        try {
+          resolvedAccount = await resolveAccount(email);
+          if (!resolvedAccount) {
+            sendBtn.disabled = false;
+            sendBtn.textContent = "Send Verification OTP";
+            setMsg("Selection cancel kar di gayi.", "info");
+            return;
+          }
+          sendBtn.textContent = "Sending OTP...";
+          const res = await sendOtp(resolvedAccount.email, "Password Reset", {
+            instituteName: resolvedAccount.instituteName || ""
+          });
+          if (closed) return;
+          challengeId = res.challengeId;
+          step1.style.display = "none";
+          step2.style.display = "block";
+          accInfo.textContent = `${resolvedAccount.accountLabel || "Account"} (${res.maskedEmail || maskEmail(resolvedAccount.email)}) par 6-digit OTP bhej diya gaya hai.`;
+          setMsg("OTP bhej diya gaya hai. Neeche OTP aur naya Password enter karein.", "ok");
+          startCooldown(res.cooldownSec || 45);
+          otpInp.focus();
+        } catch (err) {
+          if (closed) return;
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send Verification OTP";
+          setMsg(err.message || "Account lookup failed.", "err");
+        }
+      }
+
+      async function handleResend() {
+        if (!resolvedAccount) return;
+        resendBtn.disabled = true;
+        setMsg("Naya OTP bheja ja raha hai...", "info");
+        try {
+          const res = await sendOtp(resolvedAccount.email, "Password Reset", {
+            instituteName: resolvedAccount.instituteName || ""
+          });
+          if (closed) return;
+          challengeId = res.challengeId;
+          setMsg("Naya 6-digit OTP email par bhej diya gaya hai.", "ok");
+          startCooldown(res.cooldownSec || 45);
+        } catch (err) {
+          if (closed) return;
+          resendBtn.disabled = false;
+          setMsg(err.message || "Resend failed.", "err");
+        }
+      }
+
+      async function handleVerifyAndSave() {
+        const otp = otpInp.value.replace(/\D/g, "");
+        const newPwd = newPwdInp.value;
+        const confPwd = confPwdInp.value;
+        if (otp.length !== 6) {
+          setMsg("6-digit OTP enter karein.", "err");
+          otpInp.focus();
+          return;
+        }
+        if (newPwd.length < 6) {
+          setMsg("Naya Password kam se kam 6 characters ka hona chahiye.", "err");
+          newPwdInp.focus();
+          return;
+        }
+        if (newPwd !== confPwd) {
+          setMsg("Dono passwords match nahi kar rahe hain.", "err");
+          confPwdInp.focus();
+          return;
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Verifying & Saving...";
+        setMsg("OTP verify ho raha hai aur Password encrypt ho raha hai...", "info");
+        try {
+          const verifyRes = await verifyOtp(resolvedAccount.email, "Password Reset", challengeId, otp);
+          if (!global.YouNexAuth || typeof global.YouNexAuth.hashPassword !== "function") {
+            throw new Error("Auth encryption module load nahi hua. Page refresh karein.");
+          }
+          const pwdHash = await global.YouNexAuth.hashPassword(newPwd);
+          await resolvedAccount.savePasswordHash(pwdHash, verifyRes.verificationToken);
+          if (closed) return;
+          setMsg("Password successfully set ho gaya! Ab aap apne Email aur naye Password se login kar sakte hain.", "ok");
+          setTimeout(() => cleanup({ reset: true, email: resolvedAccount.email }), 1100);
+        } catch (err) {
+          if (closed) return;
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Verify OTP & Save Password";
+          setMsg(err.message || "Password reset failed.", "err");
+        }
+      }
+
+      otpInp.addEventListener("input", () => { otpInp.value = otpInp.value.replace(/\D/g, "").slice(0, 6); });
+      emailInp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") sendResetOtp(); });
+      confPwdInp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") handleVerifyAndSave(); });
+      sendBtn.addEventListener("click", sendResetOtp);
+      resendBtn.addEventListener("click", handleResend);
+      saveBtn.addEventListener("click", handleVerifyAndSave);
+      closeBtn.addEventListener("click", () => cleanup({ reset: false, cancelled: true }));
+      backdrop.addEventListener("click", (ev) => {
+        if (ev.target === backdrop) cleanup({ reset: false, cancelled: true });
+      });
+    });
+  }
+
   function getAppsScriptSource() {
     return [
       "/**",
@@ -822,7 +1041,7 @@
       '    if (course) rows.push(["Course", course]);',
       '    if (batch) rows.push(["Assigned Batch", batch]);',
       '    if (feeSummary) rows.push(["Fee Structure", feeSummary]);',
-      '    rows.push(["Student App Default PIN", "Registered mobile ke last 4 digits (ya Email OTP login)"]);',
+      '    rows.push(["Student App Login", "Student App me seedha apne isi Email ID se OTP ya Password dwara login karein"]);',
       '    ctaLabel = "Open Student Portal"; ctaUrl = loginUrl || trackerUrl;',
       '  } else if (template === "admission_rejected") {',
       '    subject = "Admission Application Update — Ref: " + refNo + " | " + inst;',
@@ -901,6 +1120,7 @@
     sendNotificationEmail,
     openVerifyModal,
     openForgotPinModal,
+    openResetPasswordModal,
     getAppsScriptSource
   };
 })(window);

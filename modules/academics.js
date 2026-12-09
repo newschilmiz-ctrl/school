@@ -142,7 +142,7 @@ window.AcadMod = {
       <div class="form-grid">
         <div class="form-group"><label>Teacher Name *</label><input class="input" id="tmName" value="${EduSaaS.esc(t ? t.name : '')}" placeholder="Vikash Sir" /></div>
         <div class="form-group"><label>Mobile *</label><input class="input" id="tmMobile" value="${EduSaaS.esc(t ? t.mobile : '')}" placeholder="98XXXXXXXX" /></div>
-        <div class="form-group"><label>Email</label><input class="input" id="tmEmail" value="${EduSaaS.esc(t ? t.email : '')}" /></div>
+        <div class="form-group"><label>Teacher Email (Login ID) *</label><input type="email" class="input" id="tmEmail" value="${EduSaaS.esc(t ? t.email : '')}" placeholder="teacher@coaching.com" /></div>
         <div class="form-group"><label>Monthly Salary (₹)</label><input type="number" class="input" id="tmSalary" value="${t ? (t.monthlySalary || 0) : 12000}" /></div>
         <div class="form-group"><label>Status</label>
           <select id="tmStatus">
@@ -151,7 +151,7 @@ window.AcadMod = {
             <option value="Inactive" ${t && t.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
           </select>
         </div>
-        <div class="form-group"><label>Faculty Login PIN (Blank = Mobile Last 4)</label><input class="input" id="tmPin" value="${EduSaaS.esc(t ? (t.loginPin || '') : '')}" placeholder="e.g., 2580 (optional)" maxlength="10" /></div>
+        <div class="form-group"><label>${t && t.passwordHash ? 'Reset Login Password (Blank = Keep Current)' : 'Set Login Password (Optional, min 6 chars)'}</label><input type="password" class="input" id="tmPwd" placeholder="${t && t.passwordHash ? 'Leave blank to keep existing' : 'Blank = Teacher uses Email OTP'}" autocomplete="new-password" /></div>
         <div class="form-group full">
           <label>1. Select Courses (Kis Course me padhayenge)</label>
           <div class="chip-grid">
@@ -193,29 +193,67 @@ window.AcadMod = {
     inp.value = "";
   },
 
-  saveTeacher() {
+  async saveTeacher() {
     if (!EduSaaS.canWrite()) return;
     const name = document.getElementById("tmName").value.trim();
     const mobile = document.getElementById("tmMobile").value.trim();
+    const email = (document.getElementById("tmEmail").value || "").trim().toLowerCase();
+    const rawPwd = document.getElementById("tmPwd")?.value || "";
+    const status = document.getElementById("tmStatus").value;
     const subjectsList = Array.from(document.querySelectorAll(".tm-sub:checked")).map(x => x.value);
     const assignedCourses = Array.from(document.querySelectorAll(".tm-crs:checked")).map(x => x.value);
     const assignedBatches = Array.from(document.querySelectorAll(".tm-bat:checked")).map(x => x.value);
     if (!name || !mobile || !subjectsList.length) return EduSaaS.toast("Name, Mobile aur kam se kam 1 Subject chunein");
+    if (!email || (window.YouNexAuth && !window.YouNexAuth.isValidEmail(email))) {
+      return EduSaaS.toast("Teacher App login ke liye valid Email Address zaroori hai.");
+    }
+    if (rawPwd && rawPwd.length < 6) {
+      return EduSaaS.toast("Login Password kam se kam 6 characters ka hona chahiye.");
+    }
 
-    const id = document.getElementById("tmId").value || "TEA_" + Date.now();
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/teachers/${id}`).set({
-      id, name, mobile, email: document.getElementById("tmEmail").value.trim(),
+    const editId = document.getElementById("tmId").value;
+    const existing = editId ? (EduSaaS.data.teachers || {})[editId] : null;
+    let passwordHash = existing ? (existing.passwordHash || "") : "";
+    if (rawPwd && window.YouNexAuth) {
+      passwordHash = await window.YouNexAuth.hashPassword(rawPwd);
+    }
+
+    const id = editId || "TEA_" + Date.now();
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/teachers/${id}`).set({
+      ...(existing || {}),
+      id, name, mobile, email,
       monthlySalary: Number(document.getElementById("tmSalary").value || 0),
-      status: document.getElementById("tmStatus").value,
-      loginPin: (document.getElementById("tmPin")?.value || "").trim(),
+      status,
+      passwordHash,
       subjectsList, subjects: subjectsList.join(", "),
       assignedCourses, assignedBatches, batches: assignedBatches.join(", ")
-    }).then(() => {
-      EduSaaS.syncCountsToSuperAdmin();
-      EduSaaS.log("TEACHER_SAVED", `${name} (${subjectsList.join(", ")})`);
-      EduSaaS.closeModal();
-      EduSaaS.toast("Teacher saved!");
     });
+
+    if (window.YouNexAuth) {
+      if (existing && existing.email && existing.email.toLowerCase() !== email) {
+        await window.YouNexAuth.unregisterAccount({
+          email: existing.email,
+          tenantId: EduSaaS.session.tenantId,
+          portal: "teacher",
+          accountId: id
+        });
+      }
+      await window.YouNexAuth.registerAccount({
+        email,
+        tenantId: EduSaaS.session.tenantId,
+        coachingName: EduSaaS.tenantMeta?.name || EduSaaS.session.tenantId,
+        portal: "teacher",
+        role: "Teacher",
+        accountId: id,
+        name,
+        status
+      });
+    }
+
+    EduSaaS.syncCountsToSuperAdmin();
+    EduSaaS.log("TEACHER_SAVED", `${name} (${subjectsList.join(", ")})`);
+    EduSaaS.closeModal();
+    EduSaaS.toast("Teacher saved & synced for Email Login!");
   },
 
   /* ---------------- TIMETABLE ---------------- */

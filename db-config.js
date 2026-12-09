@@ -395,6 +395,592 @@
     return resolved;
   }
 
+  /* =========================================================================
+     YOU NEX UNIFIED EMAIL AUTH & HASHED TENANT DIRECTORY (window.YouNexAuth)
+     - Zero Tenant ID required on login (auto-detects coaching via SHA-256 email hash)
+     - PBKDF2-SHA256 salted password hashing (never stores plaintext passwords)
+     - Multi-institute picker when one email belongs to multiple coachings
+     ========================================================================= */
+  function normalizeEmail(email) {
+    return String(email || "").trim().toLowerCase();
+  }
+
+  function isValidEmail(email) {
+    const e = normalizeEmail(email);
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length <= 160;
+  }
+
+  function bytesToHex(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i++) {
+      out += bytes[i].toString(16).padStart(2, "0");
+    }
+    return out;
+  }
+
+  function hexToBytes(hex) {
+    const clean = String(hex || "").replace(/[^a-f0-9]/gi, "");
+    const out = new Uint8Array(Math.floor(clean.length / 2));
+    for (let i = 0; i < out.length; i++) {
+      out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  function constantTimeEqualHex(a, b) {
+    const sa = String(a || "");
+    const sb = String(b || "");
+    if (!sa || sa.length !== sb.length) return false;
+    let diff = 0;
+    for (let i = 0; i < sa.length; i++) {
+      diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  // Deterministic pure-JS SHA-256 fallback for environments where crypto.subtle is unavailable
+  function sha256FallbackHex(ascii) {
+    const rightRotate = (value, amount) => (value >>> amount) | (value << (32 - amount));
+    const maxWord = Math.pow(2, 32);
+    const words = [];
+    const utf8 = unescape(encodeURIComponent(String(ascii)));
+    const bitLen = utf8.length * 8;
+    const hash = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const k = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    const msg = utf8 + "\x80";
+    for (let i = 0; i < msg.length; i++) {
+      words[i >> 2] |= msg.charCodeAt(i) << ((3 - (i % 4)) * 8);
+    }
+    const totalWords = (((msg.length + 8) >> 6) + 1) * 16;
+    while (words.length < totalWords - 2) words.push(0);
+    words[totalWords - 2] = Math.floor(bitLen / maxWord);
+    words[totalWords - 1] = bitLen >>> 0;
+    const w = new Array(64);
+    for (let j = 0; j < words.length; j += 16) {
+      for (let i = 0; i < 16; i++) w[i] = words[j + i] | 0;
+      for (let i = 16; i < 64; i++) {
+        const s0 = rightRotate(w[i - 15], 7) ^ rightRotate(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rightRotate(w[i - 2], 17) ^ rightRotate(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = hash;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + k[i] + w[i]) | 0;
+        const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+      }
+      hash[0] = (hash[0] + a) | 0; hash[1] = (hash[1] + b) | 0;
+      hash[2] = (hash[2] + c) | 0; hash[3] = (hash[3] + d) | 0;
+      hash[4] = (hash[4] + e) | 0; hash[5] = (hash[5] + f) | 0;
+      hash[6] = (hash[6] + g) | 0; hash[7] = (hash[7] + h) | 0;
+    }
+    return hash.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+
+  async function sha256Hex(str) {
+    const text = String(str || "");
+    if (global.crypto && global.crypto.subtle && typeof TextEncoder !== "undefined") {
+      const buf = await global.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return bytesToHex(new Uint8Array(buf));
+    }
+    return sha256FallbackHex(text);
+  }
+
+  async function hashEmail(email) {
+    const clean = normalizeEmail(email);
+    if (!isValidEmail(clean)) return "";
+    return await sha256Hex("yn_email_v1|" + clean);
+  }
+
+  async function hashPassword(password) {
+    const pwd = String(password || "");
+    if (pwd.length < 6) {
+      throw new Error("Password kam se kam 6 characters ka hona chahiye.");
+    }
+    const salt = new Uint8Array(16);
+    if (global.crypto && global.crypto.getRandomValues) {
+      global.crypto.getRandomValues(salt);
+    } else {
+      for (let i = 0; i < salt.length; i++) salt[i] = Math.floor(Math.random() * 256);
+    }
+    const saltHex = bytesToHex(salt);
+    if (global.crypto && global.crypto.subtle && typeof TextEncoder !== "undefined") {
+      const iterations = 100000;
+      const keyMat = await global.crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(pwd),
+        { name: "PBKDF2" },
+        false,
+        ["deriveBits"]
+      );
+      const bits = await global.crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+        keyMat,
+        256
+      );
+      return `pbkdf2_sha256$${iterations}$${saltHex}$${bytesToHex(new Uint8Array(bits))}`;
+    }
+    let acc = saltHex + "|" + pwd;
+    for (let i = 0; i < 1200; i++) acc = sha256FallbackHex(acc + "|" + saltHex);
+    return `sha256_iter$1200$${saltHex}$${acc}`;
+  }
+
+  async function verifyPassword(password, storedHash) {
+    const pwd = String(password || "");
+    const raw = String(storedHash || "").trim();
+    if (!pwd || !raw) return false;
+    const parts = raw.split("$");
+    if (parts.length !== 4) return false;
+    const [scheme, iterStr, saltHex, expectedHex] = parts;
+    const iterations = Number(iterStr || 0);
+    if (!saltHex || !expectedHex || iterations < 100) return false;
+
+    if (scheme === "pbkdf2_sha256" && global.crypto && global.crypto.subtle && typeof TextEncoder !== "undefined") {
+      const salt = hexToBytes(saltHex);
+      const keyMat = await global.crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(pwd),
+        { name: "PBKDF2" },
+        false,
+        ["deriveBits"]
+      );
+      const bits = await global.crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+        keyMat,
+        256
+      );
+      return constantTimeEqualHex(bytesToHex(new Uint8Array(bits)), expectedHex);
+    }
+    if (scheme === "sha256_iter") {
+      let acc = saltHex + "|" + pwd;
+      for (let i = 0; i < iterations; i++) acc = sha256FallbackHex(acc + "|" + saltHex);
+      return constantTimeEqualHex(acc, expectedHex);
+    }
+    return false;
+  }
+
+  function makeEntryKey(tenantId, portal, accountId) {
+    const clean = (s) => String(s || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+    return `${clean(String(tenantId || "").toUpperCase())}__${clean(portal)}__${clean(accountId)}`;
+  }
+
+  async function registerAccount(record) {
+    if (!record || !isValidEmail(record.email) || !record.tenantId || !record.portal || !record.accountId) return false;
+    const db = getDB();
+    if (!db) return false;
+    try {
+      const emailHash = await hashEmail(record.email);
+      const tid = String(record.tenantId).trim().toUpperCase();
+      const portal = String(record.portal).trim().toLowerCase();
+      const entryKey = makeEntryKey(tid, portal, record.accountId);
+      const now = Date.now();
+      const entryPayload = {
+        tenantId: tid,
+        coachingName: String(record.coachingName || tid).trim().slice(0, 120),
+        portal,
+        role: String(record.role || portal).trim().slice(0, 48),
+        accountId: String(record.accountId).trim().slice(0, 80),
+        name: String(record.name || "").trim().slice(0, 100),
+        admNo: String(record.admNo || "").trim().slice(0, 40),
+        status: String(record.status || "Active").trim().slice(0, 24),
+        updatedAt: now
+      };
+      await Promise.all([
+        db.ref(`${SAAS_ROOT}/authDirectory/${emailHash}/updatedAt`).set(now),
+        db.ref(`${SAAS_ROOT}/authDirectory/${emailHash}/entries/${entryKey}`).set(entryPayload)
+      ]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function unregisterAccount(record) {
+    if (!record || !isValidEmail(record.email) || !record.tenantId || !record.portal || !record.accountId) return false;
+    const db = getDB();
+    if (!db) return false;
+    try {
+      const emailHash = await hashEmail(record.email);
+      const entryKey = makeEntryKey(record.tenantId, record.portal, record.accountId);
+      await db.ref(`${SAAS_ROOT}/authDirectory/${emailHash}/entries/${entryKey}`).remove();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function syncTenantDirectory(tenantId, tenantMeta, tenantData) {
+    const tid = String(tenantId || "").trim().toUpperCase();
+    if (!tid) return 0;
+    const coachingName = (tenantMeta && tenantMeta.name) || tid;
+    const jobs = [];
+    if (tenantMeta && isValidEmail(tenantMeta.email)) {
+      jobs.push(registerAccount({
+        email: tenantMeta.email,
+        tenantId: tid,
+        coachingName,
+        portal: "admin",
+        role: "Owner Admin",
+        accountId: "OWNER",
+        name: tenantMeta.owner || "Owner Admin",
+        status: tenantMeta.status === "Suspended" ? "Inactive" : "Active"
+      }));
+    }
+    const staffMap = (tenantData && tenantData.staff) || {};
+    Object.entries(staffMap).forEach(([k, st]) => {
+      if (st && isValidEmail(st.email)) {
+        jobs.push(registerAccount({
+          email: st.email,
+          tenantId: tid,
+          coachingName,
+          portal: "admin",
+          role: st.role || "Branch Manager",
+          accountId: st.id || k,
+          name: st.name || st.role || "Staff",
+          status: st.status || "Active"
+        }));
+      }
+    });
+    const teachersMap = (tenantData && tenantData.teachers) || {};
+    Object.entries(teachersMap).forEach(([k, t]) => {
+      if (t && isValidEmail(t.email)) {
+        jobs.push(registerAccount({
+          email: t.email,
+          tenantId: tid,
+          coachingName,
+          portal: "teacher",
+          role: "Teacher",
+          accountId: t.id || k,
+          name: t.name || "Teacher",
+          status: t.status || "Active"
+        }));
+      }
+    });
+    const studentsMap = (tenantData && tenantData.students) || {};
+    Object.entries(studentsMap).forEach(([k, s]) => {
+      if (s && isValidEmail(s.email)) {
+        const isInactive = s.status === "Archived" || s.status === "Inactive" || s.appAccess === "Disabled";
+        jobs.push(registerAccount({
+          email: s.email,
+          tenantId: tid,
+          coachingName,
+          portal: "student",
+          role: "Student",
+          accountId: s.id || k,
+          name: s.name || "Student",
+          admNo: s.admNo || "",
+          status: isInactive ? "Inactive" : "Active"
+        }));
+      }
+    });
+    if (!jobs.length) return 0;
+    const results = await Promise.all(jobs);
+    return results.filter(Boolean).length;
+  }
+
+  async function syncAllCoachingsDirectory(onProgress) {
+    const db = getDB();
+    if (!db) throw new Error("Firebase database not initialized.");
+    const coachSnap = await db.ref(`${SAAS_ROOT}/coachings`).once("value");
+    const coachings = coachSnap.val() || {};
+    const list = Object.values(coachings).filter(c => c && c.id);
+    let totalSynced = 0;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const [staffSnap, teaSnap, stuSnap] = await Promise.all([
+        db.ref(`${TENANT_ROOT}/${c.id}/staff`).once("value"),
+        db.ref(`${TENANT_ROOT}/${c.id}/teachers`).once("value"),
+        db.ref(`${TENANT_ROOT}/${c.id}/students`).once("value")
+      ]);
+      const count = await syncTenantDirectory(c.id, c, {
+        staff: staffSnap.val() || {},
+        teachers: teaSnap.val() || {},
+        students: stuSnap.val() || {}
+      });
+      totalSynced += count;
+      if (typeof onProgress === "function") {
+        onProgress({ done: i + 1, total: list.length, synced: totalSynced, coachingName: c.name || c.id });
+      }
+    }
+    return { coachings: list.length, synced: totalSynced };
+  }
+
+  async function _fallbackScanTenant(tid, cleanEmail, portal) {
+    const cleanTid = String(tid || "").trim().toUpperCase();
+    if (!cleanTid) return [];
+    const coach = await fetchJson(`${SAAS_ROOT}/coachings/${cleanTid}`).catch(() => null);
+    if (!coach) return [];
+    const coachingName = coach.name || cleanTid;
+    const hits = [];
+
+    if (portal === "admin") {
+      if (normalizeEmail(coach.email) === cleanEmail) {
+        const rec = {
+          tenantId: cleanTid, coachingName, portal: "admin", role: "Owner Admin",
+          accountId: "OWNER", name: coach.owner || "Owner Admin", status: "Active"
+        };
+        hits.push(rec);
+        registerAccount({ ...rec, email: cleanEmail }).catch(() => {});
+      }
+      const staff = (await fetchJson(`${TENANT_ROOT}/${cleanTid}/staff`).catch(() => null)) || {};
+      Object.entries(staff).forEach(([k, st]) => {
+        if (st && normalizeEmail(st.email) === cleanEmail && st.status !== "Inactive") {
+          const rec = {
+            tenantId: cleanTid, coachingName, portal: "admin", role: st.role || "Branch Manager",
+            accountId: st.id || k, name: st.name || st.role || "Staff", status: st.status || "Active"
+          };
+          hits.push(rec);
+          registerAccount({ ...rec, email: cleanEmail }).catch(() => {});
+        }
+      });
+    } else if (portal === "teacher") {
+      const teachers = (await fetchJson(`${TENANT_ROOT}/${cleanTid}/teachers`).catch(() => null)) || {};
+      Object.entries(teachers).forEach(([k, t]) => {
+        if (t && normalizeEmail(t.email) === cleanEmail && t.status !== "Inactive") {
+          const rec = {
+            tenantId: cleanTid, coachingName, portal: "teacher", role: "Teacher",
+            accountId: t.id || k, name: t.name || "Teacher", status: t.status || "Active"
+          };
+          hits.push(rec);
+          registerAccount({ ...rec, email: cleanEmail }).catch(() => {});
+        }
+      });
+      if (!hits.length && normalizeEmail(coach.email) === cleanEmail) {
+        const rec = {
+          tenantId: cleanTid, coachingName, portal: "admin", role: "Owner Admin",
+          accountId: "OWNER", name: coach.owner || "Director", status: "Active", isOwnerFallback: true
+        };
+        hits.push(rec);
+        registerAccount({ ...rec, email: cleanEmail }).catch(() => {});
+      }
+    } else if (portal === "student") {
+      const students = (await fetchJson(`${TENANT_ROOT}/${cleanTid}/students`).catch(() => null)) || {};
+      Object.entries(students).forEach(([k, s]) => {
+        if (s && normalizeEmail(s.email) === cleanEmail) {
+          const isInactive = s.status === "Archived" || s.status === "Inactive" || s.appAccess === "Disabled";
+          const rec = {
+            tenantId: cleanTid, coachingName, portal: "student", role: "Student",
+            accountId: s.id || k, name: s.name || "Student", admNo: s.admNo || "",
+            status: isInactive ? "Inactive" : "Active"
+          };
+          hits.push(rec);
+          registerAccount({ ...rec, email: cleanEmail }).catch(() => {});
+        }
+      });
+    }
+    return hits;
+  }
+
+  async function lookupEmailAccounts(email, portal) {
+    const cleanEmail = normalizeEmail(email);
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error("Kripya valid Email ID enter karein.");
+    }
+    const targetPortal = String(portal || "admin").trim().toLowerCase();
+    const emailHash = await hashEmail(cleanEmail);
+    let entriesObj = null;
+    try {
+      entriesObj = await fetchJson(`${SAAS_ROOT}/authDirectory/${emailHash}/entries`);
+    } catch (_) {
+      entriesObj = null;
+    }
+
+    const domainTid = (global.YouNexDomain && global.YouNexDomain.matched && global.YouNexDomain.tenantId)
+      ? String(global.YouNexDomain.tenantId).toUpperCase()
+      : "";
+    const queryTid = String(new URLSearchParams(global.location.search || "").get("t") || "").trim().toUpperCase();
+    let lastTid = "";
+    try { lastTid = String(global.localStorage.getItem("younex_last_tenant") || "").trim().toUpperCase(); } catch (_) {}
+
+    const allEntries = Object.values(entriesObj || {}).filter(e => e && e.tenantId && e.portal);
+    let matches = allEntries.filter(e => {
+      if (e.status === "Inactive" || e.status === "Archived") return false;
+      if (e.portal === targetPortal) return true;
+      // Allow Coaching Owner to also sign into Teacher App seamlessly
+      if (targetPortal === "teacher" && e.portal === "admin" && e.accountId === "OWNER") return true;
+      return false;
+    });
+
+    // Scope strictly to mapped custom domain if visiting a white-label domain
+    if (domainTid) {
+      const scoped = matches.filter(m => String(m.tenantId).toUpperCase() === domainTid);
+      if (scoped.length) matches = scoped;
+    }
+
+    // Auto-backfill fallback for accounts that existed before authDirectory sync
+    if (!matches.length) {
+      const hintTids = Array.from(new Set([domainTid, queryTid, lastTid].filter(Boolean)));
+      for (const tid of hintTids) {
+        const scanned = await _fallbackScanTenant(tid, cleanEmail, targetPortal);
+        if (scanned.length) {
+          matches = scanned.filter(m => m.status !== "Inactive");
+          if (matches.length) break;
+        }
+      }
+    }
+
+    // De-duplicate by tenantId + accountId (prefer exact portal match over owner fallback)
+    const dedup = new Map();
+    matches.forEach(m => {
+      const key = `${String(m.tenantId).toUpperCase()}::${m.accountId}`;
+      if (!dedup.has(key) || m.portal === targetPortal) {
+        dedup.set(key, { ...m, tenantId: String(m.tenantId).toUpperCase() });
+      }
+    });
+    return Array.from(dedup.values());
+  }
+
+  function _escHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  function pickAccountModal(matches, portalLabel = "Coaching") {
+    if (!Array.isArray(matches) || !matches.length) return Promise.resolve(null);
+    if (matches.length === 1) return Promise.resolve(matches[0]);
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "yn-picker-backdrop";
+      backdrop.innerHTML = `
+        <div class="yn-picker-box" role="dialog" aria-modal="true">
+          <div class="yn-picker-head">
+            <div>
+              <div class="yn-picker-kicker">MULTIPLE INSTITUTES FOUND</div>
+              <h3 class="yn-picker-title">Apni ${_escHtml(portalLabel)} Coaching Chunein</h3>
+            </div>
+            <button type="button" class="yn-picker-close" aria-label="Close">&times;</button>
+          </div>
+          <p class="yn-picker-sub">Yeh email ek se zyada coachings me registered hai. Jis institute me login karna hai uspe click karein:</p>
+          <div class="yn-picker-list">
+            ${matches.map((m, idx) => `
+              <button type="button" class="yn-picker-item" data-idx="${idx}">
+                <div class="yn-picker-name">${_escHtml(m.coachingName || m.tenantId)}</div>
+                <div class="yn-picker-meta">${_escHtml(m.name || "")}${m.role ? " · " + _escHtml(m.role) : ""}${m.admNo ? " · Roll " + _escHtml(m.admNo) : ""}</div>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+
+      const finish = (choice) => {
+        backdrop.remove();
+        resolve(choice);
+      };
+      backdrop.querySelector(".yn-picker-close").addEventListener("click", () => finish(null));
+      backdrop.addEventListener("click", (ev) => {
+        if (ev.target === backdrop) finish(null);
+      });
+      backdrop.querySelectorAll(".yn-picker-item").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-idx"));
+          finish(matches[i] || null);
+        });
+      });
+    });
+  }
+
+  function promptOptionalPasswordSetup(opts) {
+    const o = opts || {};
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "yn-picker-backdrop";
+      backdrop.innerHTML = `
+        <div class="yn-picker-box" role="dialog" aria-modal="true">
+          <div class="yn-picker-head">
+            <div>
+              <div class="yn-picker-kicker">OPTIONAL PASSWORD SETUP</div>
+              <h3 class="yn-picker-title">Agli baar fast login ke liye Password set karein</h3>
+            </div>
+            <button type="button" class="yn-picker-close" id="ynSpSkipX" aria-label="Skip">&times;</button>
+          </div>
+          <p class="yn-picker-sub">Aapka OTP login successful raha! Chaahein to abhi ek strong password set kar lein, ya skip karke hamesha Email OTP se login karein.</p>
+          <div style="margin-bottom:10px;">
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">New Password (min 6 characters)</label>
+            <input id="ynSpPwd1" type="password" class="yn-input" placeholder="Kam se kam 6 characters" autocomplete="new-password" />
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Confirm Password</label>
+            <input id="ynSpPwd2" type="password" class="yn-input" placeholder="Password dobara dalein" autocomplete="new-password" />
+          </div>
+          <div id="ynSpErr" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:600;"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+            <button type="button" id="ynSpSkipBtn" style="min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-weight:600;cursor:pointer;">Skip for Now</button>
+            <button type="button" id="ynSpSaveBtn" style="min-height:40px;padding:8px 18px;border-radius:8px;border:1px solid #1d4ed8;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;">Save Password</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+
+      const errEl = backdrop.querySelector("#ynSpErr");
+      const p1 = backdrop.querySelector("#ynSpPwd1");
+      const p2 = backdrop.querySelector("#ynSpPwd2");
+      const saveBtn = backdrop.querySelector("#ynSpSaveBtn");
+      const finish = (saved) => { backdrop.remove(); resolve(saved); };
+
+      backdrop.querySelector("#ynSpSkipX").addEventListener("click", () => finish(false));
+      backdrop.querySelector("#ynSpSkipBtn").addEventListener("click", () => finish(false));
+      saveBtn.addEventListener("click", async () => {
+        errEl.style.display = "none";
+        const v1 = p1.value;
+        const v2 = p2.value;
+        if (v1.length < 6) {
+          errEl.textContent = "Password kam se kam 6 characters ka hona chahiye.";
+          errEl.style.display = "block";
+          return;
+        }
+        if (v1 !== v2) {
+          errEl.textContent = "Dono passwords match nahi kar rahe hain.";
+          errEl.style.display = "block";
+          return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+        try {
+          const pwdHash = await hashPassword(v1);
+          if (typeof o.onSave === "function") await o.onSave(pwdHash);
+          finish(true);
+        } catch (e) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Password";
+          errEl.textContent = e.message || "Password save failed.";
+          errEl.style.display = "block";
+        }
+      });
+    });
+  }
+
+  global.YouNexAuth = {
+    normalizeEmail,
+    isValidEmail,
+    hashEmail,
+    hashPassword,
+    verifyPassword,
+    registerAccount,
+    unregisterAccount,
+    lookupEmailAccounts,
+    pickAccountModal,
+    syncTenantDirectory,
+    syncAllCoachingsDirectory,
+    promptOptionalPasswordSetup
+  };
+
   global.YouNexDB = {
     firebaseConfig: FIREBASE_CONFIG,
     DB_URL,

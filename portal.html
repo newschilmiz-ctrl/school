@@ -144,50 +144,57 @@
           </div>
 
           <h2 class="auth-heading">Sign in to Coaching Portal</h2>
-          <p class="auth-sub">Institute Tenant ID aur registered Owner ya Staff credentials ke saath login karein.</p>
+          <p class="auth-sub">Sirf apna registered Email ID dalein — coaching aur role automatically detect ho jayega.</p>
 
-          <div class="yn-field">
-            <label for="loginTenantId">Coaching Tenant ID *</label>
-            <input class="yn-input" id="loginTenantId" placeholder="Enter your Tenant ID (e.g., TEN-1001)" autocomplete="organization" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
-          </div>
-          <div class="yn-field">
-            <label for="loginIdentity">Registered Mobile or Email *</label>
-            <input class="yn-input" id="loginIdentity" placeholder="Owner or Staff Mobile / Email" autocomplete="username" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
-          </div>
-          <div class="yn-field">
-            <label for="loginPin">Security PIN *</label>
-            <div class="yn-input-wrap">
-              <input type="password" class="yn-input has-toggle" id="loginPin" placeholder="Custom PIN or last 4 digits of mobile" autocomplete="current-password" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
-              <button type="button" class="yn-vis-btn" aria-label="Toggle PIN visibility" onclick="(function(b){var i=document.getElementById('loginPin');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
-                <span class="material-icons-round" style="font-size:19px;">visibility</span>
-              </button>
-            </div>
-          </div>
-          <div class="yn-field">
-            <label for="loginRole">Staff Role</label>
-            <select class="yn-select" id="loginRole">
-              <option value="Owner Admin">Owner Admin</option>
-              <option value="Branch Manager">Branch Manager</option>
-              <option value="Accountant">Accountant</option>
-              <option value="Teacher">Teacher</option>
-            </select>
-          </div>
-
-          <button type="button" class="yn-btn-cobalt" onclick="EduSaaS.login()">
-            <span class="material-icons-round">login</span> Open Coaching Panel
-          </button>
-
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
-            <button type="button" onclick="EduSaaS.loginWithEmailOtp()" style="background:none;border:none;padding:0;color:#1d4ed8;font-size:13px;font-weight:700;cursor:pointer;text-decoration:underline;">
-              Login via Email OTP
+          <div class="yn-auth-tabs" role="tablist" aria-label="Login Method">
+            <button type="button" id="adminTabPwd" class="yn-auth-tab is-active" role="tab" aria-selected="true" onclick="EduSaaS.setLoginMode('password')">
+              <span class="material-icons-round">lock</span> Password
             </button>
-            <button type="button" onclick="EduSaaS.openForgotPin()" style="background:none;border:none;padding:0;color:#475569;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;">
-              Forgot PIN? Reset via OTP
+            <button type="button" id="adminTabOtp" class="yn-auth-tab" role="tab" aria-selected="false" onclick="EduSaaS.setLoginMode('otp')">
+              <span class="material-icons-round">mark_email_read</span> Email OTP
+            </button>
+          </div>
+
+          <div class="yn-field">
+            <label for="loginEmail">Registered Email Address *</label>
+            <input type="email" class="yn-input" id="loginEmail" placeholder="owner@coaching.com" autocomplete="email" onkeydown="if(event.key==='Enter')EduSaaS.submitAuth()" />
+          </div>
+
+          <div id="adminPwdBox">
+            <div class="yn-field">
+              <label for="loginPassword">Password *</label>
+              <div class="yn-input-wrap">
+                <input type="password" class="yn-input has-toggle" id="loginPassword" placeholder="Enter your account password" autocomplete="current-password" onkeydown="if(event.key==='Enter')EduSaaS.login()" />
+                <button type="button" class="yn-vis-btn" aria-label="Toggle Password visibility" onclick="(function(b){var i=document.getElementById('loginPassword');var s=i.type==='password';i.type=s?'text':'password';b.firstElementChild.textContent=s?'visibility_off':'visibility';})(this)">
+                  <span class="material-icons-round" style="font-size:19px;">visibility</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="yn-btn-cobalt" id="adminSignInBtn" onclick="EduSaaS.login()">
+              <span class="material-icons-round">login</span> Sign In with Password
+            </button>
+          </div>
+
+          <div id="adminOtpBox" style="display:none;">
+            <div class="yn-otp-hint-box">
+              Aapke registered email par 6-digit verification OTP bheja jayega — bina password ke instant secure login.
+            </div>
+            <button type="button" class="yn-btn-cobalt" id="adminOtpBtn" onclick="EduSaaS.loginWithEmailOtp()">
+              <span class="material-icons-round">send</span> Send 6-Digit Login OTP
+            </button>
+          </div>
+
+          <div class="yn-auth-links-row">
+            <button type="button" class="yn-text-btn" onclick="EduSaaS.setLoginMode(EduSaaS._loginMode === 'otp' ? 'password' : 'otp')" id="adminSwitchModeLink">
+              Use Email OTP Instead
+            </button>
+            <button type="button" class="yn-text-btn muted" onclick="EduSaaS.openForgotPassword()">
+              Forgot / Set Password via OTP
             </button>
           </div>
 
           <p class="yn-auth-note">
-            New institute onboarding ke liye <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">You Nex Plans</a> dekhein ya Super Admin se Tenant ID prapt karein.
+            Pehli baar login kar rahe hain? <b>Email OTP</b> tab se seedha login karein ya <b>Set Password via OTP</b> par click karein. New institute? <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">You Nex Plans</a> dekhein.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>

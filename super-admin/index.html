@@ -1645,7 +1645,7 @@
                     <input type="checkbox" id="otpFlowAdmission" checked /> Online Admission Form
                   </label>
                   <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
-                    <input type="checkbox" id="otpFlowForgot" checked /> Forgot PIN / Reset
+                    <input type="checkbox" id="otpFlowForgot" checked /> Forgot / Reset Password
                   </label>
                   <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
                     <input type="checkbox" id="otpFlowAdminLogin" /> Coaching Admin Login 2FA
@@ -1667,6 +1667,9 @@
                   </button>
                   <button class="btn btn-outline" onclick="testEmailOtpSetup()">
                     <span class="material-icons-round">send</span> Send Test OTP
+                  </button>
+                  <button class="btn btn-outline" id="syncAuthDirBtn" onclick="syncAllAuthDirectory()">
+                    <span class="material-icons-round">sync</span> Sync All Email Logins
                   </button>
                 </div>
               </div>
@@ -4129,6 +4132,7 @@
         createdAt: existingId ? (state.coachings[existingId].createdAt || todayISO()) : todayISO()
       };
 
+      const prevEmail = existingId && state.coachings[existingId] ? String(state.coachings[existingId].email || "").trim().toLowerCase() : "";
       db.ref(`${DB_ROOT}/coachings/${id}`).update(payload).then(() => {
         if (!existingId && payload.email) {
           const uid = "USR_" + Date.now();
@@ -4136,6 +4140,24 @@
             id: uid, name: payload.owner, email: payload.email, role: "Coaching Admin",
             tenantId: id, coachingName: payload.name, status: "Active", lastLogin: "Pending First Login"
           });
+        }
+        if (window.YouNexAuth) {
+          const cleanEmail = String(payload.email || "").trim().toLowerCase();
+          if (prevEmail && prevEmail !== cleanEmail) {
+            window.YouNexAuth.unregisterAccount({ email: prevEmail, tenantId: id, portal: "admin", accountId: "OWNER" }).catch(() => {});
+          }
+          if (cleanEmail && window.YouNexAuth.isValidEmail(cleanEmail)) {
+            window.YouNexAuth.registerAccount({
+              email: cleanEmail,
+              tenantId: id,
+              coachingName: payload.name,
+              portal: "admin",
+              role: "Owner Admin",
+              accountId: "OWNER",
+              name: payload.owner,
+              status: payload.status === "Suspended" ? "Inactive" : "Active"
+            }).catch(() => {});
+          }
         }
         logAudit(existingId ? "COACHING_UPDATED" : "COACHING_CREATED", `${payload.name} (${id}) • ${payload.planName} [${payload.billingCycle}]`);
         closeModal("coachingModal");
@@ -4161,6 +4183,18 @@
       if (!c) return;
       const next = c.status === "Suspended" ? "Active" : "Suspended";
       db.ref(`${DB_ROOT}/coachings/${id}/status`).set(next).then(() => {
+        if (c.email && window.YouNexAuth) {
+          window.YouNexAuth.registerAccount({
+            email: c.email,
+            tenantId: id,
+            coachingName: c.name || id,
+            portal: "admin",
+            role: "Owner Admin",
+            accountId: "OWNER",
+            name: c.owner || "Owner Admin",
+            status: next === "Suspended" ? "Inactive" : "Active"
+          }).catch(() => {});
+        }
         logAudit("COACHING_STATUS", `Changed ${c.name} (${id}) status to ${next}`);
         showToast(`${c.name} is now ${next}`);
       });
@@ -4171,6 +4205,9 @@
       if (!c) return;
       askConfirm("Delete / Archive Coaching?", `क्या आप "${c.name}" (${id}) को हटाना चाहते हैं?`, () => {
         db.ref(`${DB_ROOT}/coachings/${id}`).remove().then(() => {
+          if (c.email && window.YouNexAuth) {
+            window.YouNexAuth.unregisterAccount({ email: c.email, tenantId: id, portal: "admin", accountId: "OWNER" }).catch(() => {});
+          }
           logAudit("COACHING_DELETED", `Removed ${c.name} (${id})`);
           showToast("Coaching removed");
         });
@@ -5311,6 +5348,44 @@
         testStatus.style.background = "#fffbeb";
         testStatus.style.color = "#b45309";
         testStatus.textContent = "Test modal band kiya gaya. Save karne ke baad sabhi portals par OTP active ho jayega.";
+      }
+    }
+
+    async function syncAllAuthDirectory() {
+      if (!window.YouNexAuth || typeof window.YouNexAuth.syncAllCoachingsDirectory !== "function") {
+        return showToast("Email Auth Directory engine load nahi hua. Page reload karein.");
+      }
+      const btn = document.getElementById("syncAuthDirBtn");
+      const testStatus = document.getElementById("otpTestStatus");
+      if (btn) { btn.disabled = true; btn.innerHTML = `<span class="material-icons-round">sync</span> Syncing...`; }
+      if (testStatus) {
+        testStatus.style.display = "block";
+        testStatus.style.background = "#eff6ff";
+        testStatus.style.color = "#1e40af";
+        testStatus.textContent = "Sabhi coachings ke Owner, Staff, Teachers aur Students ko Email Login directory me sync kiya ja raha hai...";
+      }
+      try {
+        const res = await window.YouNexAuth.syncAllCoachingsDirectory((p) => {
+          if (testStatus) {
+            testStatus.textContent = `Syncing ${p.done}/${p.total}: ${p.coachingName} (${p.synced} emails synced)...`;
+          }
+        });
+        if (testStatus) {
+          testStatus.style.background = "#ecfdf5";
+          testStatus.style.color = "#047857";
+          testStatus.textContent = `Sync Complete! ${res.coachings} coachings ke total ${res.synced} email accounts auto-detect login ke liye ready hain.`;
+        }
+        logAudit("AUTH_DIRECTORY_SYNC", `Synced ${res.synced} email accounts across ${res.coachings} coachings`);
+        showToast(`${res.synced} Email Logins synced!`);
+      } catch (e) {
+        if (testStatus) {
+          testStatus.style.background = "#fef2f2";
+          testStatus.style.color = "#b91c1c";
+          testStatus.textContent = "Sync failed: " + (e.message || "Firebase rules check karein (database.rules.json deploy karein).");
+        }
+        showToast("Sync failed: " + (e.message || "Error"));
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">sync</span> Sync All Email Logins`; }
       }
     }
 

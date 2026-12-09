@@ -997,20 +997,47 @@ window.BizExamMod = {
     const mobile = document.getElementById("stCMob").value.trim();
     if (!name) return EduSaaS.toast("Coaching Name empty nahi ho sakta.");
     EduSaaS.db.ref(`${EduSaaS.SAAS_ROOT}/coachings/${EduSaaS.session.tenantId}`).update({ name, city, mobile }).then(() => {
+      if (window.YouNexAuth && typeof window.YouNexAuth.syncTenantDirectory === "function") {
+        window.YouNexAuth.syncTenantDirectory(EduSaaS.session.tenantId, { ...(EduSaaS.tenantMeta || {}), name, city, mobile }, EduSaaS.data).catch(() => {});
+      }
       EduSaaS.log("Update Institute Profile", `${name} (${city})`);
       EduSaaS.toast("Institute profile saved!");
     });
   },
 
-  saveOwnerPin() {
+  async saveOwnerPassword() {
     if (!EduSaaS.canWrite()) return;
-    if (EduSaaS.session.role !== "Owner Admin") return EduSaaS.toast("Sirf Owner Admin Security PIN badal sakte hain.");
-    const pin = (document.getElementById("stOwnerPin")?.value || "").trim();
-    if (pin && pin.length < 4) return EduSaaS.toast("Security PIN kam se kam 4 digits ka rakhein (ya remove karne ke liye blank chhod kar Clear dabayein).");
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/settings/ownerPin`).set(pin).then(() => {
-      EduSaaS.log("Owner Security PIN", pin ? "Owner PIN updated" : "Owner PIN removed");
-      EduSaaS.toast(pin ? "Owner Security PIN set ho gaya!" : "Owner Security PIN hataya gaya.");
-    });
+    if (EduSaaS.session.role !== "Owner Admin") return EduSaaS.toast("Sirf Owner Admin login password badal sakte hain.");
+    const pwd = document.getElementById("stOwnerPwd")?.value || "";
+    const confirmPwd = document.getElementById("stOwnerPwdConfirm")?.value || "";
+    if (pwd.length < 6) return EduSaaS.toast("Password kam se kam 6 characters ka rakhein.");
+    if (pwd !== confirmPwd) return EduSaaS.toast("Dono passwords match nahi kar rahe hain.");
+    try {
+      const hash = await window.YouNexAuth.hashPassword(pwd);
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/settings/ownerPasswordHash`).set(hash);
+      EduSaaS.log("Owner Login Password", "Owner login password updated");
+      EduSaaS.toast("Owner Login Password safely save ho gaya!");
+    } catch (e) {
+      EduSaaS.toast("Password save failed: " + (e.message || "Error"));
+    }
+  },
+
+  async syncEmailLoginDirectory() {
+    if (!window.YouNexAuth || typeof window.YouNexAuth.syncTenantDirectory !== "function") {
+      return EduSaaS.toast("Auth directory engine available nahi hai.");
+    }
+    EduSaaS.toast("Syncing all Staff, Teacher & Student login emails...");
+    try {
+      const count = await window.YouNexAuth.syncTenantDirectory(EduSaaS.session.tenantId, EduSaaS.tenantMeta, EduSaaS.data);
+      EduSaaS.log("Email Login Sync", `Synced ${count} accounts to login directory`);
+      EduSaaS.toast(`${count} accounts Email Login directory me sync ho gaye!`);
+    } catch (e) {
+      EduSaaS.toast("Sync failed: " + (e.message || "Error"));
+    }
+  },
+
+  saveOwnerPin() {
+    return this.saveOwnerPassword();
   },
 
   submitSupportTicket() {
@@ -1364,14 +1391,14 @@ EduSaaS.registerModule({
    ========================================================================= */
 EduSaaS.registerModule({
   id: "settings",
-  title: "Settings, PIN & Plan",
+  title: "Settings, Security & Plan",
   shortTitle: "Settings",
   icon: "settings",
   featureKey: null,
   order: 17,
   render(el, app) {
     const m = app.tenantMeta || {};
-    const ownerPin = (app.data.settings && app.data.settings.ownerPin) ? app.data.settings.ownerPin : "";
+    const hasOwnerPwd = Boolean(app.data.settings && app.data.settings.ownerPasswordHash);
     const activeStu = Object.values(app.data.students || {}).filter(s => s.status === "Active").length;
     const limit = app.getStudentLimit();
 
@@ -1389,23 +1416,27 @@ EduSaaS.registerModule({
           <div class="form-group"><label>Coaching Name *</label><input class="input" id="stCName" value="${app.esc(m.name || '')}" /></div>
           <div class="form-group"><label>City / Full Address</label><input class="input" id="stCCity" value="${app.esc(m.city || '')}" /></div>
           <div class="form-group"><label>Official Mobile</label><input class="input" id="stCMob" value="${app.esc(m.mobile || '')}" /></div>
-          <div class="form-group"><label>Tenant ID</label><input class="input" value="${app.esc(m.id || app.session.tenantId)}" disabled /></div>
+          <div class="form-group"><label>Registered Owner Email (Login ID)</label><input class="input" value="${app.esc(m.email || '')}" disabled /></div>
         </div>
         <button class="btn btn-primary" onclick="BizExamMod.saveInstituteDetails()">Save Institute Details</button>
       </div>
 
       <div class="card">
         <div class="card-header">
-          <div class="card-title">2. Owner Login Security PIN</div>
-          <span class="badge ${ownerPin ? "b-green" : "b-yellow"}">${ownerPin ? "PIN Lock Enabled" : "No PIN Set"}</span>
+          <div class="card-title">2. Owner Login Password &amp; Email Login Sync</div>
+          <span class="badge ${hasOwnerPwd ? "b-green" : "b-yellow"}">${hasOwnerPwd ? "Password Active" : "Email OTP Only"}</span>
         </div>
         <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
-          Security PIN set karne ke baad Owner login karte waqt Tenant ID + Mobile/Email ke sath yeh PIN dalna zaroori hoga.
+          Ab Owner, Staff, Teachers aur Students bina Tenant ID ke seedha apne <b>Email + Password</b> ya <b>Email OTP</b> se login kar sakte hain. Password hamesha encrypted hash me save hota hai.
         </p>
-        <div class="toolbar">
-          <input type="password" class="input" style="max-width:260px;" id="stOwnerPin" value="${app.esc(ownerPin)}" placeholder="4-6 digit Security PIN (e.g. 2580)" />
-          <button class="btn btn-primary" onclick="BizExamMod.saveOwnerPin()">Save Owner PIN</button>
-          ${ownerPin ? `<button class="btn btn-outline" onclick="document.getElementById('stOwnerPin').value='';BizExamMod.saveOwnerPin();">Remove PIN</button>` : ""}
+        <div class="toolbar" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <input type="password" class="input" style="max-width:220px;" id="stOwnerPwd" placeholder="New Password (min 6 chars)" autocomplete="new-password" />
+          <input type="password" class="input" style="max-width:220px;" id="stOwnerPwdConfirm" placeholder="Confirm Password" autocomplete="new-password" />
+          <button class="btn btn-primary" onclick="BizExamMod.saveOwnerPassword()">${hasOwnerPwd ? "Update Owner Password" : "Set Owner Password"}</button>
+        </div>
+        <div style="padding-top:10px;border-top:1px dashed var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--muted);">Agar kisi purane Staff, Teacher ya Student ka email login me show na ho, to 1-click sync chalayein:</span>
+          <button class="btn btn-outline btn-sm" onclick="BizExamMod.syncEmailLoginDirectory()"><span class="material-icons-round" style="font-size:16px;">sync</span> Sync All Coaching Emails</button>
         </div>
       </div>
 
