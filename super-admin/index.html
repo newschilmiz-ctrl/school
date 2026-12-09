@@ -1549,9 +1549,9 @@
                   <button class="btn btn-primary btn-sm" onclick="copyAppsScriptCode()">
                     <span class="material-icons-round">content_copy</span> Copy Apps Script Code
                   </button>
-                  <a class="btn btn-outline btn-sm" href="/google-apps-script/email-otp.gs" download="younex-email-otp.gs">
+                  <button class="btn btn-outline btn-sm" onclick="downloadAppsScriptCode()">
                     <span class="material-icons-round">download</span> Download .gs File
-                  </a>
+                  </button>
                 </div>
                 <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">
                   <b>Security Included:</b> OTP Google server par generate hota hai (browser ko kabhi nahi milta), SHA-256 hash me store hota hai, 5 minute me expire hota hai, aur 5 galat attempts / spam cooldown se protected hai.
@@ -4990,14 +4990,44 @@
 
     async function copyAppsScriptCode() {
       try {
-        const res = await fetch("/google-apps-script/email-otp.gs");
-        if (!res.ok) throw new Error("Unable to load Apps Script template.");
-        const code = await res.text();
-        await navigator.clipboard.writeText(code);
-        showToast("Google Apps Script code clipboard me copy ho gaya!");
+        const code = window.YouNexOtp && typeof window.YouNexOtp.getAppsScriptSource === "function"
+          ? window.YouNexOtp.getAppsScriptSource()
+          : "";
+        if (!code || code.trim().startsWith("<")) {
+          throw new Error("Apps Script source load nahi hua — page refresh karein.");
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = code;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        showToast("Google Apps Script Code.gs clipboard me copy ho gaya!");
       } catch (err) {
         showToast("Copy failed: " + err.message + " — Download .gs button use karein.");
       }
+    }
+
+    function downloadAppsScriptCode() {
+      const code = window.YouNexOtp && typeof window.YouNexOtp.getAppsScriptSource === "function"
+        ? window.YouNexOtp.getAppsScriptSource()
+        : "";
+      if (!code || code.trim().startsWith("<")) {
+        return showToast("Page hard-refresh karke dobara try karein.");
+      }
+      const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "younex-email-otp.gs";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      showToast("younex-email-otp.gs download ho gaya!");
     }
 
     function openAdminRoleModal() {
