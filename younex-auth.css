@@ -12,13 +12,35 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overflow-x: hidden;
   font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 #authScreen * {
   box-sizing: border-box;
+}
+
+#authScreen :not(.material-icons-round):not(.material-icons) {
   font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif;
+}
+
+#authScreen .material-icons-round,
+.yn-picker-backdrop .material-icons-round {
+  font-family: 'Material Icons Round' !important;
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  flex-shrink: 0;
 }
 
 .yn-auth-header {
@@ -91,6 +113,11 @@
   grid-template-columns: 1.08fr 0.92fr;
   gap: 52px;
   align-items: stretch;
+  min-width: 0;
+}
+
+.yn-auth-grid > * {
+  min-width: 0;
 }
 
 .yn-auth-editorial {
@@ -169,7 +196,8 @@
   background: #ffffff;
   color: #0b0d12;
   width: 100%;
-  max-width: none;
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   padding: 32px 30px;
@@ -396,6 +424,7 @@
 
 .yn-auth-tab {
   min-height: 38px;
+  min-width: 0;
   padding: 7px 10px;
   border-radius: 7px;
   border: none;
@@ -408,11 +437,12 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: nowrap;
   transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .yn-auth-tab .material-icons-round {
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .yn-auth-tab.is-active {
