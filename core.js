@@ -19,7 +19,7 @@ window.EduSaaS = {
     students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
     attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
     exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
-    notices: {}, notifications: {}, materials: {},
+    notices: {}, notifications: {}, materials: {}, liveClasses: {}, recordedLectures: {},
     homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {}
   },
 
@@ -560,7 +560,7 @@ window.EduSaaS = {
         students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
         attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
         exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
-        notices: {}, notifications: {}, materials: {},
+        notices: {}, notifications: {}, materials: {}, liveClasses: {}, recordedLectures: {},
         homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {},
         ...incoming
       };

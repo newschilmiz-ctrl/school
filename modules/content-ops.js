@@ -262,6 +262,7 @@ window.ContentOpsMod = {
       }
       const id = "MAT_" + Date.now();
       const chapter = document.getElementById("mtChap").value.trim() || "Unit 1";
+      const ytId = window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(url) : "";
       await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/materials/${id}`).set({
         id,
         title,
@@ -269,9 +270,10 @@ window.ContentOpsMod = {
         subject,
         chapter,
         topic: chapter,
-        type,
+        type: ytId ? "Video" : type,
         batch: document.getElementById("mtBatch").value || "All Batches",
         url,
+        youtubeId: ytId,
         published: true,
         views: 0,
         uploadedBy: EduSaaS.session.staffName || EduSaaS.session.role || "Admin",
@@ -291,6 +293,138 @@ window.ContentOpsMod = {
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/materials/${id}/published`).set(!current).then(() => {
       EduSaaS.toast(!current ? "Material Published!" : "Material moved to Draft");
     });
+  },
+
+  /* ---------------- 2B. YOUTUBE LIVE & RECORDED LECTURES (ADMIN) ---------------- */
+  publishAdminLiveClass() {
+    if (!EduSaaS.canWrite()) return;
+    const platform = document.getElementById("admLcPlatform")?.value || "youtube";
+    const batch = document.getElementById("admLcBatch")?.value || "All Batches";
+    const subject = (document.getElementById("admLcSub")?.value || "").trim() || "General";
+    const chapter = (document.getElementById("admLcChap")?.value || "").trim();
+    const topic = (document.getElementById("admLcTopic")?.value || "").trim();
+    const status = document.getElementById("admLcStatus")?.value || "Live Now";
+    const rawUrl = (document.getElementById("admLcUrl")?.value || "").trim();
+    const notesUrl = (document.getElementById("admLcNotes")?.value || "").trim();
+    if (!topic) return EduSaaS.toast("Live Class Topic likhein.");
+
+    let youtubeId = "";
+    let meetUrl = "";
+    if (platform === "youtube") {
+      youtubeId = window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(rawUrl) : "";
+      if (!youtubeId) return EduSaaS.toast("Valid YouTube Live URL ya Video ID paste karein.");
+      meetUrl = window.YouNexVideo.getWatchUrl(youtubeId);
+    } else {
+      if (!rawUrl || !(window.YouNexVideo && window.YouNexVideo.isSafeVideoUrl(rawUrl))) {
+        return EduSaaS.toast("Valid https:// Google Meet ya Zoom URL paste karein.");
+      }
+      meetUrl = rawUrl;
+    }
+    if (notesUrl && !window.YouNexVideo.isSafeVideoUrl(notesUrl)) {
+      return EduSaaS.toast("Notes link valid https:// URL hona chahiye.");
+    }
+
+    const id = "LC_" + Date.now();
+    const actor = EduSaaS.session.staffName || EduSaaS.tenantMeta?.owner || "Admin";
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/liveClasses/${id}`).set({
+      id, batch, subject, chapter, topic, platform, youtubeId, meetUrl, notesUrl,
+      teacher: actor, date: EduSaaS.today(), startedAt: EduSaaS.nowStamp(), status, ts: Date.now()
+    }).then(() => {
+      const nid = "NTF_" + Date.now();
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/notifications/${nid}`).set({
+        id: nid, time: EduSaaS.nowStamp(), ts: Date.now(), date: EduSaaS.today(), batch,
+        type: "Live Class",
+        title: `${status === "Live Now" ? "🔴 LIVE NOW" : "📅 Live Class Scheduled"}: ${topic}`,
+        msg: `${subject}${chapter ? " (" + chapter + ")" : ""} — Student App ke Live Classes tab me join karein.`,
+        postedBy: actor
+      });
+      EduSaaS.log("LIVE_CLASS_PUBLISHED", `${topic} (${batch})`);
+      EduSaaS.toast("Live Class publish ho gayi!");
+    });
+  },
+
+  setAdminLiveStatus(id, nextStatus) {
+    if (!EduSaaS.canWrite()) return;
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/liveClasses/${id}/status`).set(nextStatus)
+      .then(() => EduSaaS.toast(`Live Class status: ${nextStatus}`));
+  },
+
+  convertAdminLiveToRecorded(liveId) {
+    if (!EduSaaS.canWrite()) return;
+    const lc = (EduSaaS.data.liveClasses || {})[liveId];
+    if (!lc) return;
+    const ytId = lc.youtubeId || (window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(lc.meetUrl) : "");
+    if (!ytId) return EduSaaS.toast("Sirf YouTube Live classes ko 1-click me Recorded Lecture banaya ja sakta hai.");
+    const lecId = "LEC_" + Date.now();
+    Promise.all([
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/liveClasses/${liveId}`).update({ status: "Ended", savedAsRecordedId: lecId }),
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/recordedLectures/${lecId}`).set({
+        id: lecId,
+        title: lc.topic || `${lc.subject} Recorded Class`,
+        subject: lc.subject || "General",
+        chapter: lc.chapter || "Live Class Recordings",
+        batch: lc.batch || "All Batches",
+        youtubeId: ytId,
+        url: window.YouNexVideo.getWatchUrl(ytId),
+        notesUrl: lc.notesUrl || "",
+        duration: "Live Replay",
+        fromLive: true,
+        teacher: lc.teacher || EduSaaS.session.staffName || "Faculty",
+        date: lc.date || EduSaaS.today(),
+        published: true,
+        ts: Date.now()
+      })
+    ]).then(() => {
+      EduSaaS.log("LIVE_SAVED_RECORDED", `${lc.topic} -> ${lecId}`);
+      EduSaaS.toast("Live Class Recorded Lectures me save ho gayi!");
+    });
+  },
+
+  publishAdminRecordedLecture() {
+    if (!EduSaaS.canWrite()) return;
+    const batch = document.getElementById("admRlBatch")?.value || "All Batches";
+    const subject = (document.getElementById("admRlSub")?.value || "").trim() || "General";
+    const chapter = (document.getElementById("admRlChap")?.value || "").trim() || "Chapter 1";
+    const title = (document.getElementById("admRlTitle")?.value || "").trim();
+    const duration = (document.getElementById("admRlDur")?.value || "").trim();
+    const rawUrl = (document.getElementById("admRlUrl")?.value || "").trim();
+    const notesUrl = (document.getElementById("admRlNotes")?.value || "").trim();
+    if (!title) return EduSaaS.toast("Lecture Title likhein.");
+    const ytId = window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(rawUrl) : "";
+    if (!ytId) return EduSaaS.toast("Valid YouTube Unlisted URL ya Video ID paste karein.");
+    if (notesUrl && !window.YouNexVideo.isSafeVideoUrl(notesUrl)) {
+      return EduSaaS.toast("Notes link valid https:// URL hona chahiye.");
+    }
+    const id = "LEC_" + Date.now();
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/recordedLectures/${id}`).set({
+      id, title, subject, chapter, batch, youtubeId: ytId,
+      url: window.YouNexVideo.getWatchUrl(ytId),
+      notesUrl, duration, fromLive: false,
+      teacher: EduSaaS.session.staffName || EduSaaS.tenantMeta?.owner || "Admin",
+      date: EduSaaS.today(), published: true, ts: Date.now()
+    }).then(() => {
+      EduSaaS.log("RECORDED_LECTURE_ADDED", `${title} (${subject} • ${chapter})`);
+      EduSaaS.toast("YouTube Recorded Lecture publish ho gaya!");
+    });
+  },
+
+  toggleAdminLecturePublish(id, current) {
+    if (!EduSaaS.canWrite()) return;
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/recordedLectures/${id}/published`).set(!current)
+      .then(() => EduSaaS.toast(!current ? "Lecture Published!" : "Lecture Hidden"));
+  },
+
+  previewYouTubeModal(title, ytId, isLive = false) {
+    if (!window.YouNexVideo || !ytId) return;
+    EduSaaS.modal(title || "YouTube Video Preview", `
+      ${window.YouNexVideo.buildPlayerHtml({
+        videoId: ytId, title, isLive, autoplay: false,
+        watermarkText: EduSaaS.tenantMeta?.name || "You Nex"
+      })}
+      <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal()">Close</button>
+      </div>
+    `, "760px");
   },
 
   /* ---------------- 3. HOMEWORK MANAGER ---------------- */
@@ -1092,13 +1226,127 @@ EduSaaS.registerModule({
         </div>`;
     }
 
+    const liveClasses = Object.values(app.data.liveClasses || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const recordedLectures = Object.values(app.data.recordedLectures || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+    if (tab === "videohub") {
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Start / Schedule YouTube Live Class (Free)</div>
+              <span class="badge b-red">In-App Player</span>
+            </div>
+            <div class="form-grid">
+              <div class="form-group"><label>Platform</label>
+                <select id="admLcPlatform">
+                  <option value="youtube">YouTube Live (Unlisted — In-App)</option>
+                  <option value="meet">Google Meet / Zoom Link</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Target Batch</label>
+                <select id="admLcBatch">
+                  <option value="All Batches">All Batches</option>
+                  ${batches.map(b => `<option value="${app.esc(b.name)}">${app.esc(b.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group"><label>Subject *</label><input class="input" id="admLcSub" placeholder="Physics / Maths / GK" /></div>
+              <div class="form-group"><label>Chapter</label><input class="input" id="admLcChap" placeholder="Chapter 2" /></div>
+              <div class="form-group"><label>Live Topic *</label><input class="input" id="admLcTopic" placeholder="Live Revision Class" /></div>
+              <div class="form-group"><label>Status</label>
+                <select id="admLcStatus">
+                  <option value="Live Now">🔴 Live Now</option>
+                  <option value="Scheduled">📅 Scheduled</option>
+                </select>
+              </div>
+              <div class="form-group full"><label>YouTube Live URL / Video ID *</label><input class="input" id="admLcUrl" placeholder="https://youtube.com/live/..." /></div>
+              <div class="form-group full"><label>Class Notes PDF URL (Optional)</label><input class="input" id="admLcNotes" placeholder="https://..." /></div>
+            </div>
+            <button class="btn btn-primary" onclick="ContentOpsMod.publishAdminLiveClass()">Publish Live Class</button>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Add Chapter-Wise Recorded Lecture (YouTube)</div>
+              <span class="badge b-blue">Student App Sync</span>
+            </div>
+            <div class="form-grid">
+              <div class="form-group"><label>Target Batch</label>
+                <select id="admRlBatch">
+                  <option value="All Batches">All Batches</option>
+                  ${batches.map(b => `<option value="${app.esc(b.name)}">${app.esc(b.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group"><label>Subject *</label><input class="input" id="admRlSub" placeholder="Mathematics / Science" /></div>
+              <div class="form-group"><label>Chapter Name *</label><input class="input" id="admRlChap" placeholder="Chapter 1: Matrices" /></div>
+              <div class="form-group"><label>Duration</label><input class="input" id="admRlDur" placeholder="45 min" /></div>
+              <div class="form-group full"><label>Lecture Title *</label><input class="input" id="admRlTitle" placeholder="Lecture 1 — Full Concept & Questions" /></div>
+              <div class="form-group full"><label>YouTube Unlisted Video Link / ID *</label><input class="input" id="admRlUrl" placeholder="https://youtu.be/... ya https://youtube.com/watch?v=..." /></div>
+              <div class="form-group full"><label>Notes PDF Link (Optional)</label><input class="input" id="admRlNotes" placeholder="https://..." /></div>
+            </div>
+            <button class="btn btn-primary" onclick="ContentOpsMod.publishAdminRecordedLecture()">Publish Recorded Lecture</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Live Classes (${liveClasses.length}) — 1-Click Save as Recorded</div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Topic &amp; Subject</th><th>Batch</th><th>Faculty</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${liveClasses.map(c => {
+              const ytId = c.youtubeId || (window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(c.meetUrl) : "");
+              const stCls = c.status === "Live Now" ? "b-red" : c.status === "Scheduled" ? "b-yellow" : "b-gray";
+              return `<tr>
+                <td><b>${app.esc(c.topic)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(c.subject || '')}${c.chapter ? ' • ' + app.esc(c.chapter) : ''}</div></td>
+                <td><span class="badge b-blue">${app.esc(c.batch || 'All Batches')}</span></td>
+                <td>${app.esc(c.teacher || 'Faculty')}</td>
+                <td><span class="badge ${stCls}">${app.esc(c.status || 'Live Now')}</span></td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${ytId ? `<button class="btn btn-outline btn-sm" onclick="ContentOpsMod.previewYouTubeModal('${app.esc(c.topic).replace(/'/g, "")}','${app.esc(ytId)}',${c.status === "Live Now"})">Preview</button>` : ""}
+                  ${c.status === "Live Now" ? `<button class="btn btn-outline btn-sm" onclick="ContentOpsMod.setAdminLiveStatus('${c.id}','Ended')">End</button>` : `<button class="btn btn-success btn-sm" onclick="ContentOpsMod.setAdminLiveStatus('${c.id}','Live Now')">Go Live</button>`}
+                  ${ytId && !c.savedAsRecordedId ? `<button class="btn btn-primary btn-sm" onclick="ContentOpsMod.convertAdminLiveToRecorded('${c.id}')">Save as Recorded</button>` : (c.savedAsRecordedId ? `<span class="badge b-green">✓ Recorded</span>` : "")}
+                  <button class="btn btn-danger btn-sm" onclick="ContentOpsMod.deleteNode('liveClasses','${c.id}','${app.esc(c.topic).replace(/'/g, "")}')">Delete</button>
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">Abhi koi Live Class nahi hai.</td></tr>`}</tbody>
+          </table></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Chapter-Wise Recorded Lectures (${recordedLectures.length})</div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Lecture</th><th>Subject &amp; Chapter</th><th>Batch</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${recordedLectures.map(l => {
+              const thumb = window.YouNexVideo ? window.YouNexVideo.getThumbUrl(l.youtubeId) : "";
+              return `<tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    ${thumb ? `<img src="${app.esc(thumb)}" alt="" style="width:64px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--border);flex-shrink:0;" />` : ""}
+                    <div><b>${app.esc(l.title)}</b><div style="font-size:11px;color:var(--muted);">${l.duration ? app.esc(l.duration) + ' • ' : ''}${app.formatDMY(l.date)}${l.fromLive ? ' • Live Replay' : ''}</div></div>
+                  </div>
+                </td>
+                <td><b>${app.esc(l.subject || 'General')}</b><div style="font-size:11px;color:var(--muted);">${app.esc(l.chapter || '')}</div></td>
+                <td><span class="badge b-blue">${app.esc(l.batch || 'All Batches')}</span></td>
+                <td><span class="badge ${l.published !== false ? 'b-green' : 'b-yellow'}">${l.published !== false ? 'Published' : 'Hidden'}</span></td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-outline btn-sm" onclick="ContentOpsMod.previewYouTubeModal('${app.esc(l.title).replace(/'/g, "")}','${app.esc(l.youtubeId)}',false)">Play</button>
+                  <button class="btn btn-outline btn-sm" onclick="ContentOpsMod.toggleAdminLecturePublish('${l.id}',${l.published !== false})">${l.published !== false ? 'Hide' : 'Publish'}</button>
+                  <button class="btn btn-danger btn-sm" onclick="ContentOpsMod.deleteNode('recordedLectures','${l.id}','${app.esc(l.title).replace(/'/g, "")}')">Delete</button>
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">Abhi koi Recorded Lecture add nahi hua hai.</td></tr>`}</tbody>
+          </table></div>
+        </div>
+      `;
+    }
+
     el.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <button class="btn ${tab === "notices" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('notices')">1. Notice Board (${notices.length})</button>
-        <button class="btn ${tab === "materials" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('materials')">2. Notes &amp; Videos (${materials.length})</button>
-        <button class="btn ${tab === "homework" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('homework')">3. Homework (${homeworks.length})</button>
-        <button class="btn ${tab === "syllabus" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('syllabus')">4. Syllabus (${syllabusRows.length})</button>
-        <button class="btn ${tab === "doubts" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('doubts')">5. Student Doubts ${pendingDoubts ? `(${pendingDoubts})` : ''}</button>
+        <button class="btn ${tab === "materials" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('materials')">2. Notes &amp; PDFs (${materials.length})</button>
+        <button class="btn ${tab === "videohub" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('videohub')">3. Live &amp; Recorded YouTube (${liveClasses.length + recordedLectures.length})</button>
+        <button class="btn ${tab === "homework" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('homework')">4. Homework (${homeworks.length})</button>
+        <button class="btn ${tab === "syllabus" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('syllabus')">5. Syllabus (${syllabusRows.length})</button>
+        <button class="btn ${tab === "doubts" ? "btn-primary" : "btn-outline"} btn-sm" onclick="ContentOpsMod.setSubTab('doubts')">6. Student Doubts ${pendingDoubts ? `(${pendingDoubts})` : ''}</button>
       </div>
       ${bodyHtml}
     `;

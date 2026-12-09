@@ -27,7 +27,7 @@ window.TeacherApp = {
     attendance: {}, attendanceRequests: {}, materials: {}, homework: {},
     homeworkSubmissions: {}, questionBanks: {}, exams: {}, fullExams: {}, mcqTests: {},
     examAttempts: {}, examMonitoring: {}, results: {}, doubts: {},
-    liveClasses: {}, lessonPlans: {}, teacherLeaves: {}, teacherAttendance: {},
+    liveClasses: {}, recordedLectures: {}, lessonPlans: {}, teacherLeaves: {}, teacherAttendance: {},
     notifications: {}, logs: {}
   },
 
@@ -484,7 +484,7 @@ window.TeacherApp = {
       "attendance", "attendanceRequests", "materials", "homework",
       "homeworkSubmissions", "questionBanks", "exams", "fullExams", "mcqTests",
       "examAttempts", "examMonitoring", "results", "doubts",
-      "liveClasses", "lessonPlans", "teacherLeaves", "teacherAttendance",
+      "liveClasses", "recordedLectures", "lessonPlans", "teacherLeaves", "teacherAttendance",
       "notifications"
     ];
 

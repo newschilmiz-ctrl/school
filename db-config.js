@@ -966,6 +966,103 @@
     });
   }
 
+  /* =========================================================================
+     YOU NEX YOUTUBE LIVE & RECORDED LECTURE ENGINE (window.YouNexVideo)
+     100% Free YouTube Unlisted Live + Chapter-Wise Recorded Player Helper
+     ========================================================================= */
+  function extractYouTubeId(rawInput) {
+    const raw = String(rawInput || "").trim();
+    if (!raw) return "";
+    if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+    try {
+      const normalized = /^https?:\/\//i.test(raw) ? raw : ("https://" + raw);
+      const u = new URL(normalized);
+      const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+      let vid = "";
+      if (host === "youtu.be") {
+        vid = u.pathname.replace(/^\/+/, "").split("/")[0];
+      } else if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+        if (u.pathname === "/watch") {
+          vid = u.searchParams.get("v") || "";
+        } else {
+          const m = u.pathname.match(/^\/(?:live|embed|shorts|v)\/([A-Za-z0-9_-]{11})/);
+          if (m) vid = m[1];
+        }
+      }
+      return /^[A-Za-z0-9_-]{11}$/.test(vid) ? vid : "";
+    } catch (_) {
+      const fallback = raw.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})/);
+      return fallback && /^[A-Za-z0-9_-]{11}$/.test(fallback[1]) ? fallback[1] : "";
+    }
+  }
+
+  function isSafeVideoUrl(rawUrl) {
+    const s = String(rawUrl || "").trim();
+    if (!s) return false;
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" || u.protocol === "http:";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getEmbedUrl(videoId, opts = {}) {
+    const id = extractYouTubeId(videoId);
+    if (!id) return "";
+    const params = new URLSearchParams({
+      rel: "0",
+      modestbranding: "1",
+      playsinline: "1"
+    });
+    if (opts.autoplay) params.set("autoplay", "1");
+    return `https://www.youtube-nocookie.com/embed/${id}?${params.toString()}`;
+  }
+
+  function getThumbUrl(videoId) {
+    const id = extractYouTubeId(videoId);
+    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : "";
+  }
+
+  function getWatchUrl(videoId) {
+    const id = extractYouTubeId(videoId);
+    return id ? `https://www.youtube.com/watch?v=${id}` : "";
+  }
+
+  function buildPlayerHtml(opts = {}) {
+    const id = extractYouTubeId(opts.videoId || opts.url || "");
+    if (!id) {
+      return `<div style="padding:28px;text-align:center;background:#0f172a;color:#cbd5e1;border-radius:12px;font-size:13px;">Valid YouTube video link available nahi hai.</div>`;
+    }
+    const embedUrl = getEmbedUrl(id, { autoplay: Boolean(opts.autoplay) });
+    const wm = _escHtml(opts.watermarkText || "");
+    const title = _escHtml(opts.title || "You Nex Video Class");
+    const isLive = Boolean(opts.isLive);
+    return `
+      <div style="position:relative;width:100%;aspect-ratio:16/9;background:#020617;border-radius:12px;overflow:hidden;border:1px solid rgba(148,163,184,0.22);box-shadow:0 12px 30px -14px rgba(2,6,23,0.45);">
+        <iframe
+          src="${embedUrl}"
+          title="${title}"
+          style="position:absolute;inset:0;width:100%;height:100%;border:0;"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          allowfullscreen
+          referrerpolicy="strict-origin-when-cross-origin"
+        ></iframe>
+        ${isLive ? `<div style="position:absolute;top:10px;left:10px;z-index:3;pointer-events:none;background:rgba(220,38,38,0.92);color:#fff;font-size:10.5px;font-weight:800;letter-spacing:0.06em;padding:3px 9px;border-radius:6px;display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#fff;display:inline-block;"></span>LIVE</div>` : ""}
+        ${wm ? `<div style="position:absolute;bottom:48px;right:12px;z-index:3;pointer-events:none;user-select:none;background:rgba(15,23,42,0.42);color:rgba(255,255,255,0.72);font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;letter-spacing:0.02em;">${wm}</div>` : ""}
+      </div>
+    `;
+  }
+
+  global.YouNexVideo = {
+    extractYouTubeId,
+    isSafeVideoUrl,
+    getEmbedUrl,
+    getThumbUrl,
+    getWatchUrl,
+    buildPlayerHtml
+  };
+
   global.YouNexAuth = {
     normalizeEmail,
     isValidEmail,

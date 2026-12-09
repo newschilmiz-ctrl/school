@@ -7,23 +7,205 @@ window.OpsBoardMod = {
   wbTool: "pen",
   wbHistory: [],
 
-  /* ---------------- LIVE VIRTUAL CLASSROOM (JITSI) ---------------- */
+  videoTab: "live",
+  lecBatchFilter: "ALL",
+  lecSubFilter: "ALL",
+
+  /* ---------------- YOUTUBE LIVE CLASS & RECORDED LECTURES ---------------- */
   startLiveClass() {
     if (!TeacherApp.canWrite()) return;
     const batch = document.getElementById("lcBatch").value;
     const sub = document.getElementById("lcSub").value;
-    const topic = document.getElementById("lcTopic").value.trim() || `${sub} Live Class`;
-    const roomSlug = `EduSaaS_${TeacherApp.session.tenantId}_${Date.now()}`;
-    const meetUrl = `https://meet.jit.si/${roomSlug}`;
-    const id = "LC_" + Date.now();
+    const chapter = (document.getElementById("lcChapter")?.value || "").trim();
+    const topic = (document.getElementById("lcTopic")?.value || "").trim() || `${sub} Live Class`;
+    const platform = document.getElementById("lcPlatform")?.value || "youtube";
+    const status = document.getElementById("lcStatus")?.value || "Live Now";
+    const scheduleTime = (document.getElementById("lcTime")?.value || "").trim();
+    const rawUrl = (document.getElementById("lcUrl")?.value || "").trim();
+    const notesUrl = (document.getElementById("lcNotesUrl")?.value || "").trim();
+    const notifyBatch = document.getElementById("lcNotify")?.checked !== false;
 
+    let youtubeId = "";
+    let meetUrl = "";
+
+    if (platform === "youtube") {
+      youtubeId = window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(rawUrl) : "";
+      if (!youtubeId) {
+        return TeacherApp.toast("Valid YouTube Live URL ya 11-character Video ID paste karein (e.g., https://youtube.com/live/...)");
+      }
+      meetUrl = window.YouNexVideo.getWatchUrl(youtubeId);
+    } else {
+      if (!rawUrl || !(window.YouNexVideo && window.YouNexVideo.isSafeVideoUrl(rawUrl))) {
+        return TeacherApp.toast("Valid https:// Google Meet ya Zoom link paste karein.");
+      }
+      meetUrl = rawUrl;
+    }
+
+    if (notesUrl && !(window.YouNexVideo && window.YouNexVideo.isSafeVideoUrl(notesUrl))) {
+      return TeacherApp.toast("Notes link valid https:// URL hona chahiye.");
+    }
+
+    const id = "LC_" + Date.now();
     TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/liveClasses/${id}`).set({
-      id, batch, subject: sub, topic, meetUrl, teacher: TeacherApp.me.name,
-      date: TeacherApp.today(), startedAt: TeacherApp.nowStamp(), status: "Live Now"
+      id,
+      batch,
+      subject: sub,
+      chapter,
+      topic,
+      platform,
+      youtubeId,
+      meetUrl,
+      notesUrl,
+      teacher: TeacherApp.me.name,
+      teacherId: TeacherApp.me.id,
+      date: TeacherApp.today(),
+      startedAt: scheduleTime || TeacherApp.nowStamp(),
+      status,
+      ts: Date.now()
     }).then(() => {
-      TeacherApp.toast("Live Class room created!");
-      TeacherApp.openExternalUrl(meetUrl);
+      if (notifyBatch) {
+        const nid = "NTF_" + Date.now();
+        TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/notifications/${nid}`).set({
+          id: nid,
+          time: TeacherApp.nowStamp(),
+          ts: Date.now(),
+          date: TeacherApp.today(),
+          batch,
+          audience: batch === "All Batches" ? "All Batches" : `Batch: ${batch}`,
+          type: "Live Class",
+          title: `${status === "Live Now" ? "🔴 LIVE NOW" : "📅 Live Class Scheduled"}: ${topic}`,
+          msg: `${sub}${chapter ? " (" + chapter + ")" : ""} by ${TeacherApp.me.name} — Student App ke Live Classes tab me join karein.`,
+          sender: TeacherApp.me.name
+        });
+      }
+      const urlEl = document.getElementById("lcUrl");
+      const topEl = document.getElementById("lcTopic");
+      if (urlEl) urlEl.value = "";
+      if (topEl) topEl.value = "";
+      TeacherApp.log("LIVE_CLASS_STARTED", `${topic} (${platform.toUpperCase()} • ${batch})`);
+      TeacherApp.toast(status === "Live Now" ? "YouTube Live Class Student App me LIVE ho gayi!" : "Live Class schedule ho gayi!");
     });
+  },
+
+  setLiveStatus(id, nextStatus) {
+    if (!TeacherApp.canWrite()) return;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/liveClasses/${id}/status`).set(nextStatus)
+      .then(() => TeacherApp.toast(`Live Class status: ${nextStatus}`));
+  },
+
+  convertLiveToRecorded(liveId) {
+    if (!TeacherApp.canWrite()) return;
+    const lc = (TeacherApp.data.liveClasses || {})[liveId];
+    if (!lc) return;
+    const ytId = lc.youtubeId || (window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(lc.meetUrl) : "");
+    if (!ytId) {
+      return TeacherApp.toast("Sirf YouTube Live classes ko 1-click me Recorded Lecture banaya ja sakta hai.");
+    }
+    const lecId = "LEC_" + Date.now();
+    Promise.all([
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/liveClasses/${liveId}`).update({
+        status: "Ended",
+        savedAsRecordedId: lecId
+      }),
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/recordedLectures/${lecId}`).set({
+        id: lecId,
+        title: lc.topic || `${lc.subject} Recorded Class`,
+        subject: lc.subject || "General",
+        chapter: lc.chapter || "Live Class Recordings",
+        batch: lc.batch || "All Batches",
+        youtubeId: ytId,
+        url: window.YouNexVideo.getWatchUrl(ytId),
+        notesUrl: lc.notesUrl || "",
+        duration: "Live Replay",
+        fromLive: true,
+        teacher: lc.teacher || TeacherApp.me.name,
+        date: lc.date || TeacherApp.today(),
+        published: true,
+        ts: Date.now()
+      })
+    ]).then(() => {
+      TeacherApp.log("LIVE_SAVED_RECORDED", `${lc.topic} -> ${lecId}`);
+      TeacherApp.toast("Live Class end ho gayi aur Recorded Lectures me save ho gayi!");
+    });
+  },
+
+  deleteLiveClass(id) {
+    if (!TeacherApp.canWrite()) return;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/liveClasses/${id}`).remove()
+      .then(() => TeacherApp.toast("Live Class deleted"));
+  },
+
+  addRecordedLecture() {
+    if (!TeacherApp.canWrite()) return;
+    const title = (document.getElementById("rlTitle")?.value || "").trim();
+    const batch = document.getElementById("rlBatch")?.value || "All Batches";
+    const subject = document.getElementById("rlSub")?.value || "General";
+    const chapter = (document.getElementById("rlChapter")?.value || "").trim() || "Chapter 1";
+    const duration = (document.getElementById("rlDuration")?.value || "").trim();
+    const rawUrl = (document.getElementById("rlUrl")?.value || "").trim();
+    const notesUrl = (document.getElementById("rlNotesUrl")?.value || "").trim();
+
+    if (!title) return TeacherApp.toast("Lecture Title likhein.");
+    const ytId = window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(rawUrl) : "";
+    if (!ytId) return TeacherApp.toast("Valid YouTube Unlisted Video URL ya Video ID paste karein.");
+    if (notesUrl && !window.YouNexVideo.isSafeVideoUrl(notesUrl)) {
+      return TeacherApp.toast("Notes link valid https:// URL hona chahiye.");
+    }
+
+    const id = "LEC_" + Date.now();
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/recordedLectures/${id}`).set({
+      id,
+      title,
+      subject,
+      chapter,
+      batch,
+      youtubeId: ytId,
+      url: window.YouNexVideo.getWatchUrl(ytId),
+      notesUrl,
+      duration,
+      fromLive: false,
+      teacher: TeacherApp.me.name,
+      teacherId: TeacherApp.me.id,
+      date: TeacherApp.today(),
+      published: true,
+      ts: Date.now()
+    }).then(() => {
+      ["rlTitle", "rlUrl", "rlDuration", "rlNotesUrl"].forEach(fid => {
+        const el = document.getElementById(fid);
+        if (el) el.value = "";
+      });
+      TeacherApp.log("RECORDED_LECTURE_ADDED", `${title} (${subject} • ${chapter})`);
+      TeacherApp.toast("YouTube Recorded Lecture Student App me publish ho gaya!");
+    });
+  },
+
+  toggleLecturePublish(id, current) {
+    if (!TeacherApp.canWrite()) return;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/recordedLectures/${id}/published`).set(!current)
+      .then(() => TeacherApp.toast(!current ? "Lecture Published!" : "Lecture Hidden (Draft)"));
+  },
+
+  deleteRecordedLecture(id) {
+    if (!TeacherApp.canWrite()) return;
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/recordedLectures/${id}`).remove()
+      .then(() => TeacherApp.toast("Recorded Lecture deleted"));
+  },
+
+  previewVideoModal(title, ytId, isLive = false) {
+    if (!window.YouNexVideo || !ytId) return;
+    TeacherApp.modal(title || "YouTube Video Preview", `
+      ${window.YouNexVideo.buildPlayerHtml({
+        videoId: ytId,
+        title,
+        isLive,
+        autoplay: false,
+        watermarkText: `${TeacherApp.me.name} • ${TeacherApp.tenantMeta.name || ""}`
+      })}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
+        <span style="font-size:12px;color:var(--muted);">Students ko yeh video seedha Student App ke andar isi player me dikhega.</span>
+        <button class="btn btn-outline btn-sm" onclick="TeacherApp.closeModal()">Close</button>
+      </div>
+    `, "760px");
   },
 
   /* ---------------- DIGITAL WHITEBOARD ---------------- */
@@ -149,24 +331,165 @@ window.OpsBoardMod = {
   }
 };
 
-/* Live Class Module */
+/* Live & Recorded Video Classes Module (100% Free YouTube System) */
 TeacherApp.registerModule({
-  id: "liveclass", title: "Live Virtual Class", shortTitle: "Live", icon: "videocam", proKey: "online_mcq", order: 9,
+  id: "liveclass", title: "Live & Recorded Classes", shortTitle: "Live", icon: "live_tv", order: 9,
   render(el, app) {
-    const classes = Object.values(app.data.liveClasses || {}).reverse();
-    el.innerHTML = `<div class="card">
-      <div class="card-header"><div class="card-title">Live Class & Virtual Classroom (Jitsi Integration)</div></div>
-      <div class="toolbar">
-        <select id="lcBatch">${app.getMyBatches().map(b => `<option>${app.esc(b)}</option>`).join("")}</select>
-        <select id="lcSub">${app.getMySubjects().map(s => `<option>${app.esc(s)}</option>`).join("")}</select>
-        <input class="input" id="lcTopic" placeholder="Today's Live Topic" style="flex:1;" />
-        <button class="btn btn-primary" onclick="OpsBoardMod.startLiveClass()"><span class="material-icons-round">video_call</span> Start Live Class</button>
+    const tab = OpsBoardMod.videoTab || "live";
+    const batches = app.getMyBatches();
+    const subjects = app.getMySubjects();
+    const classes = Object.values(app.data.liveClasses || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const lectures = Object.values(app.data.recordedLectures || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const filteredLectures = lectures.filter(l =>
+      (OpsBoardMod.lecBatchFilter === "ALL" || l.batch === OpsBoardMod.lecBatchFilter) &&
+      (OpsBoardMod.lecSubFilter === "ALL" || l.subject === OpsBoardMod.lecSubFilter)
+    );
+
+    el.innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button class="btn ${tab === "live" ? "btn-primary" : "btn-outline"} btn-sm" onclick="OpsBoardMod.videoTab='live';TeacherApp.renderAll()">
+          <span class="material-icons-round">sensors</span> YouTube Live Classes (${classes.length})
+        </button>
+        <button class="btn ${tab === "recorded" ? "btn-primary" : "btn-outline"} btn-sm" onclick="OpsBoardMod.videoTab='recorded';TeacherApp.renderAll()">
+          <span class="material-icons-round">video_library</span> Recorded Lectures (${lectures.length})
+        </button>
       </div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Topic</th><th>Batch & Subject</th><th>Started</th><th>Join Link</th></tr></thead>
-        <tbody>${classes.map(c => `<tr><td><b>${app.esc(c.topic)}</b></td><td>${app.esc(c.batch)} • ${app.esc(c.subject)}</td><td>${app.esc(c.startedAt)}</td>
-        <td><a class="btn btn-success btn-sm" href="${app.esc(c.meetUrl)}" target="_blank">Join Room</a></td></tr>`).join("")}</tbody>
-      </table></div></div>`;
+
+      ${tab === "live" ? `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Start / Schedule YouTube Live Class (100% Free In-App Player)</div>
+            <span class="badge b-green">Zero Buffering • Unlimited Students</span>
+          </div>
+          <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;font-size:12px;color:#1e3a8a;margin-bottom:12px;line-height:1.5;">
+            <b>Free Setup Tip:</b> YouTube Studio / App me <b>Go Live → Unlisted</b> select karein aur share link yahan paste kar dein. Students ko video seedha <b>Student App ke andar</b> chalega, aur class khatam hone par <b>1 click me Recorded Lecture</b> ban jayega!
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Platform</label>
+              <select id="lcPlatform">
+                <option value="youtube">YouTube Live (Unlisted — In-App Player)</option>
+                <option value="meet">Google Meet / Zoom Link</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Target Batch</label>
+              <select id="lcBatch">
+                <option value="All Batches">All Batches</option>
+                ${batches.map(b => `<option value="${app.esc(b)}">${app.esc(b)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-group"><label>Subject</label>
+              <select id="lcSub">${subjects.map(s => `<option value="${app.esc(s)}">${app.esc(s)}</option>`).join("")}</select>
+            </div>
+            <div class="form-group"><label>Chapter (Optional)</label><input class="input" id="lcChapter" placeholder="e.g., Chapter 3: Optics" /></div>
+            <div class="form-group"><label>Live Topic *</label><input class="input" id="lcTopic" placeholder="e.g., Complete Numericals Live Marathon" /></div>
+            <div class="form-group"><label>Status</label>
+              <select id="lcStatus">
+                <option value="Live Now">🔴 Live Now (Instant)</option>
+                <option value="Scheduled">📅 Scheduled (Upcoming)</option>
+              </select>
+            </div>
+            <div class="form-group full"><label>YouTube Live Link / Video ID (ya Meet/Zoom URL) *</label><input class="input" id="lcUrl" placeholder="https://youtube.com/live/xxxxxxxxxxx ya https://youtu.be/..." /></div>
+            <div class="form-group"><label>Scheduled Time (Optional)</label><input class="input" id="lcTime" placeholder="e.g., Today 7:00 PM" /></div>
+            <div class="form-group"><label>Class Notes PDF Link (Optional)</label><input class="input" id="lcNotesUrl" placeholder="https://..." /></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="lcNotify" checked style="width:auto;" /> Student App par Live Notice auto-send karein
+            </label>
+            <button class="btn btn-primary" onclick="OpsBoardMod.startLiveClass()"><span class="material-icons-round">sensors</span> Publish Live Class</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Live Classes History &amp; 1-Click Save as Recorded</div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Topic &amp; Chapter</th><th>Batch &amp; Subject</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${classes.map(c => {
+              const ytId = c.youtubeId || (window.YouNexVideo ? window.YouNexVideo.extractYouTubeId(c.meetUrl) : "");
+              const stColor = c.status === "Live Now" ? "b-red" : c.status === "Scheduled" ? "b-amber" : "b-gray";
+              return `<tr>
+                <td>
+                  <b>${app.esc(c.topic)}</b>
+                  <div style="font-size:11px;color:var(--muted);">${app.esc(c.chapter || '')}${c.chapter ? ' • ' : ''}${app.esc(c.startedAt || c.date || '')}</div>
+                </td>
+                <td><span class="badge b-blue">${app.esc(c.batch)}</span><div style="font-size:11.5px;margin-top:3px;">${app.esc(c.subject)}</div></td>
+                <td><span class="badge ${stColor}">${app.esc(c.status || "Live Now")}</span></td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${ytId ? `<button class="btn btn-outline btn-sm" onclick="OpsBoardMod.previewVideoModal('${app.esc(c.topic).replace(/'/g, "")}','${app.esc(ytId)}',${c.status === "Live Now"})">Preview</button>` : `<a class="btn btn-outline btn-sm" href="${app.esc(c.meetUrl)}" target="_blank" rel="noopener">Open Link</a>`}
+                  ${c.status !== "Live Now" ? `<button class="btn btn-success btn-sm" onclick="OpsBoardMod.setLiveStatus('${c.id}','Live Now')">Go Live</button>` : `<button class="btn btn-warning btn-sm" onclick="OpsBoardMod.setLiveStatus('${c.id}','Ended')">End Class</button>`}
+                  ${ytId && !c.savedAsRecordedId ? `<button class="btn btn-primary btn-sm" onclick="OpsBoardMod.convertLiveToRecorded('${c.id}')">Save as Recorded</button>` : (c.savedAsRecordedId ? `<span class="badge b-green">✓ Saved in Recorded</span>` : "")}
+                  <button class="btn btn-danger btn-sm" onclick="OpsBoardMod.deleteLiveClass('${c.id}')">Delete</button>
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">Abhi koi Live Class publish nahi hui hai.</td></tr>`}</tbody>
+          </table></div>
+        </div>
+      ` : `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Add Chapter-Wise YouTube Recorded Lecture (Unlisted Free)</div>
+            <span class="badge b-blue">Auto-Synced to Student App</span>
+          </div>
+          <div class="form-grid">
+            <div class="form-group"><label>Target Batch</label>
+              <select id="rlBatch">
+                <option value="All Batches">All Batches</option>
+                ${batches.map(b => `<option value="${app.esc(b)}">${app.esc(b)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-group"><label>Subject *</label>
+              <select id="rlSub">${subjects.map(s => `<option value="${app.esc(s)}">${app.esc(s)}</option>`).join("")}</select>
+            </div>
+            <div class="form-group"><label>Chapter Name *</label><input class="input" id="rlChapter" placeholder="e.g., Chapter 1: Real Numbers" /></div>
+            <div class="form-group"><label>Lecture Title *</label><input class="input" id="rlTitle" placeholder="e.g., Lecture 1 — Basic Concepts & PYQs" /></div>
+            <div class="form-group full"><label>YouTube Unlisted Video Link / ID *</label><input class="input" id="rlUrl" placeholder="https://youtu.be/xxxxxxxxxxx ya https://www.youtube.com/watch?v=..." /></div>
+            <div class="form-group"><label>Duration (Optional)</label><input class="input" id="rlDuration" placeholder="e.g., 45 min" /></div>
+            <div class="form-group"><label>Attached Notes PDF Link (Optional)</label><input class="input" id="rlNotesUrl" placeholder="https://..." /></div>
+          </div>
+          <button class="btn btn-primary" onclick="OpsBoardMod.addRecordedLecture()"><span class="material-icons-round">add_circle</span> Publish Recorded Lecture</button>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Published Recorded Lectures (${filteredLectures.length})</div></div>
+          <div class="toolbar">
+            <select onchange="OpsBoardMod.lecBatchFilter=this.value;TeacherApp.renderAll()">
+              <option value="ALL">All Batches</option>
+              <option value="All Batches" ${OpsBoardMod.lecBatchFilter === "All Batches" ? "selected" : ""}>Common (All Batches)</option>
+              ${batches.map(b => `<option value="${app.esc(b)}" ${OpsBoardMod.lecBatchFilter === b ? "selected" : ""}>${app.esc(b)}</option>`).join("")}
+            </select>
+            <select onchange="OpsBoardMod.lecSubFilter=this.value;TeacherApp.renderAll()">
+              <option value="ALL">All Subjects</option>
+              ${subjects.map(s => `<option value="${app.esc(s)}" ${OpsBoardMod.lecSubFilter === s ? "selected" : ""}>${app.esc(s)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Lecture</th><th>Subject &amp; Chapter</th><th>Batch</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${filteredLectures.map(l => {
+              const thumb = window.YouNexVideo ? window.YouNexVideo.getThumbUrl(l.youtubeId) : "";
+              return `<tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    ${thumb ? `<img src="${app.esc(thumb)}" alt="" style="width:68px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--border);flex-shrink:0;" />` : ""}
+                    <div>
+                      <b>${app.esc(l.title)}</b>
+                      <div style="font-size:11px;color:var(--muted);">${l.duration ? app.esc(l.duration) + ' • ' : ''}${app.formatDMY(l.date)}${l.fromLive ? ' • Live Replay' : ''}</div>
+                    </div>
+                  </div>
+                </td>
+                <td><b>${app.esc(l.subject)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(l.chapter || '')}</div></td>
+                <td><span class="badge b-blue">${app.esc(l.batch)}</span></td>
+                <td><span class="badge ${l.published !== false ? 'b-green' : 'b-amber'}">${l.published !== false ? 'Published' : 'Hidden'}</span></td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-outline btn-sm" onclick="OpsBoardMod.previewVideoModal('${app.esc(l.title).replace(/'/g, "")}','${app.esc(l.youtubeId)}',false)">Play</button>
+                  <button class="btn btn-outline btn-sm" onclick="OpsBoardMod.toggleLecturePublish('${l.id}',${l.published !== false})">${l.published !== false ? 'Hide' : 'Publish'}</button>
+                  <button class="btn btn-danger btn-sm" onclick="OpsBoardMod.deleteRecordedLecture('${l.id}')">Delete</button>
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">Abhi koi Recorded Lecture add nahi hua hai.</td></tr>`}</tbody>
+          </table></div>
+        </div>
+      `}
+    `;
   }
 });
 

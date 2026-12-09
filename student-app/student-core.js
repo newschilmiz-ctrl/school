@@ -26,7 +26,7 @@ window.StudentApp = {
     attendance: {}, attendanceRequests: {}, materials: {}, homework: {},
     homeworkSubmissions: {}, exams: {}, fullExams: {}, mcqTests: {},
     examAttempts: {}, examMonitoring: {}, results: {}, doubts: {},
-    liveClasses: {}, notifications: {}, feePayments: {},
+    liveClasses: {}, recordedLectures: {}, notifications: {}, feePayments: {},
     learningProgress: {}, bookmarks: {}, wrongQuestions: {}, studyPlans: {}
   },
 
@@ -515,7 +515,7 @@ window.StudentApp = {
     const studentSafeNodes = [
       "courses", "batches", "timetable", "attendance", "attendanceRequests",
       "materials", "homework", "homeworkSubmissions", "exams", "examAttempts",
-      "examMonitoring", "results", "doubts", "liveClasses", "notifications",
+      "examMonitoring", "results", "doubts", "liveClasses", "recordedLectures", "notifications",
       "feePayments", "learningProgress", "bookmarks", "wrongQuestions", "studyPlans"
     ];
 
