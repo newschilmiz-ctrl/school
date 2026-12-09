@@ -2,10 +2,68 @@ window.StudentsMod = {
   search: "",
   statusFilter: "Active",
   batchFilter: "ALL",
+  activeSubTab: "students", // "students" | "admissions" | "corrections"
+  admStatusFilter: "Pending Approval",
+  corStatusFilter: "Pending",
+
+  COR_LABELS: {
+    name: "Student Name",
+    mobile: "Student Mobile",
+    email: "Email ID",
+    parentMobile: "Parent Mobile",
+    father: "Father's Name",
+    mother: "Mother's Name",
+    gender: "Gender",
+    dob: "Date of Birth",
+    course: "Course",
+    batch: "Batch",
+    address: "City / Address",
+    photoUrl: "Passport Photo"
+  },
 
   getCourseFee(courseName) {
     const c = Object.values(EduSaaS.data.courses || {}).find(x => x.name === courseName);
     return c ? Number(c.fee || 0) : 3000;
+  },
+
+  buildInstituteTrackerUrl(refNo) {
+    const tid = EduSaaS.session?.tenantId || "";
+    const base = `${location.origin}/institute?t=${encodeURIComponent(tid)}`;
+    return refNo ? `${base}&track=${encodeURIComponent(refNo)}#tracker` : `${base}#tracker`;
+  },
+
+  buildStudentAppUrl() {
+    const tid = EduSaaS.session?.tenantId || "";
+    return `${location.origin}/student-app/?t=${encodeURIComponent(tid)}`;
+  },
+
+  async verifyStudentEmailInAdmin() {
+    const inp = document.getElementById("smEmail");
+    const badge = document.getElementById("smEmailVerFlag");
+    const email = (inp?.value || "").trim().toLowerCase();
+    if (!window.YouNexOtp || !window.YouNexOtp.isValidEmail(email)) {
+      return EduSaaS.toast("Pehle valid Email ID enter karein");
+    }
+    const cfg = await window.YouNexOtp.getConfig(true);
+    if (!cfg || !cfg.scriptUrl) {
+      return EduSaaS.toast("Email OTP service Super Admin me configure nahi hai");
+    }
+    const res = await window.YouNexOtp.openVerifyModal({
+      email,
+      purpose: "Student Admission Verification",
+      title: "Verify Student Email via OTP",
+      subtitle: "Student ke email par bheja gaya 6-digit OTP enter karein.",
+      instituteName: EduSaaS.session?.coachingName || ""
+    });
+    if (res && res.verified) {
+      if (badge) badge.value = "1";
+      const btn = document.getElementById("smVerifyEmailBtn");
+      if (btn) {
+        btn.textContent = "✓ Verified";
+        btn.className = "btn btn-success btn-sm";
+      }
+      EduSaaS.toast("Student email verified!");
+    }
   },
 
   applyAdmissionCoupon() {
@@ -46,6 +104,33 @@ window.StudentsMod = {
     infoEl.innerHTML = `Coupon <b>${EduSaaS.esc(code)}</b> applied: Course Fee ₹${baseFee.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = <b>Net Payable ₹${res.finalFee.toLocaleString("en-IN")}</b>`;
   },
 
+  openApproveOnlineAdmissionModal(refNo) {
+    if (!EduSaaS.canWrite()) return;
+    const adm = (EduSaaS.data.onlineAdmissions || {})[refNo];
+    if (!adm) return EduSaaS.toast("Online admission record nahi mila");
+    if (adm.status === "Approved") return EduSaaS.toast(`Already approved (Roll No: ${adm.assignedRollNo || "-"})`);
+
+    this.openAddModal("", {
+      refNo: adm.refNo || refNo,
+      enqId: adm.refNo || refNo,
+      name: adm.name || "",
+      mobile: adm.mobile || "",
+      parentMobile: adm.parentMobile || "",
+      email: adm.email || "",
+      emailVerified: Boolean(adm.emailVerified),
+      father: adm.father || "",
+      mother: adm.mother || "",
+      gender: adm.gender || "Male",
+      dob: adm.dob || "",
+      course: adm.course || "",
+      batch: adm.preferredBatch || "",
+      address: adm.address || adm.city || "",
+      photoUrl: adm.photoUrl || "",
+      couponCode: adm.couponCode || "",
+      discount: Number(adm.discountAmount || 0)
+    });
+  },
+
   openAddModal(editId = "", prefill = null) {
     if (!EduSaaS.canWrite()) return;
     const s = editId ? (EduSaaS.data.students || {})[editId] : null;
@@ -60,34 +145,60 @@ window.StudentsMod = {
     const branches = Object.values(EduSaaS.data.branches || {});
     const autoRoll = s ? s.admNo : EduSaaS.generateRollNo();
     const defaultCourse = s ? s.course : (prefill?.course || (courses[0] ? courses[0].name : "General"));
+    const defaultBatch = s ? s.batch : (prefill?.batch && batches.some(b => b.name === prefill.batch) ? prefill.batch : (batches[0] ? batches[0].name : "Morning Batch"));
     const defaultFee = s ? Number(s.totalFee || 0) : this.getCourseFee(defaultCourse);
+    const defaultDiscount = s ? Number(s.discount || 0) : Number(prefill?.discount || 0);
+    const defaultEmail = s ? (s.email || "") : (prefill?.email || "");
+    const isEmailVerified = s ? Boolean(s.emailVerified) : Boolean(prefill?.emailVerified);
+    const isApprovingOnline = Boolean(!s && prefill?.refNo);
 
-    EduSaaS.modal(s ? `Edit Student — ${s.name}` : "New Student Admission (Serial Roll No)", `
+    EduSaaS.modal(
+      s ? `Edit Student — ${s.name}` : (isApprovingOnline ? `Approve Online Admission — ${prefill.refNo}` : "New Student Admission (Serial Roll No)"),
+      `
       <input type="hidden" id="smId" value="${EduSaaS.esc(editId)}" />
-      <input type="hidden" id="smExistingPhoto" value="${EduSaaS.esc(s ? (s.photoUrl || '') : '')}" />
+      <input type="hidden" id="smExistingPhoto" value="${EduSaaS.esc(s ? (s.photoUrl || '') : (prefill?.photoUrl || ''))}" />
       <input type="hidden" id="smPrefillEnqId" value="${EduSaaS.esc(prefill?.enqId || '')}" />
+      <input type="hidden" id="smOnlineRefNo" value="${EduSaaS.esc(s ? (s.onlineRefNo || '') : (prefill?.refNo || ''))}" />
+      <input type="hidden" id="smEmailVerFlag" value="${isEmailVerified ? '1' : '0'}" />
+      ${isApprovingOnline ? `
+        <div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;font-size:12.5px;color:#1e3a8a;">
+          Review online application <b>${EduSaaS.esc(prefill.refNo)}</b>. Click <b>Approve &amp; Send Roll No Email</b> below to confirm admission and automatically email the student's Official Roll Number.
+        </div>
+      ` : ""}
       <div class="form-grid">
         <div class="form-group"><label>Auto Roll Number (Serial) *</label><input class="input" id="smRoll" value="${EduSaaS.esc(autoRoll)}" placeholder="1, 2, 3..." /></div>
         <div class="form-group"><label>Student Name *</label><input class="input" id="smName" value="${EduSaaS.esc(s ? s.name : (prefill?.name || ''))}" placeholder="Rahul Kumar" /></div>
         <div class="form-group"><label>Student Mobile *</label><input class="input" id="smMobile" value="${EduSaaS.esc(s ? s.mobile : (prefill?.mobile || ''))}" placeholder="98XXXXXXXX" /></div>
-        <div class="form-group"><label>Parent / Guardian Mobile</label><input class="input" id="smParentMob" value="${EduSaaS.esc(s ? (s.parentMobile || '') : '')}" placeholder="For WhatsApp Alerts" /></div>
-        <div class="form-group"><label>Father Name</label><input class="input" id="smFather" value="${EduSaaS.esc(s ? (s.father || '') : '')}" /></div>
+        <div class="form-group"><label>Parent / Guardian Mobile</label><input class="input" id="smParentMob" value="${EduSaaS.esc(s ? (s.parentMobile || '') : (prefill?.parentMobile || ''))}" placeholder="For WhatsApp Alerts" /></div>
+        <div class="form-group full">
+          <label>Student / Parent Email ID (For OTP, Roll No &amp; Admission Confirmation)</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="input" type="email" id="smEmail" value="${EduSaaS.esc(defaultEmail)}" placeholder="e.g. student@gmail.com" style="flex:1;" />
+            <button type="button" id="smVerifyEmailBtn" class="btn ${isEmailVerified ? 'btn-success' : 'btn-outline'} btn-sm" onclick="StudentsMod.verifyStudentEmailInAdmin()">
+              ${isEmailVerified ? '✓ Verified' : 'Verify OTP'}
+            </button>
+          </div>
+        </div>
+        <div class="form-group"><label>Father Name</label><input class="input" id="smFather" value="${EduSaaS.esc(s ? (s.father || '') : (prefill?.father || ''))}" /></div>
+        <div class="form-group"><label>Mother Name</label><input class="input" id="smMother" value="${EduSaaS.esc(s ? (s.mother || '') : (prefill?.mother || ''))}" /></div>
         <div class="form-group"><label>Gender</label>
           <select id="smGender">
-            <option value="Male" ${!s || (s.gender || 'Male') === 'Male' ? 'selected' : ''}>Male</option>
-            <option value="Female" ${s && s.gender === 'Female' ? 'selected' : ''}>Female</option>
+            <option value="Male" ${(s ? s.gender : (prefill?.gender || 'Male')) === 'Male' ? 'selected' : ''}>Male</option>
+            <option value="Female" ${(s ? s.gender : prefill?.gender) === 'Female' ? 'selected' : ''}>Female</option>
+            <option value="Other" ${(s ? s.gender : prefill?.gender) === 'Other' ? 'selected' : ''}>Other</option>
           </select>
         </div>
+        <div class="form-group"><label>Date of Birth (Birthday Wish)</label><input type="date" class="input" id="smDob" value="${EduSaaS.esc(s ? (s.dob || '') : (prefill?.dob || ''))}" /></div>
         <div class="form-group">
           <label>Course</label>
           <select id="smCourse" onchange="if(!document.getElementById('smId').value){document.getElementById('smFee').value=StudentsMod.getCourseFee(this.value)}StudentsMod.applyAdmissionCoupon();">
-            ${courses.length ? courses.map(c => `<option value="${EduSaaS.esc(c.name)}" ${defaultCourse === c.name ? 'selected' : ''}>${EduSaaS.esc(c.name)} (₹${c.fee || 0})</option>`).join("") : `<option value="General">General</option>`}
+            ${courses.length ? courses.map(c => `<option value="${EduSaaS.esc(c.name)}" ${defaultCourse === c.name ? 'selected' : ''}>${EduSaaS.esc(c.name)} (₹${c.fee || 0})</option>`).join("") : `<option value="${EduSaaS.esc(defaultCourse)}">${EduSaaS.esc(defaultCourse)}</option>`}
           </select>
         </div>
         <div class="form-group">
           <label>Batch</label>
           <select id="smBatch">
-            ${batches.length ? batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${s && s.batch === b.name ? 'selected' : ''}>${EduSaaS.esc(b.name)}</option>`).join("") : `<option value="Morning Batch">Morning Batch</option>`}
+            ${batches.length ? batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${defaultBatch === b.name ? 'selected' : ''}>${EduSaaS.esc(b.name)}</option>`).join("") : `<option value="Morning Batch">Morning Batch</option>`}
           </select>
         </div>
         <div class="form-group"><label>Total Fees (₹)</label><input type="number" class="input" id="smFee" value="${defaultFee}" oninput="StudentsMod.applyAdmissionCoupon()" /></div>
@@ -101,10 +212,10 @@ window.StudentsMod = {
             }).join("")}
           </select>
         </div>
-        <div class="form-group"><label>Discount / Concession (₹)</label><input type="number" class="input" id="smDiscount" value="${s ? Number(s.discount || 0) : 0}" /></div>
+        <div class="form-group"><label>Discount / Concession (₹)</label><input type="number" class="input" id="smDiscount" value="${defaultDiscount}" /></div>
         <div class="form-group"><label>Next Fee Due Date (Installment)</label><input type="date" class="input" id="smDueDate" value="${EduSaaS.esc(s ? (s.nextFeeDueDate || '') : '')}" /></div>
         <div class="form-group full" id="smCouponInfo" style="display:none;padding:9px 12px;border:1px solid #bbf7d0;border-radius:8px;font-size:12.5px;"></div>
-        <div class="form-group"><label>Date of Birth (Birthday Wish)</label><input type="date" class="input" id="smDob" value="${EduSaaS.esc(s ? (s.dob || '') : '')}" /></div>
+        <div class="form-group full"><label>City / Address</label><input class="input" id="smAddress" value="${EduSaaS.esc(s ? (s.address || '') : (prefill?.address || ''))}" placeholder="Village / Locality, City" /></div>
         <div class="form-group"><label>Student App Access</label>
           <select id="smAppAccess">
             <option value="Enabled" ${!s || (s.appAccess || 'Enabled') === 'Enabled' ? 'selected' : ''}>Enabled</option>
@@ -113,13 +224,21 @@ window.StudentsMod = {
         </div>
         <div class="form-group"><label>App Security PIN (Blank = Mobile Last 4)</label><input class="input" id="smPin" value="${EduSaaS.esc(s ? (s.loginPin || '') : '')}" placeholder="e.g., 4321 (optional)" maxlength="10" /></div>
         ${branches.length ? `<div class="form-group"><label>Branch</label><select id="smBranch"><option value="Main Branch">Main Branch</option>${branches.map(br => `<option value="${EduSaaS.esc(br.name)}" ${s && s.branch === br.name ? 'selected' : ''}>${EduSaaS.esc(br.name)}</option>`).join("")}</select></div>` : `<input type="hidden" id="smBranch" value="${EduSaaS.esc(s ? (s.branch || 'Main Branch') : 'Main Branch')}" />`}
-        <div class="form-group full"><label>Passport Photo (~35KB) ${s && s.photoUrl ? '(Leave blank to keep existing)' : ''}</label><input type="file" id="smPhoto" accept="image/*" class="input" /></div>
+        <div class="form-group full"><label>Passport Photo (~35KB) ${(s && s.photoUrl) || prefill?.photoUrl ? '(Leave blank to keep existing)' : ''}</label><input type="file" id="smPhoto" accept="image/*" class="input" /></div>
+        ${!s ? `
+          <div class="form-group full" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;color:#166534;font-weight:600;">
+              <input type="checkbox" id="smSendConfirmEmail" checked style="width:auto;min-height:auto;" />
+              Auto-send Admission Confirmation &amp; Official Roll Number Email to Student
+            </label>
+          </div>
+        ` : ""}
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="StudentsMod.save()">${s ? 'Update Student' : 'Save Admission'}</button>
+        <button class="btn btn-primary" onclick="StudentsMod.save()">${s ? 'Update Student' : (isApprovingOnline ? 'Approve & Send Roll No Email' : 'Save Admission')}</button>
       </div>
-    `, "620px");
+    `, "650px");
     if ((s && s.couponCode) || prefill?.couponCode) {
       setTimeout(() => this.applyAdmissionCoupon(), 40);
     }
@@ -131,7 +250,11 @@ window.StudentsMod = {
     const existingStu = editId ? (EduSaaS.data.students || {})[editId] : null;
     const name = document.getElementById("smName").value.trim();
     const mobile = document.getElementById("smMobile").value.trim();
+    const email = (document.getElementById("smEmail")?.value || "").trim().toLowerCase();
     if (!name || !mobile) return EduSaaS.toast("Name aur Mobile zaroori hain");
+    if (email && window.YouNexOtp && !window.YouNexOtp.isValidEmail(email)) {
+      return EduSaaS.toast("Valid Email ID dalein ya blank chhodein");
+    }
 
     const admNo = document.getElementById("smRoll").value.trim() || EduSaaS.generateRollNo();
     const duplicate = Object.values(EduSaaS.data.students || {}).find(
@@ -151,18 +274,35 @@ window.StudentsMod = {
     const id = editId || "STU_" + Date.now();
     const appliedCouponCode = (document.getElementById("smCoupon")?.value || "").trim();
     const prevCouponCode = existingStu ? (existingStu.couponCode || "") : "";
+    const onlineRefNo = (document.getElementById("smOnlineRefNo")?.value || "").trim();
+    const emailVerified = document.getElementById("smEmailVerFlag")?.value === "1";
+    const totalFee = Number(document.getElementById("smFee").value || 0);
+    const discount = Number(document.getElementById("smDiscount").value || 0);
+    const netFee = Math.max(0, totalFee - discount);
+    const course = document.getElementById("smCourse").value;
+    const batch = document.getElementById("smBatch").value;
+    const today = EduSaaS.today();
+
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set({
       ...(existingStu || {}),
-      id, admNo, name, mobile,
+      id,
+      admNo,
+      onlineRefNo: onlineRefNo || existingStu?.onlineRefNo || "",
+      name,
+      mobile,
+      email,
+      emailVerified,
       parentMobile: document.getElementById("smParentMob").value.trim(),
       father: document.getElementById("smFather").value.trim(),
+      mother: (document.getElementById("smMother")?.value || "").trim(),
+      address: (document.getElementById("smAddress")?.value || "").trim(),
       gender: document.getElementById("smGender").value,
-      course: document.getElementById("smCourse").value,
-      batch: document.getElementById("smBatch").value,
+      course,
+      batch,
       branch: document.getElementById("smBranch")?.value || "Main Branch",
-      admDate: existingStu?.admDate || EduSaaS.today(),
-      totalFee: Number(document.getElementById("smFee").value || 0),
-      discount: Number(document.getElementById("smDiscount").value || 0),
+      admDate: existingStu?.admDate || today,
+      totalFee,
+      discount,
       couponCode: appliedCouponCode,
       nextFeeDueDate: document.getElementById("smDueDate")?.value || "",
       dob: document.getElementById("smDob")?.value || "",
@@ -182,10 +322,230 @@ window.StudentsMod = {
       await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/enquiries/${prefillEnqId}/status`).set("Converted");
     }
 
+    if (onlineRefNo && !editId) {
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/onlineAdmissions/${onlineRefNo}`).update({
+        status: "Approved",
+        assignedRollNo: admNo,
+        assignedBatch: batch,
+        course,
+        studentId: id,
+        approvedDate: today,
+        approvedAt: Date.now(),
+        adminRemark: `Approved & allotted Roll No ${admNo}`
+      });
+    }
+
+    // Auto-send Admission Confirmed + Official Roll No Email
+    let emailToast = "";
+    const shouldSendMail = !editId && email && (document.getElementById("smSendConfirmEmail")?.checked !== false);
+    if (shouldSendMail && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      const mRes = await window.YouNexOtp.sendNotificationEmail({
+        email,
+        template: "admission_approved",
+        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        data: {
+          refNo: onlineRefNo || ("ROLL-" + admNo),
+          rollNo: admNo,
+          studentName: name,
+          course,
+          batch,
+          netFee,
+          trackerUrl: this.buildInstituteTrackerUrl(onlineRefNo || admNo),
+          studentAppUrl: this.buildStudentAppUrl()
+        }
+      });
+      emailToast = (mRes && mRes.sent) ? ` • Confirmation Email sent to ${mRes.maskedEmail || email}` : "";
+    }
+
     EduSaaS.syncCountsToSuperAdmin();
-    EduSaaS.log(editId ? "STUDENT_UPDATED" : "STUDENT_ADMITTED", `${name} (Roll No: ${admNo})`);
+    EduSaaS.log(editId ? "STUDENT_UPDATED" : (onlineRefNo ? "ONLINE_ADMISSION_APPROVED" : "STUDENT_ADMITTED"), `${name} (Roll No: ${admNo})`);
     EduSaaS.closeModal();
-    EduSaaS.toast(editId ? `Updated ${name} (Roll No: ${admNo})` : `Admitted with Roll No: ${admNo}`);
+    EduSaaS.toast((editId ? `Updated ${name} (Roll No: ${admNo})` : `Admitted with Roll No: ${admNo}`) + emailToast);
+  },
+
+  async resendRollNoEmail(refNo) {
+    const adm = (EduSaaS.data.onlineAdmissions || {})[refNo];
+    if (!adm || !adm.email) return EduSaaS.toast("Student email available nahi hai");
+    if (!window.YouNexOtp || typeof window.YouNexOtp.sendNotificationEmail !== "function") {
+      return EduSaaS.toast("Email mailer loaded nahi hai");
+    }
+    const stu = adm.studentId ? (EduSaaS.data.students || {})[adm.studentId] : null;
+    const rollNo = stu?.admNo || adm.assignedRollNo || "";
+    const netFee = stu ? Math.max(0, Number(stu.totalFee || 0) - Number(stu.discount || 0)) : Number(adm.finalFee || 0);
+    const res = await window.YouNexOtp.sendNotificationEmail({
+      email: stu?.email || adm.email,
+      template: "admission_approved",
+      instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+      data: {
+        refNo: adm.refNo || refNo,
+        rollNo,
+        studentName: stu?.name || adm.name,
+        course: stu?.course || adm.course,
+        batch: stu?.batch || adm.assignedBatch || adm.preferredBatch,
+        netFee,
+        trackerUrl: this.buildInstituteTrackerUrl(adm.refNo || refNo),
+        studentAppUrl: this.buildStudentAppUrl()
+      }
+    });
+    if (res && res.sent) {
+      EduSaaS.toast(`Roll No confirmation email resent to ${res.maskedEmail || adm.email}`);
+    } else {
+      EduSaaS.toast(res?.error || "Email send nahi ho saka — Super Admin me Apps Script v2.0 check karein");
+    }
+  },
+
+  openRejectAdmissionModal(refNo) {
+    if (!EduSaaS.canWrite()) return;
+    const adm = (EduSaaS.data.onlineAdmissions || {})[refNo];
+    if (!adm) return;
+    EduSaaS.modal(`Reject Online Admission — ${refNo}`, `
+      <p style="font-size:13px;color:var(--muted);margin-bottom:10px;">
+        Student <b>${EduSaaS.esc(adm.name)}</b> (${EduSaaS.esc(adm.course)}) ki online admission reject karne ka reason likhein. Ye student ke tracker aur email par dikhega.
+      </p>
+      <div class="form-group">
+        <label>Rejection Remark / Reason *</label>
+        <textarea class="input" id="rejAdmRemark" placeholder="e.g. Batch seats full / Incomplete details — please contact office"></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-danger" onclick="StudentsMod.confirmRejectAdmission('${EduSaaS.esc(refNo)}')">Confirm Reject</button>
+      </div>
+    `, "460px");
+  },
+
+  async confirmRejectAdmission(refNo) {
+    if (!EduSaaS.canWrite()) return;
+    const adm = (EduSaaS.data.onlineAdmissions || {})[refNo];
+    if (!adm) return;
+    const remark = (document.getElementById("rejAdmRemark")?.value || "").trim() || "Please contact coaching office for details.";
+
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/onlineAdmissions/${refNo}`).update({
+      status: "Rejected",
+      adminRemark: remark,
+      rejectedDate: EduSaaS.today(),
+      rejectedAt: Date.now()
+    });
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/enquiries/${refNo}/status`).set("Closed");
+
+    if (adm.email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      await window.YouNexOtp.sendNotificationEmail({
+        email: adm.email,
+        template: "admission_rejected",
+        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        data: {
+          refNo,
+          studentName: adm.name,
+          course: adm.course,
+          remark,
+          trackerUrl: this.buildInstituteTrackerUrl(refNo)
+        }
+      });
+    }
+
+    EduSaaS.log("ONLINE_ADMISSION_REJECTED", `${refNo} (${adm.name})`);
+    EduSaaS.closeModal();
+    EduSaaS.toast(`Application ${refNo} rejected`);
+  },
+
+  async approveCorrection(corId) {
+    if (!EduSaaS.canWrite()) return;
+    const cor = (EduSaaS.data.correctionRequests || {})[corId];
+    if (!cor) return EduSaaS.toast("Correction request nahi mili");
+    if (cor.status !== "Pending") return EduSaaS.toast(`Already ${cor.status}`);
+
+    const tid = EduSaaS.session.tenantId;
+    const changes = cor.changes || {};
+    const stuUpdates = {};
+    const admUpdates = {};
+
+    const allowedFields = ["name", "mobile", "email", "parentMobile", "father", "mother", "gender", "dob", "course", "batch", "address", "photoUrl"];
+    allowedFields.forEach((key) => {
+      if (changes[key] && typeof changes[key].next !== "undefined") {
+        const val = String(changes[key].next);
+        stuUpdates[key] = val;
+        if (key === "batch") {
+          admUpdates.preferredBatch = val;
+          admUpdates.assignedBatch = val;
+        } else if (key === "address") {
+          admUpdates.address = val;
+          admUpdates.city = val;
+        } else {
+          admUpdates[key] = val;
+        }
+      }
+    });
+
+    // Apply to active student record if linked
+    let targetStuId = cor.studentId || "";
+    if (!targetStuId && cor.rollNo) {
+      const found = Object.values(EduSaaS.data.students || {}).find(s => String(s.admNo || "") === String(cor.rollNo));
+      if (found) targetStuId = found.id;
+    }
+    if (targetStuId && (EduSaaS.data.students || {})[targetStuId] && Object.keys(stuUpdates).length) {
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/students/${targetStuId}`).update(stuUpdates);
+    }
+
+    // Apply to onlineAdmissions record if linked
+    if (cor.refNo && (EduSaaS.data.onlineAdmissions || {})[cor.refNo] && Object.keys(admUpdates).length) {
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/onlineAdmissions/${cor.refNo}`).update(admUpdates);
+    }
+
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/correctionRequests/${corId}`).update({
+      status: "Approved",
+      adminRemark: "Approved & applied to official student record",
+      resolvedDate: EduSaaS.today(),
+      resolvedAt: Date.now()
+    });
+
+    const targetEmail = stuUpdates.email || cor.email || "";
+    const changedLabels = Object.keys(changes).map(k => this.COR_LABELS[k] || k).join(", ");
+    if (targetEmail && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      await window.YouNexOtp.sendNotificationEmail({
+        email: targetEmail,
+        template: "correction_approved",
+        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        data: {
+          corId,
+          refNo: cor.refNo || cor.rollNo,
+          studentName: stuUpdates.name || cor.studentName,
+          changedFields: changedLabels,
+          trackerUrl: this.buildInstituteTrackerUrl(cor.refNo || cor.rollNo)
+        }
+      });
+    }
+
+    EduSaaS.log("CORRECTION_APPROVED", `${corId} (${cor.studentName})`);
+    EduSaaS.toast(`Correction ${corId} approved & applied!`);
+  },
+
+  openRejectCorrectionModal(corId) {
+    if (!EduSaaS.canWrite()) return;
+    const cor = (EduSaaS.data.correctionRequests || {})[corId];
+    if (!cor) return;
+    EduSaaS.modal(`Reject Correction Request — ${corId}`, `
+      <div class="form-group">
+        <label>Rejection Reason / Note</label>
+        <textarea class="input" id="rejCorRemark" placeholder="e.g. Supporting ID proof required at office"></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-danger" onclick="StudentsMod.confirmRejectCorrection('${EduSaaS.esc(corId)}')">Confirm Reject</button>
+      </div>
+    `, "440px");
+  },
+
+  async confirmRejectCorrection(corId) {
+    if (!EduSaaS.canWrite()) return;
+    const remark = (document.getElementById("rejCorRemark")?.value || "").trim() || "Rejected by Coaching Admin";
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/correctionRequests/${corId}`).update({
+      status: "Rejected",
+      adminRemark: remark,
+      resolvedDate: EduSaaS.today(),
+      resolvedAt: Date.now()
+    });
+    EduSaaS.log("CORRECTION_REJECTED", corId);
+    EduSaaS.closeModal();
+    EduSaaS.toast(`Correction ${corId} rejected`);
   },
 
   toggleStatus(id, nextStatus) {
@@ -331,9 +691,9 @@ window.StudentsMod = {
     const rows = list.map(s => {
       const net = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
       const due = Math.max(0, net - Number(s.paidFee || 0));
-      return [s.admNo, s.name, s.gender || "Male", s.dob || "", s.father || "", s.mobile, s.parentMobile || "", s.course, s.batch, s.admDate, s.totalFee || 0, s.discount || 0, s.paidFee || 0, due, s.nextFeeDueDate || "", s.status, s.appAccess || "Enabled"];
+      return [s.admNo, s.name, s.email || "", s.gender || "Male", s.dob || "", s.father || "", s.mother || "", s.mobile, s.parentMobile || "", s.address || "", s.course, s.batch, s.admDate, s.totalFee || 0, s.discount || 0, s.paidFee || 0, due, s.nextFeeDueDate || "", s.status, s.appAccess || "Enabled"];
     });
-    EduSaaS.downloadCSV(`students_${EduSaaS.today()}.csv`, ["Roll No","Name","Gender","DOB","Father","Mobile","Parent Mobile","Course","Batch","Adm Date","Total Fee","Discount","Paid","Due","Next Due Date","Status","App Access"], rows);
+    EduSaaS.downloadCSV(`students_${EduSaaS.today()}.csv`, ["Roll No","Name","Email","Gender","DOB","Father","Mother","Mobile","Parent Mobile","Address","Course","Batch","Adm Date","Total Fee","Discount","Paid","Due","Next Due Date","Status","App Access"], rows);
   },
 
   downloadSampleImportCSV() {
@@ -342,10 +702,10 @@ window.StudentsMod = {
     const defCourse = courses[0]?.name || "Class 12th Science";
     const defBatch = batches[0]?.name || "Morning Batch";
     EduSaaS.downloadCSV("students_import_template.csv",
-      ["Name", "Mobile", "Parent Mobile", "Father", "Gender", "DOB", "Course", "Batch", "Total Fee", "Discount", "Next Due Date"],
+      ["Name", "Mobile", "Email", "Parent Mobile", "Father", "Mother", "Gender", "DOB", "Address", "Course", "Batch", "Total Fee", "Discount", "Next Due Date"],
       [
-        ["Rahul Kumar", "9876543210", "9876543211", "Suresh Kumar", "Male", "2008-05-14", defCourse, defBatch, "6000", "0", EduSaaS.today()],
-        ["Priya Sharma", "9876543220", "9876543221", "Manoj Sharma", "Female", "2008-09-22", defCourse, defBatch, "6000", "500", EduSaaS.today()]
+        ["Rahul Kumar", "9876543210", "rahul@gmail.com", "9876543211", "Suresh Kumar", "Sunita Devi", "Male", "2008-05-14", "Patna", defCourse, defBatch, "6000", "0", EduSaaS.today()],
+        ["Priya Sharma", "9876543220", "priya@gmail.com", "9876543221", "Manoj Sharma", "Meena Sharma", "Female", "2008-09-22", "Gaya", defCourse, defBatch, "6000", "500", EduSaaS.today()]
       ]
     );
   },
@@ -408,10 +768,13 @@ window.StudentsMod = {
       const col = (names) => header.findIndex(h => names.some(n => h.includes(n)));
       const idxName = col(["name"]);
       const idxMob = col(["mobile", "phone"]);
+      const idxEmail = col(["email", "mail"]);
       const idxPMob = col(["parent"]);
       const idxFather = col(["father"]);
+      const idxMother = col(["mother"]);
       const idxGender = col(["gender"]);
       const idxDob = col(["dob", "birth"]);
+      const idxAddress = col(["address", "city"]);
       const idxCourse = col(["course", "class"]);
       const idxBatch = col(["batch"]);
       const idxFee = col(["total fee", "fee"]);
@@ -450,8 +813,11 @@ window.StudentsMod = {
           admNo: String(nextRoll++),
           name,
           mobile,
+          email: idxEmail >= 0 ? (cols[idxEmail] || "").trim().toLowerCase() : "",
           parentMobile: idxPMob >= 0 ? (cols[idxPMob] || "") : "",
           father: idxFather >= 0 ? (cols[idxFather] || "") : "",
+          mother: idxMother >= 0 ? (cols[idxMother] || "") : "",
+          address: idxAddress >= 0 ? (cols[idxAddress] || "") : "",
           gender: (idxGender >= 0 && cols[idxGender]) ? cols[idxGender] : "Male",
           dob: idxDob >= 0 ? (cols[idxDob] || "") : "",
           course,
@@ -477,6 +843,157 @@ window.StudentsMod = {
       EduSaaS.toast(`${imported} students successfully import ho gaye!`);
     };
     reader.readAsText(inp.files[0]);
+  },
+
+  renderOnlineAdmissionsTab(app) {
+    const allAdm = Object.values(app.data.onlineAdmissions || {})
+      .sort((a, b) => Number(b.ts || b.submittedAt || 0) - Number(a.ts || a.submittedAt || 0));
+    const list = allAdm
+      .filter(a => this.admStatusFilter === "ALL" || (a.status || "Pending Approval") === this.admStatusFilter)
+      .filter(a => `${a.refNo || a.id} ${a.name} ${a.mobile} ${a.email || ""} ${a.father || ""} ${a.course || ""}`.toLowerCase().includes(this.search));
+
+    return `
+      <div class="toolbar">
+        <input class="input" placeholder="Search Ref No, name, email, mobile..." value="${app.esc(this.search)}"
+          oninput="StudentsMod.search=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:180px;" />
+        <select onchange="StudentsMod.admStatusFilter=this.value;EduSaaS.renderAll()">
+          <option value="Pending Approval" ${this.admStatusFilter === "Pending Approval" ? "selected" : ""}>Pending Approval</option>
+          <option value="Approved" ${this.admStatusFilter === "Approved" ? "selected" : ""}>Approved</option>
+          <option value="Rejected" ${this.admStatusFilter === "Rejected" ? "selected" : ""}>Rejected</option>
+          <option value="ALL" ${this.admStatusFilter === "ALL" ? "selected" : ""}>All Applications</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ref No &amp; Date</th>
+              <th>Applicant Details</th>
+              <th>Course &amp; Batch</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map(a => {
+              const refNo = a.refNo || a.id;
+              const st = a.status || "Pending Approval";
+              const badgeCls = st === "Approved" ? "b-paid" : (st === "Rejected" ? "b-due" : "b-active");
+              return `
+                <tr>
+                  <td>
+                    <b style="font-family:monospace;">${app.esc(refNo)}</b>
+                    <div style="font-size:11px;color:var(--muted);">${app.esc(a.date || "")}</div>
+                  </td>
+                  <td>
+                    <div class="person-cell">
+                      <div class="avatar">${a.photoUrl ? `<img src="${app.esc(a.photoUrl)}"/>` : app.esc((a.name || "S")[0])}</div>
+                      <div>
+                        <b>${app.esc(a.name)}</b> <span style="font-size:10.5px;color:var(--muted);">(${app.esc(a.gender || "M")})</span>
+                        <div style="font-size:11px;color:var(--muted);">F: ${app.esc(a.father || "-")}${a.mother ? " • M: " + app.esc(a.mother) : ""}</div>
+                        <div style="font-size:11px;color:var(--muted);">${app.esc(a.mobile)} • ${app.esc(a.email || "No email")}${a.emailVerified ? ' <span style="color:#15803d;font-weight:700;">✓OTP</span>' : ""}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <b>${app.esc(a.course || "-")}</b>
+                    <div style="font-size:11px;color:var(--muted);">${app.esc(a.assignedBatch || a.preferredBatch || "-")}</div>
+                    ${a.couponCode ? `<div style="font-size:11px;color:#15803d;font-weight:600;">Coupon: ${app.esc(a.couponCode)}</div>` : ""}
+                  </td>
+                  <td>
+                    <span class="badge ${badgeCls}">${app.esc(st)}</span>
+                    ${a.assignedRollNo ? `<div style="font-size:11.5px;font-weight:700;color:#15803d;margin-top:3px;">Roll No: ${app.esc(a.assignedRollNo)}</div>` : ""}
+                    ${a.adminRemark && st === "Rejected" ? `<div style="font-size:11px;color:#b91c1c;margin-top:2px;max-width:180px;">${app.esc(a.adminRemark)}</div>` : ""}
+                  </td>
+                  <td style="white-space:nowrap;">
+                    ${st === "Pending Approval" ? `
+                      <button class="btn btn-primary btn-sm" onclick="StudentsMod.openApproveOnlineAdmissionModal('${app.esc(refNo)}')">Approve &amp; Roll No</button>
+                      <button class="btn btn-danger btn-sm" onclick="StudentsMod.openRejectAdmissionModal('${app.esc(refNo)}')">Reject</button>
+                    ` : st === "Approved" ? `
+                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.resendRollNoEmail('${app.esc(refNo)}')">Resend Roll Email</button>
+                    ` : `<span style="font-size:11.5px;color:var(--muted);">Closed</span>`}
+                  </td>
+                </tr>
+              `;
+            }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">No online admission applications found</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+  },
+
+  renderCorrectionRequestsTab(app) {
+    const allCor = Object.values(app.data.correctionRequests || {})
+      .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+    const list = allCor
+      .filter(c => this.corStatusFilter === "ALL" || (c.status || "Pending") === this.corStatusFilter)
+      .filter(c => `${c.id} ${c.studentName || ""} ${c.refNo || ""} ${c.rollNo || ""} ${c.email || ""}`.toLowerCase().includes(this.search));
+
+    return `
+      <div class="toolbar">
+        <input class="input" placeholder="Search Correction ID, student, ref no, roll no..." value="${app.esc(this.search)}"
+          oninput="StudentsMod.search=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:180px;" />
+        <select onchange="StudentsMod.corStatusFilter=this.value;EduSaaS.renderAll()">
+          <option value="Pending" ${this.corStatusFilter === "Pending" ? "selected" : ""}>Pending Review</option>
+          <option value="Approved" ${this.corStatusFilter === "Approved" ? "selected" : ""}>Approved</option>
+          <option value="Rejected" ${this.corStatusFilter === "Rejected" ? "selected" : ""}>Rejected</option>
+          <option value="ALL" ${this.corStatusFilter === "ALL" ? "selected" : ""}>All Requests</option>
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${list.map(c => {
+          const st = c.status || "Pending";
+          const badgeCls = st === "Approved" ? "b-paid" : (st === "Rejected" ? "b-due" : "b-active");
+          const changes = c.changes || {};
+          const keys = Object.keys(changes);
+          return `
+            <div style="border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--surface);">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                <div>
+                  <b style="font-family:monospace;">${app.esc(c.id)}</b> · <b>${app.esc(c.studentName || "Student")}</b>
+                  <span style="font-size:12px;color:var(--muted);">
+                    ${c.refNo ? " • Ref: " + app.esc(c.refNo) : ""}${c.rollNo ? " • Roll No: " + app.esc(c.rollNo) : ""}
+                  </span>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+                    ${app.esc(c.email || "-")}${c.emailVerified ? ' <span style="color:#15803d;font-weight:700;">✓ OTP Verified</span>' : ""} • Submitted: ${app.esc(c.date || "-")}
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="badge ${badgeCls}">${app.esc(st)}</span>
+                  ${st === "Pending" ? `
+                    <button class="btn btn-primary btn-sm" onclick="StudentsMod.approveCorrection('${app.esc(c.id)}')">Approve &amp; Apply</button>
+                    <button class="btn btn-danger btn-sm" onclick="StudentsMod.openRejectCorrectionModal('${app.esc(c.id)}')">Reject</button>
+                  ` : ""}
+                </div>
+              </div>
+              <div style="font-size:12.5px;color:var(--text);margin-bottom:10px;">
+                <b>Student Reason:</b> ${app.esc(c.reason || "-")}
+              </div>
+              <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12.5px;">
+                ${keys.map(k => {
+                  const lbl = this.COR_LABELS[k] || k;
+                  if (k === "photoUrl") {
+                    return `<div style="display:flex;align-items:center;gap:10px;padding:4px 0;">
+                      <b>${app.esc(lbl)}:</b>
+                      ${changes[k].old ? `<img src="${app.esc(changes[k].old)}" style="width:36px;height:36px;border-radius:6px;object-fit:cover;opacity:.65;" />` : `<span style="color:var(--muted);">(None)</span>`}
+                      <span>→</span>
+                      ${changes[k].next ? `<img src="${app.esc(changes[k].next)}" style="width:40px;height:40px;border-radius:6px;object-fit:cover;border:2px solid #16a34a;" />` : `<span style="color:var(--muted);">(Removed)</span>`}
+                    </div>`;
+                  }
+                  return `<div style="padding:4px 0;border-bottom:1px dashed var(--border);">
+                    <b>${app.esc(lbl)}:</b>
+                    <span style="color:#b91c1c;text-decoration:line-through;margin:0 4px;">${app.esc(changes[k].old || "(Empty)")}</span>
+                    <span>→</span>
+                    <span style="color:#15803d;font-weight:700;margin-left:4px;">${app.esc(changes[k].next || "(Empty)")}</span>
+                  </div>`;
+                }).join("")}
+              </div>
+              ${c.adminRemark ? `<div style="font-size:11.5px;color:var(--muted);margin-top:8px;"><b>Admin Remark:</b> ${app.esc(c.adminRemark)}</div>` : ""}
+            </div>
+          `;
+        }).join("") || `<div style="text-align:center;color:var(--muted);padding:24px;">No form correction requests found</div>`}
+      </div>
+    `;
   }
 };
 
@@ -490,16 +1007,21 @@ EduSaaS.registerModule({
 
   render(el, app) {
     const batches = Object.values(app.data.batches || {});
+    const pendingAdmCount = Object.values(app.data.onlineAdmissions || {}).filter(a => (a.status || "Pending Approval") === "Pending Approval").length;
+    const pendingCorCount = Object.values(app.data.correctionRequests || {}).filter(c => (c.status || "Pending") === "Pending").length;
+
     const list = Object.values(app.data.students || {})
       .filter(s => StudentsMod.statusFilter === "ALL" || (s.status || "Active") === StudentsMod.statusFilter)
       .filter(s => StudentsMod.batchFilter === "ALL" || s.batch === StudentsMod.batchFilter)
-      .filter(s => `${s.name} ${s.admNo} ${s.mobile} ${s.father || ''}`.toLowerCase().includes(StudentsMod.search))
+      .filter(s => `${s.name} ${s.admNo} ${s.mobile} ${s.email || ''} ${s.father || ''}`.toLowerCase().includes(StudentsMod.search))
       .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+
+    const subTab = StudentsMod.activeSubTab || "students";
 
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Students & Serial Roll Numbers (${list.length})</div>
+          <div class="card-title">Students, Online Admissions &amp; Corrections</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-outline btn-sm" onclick="StudentsMod.openBulkImportModal()">Bulk Import CSV</button>
             <button class="btn btn-outline btn-sm" onclick="StudentsMod.exportCSV()">Export CSV</button>
@@ -509,57 +1031,75 @@ EduSaaS.registerModule({
             <button class="btn btn-primary btn-sm" onclick="StudentsMod.openAddModal()">+ New Admission</button>
           </div>
         </div>
-        <div class="toolbar">
-          <input class="input" placeholder="Search name, roll no, mobile..." value="${app.esc(StudentsMod.search)}"
-            oninput="StudentsMod.search=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:180px;" />
-          <select onchange="StudentsMod.batchFilter=this.value;EduSaaS.renderAll()">
-            <option value="ALL">All Batches</option>
-            ${batches.map(b => `<option value="${app.esc(b.name)}" ${StudentsMod.batchFilter === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
-          </select>
-          <select onchange="StudentsMod.statusFilter=this.value;EduSaaS.renderAll()">
-            <option value="Active" ${StudentsMod.statusFilter === 'Active' ? 'selected' : ''}>Active Only</option>
-            <option value="Archived" ${StudentsMod.statusFilter === 'Archived' ? 'selected' : ''}>Archived Only</option>
-            <option value="ALL" ${StudentsMod.statusFilter === 'ALL' ? 'selected' : ''}>All Students</option>
-          </select>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <button class="btn ${subTab === 'students' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.activeSubTab='students';EduSaaS.renderAll()">
+            All Students (${Object.keys(app.data.students || {}).length})
+          </button>
+          <button class="btn ${subTab === 'admissions' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.activeSubTab='admissions';EduSaaS.renderAll()">
+            Online Admissions ${pendingAdmCount > 0 ? `<span style="margin-left:5px;padding:1px 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;">${pendingAdmCount}</span>` : `(${Object.keys(app.data.onlineAdmissions || {}).length})`}
+          </button>
+          <button class="btn ${subTab === 'corrections' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.activeSubTab='corrections';EduSaaS.renderAll()">
+            Form Corrections ${pendingCorCount > 0 ? `<span style="margin-left:5px;padding:1px 6px;border-radius:999px;background:#f59e0b;color:#fff;font-size:11px;">${pendingCorCount}</span>` : `(${Object.keys(app.data.correctionRequests || {}).length})`}
+          </button>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Roll</th><th>Student</th><th>Course & Batch</th><th>Fee (Paid/Net)</th><th>App Access</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${list.map(s => {
-                const netFee = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
-                const due = Math.max(0, netFee - Number(s.paidFee || 0));
-                const locked = s.appAccess === "Disabled";
-                return `<tr>
-                  <td><b>${app.esc(s.admNo)}</b></td>
-                  <td>
-                    <div class="person-cell">
-                      <div class="avatar">${s.photoUrl ? `<img src="${app.esc(s.photoUrl)}"/>` : app.esc((s.name || "S")[0])}</div>
-                      <div>
-                        <b>${app.esc(s.name)}</b> <span style="font-size:10.5px;color:var(--muted);">(${app.esc(s.gender || 'M')})</span>
-                        <div style="font-size:11px;color:var(--muted);">${app.esc(s.mobile)}${s.parentMobile ? ' • P: ' + app.esc(s.parentMobile) : ''}</div>
+
+        ${subTab === "admissions" ? StudentsMod.renderOnlineAdmissionsTab(app)
+          : subTab === "corrections" ? StudentsMod.renderCorrectionRequestsTab(app)
+          : `
+          <div class="toolbar">
+            <input class="input" placeholder="Search name, roll no, mobile, email..." value="${app.esc(StudentsMod.search)}"
+              oninput="StudentsMod.search=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:180px;" />
+            <select onchange="StudentsMod.batchFilter=this.value;EduSaaS.renderAll()">
+              <option value="ALL">All Batches</option>
+              ${batches.map(b => `<option value="${app.esc(b.name)}" ${StudentsMod.batchFilter === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+            </select>
+            <select onchange="StudentsMod.statusFilter=this.value;EduSaaS.renderAll()">
+              <option value="Active" ${StudentsMod.statusFilter === 'Active' ? 'selected' : ''}>Active Only</option>
+              <option value="Archived" ${StudentsMod.statusFilter === 'Archived' ? 'selected' : ''}>Archived Only</option>
+              <option value="ALL" ${StudentsMod.statusFilter === 'ALL' ? 'selected' : ''}>All Students</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Roll</th><th>Student</th><th>Course &amp; Batch</th><th>Fee (Paid/Net)</th><th>App Access</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${list.map(s => {
+                  const netFee = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
+                  const due = Math.max(0, netFee - Number(s.paidFee || 0));
+                  const locked = s.appAccess === "Disabled";
+                  return `<tr>
+                    <td><b>${app.esc(s.admNo)}</b></td>
+                    <td>
+                      <div class="person-cell">
+                        <div class="avatar">${s.photoUrl ? `<img src="${app.esc(s.photoUrl)}"/>` : app.esc((s.name || "S")[0])}</div>
+                        <div>
+                          <b>${app.esc(s.name)}</b> <span style="font-size:10.5px;color:var(--muted);">(${app.esc(s.gender || 'M')})</span>
+                          <div style="font-size:11px;color:var(--muted);">${app.esc(s.mobile)}${s.parentMobile ? ' • P: ' + app.esc(s.parentMobile) : ''}</div>
+                          ${s.email ? `<div style="font-size:11px;color:var(--muted);">${app.esc(s.email)}${s.emailVerified ? ' <span style="color:#15803d;font-weight:700;">✓</span>' : ''}</div>` : ''}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td>${app.esc(s.course)}<div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
-                  <td>₹${s.paidFee || 0} / ₹${netFee} <span class="badge ${due > 0 ? 'b-due' : 'b-paid'}">${due > 0 ? 'Due ₹' + due : 'Paid'}</span></td>
-                  <td>
-                    <button class="btn ${locked ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="StudentsMod.toggleAppAccess('${s.id}','${locked ? 'Enabled' : 'Disabled'}')">
-                      ${locked ? 'Locked' : 'Enabled'}
-                    </button>
-                  </td>
-                  <td><span class="badge b-${(s.status || 'active').toLowerCase()}">${app.esc(s.status || 'Active')}</span></td>
-                  <td style="white-space:nowrap;">
-                    <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
-                    ${s.status === 'Archived'
-                      ? `<button class="btn btn-success btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Active')">Restore</button>`
-                      : `<button class="btn btn-danger btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Archived')">Archive</button>`}
-                  </td>
-                </tr>`;
-              }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found</td></tr>`}
-            </tbody>
-          </table>
-        </div>
+                    </td>
+                    <td>${app.esc(s.course)}<div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
+                    <td>₹${s.paidFee || 0} / ₹${netFee} <span class="badge ${due > 0 ? 'b-due' : 'b-paid'}">${due > 0 ? 'Due ₹' + due : 'Paid'}</span></td>
+                    <td>
+                      <button class="btn ${locked ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="StudentsMod.toggleAppAccess('${s.id}','${locked ? 'Enabled' : 'Disabled'}')">
+                        ${locked ? 'Locked' : 'Enabled'}
+                      </button>
+                    </td>
+                    <td><span class="badge b-${(s.status || 'active').toLowerCase()}">${app.esc(s.status || 'Active')}</span></td>
+                    <td style="white-space:nowrap;">
+                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
+                      ${s.status === 'Archived'
+                        ? `<button class="btn btn-success btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Active')">Restore</button>`
+                        : `<button class="btn btn-danger btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Archived')">Archive</button>`}
+                    </td>
+                  </tr>`;
+                }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `}
       </div>
     `;
   }

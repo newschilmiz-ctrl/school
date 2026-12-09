@@ -81,6 +81,16 @@
             ".write": "auth != null || (root.child('edusaas_v1/coachings').child($tenantId).exists() && (!data.exists() ? newData.hasChildren(['id', 'name', 'mobile']) : true))"
           }
         },
+        "onlineAdmissions": {
+          "$refNo": {
+            ".validate": "newData.hasChildren(['refNo', 'name', 'mobile', 'status'])"
+          }
+        },
+        "correctionRequests": {
+          "$corId": {
+            ".validate": "newData.hasChildren(['id', 'studentName', 'status', 'changes'])"
+          }
+        },
         "examAttempts": {
           "$examId": {
             "$studentId": {

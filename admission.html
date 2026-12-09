@@ -275,7 +275,7 @@
         <div class="inst-head">
           <div class="inst-logo" id="instLogoBox">YN</div>
           <div>
-            <div class="inst-kicker">Online Admission &amp; Free Demo Class Enquiry</div>
+            <div class="inst-kicker">Complete Online Admission Form</div>
             <h1 class="inst-name" id="instName">Coaching Institute</h1>
             <div class="inst-sub" id="instMeta"></div>
           </div>
@@ -292,37 +292,65 @@
               <input id="fMobile" required type="tel" placeholder="10-digit mobile number" autocomplete="tel" />
             </div>
             <div class="field full">
-              <label for="fEmail">Student / Parent Email (For OTP Verification)</label>
-              <input id="fEmail" type="email" placeholder="e.g. student@gmail.com" autocomplete="email" />
+              <label for="fEmail">Student / Parent Email ID * (For OTP, Reference No &amp; Final Roll No)</label>
+              <input id="fEmail" type="email" required placeholder="e.g. student@gmail.com" autocomplete="email" />
             </div>
             <div class="field">
-              <label for="fFather">Father's Name</label>
-              <input id="fFather" placeholder="Father / Guardian name" />
+              <label for="fFather">Father's Name *</label>
+              <input id="fFather" required placeholder="Father / Guardian name" />
+            </div>
+            <div class="field">
+              <label for="fMother">Mother's Name</label>
+              <input id="fMother" placeholder="Mother's full name" />
             </div>
             <div class="field">
               <label for="fParentMob">Parent Mobile (Optional)</label>
               <input id="fParentMob" type="tel" placeholder="Parent WhatsApp number" />
             </div>
             <div class="field">
-              <label for="fCourse">Interested Course / Class *</label>
+              <label for="fGender">Gender *</label>
+              <select id="fGender" required>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fDob">Date of Birth</label>
+              <input id="fDob" type="date" />
+            </div>
+            <div class="field">
+              <label for="fCourse">Select Course / Class *</label>
               <select id="fCourse" required></select>
             </div>
             <div class="field">
-              <label for="fTiming">Preferred Batch Timing</label>
+              <label for="fTiming">Preferred Batch</label>
               <select id="fTiming">
                 <option value="Morning Batch">Morning Batch</option>
                 <option value="Afternoon Batch">Afternoon Batch</option>
                 <option value="Evening Batch">Evening Batch</option>
-                <option value="Any Convenient Timing">Any Convenient Timing</option>
+                <option value="Any Available Batch">Any Available Batch</option>
               </select>
             </div>
+            <div class="field">
+              <label for="fAddress">City / Full Address</label>
+              <input id="fAddress" placeholder="Village / Locality, City" />
+            </div>
             <div class="field full">
-              <label for="fNote">Message / School Name / Questions (Optional)</label>
-              <textarea id="fNote" placeholder="e.g. Class 12th Science — Want 3 days free demo class"></textarea>
+              <label for="fPhoto">Student Passport Photo (Optional · JPG/PNG)</label>
+              <input id="fPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;" />
+            </div>
+            <div class="field full">
+              <label for="fNote">Previous School / Message (Optional)</label>
+              <textarea id="fNote" placeholder="e.g. Class 12th Science — Want Morning batch"></textarea>
             </div>
           </div>
           <div style="margin-top:20px;">
-            <button type="submit" class="btn btn-accent" id="submitBtn">Submit Admission Enquiry</button>
+            <button type="submit" class="btn btn-accent" id="submitBtn">Verify Email &amp; Submit Admission Form</button>
+          </div>
+          <div style="margin-top:12px;display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:13px;">
+            <a id="topTrackLink" href="/institute#tracker" style="color:var(--accent);font-weight:600;text-decoration:none;">Track Existing Admission →</a>
+            <a id="topCorrectLink" href="/institute#correction" style="color:var(--secondary);font-weight:600;text-decoration:none;">Form Correction Desk →</a>
           </div>
           <div id="formErr" class="err-box"></div>
         </form>
@@ -330,12 +358,14 @@
 
       <div class="card" id="successView" style="display:none;">
         <div class="success-box">
-          <h2 style="font-size:24px;color:var(--success);margin-bottom:8px;">Enquiry Submitted Successfully</h2>
-          <p style="font-size:14.5px;color:var(--secondary);max-width:46ch;margin:0 auto;">
-            Thank you! Aapki admission enquiry <b id="succInstName"></b> ke office me live receive ho gayi hai. Counselor jaldi hi aapse sampark karenge.
+          <h2 style="font-size:24px;color:var(--success);margin-bottom:8px;">Admission Form Submitted</h2>
+          <p id="succBodyText" style="font-size:14.5px;color:var(--secondary);max-width:50ch;margin:0 auto;">
+            Thank you! Aapka admission form <b id="succInstName"></b> ke Coaching Admin ke paas verification ke liye pahunch gaya hai.
           </p>
           <div class="success-ref" id="succRef"></div>
+          <p id="succEmailNote" style="font-size:13px;color:var(--muted);margin-bottom:18px;"></p>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <a id="succTrackBtn" class="btn btn-accent" style="width:auto;" href="/institute#tracker">Track Admission Status</a>
             <a id="succWaBtn" class="btn btn-wa" target="_blank" rel="noopener" style="display:none;">Chat on WhatsApp</a>
             <button type="button" class="btn btn-outline" onclick="location.reload()">Submit Another Form</button>
           </div>
@@ -403,8 +433,12 @@
           logoBox.textContent = (meta.name || "YN").slice(0, 2).toUpperCase();
         }
 
-        const cSnap = await db.ref(`edusaas_tenants/${tid}/courses`).once("value");
+        const [cSnap, bSnap] = await Promise.all([
+          db.ref(`edusaas_tenants/${tid}/courses`).once("value"),
+          db.ref(`edusaas_tenants/${tid}/batches`).once("value")
+        ]);
         const courses = Object.values(cSnap.val() || {});
+        const batches = Object.values(bSnap.val() || {});
         const sel = document.getElementById("fCourse");
         if (courses.length) {
           sel.innerHTML = courses.map(c => `<option value="${esc(c.name)}">${esc(c.name)}${c.fee ? " (₹" + c.fee + ")" : ""}</option>`).join("") + `<option value="General / Other">General / Other</option>`;
@@ -412,6 +446,16 @@
           sel.innerHTML = ["Class 9th–10th Board", "Class 11th–12th Science", "Class 11th–12th Arts / Commerce", "SSC / Railway / Competitive", "NEET / JEE Foundation", "General / Other"]
             .map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
         }
+        const bSel = document.getElementById("fTiming");
+        if (batches.length && bSel) {
+          bSel.innerHTML = `<option value="Any Available Batch">Any Available Batch</option>` +
+            batches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}${b.timing ? " (" + esc(b.timing) + ")" : ""}</option>`).join("");
+        }
+
+        const trackLink = document.getElementById("topTrackLink");
+        const corLink = document.getElementById("topCorrectLink");
+        if (trackLink) trackLink.href = `/institute?t=${encodeURIComponent(tid)}#tracker`;
+        if (corLink) corLink.href = `/institute?t=${encodeURIComponent(tid)}#correction`;
 
         loading.style.display = "none";
         formView.style.display = "block";
@@ -432,57 +476,123 @@
       const name = document.getElementById("fName").value.trim();
       const mobile = document.getElementById("fMobile").value.trim();
       const email = (document.getElementById("fEmail")?.value || "").trim().toLowerCase();
+      const father = document.getElementById("fFather").value.trim();
+      const mother = (document.getElementById("fMother")?.value || "").trim();
+      const parentMobile = document.getElementById("fParentMob").value.trim();
+      const gender = document.getElementById("fGender")?.value || "Male";
+      const dob = document.getElementById("fDob")?.value || "";
+      const course = document.getElementById("fCourse").value;
+      const batch = document.getElementById("fTiming").value;
+      const address = (document.getElementById("fAddress")?.value || "").trim();
+      const rawNote = document.getElementById("fNote").value.trim();
       const digits = mobile.replace(/\D/g, "");
+
       if (!name || digits.length < 10) {
         errEl.textContent = "Valid Student Name aur 10-digit Mobile number dalein.";
         errEl.style.display = "block";
         return;
       }
-
-      const otpRequired = window.YouNexOtp ? await window.YouNexOtp.isFlowEnabled("onlineAdmission") : false;
-      let emailVerified = false;
-      if (otpRequired) {
-        if (!window.YouNexOtp.isValidEmail(email)) {
-          errEl.textContent = "Email OTP verification ke liye valid Student / Parent Email address dalein.";
-          errEl.style.display = "block";
-          return;
-        }
-        const otpRes = await window.YouNexOtp.openVerifyModal({
-          email,
-          purpose: "Online Admission",
-          title: "Verify Email via OTP",
-          subtitle: "Online Admission Enquiry confirm karne ke liye apne email par aaya 6-digit OTP enter karein.",
-          instituteName: activeMeta?.name || ""
-        });
-        if (!otpRes || !otpRes.verified) {
-          errEl.textContent = "Email OTP verification cancel ya incomplete rahi. Dobara try karein.";
-          errEl.style.display = "block";
-          return;
-        }
-        emailVerified = true;
-      } else if (email && window.YouNexOtp && !window.YouNexOtp.isValidEmail(email)) {
-        errEl.textContent = "Kripya valid email address dalein.";
+      if (!email || (window.YouNexOtp && !window.YouNexOtp.isValidEmail(email))) {
+        errEl.textContent = "Valid Student / Parent Email ID dalein (Reference No aur Roll No isi email par aayega).";
+        errEl.style.display = "block";
+        return;
+      }
+      if (!father) {
+        errEl.textContent = "Father / Guardian Name zaroori hai.";
         errEl.style.display = "block";
         return;
       }
 
+      let emailVerified = false;
+      if (window.YouNexOtp) {
+        const otpFlowOn = await window.YouNexOtp.isFlowEnabled("onlineAdmission");
+        const cfg = await window.YouNexOtp.getConfig();
+        const shouldVerify = otpFlowOn || Boolean(cfg && cfg.enabled && cfg.scriptUrl);
+        if (shouldVerify) {
+          const otpRes = await window.YouNexOtp.openVerifyModal({
+            email,
+            purpose: "Student Online Admission",
+            title: "Verify Email via OTP",
+            subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP enter karein.",
+            instituteName: activeMeta?.name || ""
+          });
+          if (!otpRes || !otpRes.verified) {
+            errEl.textContent = "Email OTP verification cancel ya incomplete rahi. Dobara try karein.";
+            errEl.style.display = "block";
+            return;
+          }
+          emailVerified = true;
+        }
+      }
+
       const btn = document.getElementById("submitBtn");
       btn.disabled = true;
-      btn.textContent = "Submitting...";
+      btn.textContent = "Submitting Admission Form...";
 
-      const id = "ENQ_" + Date.now();
-      const father = document.getElementById("fFather").value.trim();
-      const parentMobile = document.getElementById("fParentMob").value.trim();
-      const course = document.getElementById("fCourse").value;
-      const timing = document.getElementById("fTiming").value;
-      const rawNote = document.getElementById("fNote").value.trim();
-      const note = [father ? `Father: ${father}` : "", parentMobile ? `Parent: ${parentMobile}` : "", email ? `Email: ${email}${emailVerified ? " (Verified)" : ""}` : "", `Timing: ${timing}`, rawNote].filter(Boolean).join(" | ");
+      let photoUrl = "";
+      const photoInp = document.getElementById("fPhoto");
+      if (photoInp && photoInp.files && photoInp.files[0]) {
+        try {
+          photoUrl = await window.YouNexDB.uploadFile(photoInp.files[0], {
+            imagesOnly: true,
+            maxDim: 500,
+            targetKB: 40,
+            label: "Uploading passport photo..."
+          });
+        } catch (uErr) {
+          btn.disabled = false;
+          btn.textContent = "Verify Email & Submit Admission Form";
+          errEl.textContent = "Photo upload failed: " + (uErr.message || "Try smaller JPG/PNG");
+          errEl.style.display = "block";
+          return;
+        }
+      }
+
+      const refNo = `ADM-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 899999)}`;
       const today = new Date().toISOString().slice(0, 10);
+      const nowTs = Date.now();
+      const note = [
+        `Ref: ${refNo}`,
+        father ? `Father: ${father}` : "",
+        parentMobile ? `Parent: ${parentMobile}` : "",
+        `Email: ${email}${emailVerified ? " (Verified)" : ""}`,
+        `Batch: ${batch}`,
+        rawNote
+      ].filter(Boolean).join(" | ");
 
-      if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting Admission Enquiry...", { initialPct: 24 });
+      if (window.YouNexLoader) window.YouNexLoader.startTask("Submitting Admission Form...", { initialPct: 24 });
       try {
-        await db.ref(`edusaas_tenants/${activeTenantId}/enquiries/${id}`).set({
-          id,
+        await db.ref(`edusaas_tenants/${activeTenantId}/onlineAdmissions/${refNo}`).set({
+          refNo,
+          id: refNo,
+          name,
+          mobile,
+          parentMobile,
+          email,
+          emailVerified,
+          father,
+          mother,
+          gender,
+          dob,
+          course,
+          preferredBatch: batch,
+          address,
+          city: address,
+          photoUrl,
+          note: rawNote,
+          source: "Online Admission Form",
+          status: "Pending Approval",
+          assignedRollNo: "",
+          studentId: "",
+          adminRemark: "",
+          date: today,
+          submittedAt: nowTs,
+          ts: nowTs
+        });
+
+        await db.ref(`edusaas_tenants/${activeTenantId}/enquiries/${refNo}`).set({
+          id: refNo,
+          refNo,
           name,
           mobile,
           email,
@@ -490,31 +600,56 @@
           parentMobile,
           father,
           course,
+          preferredBatch: batch,
           note,
           followUpDate: today,
-          source: "Online Form",
-          status: "Hot Lead",
+          source: "Online Admission Form",
+          status: "Pending Approval",
           date: today,
-          ts: Date.now()
+          ts: nowTs
         });
 
-        if (window.YouNexLoader) window.YouNexLoader.endTask("Enquiry Submitted");
+        const trackerUrl = `${location.origin}/institute?t=${encodeURIComponent(activeTenantId)}&track=${encodeURIComponent(refNo)}#tracker`;
+        let emailNote = "Please save this Reference Number to track Coaching Admin approval and your official Roll Number.";
+        if (window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+          const mRes = await window.YouNexOtp.sendNotificationEmail({
+            email,
+            template: "admission_submitted",
+            instituteName: activeMeta?.name || "Coaching Institute",
+            data: {
+              refNo,
+              studentName: name,
+              father,
+              course,
+              batch,
+              mobile,
+              trackerUrl
+            }
+          });
+          if (mRes && mRes.sent) {
+            emailNote = `✓ Reference Number emailed to ${mRes.maskedEmail || email}. Coaching Admin ke approval ke baad Official Roll No automatically aapke email par aa jayega.`;
+          }
+        }
+
+        if (window.YouNexLoader) window.YouNexLoader.endTask("Admission Submitted");
         document.getElementById("formView").style.display = "none";
         document.getElementById("successView").style.display = "block";
         document.getElementById("succInstName").textContent = activeMeta?.name || "Institute";
-        document.getElementById("succRef").textContent = `Reference ID: ${id}`;
+        document.getElementById("succRef").textContent = `Reference Number: ${refNo}`;
+        document.getElementById("succEmailNote").textContent = emailNote;
+        document.getElementById("succTrackBtn").href = trackerUrl;
 
         const instPhone = String(activeMeta?.mobile || "").replace(/\D/g, "").slice(-10);
         if (instPhone.length === 10) {
           const waBtn = document.getElementById("succWaBtn");
-          const msg = encodeURIComponent(`Namaste ${activeMeta.name}, maine online admission enquiry submit ki hai. Name: ${name}, Course: ${course}, Ref: ${id}.`);
+          const msg = encodeURIComponent(`Namaste ${activeMeta.name}, maine Online Admission Form submit kiya hai.\nRef No: ${refNo}\nName: ${name}\nEmail: ${email}\nCourse: ${course}`);
           waBtn.href = `https://wa.me/91${instPhone}?text=${msg}`;
           waBtn.style.display = "inline-flex";
         }
       } catch (err) {
         if (window.YouNexLoader) window.YouNexLoader.failTask();
         btn.disabled = false;
-        btn.textContent = "Submit Admission Enquiry";
+        btn.textContent = "Verify Email & Submit Admission Form";
         errEl.textContent = "Submission failed: " + (err.message || "Please try again");
         errEl.style.display = "block";
       }

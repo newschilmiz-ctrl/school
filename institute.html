@@ -22,6 +22,7 @@
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script src="/younex-loader.js" data-label="Loading Institute Portal..."></script>
   <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/younex-pwa.js" defer></script>
 
@@ -135,7 +136,7 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 20px;
     }
 
     .nav-links a {
@@ -1148,6 +1149,160 @@
         scroll-behavior: auto !important;
       }
     }
+
+    /* ================= EMAIL OTP INLINE, TRACKER & CORRECTION ================= */
+    .email-otp-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .email-otp-row .input { flex: 1; min-width: 0; }
+    .btn-verify-sm {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--accent);
+      background: #eff6ff;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.16s var(--ease), color 0.16s var(--ease);
+    }
+    .btn-verify-sm:hover { background: var(--accent); color: #ffffff; }
+    .btn-verify-sm.verified {
+      border-color: #16a34a;
+      background: #dcfce7;
+      color: #15803d;
+      cursor: default;
+    }
+    .field-hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field-hint.ok { color: var(--success); font-weight: 600; }
+
+    .portal-tool-card {
+      background: var(--canvas);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+    }
+    .tracker-search-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .tracker-search-bar .input { flex: 1; min-width: 220px; }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .status-chip.pending { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .status-chip.approved { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .status-chip.rejected { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+
+    .track-stepper {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 22px 0;
+    }
+    .track-step {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--rule);
+      background: var(--stone);
+    }
+    .track-step.done {
+      background: #f0fdf4;
+      border-color: #86efac;
+    }
+    .track-step.active {
+      background: #eff6ff;
+      border-color: #93c5fd;
+    }
+    .track-step.rejected {
+      background: #fef2f2;
+      border-color: #fca5a5;
+    }
+    .track-step-num {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .track-step.done .track-step-num { color: #15803d; }
+    .track-step.active .track-step-num { color: #1d4ed8; }
+    .track-step.rejected .track-step-num { color: #b91c1c; }
+    .track-step-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+    .track-step-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+    .roll-callout {
+      background: #f0fdf4;
+      border: 1.5px solid #22c55e;
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .roll-callout-num {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      font-weight: 700;
+      color: #15803d;
+      line-height: 1.1;
+    }
+
+    .diff-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: #f8fafc;
+      border: 1px solid var(--rule);
+      font-size: 13.5px;
+    }
+    .diff-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--rule);
+      align-items: center;
+    }
+    .diff-row:last-child { border-bottom: none; }
+    .diff-old { color: #991b1b; text-decoration: line-through; background: #fee2e2; padding: 1px 6px; border-radius: 4px; }
+    .diff-new { color: #166534; font-weight: 700; background: #dcfce7; padding: 1px 6px; border-radius: 4px; }
+
+    #printSlipArea { display: none; }
+    @media print {
+      body > *:not(#printSlipArea) { display: none !important; }
+      #printSlipArea {
+        display: block !important;
+        padding: 24px;
+        font-family: var(--font-sans);
+        color: #0f172a;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .track-stepper { grid-template-columns: 1fr; }
+      .email-otp-row { flex-direction: column; }
+      .portal-tool-card { padding: 20px 16px; }
+    }
   </style>
 </head>
 <body>
@@ -1162,8 +1317,8 @@
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="#programs">Programs</a>
         <a href="#batches">Batches</a>
-        <a href="#portals">Portals</a>
-        <a href="#results-notices">Toppers &amp; Notices</a>
+        <a href="#tracker">Admission Tracker</a>
+        <a href="#correction">Form Correction</a>
         <a id="navResultsLink" href="/results">Results</a>
       </nav>
 
@@ -1183,6 +1338,8 @@
       <div class="mobile-drawer-links">
         <a href="#programs" onclick="toggleMobileMenu(false)">Programs &amp; Fees</a>
         <a href="#batches" onclick="toggleMobileMenu(false)">Running Batches</a>
+        <a href="#tracker" onclick="toggleMobileMenu(false)">Admission Tracker</a>
+        <a href="#correction" onclick="toggleMobileMenu(false)">Form Correction</a>
         <a href="#portals" onclick="toggleMobileMenu(false)">Student &amp; Faculty Portals</a>
         <a href="#results-notices" onclick="toggleMobileMenu(false)">Toppers &amp; Notices</a>
         <a id="mobileResultsLink" href="/results" onclick="toggleMobileMenu(false)">Public Results &amp; Admit Card</a>
@@ -1231,6 +1388,10 @@
 
               <div class="hero-sublinks">
                 <span data-pwa-install-slot data-pwa-variant="outline"></span>
+                <a href="#tracker">Track Admission</a>
+                <span aria-hidden="true">·</span>
+                <a href="#correction">Form Correction</a>
+                <span aria-hidden="true">·</span>
                 <a id="ctaTeacherLoginHero" href="/teacher-app/">Faculty Login</a>
                 <span aria-hidden="true">·</span>
                 <a id="ctaAdminLoginHero" href="/portal">Office Admin ERP</a>
@@ -1419,37 +1580,37 @@
         </div>
       </section>
 
-      <!-- 6. ADMISSION DESK & ONLINE APPLICATION -->
+      <!-- 6. ADMISSION DESK & FULL ONLINE ADMISSION FORM -->
       <section class="section section-stone" id="admission">
         <div class="container">
           <div class="admission-grid">
             <div>
-              <div class="section-kicker">Admission Desk</div>
-              <h2 class="section-title">Apply online in under two minutes.</h2>
+              <div class="section-kicker">Online Student Admission</div>
+              <h2 class="section-title">Apply online &amp; get instant Reference No on Email.</h2>
               <p class="section-desc" style="margin-top:10px;">
-                Submit your course preference to receive an instant enquiry reference number. Our counselling desk will confirm your demo class and batch seat.
+                Fill your complete admission form right here with Email OTP verification. Your application goes directly to Coaching Admin for final verification &amp; official Roll No allotment.
               </p>
 
               <div class="steps-list">
                 <div class="step-item">
                   <div class="step-num">01.</div>
                   <div>
-                    <h4>Submit Online Enquiry</h4>
-                    <p>Choose your course and preferred batch shift with your active WhatsApp number.</p>
+                    <h4>Verify Email &amp; Submit Form</h4>
+                    <p>Verify your Email ID via 6-digit OTP and receive your official Admission Reference Number on email immediately.</p>
                   </div>
                 </div>
                 <div class="step-item">
                   <div class="step-num">02.</div>
                   <div>
-                    <h4>Counselling &amp; Demo Class</h4>
-                    <p>Attend a free orientation session at the campus or speak with our faculty advisor.</p>
+                    <h4>Coaching Admin Approval</h4>
+                    <p>Institute Admin verifies your details, batch availability, and scholarship coupon before approving final admission.</p>
                   </div>
                 </div>
                 <div class="step-item">
                   <div class="step-num">03.</div>
                   <div>
-                    <h4>Roll Number &amp; Student App</h4>
-                    <p>Confirm enrollment to receive your official Roll No, ID card, and Student App login.</p>
+                    <h4>Auto Roll No on Email &amp; Tracker</h4>
+                    <p>As soon as Admin approves your form, your official Roll Number and Student App login details are automatically emailed to you.</p>
                   </div>
                 </div>
               </div>
@@ -1477,8 +1638,8 @@
             <div class="form-surface">
               <form id="onlineAdmForm" onsubmit="submitOnlineAdmission(event)" novalidate>
                 <div style="margin-bottom:22px;">
-                  <h3 style="font-family:var(--font-display);font-size:22px;font-weight:600;margin-bottom:4px;">Online Admission Form</h3>
-                  <p style="font-size:13.5px;color:var(--muted);">Fields marked with * are required for enquiry confirmation.</p>
+                  <h3 style="font-family:var(--font-display);font-size:22px;font-weight:600;margin-bottom:4px;">Complete Online Admission Form</h3>
+                  <p style="font-size:13.5px;color:var(--muted);">Fields marked with * are mandatory. Reference No &amp; Final Roll No will be sent to your verified Email ID.</p>
                 </div>
 
                 <div class="form-grid">
@@ -1487,8 +1648,40 @@
                     <input class="input" id="admName" required autocomplete="name" placeholder="e.g. Aarav Sharma" />
                   </div>
                   <div class="field">
-                    <label for="admMobile">Mobile / WhatsApp Number *</label>
+                    <label for="admMobile">Student Mobile / WhatsApp *</label>
                     <input class="input tabular" id="admMobile" type="tel" inputmode="numeric" required placeholder="10-digit mobile number" />
+                  </div>
+                  <div class="field full">
+                    <label for="admEmail">Student / Parent Email ID * (For OTP, Reference No &amp; Roll No)</label>
+                    <div class="email-otp-row">
+                      <input class="input" id="admEmail" type="email" required autocomplete="email" placeholder="e.g. student@gmail.com" oninput="onAdmEmailChanged()" />
+                      <button type="button" class="btn-verify-sm" id="admVerifyEmailBtn" onclick="verifyAdmissionEmailInline()">Verify Email OTP</button>
+                    </div>
+                    <div class="field-hint" id="admEmailHint">Verify your email via OTP so your Reference Number &amp; Roll No reach the right inbox.</div>
+                  </div>
+                  <div class="field">
+                    <label for="admFather">Father / Guardian Name *</label>
+                    <input class="input" id="admFather" required placeholder="Father's full name" />
+                  </div>
+                  <div class="field">
+                    <label for="admMother">Mother's Name</label>
+                    <input class="input" id="admMother" placeholder="Mother's full name" />
+                  </div>
+                  <div class="field">
+                    <label for="admParentMob">Parent / Guardian Mobile</label>
+                    <input class="input tabular" id="admParentMob" type="tel" inputmode="numeric" placeholder="For attendance &amp; fee alerts" />
+                  </div>
+                  <div class="field">
+                    <label for="admGender">Gender *</label>
+                    <select class="input" id="admGender" required>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="admDob">Date of Birth</label>
+                    <input class="input" id="admDob" type="date" />
                   </div>
                   <div class="field">
                     <label for="admCourse">Select Course *</label>
@@ -1499,16 +1692,16 @@
                     <select class="input" id="admBatch"></select>
                   </div>
                   <div class="field">
-                    <label for="admFather">Father / Guardian Name</label>
-                    <input class="input" id="admFather" placeholder="Guardian full name" />
-                  </div>
-                  <div class="field">
-                    <label for="admCity">City / Locality</label>
-                    <input class="input" id="admCity" placeholder="Your city or town" />
+                    <label for="admCity">City / Full Address</label>
+                    <input class="input" id="admCity" placeholder="Village / Locality, City" />
                   </div>
                   <div class="field full">
-                    <label for="admNote">Message or Question (Optional)</label>
-                    <textarea class="input" id="admNote" placeholder="Ask about demo classes, scholarship test, or hostel/timing details..."></textarea>
+                    <label for="admPhoto">Student Passport Photo (Optional · JPG/PNG)</label>
+                    <input class="input" id="admPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;" />
+                  </div>
+                  <div class="field full">
+                    <label for="admNote">Previous School / Qualification or Message (Optional)</label>
+                    <textarea class="input" id="admNote" placeholder="e.g. Passed Class 10th with 85%, want Morning batch..."></textarea>
                   </div>
                 </div>
 
@@ -1516,25 +1709,182 @@
                 <div id="admErrorMsg" class="form-error" role="alert"></div>
 
                 <div class="form-foot">
-                  <button type="submit" class="btn btn-primary" id="admSubmitBtn">Submit Admission Enquiry</button>
-                  <span class="form-note">Direct submission to institute office</span>
+                  <button type="submit" class="btn btn-primary" id="admSubmitBtn">Verify &amp; Submit Admission Form</button>
+                  <span class="form-note">Final approval &amp; Roll No issued by Coaching Admin</span>
                 </div>
               </form>
 
               <!-- CONFIRMATION RECEIPT -->
               <div id="admReceiptBox" class="receipt-box" aria-live="polite">
                 <div class="receipt-head">
-                  <div class="receipt-kicker">Application Received</div>
-                  <div class="receipt-ref" id="receiptRefId">ENQ-00000</div>
-                  <p style="font-size:14px;color:var(--body);margin-top:6px;">
-                    Your admission enquiry has been registered directly with the institute desk. Please note your reference number.
-                  </p>
+                  <div class="receipt-kicker">Admission Application Submitted — Pending Admin Approval</div>
+                  <div class="receipt-ref" id="receiptRefId">ADM-2026-000000</div>
+                  <p id="receiptEmailNote" style="font-size:13.5px;color:var(--body);margin-top:8px;"></p>
                 </div>
                 <div class="receipt-summary" id="receiptSummary"></div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:8px;">
-                  <a id="receiptWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Send Reference on WhatsApp</a>
-                  <button type="button" class="btn btn-outline" onclick="resetAdmissionForm()">Submit Another Enquiry</button>
+                  <button type="button" class="btn btn-primary" id="receiptTrackBtn" onclick="jumpToTrackerWithLastRef()">Track Admission Status</button>
+                  <button type="button" class="btn btn-outline" onclick="printLastAdmissionSlip()">Print / Save Slip</button>
+                  <a id="receiptWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-dark">Send on WhatsApp</a>
+                  <button type="button" class="btn btn-outline" onclick="resetAdmissionForm()">New Admission</button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. LIVE ADMISSION TRACKER SYSTEM -->
+      <section class="section" id="tracker">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Live Status Verification</div>
+              <h2 class="section-title">Admission Tracker</h2>
+              <p class="section-desc" style="margin-top:6px;">
+                Check whether your online admission is pending review or approved by Coaching Admin, view your allotted Roll Number, and track form correction requests.
+              </p>
+            </div>
+            <a href="#correction" class="btn btn-outline">Need Correction? Open Form Correction →</a>
+          </div>
+
+          <div class="portal-tool-card">
+            <form class="tracker-search-bar" onsubmit="event.preventDefault(); trackAdmissionStatus();">
+              <input class="input tabular" id="trackQueryInp" placeholder="Enter Reference No (e.g. ADM-2026-123456), Registered Email, Mobile or Roll No" required />
+              <button type="submit" class="btn btn-primary" id="trackSearchBtn">Track Application</button>
+            </form>
+            <div id="trackErrorMsg" class="form-error" role="alert"></div>
+            <div id="trackResultHost" style="margin-top:22px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. FULL FORM CORRECTION SYSTEM -->
+      <section class="section section-stone" id="correction">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Student Record Update Desk</div>
+              <h2 class="section-title">Online Form Correction System</h2>
+              <p class="section-desc" style="margin-top:6px;">
+                Made a spelling mistake in Name, Father/Mother Name, DOB, Mobile, Course, or Photo? Verify your registered email via OTP to submit a secure correction request for Admin approval.
+              </p>
+            </div>
+          </div>
+
+          <div class="portal-tool-card">
+            <!-- Step 1: Lookup + Email OTP Verification -->
+            <div id="corStep1">
+              <h3 style="font-family:var(--font-display);font-size:20px;font-weight:600;margin-bottom:6px;">Step 1: Verify Student Identity</h3>
+              <p style="font-size:13.5px;color:var(--muted);margin-bottom:18px;">
+                Enter your Admission Reference Number (<code>ADM-...</code>) or Official Roll Number along with your registered Email ID.
+              </p>
+              <form class="form-grid" onsubmit="event.preventDefault(); startCorrectionLookup();">
+                <div class="field">
+                  <label for="corRefInp">Reference Number or Official Roll No *</label>
+                  <input class="input tabular" id="corRefInp" required placeholder="e.g. ADM-2026-482913 or Roll No 12" />
+                </div>
+                <div class="field">
+                  <label for="corEmailInp">Registered Email ID * (OTP will be sent here)</label>
+                  <input class="input" id="corEmailInp" type="email" required placeholder="e.g. student@gmail.com" />
+                </div>
+                <div class="field full" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+                  <button type="submit" class="btn btn-primary" id="corLookupBtn">Verify Email via OTP &amp; Load Form</button>
+                  <span class="form-note">Only verified students/parents can request record corrections.</span>
+                </div>
+              </form>
+              <div id="corLookupErr" class="form-error" role="alert"></div>
+            </div>
+
+            <!-- Step 2: Full Editable Correction Form -->
+            <div id="corStep2" style="display:none;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--rule);">
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--success);">✓ Identity Verified via Email OTP</div>
+                  <h3 id="corRecordHeading" style="font-family:var(--font-display);font-size:20px;font-weight:600;margin-top:2px;">Edit Details for Correction</h3>
+                </div>
+                <button type="button" class="btn btn-outline" style="min-height:36px;padding:6px 14px;font-size:13px;" onclick="resetCorrectionFlow()">Switch Student</button>
+              </div>
+
+              <form id="corEditForm" onsubmit="submitCorrectionRequest(event)" novalidate>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="corName">Student Full Name *</label>
+                    <input class="input" id="corName" required oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corMobile">Student Mobile *</label>
+                    <input class="input tabular" id="corMobile" type="tel" required oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corEmail">Email ID *</label>
+                    <input class="input" id="corEmail" type="email" required oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corParentMob">Parent / Guardian Mobile</label>
+                    <input class="input tabular" id="corParentMob" type="tel" oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corFather">Father's Name</label>
+                    <input class="input" id="corFather" oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corMother">Mother's Name</label>
+                    <input class="input" id="corMother" oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corGender">Gender</label>
+                    <select class="input" id="corGender" onchange="renderCorrectionDiffPreview()">
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="corDob">Date of Birth</label>
+                    <input class="input" id="corDob" type="date" onchange="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field">
+                    <label for="corCourse">Course</label>
+                    <select class="input" id="corCourse" onchange="renderCorrectionDiffPreview()"></select>
+                  </div>
+                  <div class="field">
+                    <label for="corBatch">Batch</label>
+                    <select class="input" id="corBatch" onchange="renderCorrectionDiffPreview()"></select>
+                  </div>
+                  <div class="field full">
+                    <label for="corAddress">City / Full Address</label>
+                    <input class="input" id="corAddress" oninput="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field full">
+                    <label for="corPhoto">Upload New Passport Photo (Optional — leave blank to keep current photo)</label>
+                    <input class="input" id="corPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;" onchange="renderCorrectionDiffPreview()" />
+                  </div>
+                  <div class="field full">
+                    <label for="corReason">Reason for Correction *</label>
+                    <textarea class="input" id="corReason" required placeholder="Briefly explain what needs correction (e.g. Father's name spelling correction as per marksheet)"></textarea>
+                  </div>
+                </div>
+
+                <div id="corDiffPreview" class="diff-box" style="display:none;"></div>
+                <div id="corSubmitErr" class="form-error" role="alert"></div>
+
+                <div class="form-foot">
+                  <button type="submit" class="btn btn-primary" id="corSubmitBtn">Submit Correction Request for Admin Approval</button>
+                  <span class="form-note">Changes apply automatically once approved by Coaching Admin</span>
+                </div>
+              </form>
+            </div>
+
+            <!-- Step 3: Correction Receipt -->
+            <div id="corStep3" style="display:none;">
+              <div class="receipt-kicker">Correction Request Submitted</div>
+              <div class="receipt-ref" id="corSuccessId">COR-2026-000000</div>
+              <p id="corSuccessMsg" style="font-size:14.5px;color:var(--body);margin:8px 0 18px;"></p>
+              <div id="corSuccessDiff" class="diff-box" style="margin-bottom:18px;"></div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <button type="button" class="btn btn-primary" onclick="jumpToTrackerFromCorrection()">Track Status in Admission Tracker</button>
+                <button type="button" class="btn btn-outline" onclick="resetCorrectionFlow()">Submit Another Correction</button>
               </div>
             </div>
           </div>
@@ -1542,6 +1892,9 @@
       </section>
     </div>
   </main>
+
+  <!-- PRINTABLE ADMISSION / CONFIRMATION SLIP CONTAINER -->
+  <div id="printSlipArea" aria-hidden="true"></div>
 
   <!-- ================= QUIET INSTITUTIONAL FOOTER ================= -->
   <footer class="site-footer">
@@ -1551,9 +1904,11 @@
         <div class="footer-links">
           <a href="#programs">Programs</a>
           <a href="#batches">Batches</a>
+          <a href="#admission">Online Admission</a>
+          <a href="#tracker">Admission Tracker</a>
+          <a href="#correction">Form Correction</a>
           <a id="footerStudentLink" href="/student-app/">Student App</a>
           <a id="footerResultsLink" href="/results">Results</a>
-          <a href="#admission">Admissions</a>
         </div>
       </div>
       <div class="footer-bottom">
@@ -1575,12 +1930,18 @@
       isDemo: false,
       demoDb: null,
       meta: null,
+      qSuffix: "",
       courses: [],
       batches: [],
       coupons: {},
       appliedCoupon: null,
       courseFilter: "ALL",
-      branchFilter: "ALL"
+      branchFilter: "ALL",
+      verifiedAdmEmail: "",
+      lastAdmissionRecord: null,
+      lastTrackedRecord: null,
+      corTarget: null,
+      corLastRef: ""
     };
 
     function todayISO() {
@@ -1961,6 +2322,7 @@
       const qSuffix = state.isDemo
         ? "?demo=1"
         : `?t=${encodeURIComponent(state.tenantId)}${domQuery}`;
+      state.qSuffix = qSuffix;
 
       const linkMap = {
         ctaStudentLogin: `/student-app/${qSuffix}`,
@@ -2087,14 +2449,21 @@
         </div>
       `).join("") : `<div class="empty-note">No public notices have been issued yet.</div>`;
 
-      const admCourseEl = document.getElementById("admCourse");
-      admCourseEl.innerHTML = state.courses.length
+      const courseOptionsHtml = state.courses.length
         ? state.courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}${Number(c.fee) > 0 ? ` (₹${Number(c.fee).toLocaleString("en-IN")})` : ""}</option>`).join("")
         : `<option value="General Program">General Program</option>`;
+      const admCourseEl = document.getElementById("admCourse");
+      admCourseEl.innerHTML = courseOptionsHtml;
       admCourseEl.onchange = updateAdmissionCouponSummary;
 
-      document.getElementById("admBatch").innerHTML = `<option value="Any Available Batch">Any Available Batch</option>` +
+      const batchOptionsHtml = `<option value="Any Available Batch">Any Available Batch</option>` +
         state.batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)}${b.timing ? " (" + esc(b.timing) + ")" : ""}</option>`).join("");
+      document.getElementById("admBatch").innerHTML = batchOptionsHtml;
+
+      const corCourseEl = document.getElementById("corCourse");
+      const corBatchEl = document.getElementById("corBatch");
+      if (corCourseEl) corCourseEl.innerHTML = courseOptionsHtml;
+      if (corBatchEl) corBatchEl.innerHTML = batchOptionsHtml;
 
       renderInstituteOfferUI();
       const urlCoupon = params.get("coupon");
@@ -2104,6 +2473,109 @@
       if (isWL) {
         document.getElementById("footerPoweredBy").style.display = "none";
       }
+
+      // Deep link support for ?track=ADM-2026-... or ?correct=ADM-2026-...
+      const trackParam = (params.get("track") || "").trim();
+      if (trackParam) {
+        const tInp = document.getElementById("trackQueryInp");
+        if (tInp) tInp.value = trackParam;
+        setTimeout(() => {
+          const sec = document.getElementById("tracker");
+          if (sec) sec.scrollIntoView({ behavior: "smooth" });
+          trackAdmissionStatus();
+        }, 250);
+      }
+      const corParam = (params.get("correct") || "").trim();
+      if (corParam) {
+        const cInp = document.getElementById("corRefInp");
+        if (cInp) cInp.value = corParam;
+        setTimeout(() => {
+          const sec = document.getElementById("correction");
+          if (sec) sec.scrollIntoView({ behavior: "smooth" });
+        }, 250);
+      }
+    }
+
+    async function fetchTenantNode(subpath) {
+      if (state.isDemo && state.demoDb) {
+        const snap = await state.demoDb.ref(`edusaas_tenants/${state.tenantId}/${subpath}`).once("value");
+        return snap.val() || {};
+      }
+      try {
+        return (await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${state.tenantId}/${subpath}`)) || {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    async function writeTenantNode(subpath, payload) {
+      if (state.isDemo && state.demoDb) {
+        return await state.demoDb.ref(`edusaas_tenants/${state.tenantId}/${subpath}`).set(payload);
+      }
+      return await YouNexDB.tenantRef(state.tenantId, subpath).set(payload);
+    }
+
+    function buildTrackerDeepLink(refNo) {
+      const base = `${location.origin}${location.pathname}`;
+      const sep = state.qSuffix ? `${state.qSuffix}&` : "?";
+      return `${base}${sep}track=${encodeURIComponent(refNo)}#tracker`;
+    }
+
+    function onAdmEmailChanged() {
+      const email = (document.getElementById("admEmail")?.value || "").trim().toLowerCase();
+      const btn = document.getElementById("admVerifyEmailBtn");
+      const hint = document.getElementById("admEmailHint");
+      if (!btn || !hint) return;
+      if (state.verifiedAdmEmail && state.verifiedAdmEmail === email) {
+        btn.classList.add("verified");
+        btn.textContent = "✓ Verified";
+        hint.className = "field-hint ok";
+        hint.textContent = `Email verified (${email}). Ready for admission submission.`;
+      } else {
+        btn.classList.remove("verified");
+        btn.textContent = "Verify Email OTP";
+        hint.className = "field-hint";
+        hint.textContent = "Verify your email via OTP so your Reference Number & Roll No reach the right inbox.";
+      }
+    }
+
+    async function verifyAdmissionEmailInline() {
+      const emailEl = document.getElementById("admEmail");
+      const errEl = document.getElementById("admErrorMsg");
+      if (errEl) errEl.style.display = "none";
+      const email = (emailEl?.value || "").trim().toLowerCase();
+      if (!window.YouNexOtp || !window.YouNexOtp.isValidEmail(email)) {
+        if (errEl) {
+          errEl.textContent = "Please enter a valid Email ID first (e.g. student@gmail.com).";
+          errEl.style.display = "block";
+        }
+        if (emailEl) emailEl.focus();
+        return false;
+      }
+      if (state.verifiedAdmEmail === email) return true;
+
+      const cfg = await window.YouNexOtp.getConfig(true);
+      if (!cfg || !cfg.scriptUrl) {
+        if (errEl) {
+          errEl.textContent = "Email OTP service is not configured yet. You can still submit your admission form directly.";
+          errEl.style.display = "block";
+        }
+        return false;
+      }
+
+      const otpRes = await window.YouNexOtp.openVerifyModal({
+        email,
+        purpose: "Student Online Admission",
+        title: "Verify Student Email via OTP",
+        subtitle: "Apne email par aaya 6-digit OTP enter karein. Isi email par aapka Admission Reference No aur Approval ke baad Official Roll No aayega.",
+        instituteName: state.meta?.name || ""
+      });
+      if (otpRes && otpRes.verified) {
+        state.verifiedAdmEmail = email;
+        onAdmEmailChanged();
+        return true;
+      }
+      return false;
     }
 
     function resetAdmissionForm(keepValues) {
@@ -2111,9 +2583,33 @@
       const receipt = document.getElementById("admReceiptBox");
       const err = document.getElementById("admErrorMsg");
       if (err) err.style.display = "none";
-      if (!keepValues && form) form.reset();
+      if (!keepValues && form) {
+        form.reset();
+        state.verifiedAdmEmail = "";
+        onAdmEmailChanged();
+      }
       if (form) form.style.display = "block";
       if (receipt) receipt.style.display = "none";
+    }
+
+    async function uploadStudentPhotoIfSelected(fileInputId) {
+      const inp = document.getElementById(fileInputId);
+      if (!inp || !inp.files || !inp.files[0]) return "";
+      const file = inp.files[0];
+      if (state.isDemo) {
+        return await new Promise((resolve) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || ""));
+          r.onerror = () => resolve("");
+          r.readAsDataURL(file);
+        });
+      }
+      return await YouNexDB.uploadFile(file, {
+        imagesOnly: true,
+        maxDim: 500,
+        targetKB: 40,
+        label: "Uploading passport photo..."
+      });
     }
 
     async function submitOnlineAdmission(ev) {
@@ -2125,10 +2621,15 @@
       const name = document.getElementById("admName").value.trim();
       const mobileRaw = document.getElementById("admMobile").value.trim();
       const mobileDigits = mobileRaw.replace(/\D/g, "");
+      const email = (document.getElementById("admEmail").value || "").trim().toLowerCase();
+      const father = document.getElementById("admFather").value.trim();
+      const mother = (document.getElementById("admMother")?.value || "").trim();
+      const parentMobile = (document.getElementById("admParentMob")?.value || "").trim();
+      const gender = document.getElementById("admGender")?.value || "Male";
+      const dob = document.getElementById("admDob")?.value || "";
       const course = document.getElementById("admCourse").value;
       const batch = document.getElementById("admBatch").value;
-      const city = document.getElementById("admCity").value.trim();
-      const father = document.getElementById("admFather").value.trim();
+      const address = document.getElementById("admCity").value.trim();
       const note = document.getElementById("admNote").value.trim();
 
       if (name.length < 2) {
@@ -2138,64 +2639,182 @@
         return;
       }
       if (mobileDigits.length < 10 || mobileDigits.length > 13) {
-        errEl.textContent = "Please enter a valid 10-digit mobile / WhatsApp number.";
+        errEl.textContent = "Please enter a valid 10-digit student mobile / WhatsApp number.";
         errEl.style.display = "block";
         document.getElementById("admMobile").focus();
         return;
       }
+      if (!email || (window.YouNexOtp && !window.YouNexOtp.isValidEmail(email))) {
+        errEl.textContent = "Please enter a valid Email ID so we can send your Reference Number & Final Roll Number.";
+        errEl.style.display = "block";
+        document.getElementById("admEmail").focus();
+        return;
+      }
+      if (father.length < 2) {
+        errEl.textContent = "Please enter Father / Guardian's full name.";
+        errEl.style.display = "block";
+        document.getElementById("admFather").focus();
+        return;
+      }
       if (!state.tenantId) return;
 
-      btn.disabled = true;
-      btn.textContent = "Submitting Application...";
+      // Require Email OTP verification whenever OTP service is enabled for onlineAdmission (or active globally)
+      let emailVerified = state.verifiedAdmEmail === email;
+      if (!emailVerified && window.YouNexOtp) {
+        const otpFlowOn = await window.YouNexOtp.isFlowEnabled("onlineAdmission");
+        const cfg = await window.YouNexOtp.getConfig();
+        const shouldVerify = otpFlowOn || Boolean(cfg && cfg.enabled && cfg.scriptUrl);
+        if (shouldVerify) {
+          const otpRes = await window.YouNexOtp.openVerifyModal({
+            email,
+            purpose: "Student Online Admission",
+            title: "Verify Email Before Submission",
+            subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP verify karein.",
+            instituteName: state.meta?.name || ""
+          });
+          if (!otpRes || !otpRes.verified) {
+            errEl.textContent = "Email OTP verification zaroori hai. Dobara try karein.";
+            errEl.style.display = "block";
+            return;
+          }
+          emailVerified = true;
+          state.verifiedAdmEmail = email;
+          onAdmEmailChanged();
+        }
+      }
 
-      const enqId = "ENQ-" + Math.floor(10000 + Math.random() * 89999);
+      btn.disabled = true;
+      btn.textContent = "Submitting Admission Form...";
+
+      let photoUrl = "";
+      try {
+        photoUrl = await uploadStudentPhotoIfSelected("admPhoto");
+      } catch (uErr) {
+        errEl.textContent = "Photo upload failed: " + (uErr.message || "Please try a smaller JPG/PNG.");
+        errEl.style.display = "block";
+        btn.disabled = false;
+        btn.textContent = "Verify & Submit Admission Form";
+        return;
+      }
+
+      const refNo = `ADM-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 899999)}`;
       const selectedCourseObj = state.courses.find(c => c.name === course);
       const origFee = Number(selectedCourseObj?.fee || 0);
       const cpCheck = state.appliedCoupon ? evalInstituteCoupon(state.appliedCoupon, origFee, course) : null;
       const usedCoupon = (cpCheck && cpCheck.valid) ? state.appliedCoupon.code : "";
       const discAmt = usedCoupon ? cpCheck.discount : 0;
       const finalFee = usedCoupon ? cpCheck.finalFee : origFee;
+      const today = todayISO();
+      const nowTs = Date.now();
 
-      const payload = {
-        id: enqId,
+      const admissionPayload = {
+        refNo,
+        id: refNo,
         name,
         mobile: mobileRaw,
+        parentMobile,
+        email,
+        emailVerified,
         father,
-        city,
+        mother,
+        gender,
+        dob,
+        course,
+        preferredBatch: batch,
+        address,
+        city: address,
+        photoUrl,
+        note,
+        couponCode: usedCoupon,
+        originalFee: origFee,
+        discountAmount: discAmt,
+        finalFee,
+        source: "Institute Website",
+        status: "Pending Approval",
+        assignedRollNo: "",
+        studentId: "",
+        adminRemark: "",
+        date: today,
+        submittedAt: nowTs,
+        ts: nowTs
+      };
+
+      const enquiryMirror = {
+        id: refNo,
+        refNo,
+        name,
+        mobile: mobileRaw,
+        parentMobile,
+        email,
+        emailVerified,
+        father,
+        city: address,
         course,
         preferredBatch: batch,
         couponCode: usedCoupon,
         originalFee: origFee,
         discountAmount: discAmt,
-        finalFee: finalFee,
-        source: "Institute Website",
-        status: "New",
-        note: [batch ? `Batch: ${batch}` : "", usedCoupon ? `Coupon: ${usedCoupon}${discAmt > 0 ? ` (-₹${discAmt}, Final ₹${finalFee})` : ""}` : "", city ? `City: ${city}` : "", note].filter(Boolean).join(" | "),
-        date: new Date().toISOString().split("T")[0],
-        ts: Date.now()
+        finalFee,
+        source: "Institute Website (Online Admission)",
+        status: "Pending Approval",
+        note: [
+          `Ref: ${refNo}`,
+          batch ? `Batch: ${batch}` : "",
+          email ? `Email: ${email}${emailVerified ? " (Verified)" : ""}` : "",
+          usedCoupon ? `Coupon: ${usedCoupon}${discAmt > 0 ? ` (-₹${discAmt}, Final ₹${finalFee})` : ""}` : "",
+          note
+        ].filter(Boolean).join(" | "),
+        date: today,
+        ts: nowTs
       };
 
       try {
-        if (state.isDemo && state.demoDb) {
-          await state.demoDb.ref(`edusaas_tenants/${state.tenantId}/enquiries/${enqId}`).set(payload);
-        } else {
-          await YouNexDB.tenantRef(state.tenantId, `enquiries/${enqId}`).set(payload);
+        await writeTenantNode(`onlineAdmissions/${refNo}`, admissionPayload);
+        await writeTenantNode(`enquiries/${refNo}`, enquiryMirror);
+
+        // Auto-send Reference Number email via Google Apps Script Mailer
+        let mailStatusText = `Please save your Reference Number (${refNo}) to track your admission status.`;
+        if (window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+          const mailRes = await window.YouNexOtp.sendNotificationEmail({
+            email,
+            template: "admission_submitted",
+            instituteName: state.meta?.name || "Coaching Institute",
+            data: {
+              refNo,
+              studentName: name,
+              father,
+              course,
+              batch,
+              mobile: mobileRaw,
+              trackerUrl: buildTrackerDeepLink(refNo)
+            }
+          });
+          if (mailRes && mailRes.sent) {
+            mailStatusText = `✓ Reference Number emailed to ${mailRes.maskedEmail || email}. You will receive another email automatically with your Official Roll No once Coaching Admin approves your admission.`;
+          } else {
+            mailStatusText = `Your application is saved with Reference Number ${refNo}. Please note it down to track approval & Roll Number anytime.`;
+          }
         }
 
+        state.lastAdmissionRecord = admissionPayload;
         document.getElementById("onlineAdmForm").style.display = "none";
-        document.getElementById("receiptRefId").textContent = enqId;
+        document.getElementById("receiptRefId").textContent = refNo;
+        document.getElementById("receiptEmailNote").textContent = mailStatusText;
         document.getElementById("receiptSummary").innerHTML = `
           <div><span>Student Name</span><strong>${esc(name)}</strong></div>
+          <div><span>Email ID</span><strong>${esc(email)}${emailVerified ? " ✓" : ""}</strong></div>
           <div><span>Mobile</span><strong class="tabular">${esc(mobileRaw)}</strong></div>
+          <div><span>Father's Name</span><strong>${esc(father)}</strong></div>
           <div><span>Selected Course</span><strong>${esc(course)}</strong></div>
           <div><span>Preferred Batch</span><strong>${esc(batch)}</strong></div>
+          <div><span>Current Status</span><strong style="color:#92400e;">Pending Coaching Admin Approval</strong></div>
           ${usedCoupon ? `<div><span>Applied Coupon</span><strong style="color:#15803d;">${esc(usedCoupon)}${discAmt > 0 ? ` (−₹${discAmt.toLocaleString("en-IN")}, Final ₹${finalFee.toLocaleString("en-IN")})` : ""}</strong></div>` : ""}
         `;
 
         const waBtn = document.getElementById("receiptWaBtn");
         const waDigits = cleanDigits(state.meta && state.meta.mobile);
         if (waDigits.length >= 10) {
-          const msg = encodeURIComponent(`Namaste ${state.meta.name}, maine online admission enquiry submit ki hai.\nRef: ${enqId}\nName: ${name}\nCourse: ${course}\nBatch: ${batch}${usedCoupon ? `\nCoupon: ${usedCoupon}${discAmt > 0 ? ` (Discount ₹${discAmt}, Final Fee ₹${finalFee})` : ""}` : ""}`);
+          const msg = encodeURIComponent(`Namaste ${state.meta.name}, maine Online Admission Form submit kar diya hai.\nRef No: ${refNo}\nStudent: ${name}\nEmail: ${email}\nCourse: ${course}\nBatch: ${batch}${usedCoupon ? `\nCoupon: ${usedCoupon}` : ""}`);
           waBtn.href = `https://wa.me/${waDigits}?text=${msg}`;
           waBtn.style.display = "inline-flex";
         } else {
@@ -2208,8 +2827,650 @@
         errEl.style.display = "block";
       } finally {
         btn.disabled = false;
-        btn.textContent = "Submit Admission Enquiry";
+        btn.textContent = "Verify & Submit Admission Form";
       }
+    }
+
+    function jumpToTrackerWithLastRef() {
+      if (!state.lastAdmissionRecord) return;
+      const inp = document.getElementById("trackQueryInp");
+      if (inp) inp.value = state.lastAdmissionRecord.refNo;
+      document.getElementById("tracker")?.scrollIntoView({ behavior: "smooth" });
+      trackAdmissionStatus();
+    }
+
+    function jumpToCorrectionWithRef(refNo, email) {
+      resetCorrectionFlow();
+      const rInp = document.getElementById("corRefInp");
+      const eInp = document.getElementById("corEmailInp");
+      if (rInp && refNo) rInp.value = refNo;
+      if (eInp && email) eInp.value = email;
+      document.getElementById("correction")?.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function printSlipRecord(rec) {
+      if (!rec) return;
+      const area = document.getElementById("printSlipArea");
+      if (!area) return;
+      const instName = state.meta?.name || "Coaching Institute";
+      const isApproved = rec.status === "Approved" || Boolean(rec.assignedRollNo);
+      area.innerHTML = `
+        <div style="max-width:720px;margin:0 auto;border:2px solid #0b192c;border-radius:10px;padding:24px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:14px;margin-bottom:18px;">
+            <div>
+              <h1 style="font-size:22px;margin:0;color:#0b192c;">${esc(instName)}</h1>
+              <div style="font-size:13px;color:#475569;margin-top:3px;">${esc(state.meta?.city || "")}${state.meta?.mobile ? " · Helpline: " + esc(state.meta.mobile) : ""}</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:12px;font-weight:700;color:${isApproved ? "#15803d" : "#92400e"};text-transform:uppercase;">${isApproved ? "ADMISSION CONFIRMED" : "ONLINE ADMISSION RECEIPT"}</div>
+              <div style="font-family:monospace;font-size:16px;font-weight:700;margin-top:2px;">Ref: ${esc(rec.refNo || rec.id || "-")}</div>
+            </div>
+          </div>
+          ${isApproved && rec.assignedRollNo ? `
+            <div style="background:#f0fdf4;border:1.5px solid #16a34a;border-radius:8px;padding:14px 18px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:12px;color:#166534;font-weight:700;">OFFICIAL ROLL NUMBER</div>
+                <div style="font-family:monospace;font-size:28px;font-weight:800;color:#15803d;">${esc(rec.assignedRollNo)}</div>
+              </div>
+              <div style="text-align:right;font-size:13px;color:#166534;">
+                <div><strong>Batch:</strong> ${esc(rec.assignedBatch || rec.preferredBatch || "-")}</div>
+                <div><strong>Approved Date:</strong> ${esc(rec.approvedDate || rec.date || "-")}</div>
+              </div>
+            </div>
+          ` : ""}
+          <table style="width:100%;border-collapse:collapse;font-size:14px;">
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;width:36%;">Student Name</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-weight:700;">${esc(rec.name)}</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Father's Name</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.father || "-")}</td></tr>
+            ${rec.mother ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Mother's Name</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.mother)}</td></tr>` : ""}
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Gender / DOB</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.gender || "-")} ${rec.dob ? "· " + esc(rec.dob) : ""}</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Student Mobile</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.mobile || "-")}</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Email ID</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.email || "-")}${rec.emailVerified ? " (Verified)" : ""}</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Course</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-weight:700;">${esc(rec.course || "-")}</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Batch</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.assignedBatch || rec.preferredBatch || "-")}</td></tr>
+            <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Address</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.address || rec.city || "-")}</td></tr>
+            <tr><td style="padding:8px 0;color:#64748b;">Application Date</td><td style="padding:8px 0;">${esc(rec.date || "-")}</td></tr>
+          </table>
+          <div style="margin-top:20px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:10px;display:flex;justify-content:space-between;">
+            <span>Computer-generated official admission slip</span>
+            <span>Printed: ${todayISO()}</span>
+          </div>
+        </div>
+      `;
+      window.print();
+    }
+
+    function printLastAdmissionSlip() {
+      printSlipRecord(state.lastAdmissionRecord);
+    }
+
+    function printTrackedSlip() {
+      printSlipRecord(state.lastTrackedRecord);
+    }
+
+    /* ================= ADMISSION TRACKER ENGINE ================= */
+    async function trackAdmissionStatus() {
+      const qRaw = (document.getElementById("trackQueryInp")?.value || "").trim();
+      const errEl = document.getElementById("trackErrorMsg");
+      const host = document.getElementById("trackResultHost");
+      const btn = document.getElementById("trackSearchBtn");
+      if (errEl) errEl.style.display = "none";
+      if (!qRaw) {
+        errEl.textContent = "Please enter your Reference Number, Email ID, Mobile Number, or Roll No.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Searching...";
+      host.innerHTML = `<div style="font-size:14px;color:var(--muted);">Checking institute admission records...</div>`;
+
+      try {
+        const [admMap, stuMap, corMap] = await Promise.all([
+          fetchTenantNode("onlineAdmissions"),
+          fetchTenantNode("students"),
+          fetchTenantNode("correctionRequests")
+        ]);
+
+        const qLower = qRaw.toLowerCase();
+        const qUpper = qRaw.toUpperCase();
+        const qDigits = qRaw.replace(/\D/g, "");
+
+        const admList = Object.values(admMap || {}).sort((a, b) => Number(b.ts || b.submittedAt || 0) - Number(a.ts || a.submittedAt || 0));
+        const stuList = Object.values(stuMap || {});
+
+        let matchedAdm = admList.find(a =>
+          String(a.refNo || a.id || "").toUpperCase() === qUpper ||
+          (a.assignedRollNo && String(a.assignedRollNo).toLowerCase() === qLower) ||
+          (a.email && String(a.email).toLowerCase() === qLower) ||
+          (qDigits.length >= 10 && String(a.mobile || "").replace(/\D/g, "").slice(-10) === qDigits.slice(-10))
+        );
+
+        let matchedStu = null;
+        if (matchedAdm && matchedAdm.studentId && stuMap[matchedAdm.studentId]) {
+          matchedStu = stuMap[matchedAdm.studentId];
+        } else if (!matchedAdm) {
+          matchedStu = stuList.find(s =>
+            String(s.admNo || "").toLowerCase() === qLower ||
+            (s.onlineRefNo && String(s.onlineRefNo).toUpperCase() === qUpper) ||
+            (s.email && String(s.email).toLowerCase() === qLower) ||
+            (qDigits.length >= 10 && String(s.mobile || "").replace(/\D/g, "").slice(-10) === qDigits.slice(-10))
+          );
+        }
+
+        if (!matchedAdm && !matchedStu) {
+          host.innerHTML = "";
+          errEl.textContent = `No admission record found for "${qRaw}". Please check your Reference Number, Email, Mobile, or Roll No.`;
+          errEl.style.display = "block";
+          return;
+        }
+
+        // Merge into unified view record
+        const rec = matchedAdm ? {
+          ...matchedAdm,
+          name: matchedStu?.name || matchedAdm.name,
+          father: matchedStu?.father || matchedAdm.father,
+          mother: matchedStu?.mother || matchedAdm.mother,
+          mobile: matchedStu?.mobile || matchedAdm.mobile,
+          email: matchedStu?.email || matchedAdm.email,
+          course: matchedStu?.course || matchedAdm.course,
+          assignedBatch: matchedStu?.batch || matchedAdm.assignedBatch || matchedAdm.preferredBatch,
+          assignedRollNo: matchedStu?.admNo || matchedAdm.assignedRollNo || "",
+          address: matchedStu?.address || matchedAdm.address || matchedAdm.city || "",
+          dob: matchedStu?.dob || matchedAdm.dob || "",
+          gender: matchedStu?.gender || matchedAdm.gender || "",
+          photoUrl: matchedStu?.photoUrl || matchedAdm.photoUrl || "",
+          status: matchedStu ? "Approved" : (matchedAdm.status || "Pending Approval")
+        } : {
+          refNo: matchedStu.onlineRefNo || ("ROLL-" + matchedStu.admNo),
+          name: matchedStu.name,
+          father: matchedStu.father || "",
+          mother: matchedStu.mother || "",
+          mobile: matchedStu.mobile || "",
+          email: matchedStu.email || "",
+          emailVerified: Boolean(matchedStu.emailVerified),
+          course: matchedStu.course || "",
+          preferredBatch: matchedStu.batch || "",
+          assignedBatch: matchedStu.batch || "",
+          assignedRollNo: matchedStu.admNo || "",
+          studentId: matchedStu.id,
+          address: matchedStu.address || "",
+          dob: matchedStu.dob || "",
+          gender: matchedStu.gender || "",
+          photoUrl: matchedStu.photoUrl || "",
+          date: matchedStu.admDate || "",
+          approvedDate: matchedStu.admDate || "",
+          status: "Approved"
+        };
+
+        state.lastTrackedRecord = rec;
+
+        // Find linked correction requests
+        const corrections = Object.values(corMap || {})
+          .filter(c =>
+            (rec.refNo && c.refNo === rec.refNo) ||
+            (rec.studentId && c.studentId === rec.studentId) ||
+            (rec.assignedRollNo && c.rollNo && String(c.rollNo) === String(rec.assignedRollNo))
+          )
+          .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+
+        const isApproved = rec.status === "Approved";
+        const isRejected = rec.status === "Rejected";
+        const chipCls = isApproved ? "approved" : (isRejected ? "rejected" : "pending");
+        const chipLabel = isApproved ? "Admission Confirmed" : (isRejected ? "Application Rejected" : "Pending Admin Approval");
+
+        const step2Cls = isApproved || isRejected ? "done" : "active";
+        const step3Cls = isApproved ? "done" : (isRejected ? "rejected" : "");
+
+        const safeRef = esc(rec.refNo || "").replace(/'/g, "\\'");
+        const safeEmail = esc(rec.email || "").replace(/'/g, "\\'");
+
+        host.innerHTML = `
+          <div style="border-top:1px solid var(--rule);padding-top:20px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px;">
+              <div style="display:flex;align-items:center;gap:14px;">
+                ${rec.photoUrl
+                  ? `<img src="${esc(rec.photoUrl)}" alt="${esc(rec.name)}" referrerpolicy="no-referrer" style="width:56px;height:56px;border-radius:10px;object-fit:cover;border:1px solid var(--rule);" />`
+                  : `<div style="width:56px;height:56px;border-radius:10px;background:#eff6ff;color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;border:1px solid var(--rule);">${esc((rec.name || "S")[0].toUpperCase())}</div>`
+                }
+                <div>
+                  <div style="font-size:19px;font-weight:700;color:var(--ink);">${esc(rec.name)}</div>
+                  <div class="tabular" style="font-size:13px;color:var(--muted);">Ref: ${esc(rec.refNo)} · Submitted: ${esc(rec.date || "-")}</div>
+                </div>
+              </div>
+              <span class="status-chip ${chipCls}">${chipLabel}</span>
+            </div>
+
+            <div class="track-stepper">
+              <div class="track-step done">
+                <div class="track-step-num">STEP 01 · DONE</div>
+                <div class="track-step-title">Form Submitted</div>
+                <div class="track-step-sub">${rec.emailVerified ? "Email Verified via OTP" : "Application Registered"}</div>
+              </div>
+              <div class="track-step ${step2Cls}">
+                <div class="track-step-num">STEP 02 · ${isApproved || isRejected ? "DONE" : "IN PROGRESS"}</div>
+                <div class="track-step-title">Coaching Admin Review</div>
+                <div class="track-step-sub">${isApproved || isRejected ? "Reviewed by Institute Desk" : "Waiting for Admin approval"}</div>
+              </div>
+              <div class="track-step ${step3Cls}">
+                <div class="track-step-num">STEP 03 · ${isApproved ? "CONFIRMED" : (isRejected ? "DECLINED" : "WAITING")}</div>
+                <div class="track-step-title">${isApproved ? "Roll No Allotted" : (isRejected ? "Application Rejected" : "Final Approval & Roll No")}</div>
+                <div class="track-step-sub">${isApproved ? "Official Roll No: " + esc(rec.assignedRollNo) : (isRejected ? "See admin remark below" : "Auto-emailed upon approval")}</div>
+              </div>
+            </div>
+
+            ${isApproved ? `
+              <div class="roll-callout">
+                <div>
+                  <div style="font-size:12px;font-weight:700;color:#166534;letter-spacing:0.04em;">OFFICIAL ALLOTTED ROLL NUMBER</div>
+                  <div class="roll-callout-num">${esc(rec.assignedRollNo || "Issued")}</div>
+                  <div style="font-size:13px;color:#166534;margin-top:4px;">
+                    Course: <strong>${esc(rec.course)}</strong> · Batch: <strong>${esc(rec.assignedBatch || rec.preferredBatch || "-")}</strong>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                  <a href="/student-app/${state.qSuffix}" class="btn btn-primary">Open Student App →</a>
+                  <button type="button" class="btn btn-outline" onclick="printTrackedSlip()">Print Confirmation Slip</button>
+                </div>
+              </div>
+            ` : isRejected ? `
+              <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:16px;margin-top:12px;color:#991b1b;font-size:14px;">
+                <strong>Admin Remark:</strong> ${esc(rec.adminRemark || "Your application could not be approved at this time. Please contact the institute office for details.")}
+              </div>
+            ` : `
+              <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:16px;margin-top:12px;color:#92400e;font-size:14px;">
+                Your admission form is currently waiting for final verification by Coaching Admin. Once approved, your <strong>Official Roll Number</strong> will appear here and be sent automatically to <strong>${esc(rec.email || "your registered email")}</strong>.
+              </div>
+            `}
+
+            <div class="receipt-summary" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--rule);">
+              <div><span>Father's Name</span><strong>${esc(rec.father || "-")}</strong></div>
+              <div><span>Email ID</span><strong>${esc(rec.email || "-")}</strong></div>
+              <div><span>Mobile</span><strong class="tabular">${esc(rec.mobile || "-")}</strong></div>
+              <div><span>Course &amp; Batch</span><strong>${esc(rec.course || "-")} (${esc(rec.assignedBatch || rec.preferredBatch || "-")})</strong></div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;">
+              ${!isApproved ? `<button type="button" class="btn btn-outline" onclick="printTrackedSlip()">Print Application Receipt</button>` : ""}
+              <button type="button" class="btn btn-outline" onclick="jumpToCorrectionWithRef('${safeRef}', '${safeEmail}')">Request Form Correction →</button>
+            </div>
+
+            ${corrections.length ? `
+              <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--rule);">
+                <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:10px;">Form Correction Requests (${corrections.length})</div>
+                ${corrections.map(c => {
+                  const st = c.status || "Pending";
+                  const cCls = st === "Approved" ? "approved" : (st === "Rejected" ? "rejected" : "pending");
+                  const keys = Object.keys(c.changes || {});
+                  return `
+                    <div style="padding:12px 14px;border:1px solid var(--rule);border-radius:8px;margin-bottom:8px;background:var(--stone);">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <strong class="tabular" style="font-size:13.5px;">${esc(c.id)}</strong>
+                        <span class="status-chip ${cCls}">${esc(st)}</span>
+                      </div>
+                      <div style="font-size:13px;color:var(--body);margin-top:6px;">
+                        Fields: ${keys.length ? keys.map(k => esc(COR_FIELD_LABELS[k] || k)).join(", ") : "Profile Update"} · Date: ${esc(c.date || "-")}
+                      </div>
+                      ${c.adminRemark ? `<div style="font-size:12.5px;color:var(--muted);margin-top:4px;">Admin Note: ${esc(c.adminRemark)}</div>` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      } catch (_) {
+        host.innerHTML = "";
+        errEl.textContent = "Unable to check admission status right now. Please try again.";
+        errEl.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Track Application";
+      }
+    }
+
+    /* ================= FULL FORM CORRECTION ENGINE ================= */
+    const COR_FIELD_LABELS = {
+      name: "Student Name",
+      mobile: "Student Mobile",
+      email: "Email ID",
+      parentMobile: "Parent Mobile",
+      father: "Father's Name",
+      mother: "Mother's Name",
+      gender: "Gender",
+      dob: "Date of Birth",
+      course: "Course",
+      batch: "Batch",
+      address: "City / Address",
+      photoUrl: "Passport Photo"
+    };
+
+    function resetCorrectionFlow() {
+      state.corTarget = null;
+      document.getElementById("corStep1").style.display = "block";
+      document.getElementById("corStep2").style.display = "none";
+      document.getElementById("corStep3").style.display = "none";
+      document.getElementById("corLookupErr").style.display = "none";
+      document.getElementById("corSubmitErr").style.display = "none";
+      const f = document.getElementById("corEditForm");
+      if (f) f.reset();
+      const diff = document.getElementById("corDiffPreview");
+      if (diff) diff.style.display = "none";
+    }
+
+    async function startCorrectionLookup() {
+      const refRaw = (document.getElementById("corRefInp")?.value || "").trim();
+      const emailRaw = (document.getElementById("corEmailInp")?.value || "").trim().toLowerCase();
+      const errEl = document.getElementById("corLookupErr");
+      const btn = document.getElementById("corLookupBtn");
+      errEl.style.display = "none";
+
+      if (!refRaw) {
+        errEl.textContent = "Please enter your Reference Number (ADM-...) or Official Roll Number.";
+        errEl.style.display = "block";
+        return;
+      }
+      if (!emailRaw || (window.YouNexOtp && !window.YouNexOtp.isValidEmail(emailRaw))) {
+        errEl.textContent = "Please enter a valid registered Email ID for OTP verification.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Checking Record...";
+
+      try {
+        const [admMap, stuMap] = await Promise.all([
+          fetchTenantNode("onlineAdmissions"),
+          fetchTenantNode("students")
+        ]);
+
+        const refUpper = refRaw.toUpperCase();
+        const refLower = refRaw.toLowerCase();
+
+        const matchedAdm = Object.values(admMap || {}).find(a =>
+          String(a.refNo || a.id || "").toUpperCase() === refUpper ||
+          (a.assignedRollNo && String(a.assignedRollNo).toLowerCase() === refLower)
+        );
+        let matchedStu = null;
+        if (matchedAdm && matchedAdm.studentId && stuMap[matchedAdm.studentId]) {
+          matchedStu = stuMap[matchedAdm.studentId];
+        } else {
+          matchedStu = Object.values(stuMap || {}).find(s =>
+            String(s.admNo || "").toLowerCase() === refLower ||
+            (s.onlineRefNo && String(s.onlineRefNo).toUpperCase() === refUpper)
+          );
+        }
+
+        if (!matchedAdm && !matchedStu) {
+          errEl.textContent = `No student or admission record found for "${refRaw}".`;
+          errEl.style.display = "block";
+          return;
+        }
+
+        const recordEmail = String((matchedStu && matchedStu.email) || (matchedAdm && matchedAdm.email) || "").trim().toLowerCase();
+        if (recordEmail && recordEmail !== emailRaw) {
+          const masked = window.YouNexOtp ? window.YouNexOtp.maskEmail(recordEmail) : "***";
+          errEl.textContent = `Email mismatch! This record is registered with ${masked}. Please enter the registered email.`;
+          errEl.style.display = "block";
+          return;
+        }
+
+        // Security gate: Verify email via OTP when OTP service is active
+        let otpVerified = false;
+        if (window.YouNexOtp) {
+          const cfg = await window.YouNexOtp.getConfig();
+          if (cfg && cfg.enabled && cfg.scriptUrl) {
+            const otpRes = await window.YouNexOtp.openVerifyModal({
+              email: emailRaw,
+              purpose: "Form Correction Request",
+              title: "Verify Identity via Email OTP",
+              subtitle: "Form correction open karne ke liye apne registered email par aaya 6-digit OTP enter karein.",
+              instituteName: state.meta?.name || ""
+            });
+            if (!otpRes || !otpRes.verified) {
+              errEl.textContent = "Email OTP verification required before making corrections.";
+              errEl.style.display = "block";
+              return;
+            }
+            otpVerified = true;
+          }
+        }
+
+        const current = {
+          name: (matchedStu?.name ?? matchedAdm?.name ?? "").trim(),
+          mobile: (matchedStu?.mobile ?? matchedAdm?.mobile ?? "").trim(),
+          email: recordEmail || emailRaw,
+          parentMobile: (matchedStu?.parentMobile ?? matchedAdm?.parentMobile ?? "").trim(),
+          father: (matchedStu?.father ?? matchedAdm?.father ?? "").trim(),
+          mother: (matchedStu?.mother ?? matchedAdm?.mother ?? "").trim(),
+          gender: matchedStu?.gender || matchedAdm?.gender || "Male",
+          dob: matchedStu?.dob || matchedAdm?.dob || "",
+          course: matchedStu?.course || matchedAdm?.course || (state.courses[0]?.name || "General Program"),
+          batch: matchedStu?.batch || matchedAdm?.assignedBatch || matchedAdm?.preferredBatch || "Any Available Batch",
+          address: (matchedStu?.address ?? matchedAdm?.address ?? matchedAdm?.city ?? "").trim(),
+          photoUrl: matchedStu?.photoUrl || matchedAdm?.photoUrl || ""
+        };
+
+        state.corTarget = {
+          targetType: matchedStu ? "student" : "onlineAdmission",
+          studentId: matchedStu?.id || "",
+          refNo: matchedAdm?.refNo || matchedStu?.onlineRefNo || "",
+          rollNo: matchedStu?.admNo || matchedAdm?.assignedRollNo || "",
+          otpVerified,
+          current
+        };
+
+        // Pre-fill correction form
+        document.getElementById("corName").value = current.name;
+        document.getElementById("corMobile").value = current.mobile;
+        document.getElementById("corEmail").value = current.email;
+        document.getElementById("corParentMob").value = current.parentMobile;
+        document.getElementById("corFather").value = current.father;
+        document.getElementById("corMother").value = current.mother;
+        document.getElementById("corGender").value = current.gender;
+        document.getElementById("corDob").value = current.dob;
+        document.getElementById("corAddress").value = current.address;
+
+        const cSel = document.getElementById("corCourse");
+        if (cSel) {
+          if (current.course && ![...cSel.options].some(o => o.value === current.course)) {
+            const opt = document.createElement("option");
+            opt.value = current.course;
+            opt.textContent = current.course;
+            cSel.appendChild(opt);
+          }
+          cSel.value = current.course;
+        }
+        const bSel = document.getElementById("corBatch");
+        if (bSel) {
+          if (current.batch && ![...bSel.options].some(o => o.value === current.batch)) {
+            const opt = document.createElement("option");
+            opt.value = current.batch;
+            opt.textContent = current.batch;
+            bSel.appendChild(opt);
+          }
+          bSel.value = current.batch;
+        }
+
+        const labelBits = [
+          current.name,
+          state.corTarget.refNo ? `Ref: ${state.corTarget.refNo}` : "",
+          state.corTarget.rollNo ? `Roll No: ${state.corTarget.rollNo}` : ""
+        ].filter(Boolean).join(" · ");
+        document.getElementById("corRecordHeading").textContent = labelBits;
+
+        document.getElementById("corStep1").style.display = "none";
+        document.getElementById("corStep2").style.display = "block";
+        renderCorrectionDiffPreview();
+      } catch (_) {
+        errEl.textContent = "Unable to verify your record right now. Please try again.";
+        errEl.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Verify Email via OTP & Load Form";
+      }
+    }
+
+    function computeCorrectionChanges() {
+      if (!state.corTarget) return {};
+      const cur = state.corTarget.current;
+      const nextVals = {
+        name: document.getElementById("corName").value.trim(),
+        mobile: document.getElementById("corMobile").value.trim(),
+        email: document.getElementById("corEmail").value.trim().toLowerCase(),
+        parentMobile: document.getElementById("corParentMob").value.trim(),
+        father: document.getElementById("corFather").value.trim(),
+        mother: document.getElementById("corMother").value.trim(),
+        gender: document.getElementById("corGender").value,
+        dob: document.getElementById("corDob").value,
+        course: document.getElementById("corCourse").value,
+        batch: document.getElementById("corBatch").value,
+        address: document.getElementById("corAddress").value.trim()
+      };
+      const changes = {};
+      Object.keys(nextVals).forEach((k) => {
+        if (String(nextVals[k] || "") !== String(cur[k] || "")) {
+          changes[k] = { old: String(cur[k] || ""), next: String(nextVals[k] || "") };
+        }
+      });
+      const photoInp = document.getElementById("corPhoto");
+      if (photoInp && photoInp.files && photoInp.files[0]) {
+        changes.photoUrl = { old: cur.photoUrl ? "Current Photo" : "None", next: "New Photo Selected" };
+      }
+      return changes;
+    }
+
+    function renderCorrectionDiffPreview() {
+      const box = document.getElementById("corDiffPreview");
+      if (!box) return;
+      const changes = computeCorrectionChanges();
+      const keys = Object.keys(changes);
+      if (!keys.length) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      box.style.display = "block";
+      box.innerHTML = `
+        <div style="font-weight:700;color:var(--ink);margin-bottom:6px;">Changes to be submitted (${keys.length}):</div>
+        ${keys.map(k => `
+          <div class="diff-row">
+            <strong>${esc(COR_FIELD_LABELS[k] || k)}:</strong>
+            <span class="diff-old">${esc(changes[k].old || "(Empty)")}</span>
+            <span>→</span>
+            <span class="diff-new">${esc(changes[k].next || "(Empty)")}</span>
+          </div>
+        `).join("")}
+      `;
+    }
+
+    async function submitCorrectionRequest(ev) {
+      ev.preventDefault();
+      if (!state.corTarget) return;
+      const errEl = document.getElementById("corSubmitErr");
+      const btn = document.getElementById("corSubmitBtn");
+      errEl.style.display = "none";
+
+      const changes = computeCorrectionChanges();
+      const reason = document.getElementById("corReason").value.trim();
+      const emailNext = document.getElementById("corEmail").value.trim().toLowerCase();
+
+      if (!Object.keys(changes).length) {
+        errEl.textContent = "Please update at least one field before submitting a correction request.";
+        errEl.style.display = "block";
+        return;
+      }
+      if (!emailNext || (window.YouNexOtp && !window.YouNexOtp.isValidEmail(emailNext))) {
+        errEl.textContent = "Please keep a valid Email ID.";
+        errEl.style.display = "block";
+        return;
+      }
+      if (reason.length < 4) {
+        errEl.textContent = "Please write a brief reason for this correction request.";
+        errEl.style.display = "block";
+        document.getElementById("corReason").focus();
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Submitting Correction Request...";
+
+      try {
+        if (changes.photoUrl) {
+          const uploadedUrl = await uploadStudentPhotoIfSelected("corPhoto");
+          changes.photoUrl = { old: state.corTarget.current.photoUrl || "", next: uploadedUrl };
+        }
+
+        const corId = `COR-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 899999)}`;
+        const today = todayISO();
+        const payload = {
+          id: corId,
+          targetType: state.corTarget.targetType,
+          studentId: state.corTarget.studentId,
+          refNo: state.corTarget.refNo,
+          rollNo: state.corTarget.rollNo,
+          studentName: state.corTarget.current.name,
+          email: state.corTarget.current.email,
+          mobile: state.corTarget.current.mobile,
+          emailVerified: state.corTarget.otpVerified,
+          changes,
+          reason,
+          status: "Pending",
+          adminRemark: "",
+          date: today,
+          ts: Date.now()
+        };
+
+        await writeTenantNode(`correctionRequests/${corId}`, payload);
+
+        const changedFieldNames = Object.keys(changes).map(k => COR_FIELD_LABELS[k] || k).join(", ");
+        let mailMsg = `Your correction request (${corId}) has been sent to Coaching Admin for approval.`;
+        if (window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+          const mailRes = await window.YouNexOtp.sendNotificationEmail({
+            email: state.corTarget.current.email,
+            template: "correction_submitted",
+            instituteName: state.meta?.name || "Coaching Institute",
+            data: {
+              corId,
+              refNo: state.corTarget.refNo || state.corTarget.rollNo,
+              studentName: state.corTarget.current.name,
+              changedFields: changedFieldNames,
+              trackerUrl: buildTrackerDeepLink(state.corTarget.refNo || state.corTarget.rollNo)
+            }
+          });
+          if (mailRes && mailRes.sent) {
+            mailMsg = `✓ Correction ID ${corId} has been emailed to ${mailRes.maskedEmail || state.corTarget.current.email}. Once Coaching Admin approves, your student record will be updated automatically.`;
+          }
+        }
+
+        state.corLastRef = state.corTarget.refNo || state.corTarget.rollNo || state.corTarget.current.email;
+        document.getElementById("corSuccessId").textContent = corId;
+        document.getElementById("corSuccessMsg").textContent = mailMsg;
+        document.getElementById("corSuccessDiff").innerHTML = Object.keys(changes).map(k => `
+          <div class="diff-row">
+            <strong>${esc(COR_FIELD_LABELS[k] || k)}:</strong>
+            <span class="diff-old">${esc(k === "photoUrl" ? (changes[k].old ? "Old Photo" : "None") : (changes[k].old || "(Empty)"))}</span>
+            <span>→</span>
+            <span class="diff-new">${esc(k === "photoUrl" ? "New Uploaded Photo" : (changes[k].next || "(Empty)"))}</span>
+          </div>
+        `).join("");
+
+        document.getElementById("corStep2").style.display = "none";
+        document.getElementById("corStep3").style.display = "block";
+      } catch (e) {
+        errEl.textContent = "Could not submit correction request: " + (e.message || "Please try again.");
+        errEl.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Submit Correction Request for Admin Approval";
+      }
+    }
+
+    function jumpToTrackerFromCorrection() {
+      const inp = document.getElementById("trackQueryInp");
+      if (inp && state.corLastRef) inp.value = state.corLastRef;
+      document.getElementById("tracker")?.scrollIntoView({ behavior: "smooth" });
+      trackAdmissionStatus();
     }
 
     window.addEventListener("DOMContentLoaded", loadInstituteSite);

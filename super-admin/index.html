@@ -1530,6 +1530,9 @@
                   <button class="btn btn-primary" onclick="saveEmailOtpSettings()">
                     <span class="material-icons-round">save</span> Save Email OTP Config
                   </button>
+                  <button class="btn btn-outline" onclick="checkEmailOtpConnection()">
+                    <span class="material-icons-round">wifi_tethering</span> Check URL
+                  </button>
                   <button class="btn btn-outline" onclick="testEmailOtpSetup()">
                     <span class="material-icons-round">send</span> Send Test OTP
                   </button>
@@ -4953,6 +4956,35 @@
         logAudit("SETTINGS_UPDATED", `Updated Free Email OTP config (${enabled ? "Enabled" : "Disabled"})`);
         showToast("Email OTP configuration saved!");
       }).catch(err => showToast("Save failed: " + err.message));
+    }
+
+    async function checkEmailOtpConnection() {
+      const scriptUrl = document.getElementById("otpScriptUrl").value.trim();
+      const testStatus = document.getElementById("otpTestStatus");
+      if (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl)) {
+        return showToast("Valid Google Apps Script Web App URL (/exec) paste karein.");
+      }
+      testStatus.style.display = "block";
+      testStatus.style.background = "#eff6ff";
+      testStatus.style.color = "#1e40af";
+      testStatus.textContent = "Checking Google Apps Script connection...";
+      try {
+        const res = await fetch(scriptUrl, { method: "GET", mode: "cors", credentials: "omit", redirect: "follow" });
+        const txt = await res.text();
+        const data = JSON.parse(txt);
+        if (data && data.ok) {
+          testStatus.style.background = "#ecfdf5";
+          testStatus.style.color = "#047857";
+          testStatus.textContent = "Connected! Google Apps Script Web App ready hai — ab 'Send Test OTP' try karein.";
+          showToast("Google Apps Script Connected!");
+        } else {
+          throw new Error("Unexpected response");
+        }
+      } catch (_) {
+        testStatus.style.background = "#fef2f2";
+        testStatus.style.color = "#b91c1c";
+        testStatus.textContent = "Connection fail hua! script.google.com me Deploy -> Manage deployments -> Edit -> 'Execute as: Me' aur 'Who has access: Anyone' set karke New Version deploy karein.";
+      }
     }
 
     async function testEmailOtpSetup() {
