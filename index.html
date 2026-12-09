@@ -329,6 +329,7 @@
           <div class="studio-cutout-col">
             <div class="studio-bg-stage" id="studioBackdropText" data-style="cinematic" aria-hidden="true">
               <div class="studio-bg-halo"></div>
+              <div class="studio-fx-layer" id="studioBackdropFx"></div>
               <div class="studio-bg-track" id="studioBackdropTrack"></div>
             </div>
             <img
@@ -339,6 +340,7 @@
               loading="eager"
               referrerpolicy="no-referrer"
             />
+            <div class="studio-fg-overlay" id="studioBackdropFg" aria-hidden="true"></div>
           </div>
 
           <div class="studio-copy-col">
@@ -1343,6 +1345,20 @@
         return null;
       }
 
+      const BACKDROP_STYLES = [
+        "cinematic",
+        "cobalt",
+        "outline",
+        "spotlight",
+        "marquee",
+        "depth3d",
+        "aurora",
+        "parallax",
+        "seal",
+        "blueprint",
+        "signature"
+      ];
+
       const BACKDROP_DEFAULTS = {
         enabled: true,
         primaryText: "You Nex",
@@ -1354,6 +1370,7 @@
 
       let _backdropTimer = null;
       let _backdropLeaveTimer = null;
+      let _backdropParallaxCleanup = null;
       let _backdropSig = "";
 
       function splitBackdropLines(text) {
@@ -1406,14 +1423,185 @@
         return slide;
       }
 
+      function buildMarqueeRowEl(text, isTop) {
+        const row = document.createElement("div");
+        row.className = "studio-mq-row " + (isTop ? "is-top" : "is-bottom");
+        const unit = String(text || "You Nex").trim();
+        for (let g = 0; g < 2; g++) {
+          const group = document.createElement("div");
+          group.className = "studio-mq-group";
+          for (let r = 0; r < 4; r++) {
+            const item = document.createElement("span");
+            item.className = "studio-mq-item";
+            item.textContent = unit;
+            group.appendChild(item);
+
+            const sep = document.createElement("span");
+            sep.className = "studio-mq-sep";
+            sep.setAttribute("aria-hidden", "true");
+            group.appendChild(sep);
+          }
+          row.appendChild(group);
+        }
+        return row;
+      }
+
+      function buildRotatingSealEl(primaryText, subText) {
+        const wrap = document.createElement("div");
+        wrap.className = "studio-fx-seal";
+        const brandUpper = String(primaryText || "YOU NEX").trim().toUpperCase().slice(0, 18);
+        const subUpper = String(subText || "EDTECH INDIA").trim().toUpperCase().replace(/[^A-Z0-9 ·•-]/g, "").slice(0, 22) || "EDTECH INDIA";
+        const ringText = `EST. · ${brandUpper} · ${subUpper} · `;
+        const initials = brandUpper.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("") || "YN";
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("viewBox", "0 0 120 120");
+        svg.setAttribute("class", "studio-fx-seal-ring");
+
+        const defs = document.createElementNS(svgNS, "defs");
+        const path = document.createElementNS(svgNS, "path");
+        path.setAttribute("id", "studioSealCirclePath");
+        path.setAttribute("d", "M 60, 60 m -44, 0 a 44,44 0 1,1 88,0 a 44,44 0 1,1 -88,0");
+        defs.appendChild(path);
+        svg.appendChild(defs);
+
+        const outerC = document.createElementNS(svgNS, "circle");
+        outerC.setAttribute("cx", "60");
+        outerC.setAttribute("cy", "60");
+        outerC.setAttribute("r", "56");
+        outerC.setAttribute("fill", "none");
+        outerC.setAttribute("stroke", "rgba(29, 40, 58, 0.24)");
+        outerC.setAttribute("stroke-width", "1");
+        outerC.setAttribute("stroke-dasharray", "3 3");
+        svg.appendChild(outerC);
+
+        const innerC = document.createElementNS(svgNS, "circle");
+        innerC.setAttribute("cx", "60");
+        innerC.setAttribute("cy", "60");
+        innerC.setAttribute("r", "31");
+        innerC.setAttribute("fill", "rgba(255, 255, 255, 0.55)");
+        innerC.setAttribute("stroke", "rgba(29, 78, 216, 0.3)");
+        innerC.setAttribute("stroke-width", "1.2");
+        svg.appendChild(innerC);
+
+        const textEl = document.createElementNS(svgNS, "text");
+        textEl.setAttribute("fill", "#1d283a");
+        textEl.setAttribute("font-size", "8.6");
+        textEl.setAttribute("font-weight", "800");
+        textEl.setAttribute("letter-spacing", "1.6");
+        const textPath = document.createElementNS(svgNS, "textPath");
+        textPath.setAttribute("href", "#studioSealCirclePath");
+        textPath.setAttribute("startOffset", "0%");
+        textPath.textContent = ringText;
+        textEl.appendChild(textPath);
+        svg.appendChild(textEl);
+
+        const core = document.createElement("div");
+        core.className = "studio-fx-seal-core";
+        core.textContent = initials;
+
+        wrap.appendChild(svg);
+        wrap.appendChild(core);
+        return wrap;
+      }
+
+      function buildSignatureLockupEl(primaryText, secondaryText, subText) {
+        const lockup = document.createElement("div");
+        lockup.className = "studio-sig-lockup";
+
+        if (primaryText) {
+          const brandEl = document.createElement("div");
+          brandEl.className = "studio-sig-brand";
+          brandEl.textContent = primaryText;
+          lockup.appendChild(brandEl);
+        }
+
+        const displayName = secondaryText || primaryText || "You Nex";
+        const nameEl = document.createElement("div");
+        nameEl.className = "studio-sig-name";
+        Array.from(displayName).forEach((ch, idx) => {
+          const span = document.createElement("span");
+          span.className = ch === " " ? "studio-sig-char is-space" : "studio-sig-char";
+          span.style.setProperty("--ci", String(idx));
+          span.textContent = ch === " " ? "\u00A0" : ch;
+          nameEl.appendChild(span);
+        });
+        lockup.appendChild(nameEl);
+
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("viewBox", "0 0 320 26");
+        svg.setAttribute("class", "studio-sig-svg");
+        const p = document.createElementNS(svgNS, "path");
+        p.setAttribute("class", "studio-sig-path");
+        p.setAttribute("d", "M 14 17 Q 95 4, 178 13 T 306 9");
+        svg.appendChild(p);
+        lockup.appendChild(svg);
+
+        if (subText) {
+          const subEl = document.createElement("div");
+          subEl.className = "studio-sig-sub";
+          subEl.textContent = subText;
+          lockup.appendChild(subEl);
+        }
+
+        return lockup;
+      }
+
+      function attachBackdropParallax(stage) {
+        const hero = document.getElementById("founderStudioHero") || stage;
+        let rafId = 0;
+        let targetX = 0;
+        let targetY = 0;
+        const apply = () => {
+          rafId = 0;
+          stage.style.setProperty("--px", targetX.toFixed(1) + "px");
+          stage.style.setProperty("--py", targetY.toFixed(1) + "px");
+        };
+        const onMove = (ev) => {
+          const rect = hero.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const nx = ((ev.clientX - rect.left) / rect.width - 0.5) * 2;
+          const ny = ((ev.clientY - rect.top) / rect.height - 0.5) * 2;
+          targetX = Math.max(-18, Math.min(18, -nx * 16));
+          targetY = Math.max(-12, Math.min(12, -ny * 10));
+          if (!rafId) rafId = requestAnimationFrame(apply);
+        };
+        const onLeave = () => {
+          targetX = 0;
+          targetY = 0;
+          if (!rafId) rafId = requestAnimationFrame(apply);
+        };
+        const onScroll = () => {
+          const rect = hero.getBoundingClientRect();
+          const progress = Math.max(-1, Math.min(1, rect.top / Math.max(300, window.innerHeight)));
+          targetY = progress * -14;
+          if (!rafId) rafId = requestAnimationFrame(apply);
+        };
+        hero.addEventListener("pointermove", onMove, { passive: true });
+        hero.addEventListener("pointerleave", onLeave, { passive: true });
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => {
+          if (rafId) cancelAnimationFrame(rafId);
+          hero.removeEventListener("pointermove", onMove);
+          hero.removeEventListener("pointerleave", onLeave);
+          window.removeEventListener("scroll", onScroll);
+          stage.style.removeProperty("--px");
+          stage.style.removeProperty("--py");
+        };
+      }
+
       function stopBackdropAnimation() {
         if (_backdropTimer) { clearInterval(_backdropTimer); _backdropTimer = null; }
         if (_backdropLeaveTimer) { clearTimeout(_backdropLeaveTimer); _backdropLeaveTimer = null; }
+        if (_backdropParallaxCleanup) { _backdropParallaxCleanup(); _backdropParallaxCleanup = null; }
       }
 
       function renderFounderBackdrop(lead) {
         const stage = document.getElementById("studioBackdropText");
         const track = document.getElementById("studioBackdropTrack");
+        const fxLayer = document.getElementById("studioBackdropFx");
+        const fgOverlay = document.getElementById("studioBackdropFg");
         if (!stage || !track) return;
 
         const raw = (lead && lead.backdropText && typeof lead.backdropText === "object") ? lead.backdropText : {};
@@ -1421,7 +1609,7 @@
         const primaryText = (raw.primaryText !== undefined ? String(raw.primaryText) : BACKDROP_DEFAULTS.primaryText).trim();
         const secondaryText = (raw.secondaryText !== undefined ? String(raw.secondaryText) : BACKDROP_DEFAULTS.secondaryText).trim();
         const subText = (raw.subText !== undefined ? String(raw.subText) : BACKDROP_DEFAULTS.subText).trim();
-        const style = ["cinematic", "cobalt", "outline"].includes(raw.style) ? raw.style : BACKDROP_DEFAULTS.style;
+        const style = BACKDROP_STYLES.includes(raw.style) ? raw.style : BACKDROP_DEFAULTS.style;
         const speed = ["slow", "normal", "fast"].includes(raw.speed) ? raw.speed : BACKDROP_DEFAULTS.speed;
 
         const slidesData = [];
@@ -1435,6 +1623,12 @@
 
         stopBackdropAnimation();
 
+        if (fxLayer) fxLayer.innerHTML = "";
+        if (fgOverlay) {
+          fgOverlay.innerHTML = "";
+          fgOverlay.classList.remove("is-active-3d");
+        }
+
         if (!enabled || !slidesData.length) {
           stage.classList.add("is-hidden");
           track.innerHTML = "";
@@ -1445,18 +1639,91 @@
         stage.setAttribute("data-style", style);
         track.innerHTML = "";
 
+        const speedFactor = speed === "fast" ? 0.72 : speed === "slow" ? 1.38 : 1;
+        stage.style.setProperty("--fx-dur", (5.2 * speedFactor).toFixed(2) + "s");
+        stage.style.setProperty("--fx-dur-alt", (7.4 * speedFactor).toFixed(2) + "s");
+        stage.style.setProperty("--mq-dur", (21 * speedFactor).toFixed(1) + "s");
+        stage.style.setProperty("--mq-dur-slow", (26 * speedFactor).toFixed(1) + "s");
+
+        const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        // Style-specific decorative FX layers behind the Founder cutout
+        if (fxLayer) {
+          if (style === "spotlight") {
+            const beam = document.createElement("div");
+            beam.className = "studio-fx-beam";
+            fxLayer.appendChild(beam);
+          } else if (style === "aurora") {
+            const orbA = document.createElement("div");
+            orbA.className = "studio-fx-aurora-orb orb-a";
+            const orbB = document.createElement("div");
+            orbB.className = "studio-fx-aurora-orb orb-b";
+            fxLayer.appendChild(orbA);
+            fxLayer.appendChild(orbB);
+          } else if (style === "parallax") {
+            const pGrid = document.createElement("div");
+            pGrid.className = "studio-fx-parallax-grid";
+            fxLayer.appendChild(pGrid);
+            if (!reducedMotion) {
+              _backdropParallaxCleanup = attachBackdropParallax(stage);
+            }
+          } else if (style === "seal") {
+            stage.style.setProperty("--fx-dur", (24 * speedFactor).toFixed(1) + "s");
+            fxLayer.appendChild(buildRotatingSealEl(primaryText, subText));
+          } else if (style === "blueprint") {
+            const bpGrid = document.createElement("div");
+            bpGrid.className = "studio-fx-bp-grid";
+            fxLayer.appendChild(bpGrid);
+            ["r1", "r2", "r3"].forEach(cls => {
+              const ring = document.createElement("div");
+              ring.className = "studio-fx-radar-ring " + cls;
+              fxLayer.appendChild(ring);
+            });
+          }
+        }
+
+        // Template: Dual-Row Opposite Kinetic Marquee
+        if (style === "marquee") {
+          const topCopy = primaryText || secondaryText || "You Nex";
+          const bottomCopy = [secondaryText || primaryText, subText].filter(Boolean).join(" · ");
+          track.appendChild(buildMarqueeRowEl(topCopy, true));
+          track.appendChild(buildMarqueeRowEl(bottomCopy || topCopy, false));
+          return;
+        }
+
+        // Template: Typewriter + Signature Stroke
+        if (style === "signature") {
+          stage.style.setProperty("--fx-dur", (4.6 * speedFactor).toFixed(2) + "s");
+          track.appendChild(buildSignatureLockupEl(primaryText, secondaryText, subText));
+          return;
+        }
+
+        // Kinetic Slide Engine (cinematic, cobalt, outline, spotlight, depth3d, aurora, parallax, seal, blueprint)
         const slideEls = slidesData.map(item => {
           const el = buildBackdropSlideEl(item.text, item.sub);
           track.appendChild(el);
           return el;
         });
 
+        let fgSlideEls = [];
+        if (style === "depth3d" && fgOverlay) {
+          fgOverlay.classList.add("is-active-3d");
+          const fgTrack = document.createElement("div");
+          fgTrack.className = "studio-bg-track";
+          fgSlideEls = slidesData.map(item => {
+            const el = buildBackdropSlideEl(item.text, item.sub);
+            fgTrack.appendChild(el);
+            return el;
+          });
+          fgOverlay.appendChild(fgTrack);
+        }
+
         let activeIdx = 0;
         requestAnimationFrame(() => {
           if (slideEls[0]) slideEls[0].classList.add("is-active");
+          if (fgSlideEls[0]) fgSlideEls[0].classList.add("is-active");
         });
 
-        const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (slideEls.length < 2 || reducedMotion) return;
 
         const intervalMs = speed === "fast" ? 2600 : speed === "slow" ? 5000 : 3700;
@@ -1465,13 +1732,21 @@
           const prevEl = slideEls[activeIdx];
           const nextIdx = (activeIdx + 1) % slideEls.length;
           const nextEl = slideEls[nextIdx];
+          const prevFg = fgSlideEls[activeIdx];
+          const nextFg = fgSlideEls[nextIdx];
 
           prevEl.classList.remove("is-active");
           prevEl.classList.add("is-leaving");
+          if (prevFg) {
+            prevFg.classList.remove("is-active");
+            prevFg.classList.add("is-leaving");
+          }
 
           _backdropLeaveTimer = setTimeout(() => {
             prevEl.classList.remove("is-leaving");
             nextEl.classList.add("is-active");
+            if (prevFg) prevFg.classList.remove("is-leaving");
+            if (nextFg) nextFg.classList.add("is-active");
           }, 420);
 
           activeIdx = nextIdx;

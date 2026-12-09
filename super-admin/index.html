@@ -535,28 +535,160 @@
     .sa-switch input:focus-visible + .sa-switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
 
     .backdrop-preview-stage {
-      position: relative; height: 132px; border-radius: 10px; overflow: hidden;
+      position: relative; height: 158px; border-radius: 10px; overflow: hidden;
       border: 1px solid var(--border-strong);
       background: linear-gradient(135deg, #f3f4f7 0%, #e7ebf2 100%);
       display: flex; align-items: flex-start; justify-content: center; text-align: center;
-      padding: 10px 12px 0;
+      padding: 12px 12px 0;
+    }
+    .backdrop-preview-fx {
+      position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0;
+    }
+    #backdropPreviewContent {
+      position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; align-items: center;
     }
     .backdrop-preview-text {
       position: relative; z-index: 1; font-family: 'Plus Jakarta Sans', sans-serif;
       font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: -0.04em;
-      color: rgba(29, 40, 58, 0.72); transition: opacity 0.35s ease, transform 0.35s ease;
+      color: rgba(29, 40, 58, 0.78); transition: opacity 0.35s ease, transform 0.35s ease;
     }
-    .backdrop-preview-text.style-cobalt { color: rgba(29, 78, 216, 0.78); }
-    .backdrop-preview-text.style-outline { color: transparent; -webkit-text-stroke: 1.5px rgba(29, 40, 58, 0.56); }
+    .backdrop-preview-text.style-cobalt { color: rgba(29, 78, 216, 0.84); }
+    .backdrop-preview-text.style-outline { color: transparent; -webkit-text-stroke: 1.5px rgba(29, 40, 58, 0.58); }
+    .backdrop-preview-text.style-spotlight {
+      background: linear-gradient(115deg, #1c1917 0%, #92621b 38%, #eab308 52%, #78531a 68%, #1c1917 100%);
+      background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+      animation: saPrevSheen 3.4s ease-in-out infinite;
+    }
+    .backdrop-preview-text.style-aurora {
+      background: linear-gradient(120deg, #1e1b4b 0%, #1d4ed8 45%, #4f46e5 65%, #0284c7 100%);
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .backdrop-preview-text.style-depth3d { color: #0f172a; }
+    .backdrop-preview-text.style-parallax,
+    .backdrop-preview-text.style-blueprint { color: #1e3a8a; }
+    .backdrop-preview-text.style-seal { color: #1d283a; }
     .backdrop-preview-sub {
       font-family: 'Plus Jakarta Sans', sans-serif; font-size: 9.5px; font-weight: 700;
-      letter-spacing: 0.14em; color: rgba(29, 40, 58, 0.68); margin-bottom: 4px;
+      letter-spacing: 0.14em; text-transform: uppercase; color: rgba(29, 40, 58, 0.7); margin-bottom: 4px;
     }
     .backdrop-preview-cutout {
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-      height: 86px; width: auto; object-fit: contain; z-index: 2; pointer-events: none;
+      height: 102px; width: auto; object-fit: contain; z-index: 2; pointer-events: none;
       filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16));
     }
+    .backdrop-preview-fg {
+      position: absolute; inset: 0; z-index: 3; pointer-events: none;
+      display: none; align-items: flex-start; justify-content: center; padding: 14px 12px 0;
+    }
+    .backdrop-preview-fg.is-on { display: flex; }
+    .backdrop-preview-fg-text {
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
+      color: transparent; -webkit-text-stroke: 1.2px rgba(29, 78, 216, 0.48);
+      transform: translate(3px, 4px); animation: saPrevFloat 4s ease-in-out infinite;
+    }
+
+    /* Preview FX elements */
+    .sa-fx-beam {
+      position: absolute; top: -30%; left: -30%; width: 52%; height: 170%;
+      background: linear-gradient(90deg, transparent, rgba(254, 243, 199, 0.55), rgba(255,255,255,0.8), rgba(217,155,42,0.22), transparent);
+      transform: skewX(-24deg); animation: saPrevBeam 3.8s ease-in-out infinite;
+    }
+    .sa-fx-aurora {
+      position: absolute; width: 150px; height: 150px; border-radius: 50%; filter: blur(22px);
+      background: radial-gradient(circle, rgba(37,99,235,0.42), rgba(79,70,229,0.16), transparent 72%);
+      top: 12px; left: 20%; animation: saPrevAurora 4.8s ease-in-out infinite;
+    }
+    .sa-fx-aurora.b {
+      left: auto; right: 18%; top: 24px;
+      background: radial-gradient(circle, rgba(79,70,229,0.38), rgba(14,165,233,0.18), transparent 72%);
+      animation-delay: -2.2s;
+    }
+    .sa-fx-grid {
+      position: absolute; inset: 0;
+      background-image: linear-gradient(to right, rgba(29,78,216,0.09) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(29,78,216,0.09) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .sa-fx-radar {
+      position: absolute; top: 52%; left: 50%; width: 120px; height: 120px; border-radius: 50%;
+      border: 1.5px solid rgba(29,78,216,0.38); transform: translate(-50%, -50%) scale(0.3);
+      animation: saPrevRadar 3.2s cubic-bezier(0.16,1,0.3,1) infinite;
+    }
+    .sa-fx-radar.r2 { animation-delay: 1.05s; }
+    .sa-fx-radar.r3 { animation-delay: 2.1s; }
+    .sa-fx-seal {
+      position: absolute; top: 8px; right: 10px; width: 54px; height: 54px;
+      border-radius: 50%; border: 1.5px dashed rgba(29,40,58,0.42);
+      display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #1d4ed8;
+      background: rgba(255,255,255,0.55); animation: saPrevSpin 12s linear infinite;
+    }
+    .sa-fx-mq { width: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 8px; overflow: hidden; }
+    .sa-fx-mq-row {
+      display: flex; gap: 14px; white-space: nowrap; width: max-content;
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 23px; letter-spacing: -0.03em;
+      color: rgba(29,40,58,0.8); animation: saPrevMqL 9s linear infinite;
+    }
+    .sa-fx-mq-row.rev {
+      font-size: 17px; color: transparent; -webkit-text-stroke: 1.2px rgba(29,78,216,0.55);
+      text-transform: uppercase; animation: saPrevMqR 11s linear infinite;
+    }
+    .sa-fx-sig-name {
+      font-family: Georgia, serif; font-style: italic; font-weight: 700; font-size: 26px;
+      color: #1d283a; line-height: 1.05;
+    }
+    .sa-fx-sig-svg { width: 140px; height: 14px; margin-top: -2px; }
+    .sa-fx-sig-path {
+      fill: none; stroke: #1d4ed8; stroke-width: 2.5; stroke-linecap: round;
+      stroke-dasharray: 180; stroke-dashoffset: 180; animation: saPrevSig 3.2s ease-in-out infinite;
+    }
+
+    /* Visual 11-Template Picker Grid */
+    .bt-tpl-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      margin: 14px 0 8px; padding-top: 12px; border-top: 1px dashed var(--border);
+    }
+    .bt-tpl-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px;
+    }
+    .bt-tpl-card {
+      position: relative; text-align: left; padding: 9px 10px; border-radius: 9px;
+      border: 1.5px solid var(--border); background: #f8fafc; cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+      display: flex; flex-direction: column; gap: 4px; font-family: inherit;
+    }
+    .bt-tpl-card:hover {
+      border-color: #93c5fd; background: #ffffff; transform: translateY(-1px);
+    }
+    .bt-tpl-card.is-active {
+      border-color: var(--primary); background: #eff6ff;
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14);
+    }
+    .bt-tpl-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .bt-tpl-swatch {
+      width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+      font-size: 15px; flex-shrink: 0; background: #e2e8f0; color: #1d283a;
+    }
+    .bt-tpl-card.is-active .bt-tpl-swatch { background: var(--primary); color: #ffffff; }
+    .bt-tpl-tag {
+      font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #334155;
+    }
+    .bt-tpl-tag.is-new { background: #dbeafe; color: #1d4ed8; }
+    .bt-tpl-card.is-active .bt-tpl-tag { background: #1d4ed8; color: #ffffff; }
+    .bt-tpl-title { font-size: 12px; font-weight: 800; color: #0f172a; line-height: 1.25; }
+    .bt-tpl-desc { font-size: 10.5px; color: var(--muted); line-height: 1.3; }
+
+    @keyframes saPrevSheen { 0%,100% { background-position: 100% 0; } 50% { background-position: 0% 0; } }
+    @keyframes saPrevBeam { 0% { transform: skewX(-24deg) translateX(-110%); opacity: 0; } 25%,65% { opacity: 0.9; } 100% { transform: skewX(-24deg) translateX(270%); opacity: 0; } }
+    @keyframes saPrevAurora { 0%,100% { transform: translate(0,0) scale(0.95); opacity: 0.7; } 50% { transform: translate(12px,-8px) scale(1.1); opacity: 1; } }
+    @keyframes saPrevRadar { 0% { transform: translate(-50%,-50%) scale(0.28); opacity: 0.85; } 100% { transform: translate(-50%,-50%) scale(1.3); opacity: 0; } }
+    @keyframes saPrevSpin { to { transform: rotate(360deg); } }
+    @keyframes saPrevMqL { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    @keyframes saPrevMqR { 0% { transform: translateX(-50%); } 100% { transform: translateX(0); } }
+    @keyframes saPrevFloat { 0%,100% { transform: translate(3px, 4px); } 50% { transform: translate(-2px, 0px); } }
+    @keyframes saPrevSig { 0% { stroke-dashoffset: 180; opacity: 0.3; } 35%,80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -180; opacity: 0.2; } }
 
     /* ================= YOU NEX LOGO ANIMATION STUDIO ================= */
     .la-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
@@ -1682,11 +1814,23 @@
                 <div>
                   <div class="grid-2" style="margin-bottom:12px;gap:10px;">
                     <div class="form-group" style="margin-bottom:0;">
-                      <label>Typography Style</label>
-                      <select class="input" id="setBackdropStyle" onchange="refreshBackdropPreview()">
-                        <option value="cinematic">Cinematic Ink Depth</option>
-                        <option value="cobalt">Royal Cobalt Studio</option>
-                        <option value="outline">Editorial Outline</option>
+                      <label>Animation Template (11 Styles)</label>
+                      <select class="input" id="setBackdropStyle" onchange="selectBackdropTemplate(this.value)">
+                        <optgroup label="Classic Studio Styles">
+                          <option value="cinematic">Cinematic Ink Depth</option>
+                          <option value="cobalt">Royal Cobalt Studio</option>
+                          <option value="outline">Editorial Outline</option>
+                        </optgroup>
+                        <optgroup label="8 New Premium Animation Templates">
+                          <option value="spotlight">1. Spotlight Beam Sweep (Gold)</option>
+                          <option value="marquee">2. Dual-Row Kinetic Marquee</option>
+                          <option value="depth3d">3. 3D Depth Split-Text (Front+Back)</option>
+                          <option value="aurora">4. Ambient Aurora Halo</option>
+                          <option value="parallax">5. Interactive Mouse Parallax</option>
+                          <option value="seal">6. Editorial Stamp + Rotating Seal</option>
+                          <option value="blueprint">7. Architectural Blueprint + Radar</option>
+                          <option value="signature">8. Typewriter + Signature Stroke</option>
+                        </optgroup>
                       </select>
                     </div>
                     <div class="form-group" style="margin-bottom:0;">
@@ -1704,19 +1848,36 @@
                     <span id="backdropPreviewSlideLabel" style="color:var(--primary);">Slide 1 of 2</span>
                   </div>
                   <div class="backdrop-preview-stage" id="backdropPreviewStage">
+                    <div class="backdrop-preview-fx" id="backdropPreviewFx"></div>
                     <div id="backdropPreviewContent">
                       <div class="backdrop-preview-sub" id="backdropPreviewSub" style="display:none;"></div>
                       <div class="backdrop-preview-text" id="backdropPreviewMain">You Nex</div>
                     </div>
                     <img id="backdropPreviewImg" class="backdrop-preview-cutout" alt="" style="display:none;" />
+                    <div class="backdrop-preview-fg" id="backdropPreviewFg">
+                      <div class="backdrop-preview-fg-text" id="backdropPreviewFgText"></div>
+                    </div>
                   </div>
-                  <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+                  <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="applyBackdropTemplateLive()">
+                      <span class="material-icons-round">bolt</span> Apply Template Live
+                    </button>
                     <button type="button" class="btn btn-primary btn-sm" onclick="saveLeadershipSettings()">
                       <span class="material-icons-round">save</span> Save Back Text &amp; Leadership
                     </button>
                   </div>
                 </div>
               </div>
+
+              <!-- Visual Template Picker (3 Classic + 8 New Templates) -->
+              <div class="bt-tpl-header">
+                <div>
+                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:13px;color:#0f172a;">Choose Founder Back Animation Template (Click to Preview → Apply Live)</div>
+                  <div style="font-size:11.5px;color:var(--muted);">Jo template yahan se select karke Apply/Save karenge, wahi Homepage par Founder photo ke peeche live chalega.</div>
+                </div>
+                <span class="badge b-info" id="btActiveTplBadge">Active: Cinematic Ink Depth</span>
+              </div>
+              <div class="bt-tpl-grid" id="backdropTemplateGrid"></div>
             </div>
           </div>
         </section>
@@ -4737,7 +4898,7 @@
       const elBtSub = document.getElementById("setBackdropSubtext");
       if (elBtSub) elBtSub.value = bt.subText !== undefined ? bt.subText : "Founder · EdTech Entrepreneur";
       const elBtStyle = document.getElementById("setBackdropStyle");
-      if (elBtStyle) elBtStyle.value = ["cinematic", "cobalt", "outline"].includes(bt.style) ? bt.style : "cinematic";
+      if (elBtStyle) elBtStyle.value = VALID_BACKDROP_STYLES.includes(bt.style) ? bt.style : "cinematic";
       const elBtSpeed = document.getElementById("setBackdropSpeed");
       if (elBtSpeed) elBtSpeed.value = ["slow", "normal", "fast"].includes(bt.speed) ? bt.speed : "normal";
       const prevCutout = document.getElementById("backdropPreviewImg");
@@ -4749,6 +4910,7 @@
           prevCutout.style.display = "none";
         }
       }
+      renderBackdropTemplateGrid(elBtStyle ? elBtStyle.value : "cinematic");
       refreshBackdropPreview();
 
       const roles = Object.values(state.adminRoles);
@@ -4762,16 +4924,80 @@
       `).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Owner account active (Add team members when scaling)</td></tr>`;
     }
 
+    const BACKDROP_TEMPLATES = [
+      { id: "cinematic", title: "Cinematic Ink Depth", desc: "Classic obsidian sheen kinetic text", icon: "movie_filter", badge: "Classic" },
+      { id: "cobalt", title: "Royal Cobalt Studio", desc: "Signature cobalt blue gradient reveal", icon: "palette", badge: "Classic" },
+      { id: "outline", title: "Editorial Outline", desc: "Clean hollow magazine typography", icon: "title", badge: "Classic" },
+      { id: "spotlight", title: "1. Spotlight Beam Sweep", desc: "Luxury gold sheen + sweeping studio light beam", icon: "wb_iridescent", badge: "New", isNew: true },
+      { id: "marquee", title: "2. Dual Kinetic Marquee", desc: "Top solid + bottom outline opposite scroll", icon: "swap_horiz", badge: "New", isNew: true },
+      { id: "depth3d", title: "3. 3D Depth Split-Text", desc: "Back solid text + front outline over Founder PNG", icon: "layers", badge: "New", isNew: true },
+      { id: "aurora", title: "4. Ambient Aurora Halo", desc: "Breathing cobalt-indigo studio rim-light orbs", icon: "blur_on", badge: "New", isNew: true },
+      { id: "parallax", title: "5. Mouse / Tilt Parallax", desc: "Interactive depth grid + cursor/scroll parallax", icon: "3d_rotation", badge: "New", isNew: true },
+      { id: "seal", title: "6. Stamp + Rotating Seal", desc: "Editorial text + slow-spinning institutional badge", icon: "verified", badge: "New", isNew: true },
+      { id: "blueprint", title: "7. Blueprint + Radar Pulse", desc: "Precision engineering grid + concentric radar rings", icon: "radar", badge: "New", isNew: true },
+      { id: "signature", title: "8. Typewriter + Signature", desc: "Editorial serif name reveal + SVG brush underline", icon: "draw", badge: "New", isNew: true }
+    ];
+    const VALID_BACKDROP_STYLES = BACKDROP_TEMPLATES.map(t => t.id);
+
     let _saBackdropPrevTimer = null;
     let _saBackdropPrevIdx = 0;
 
+    function renderBackdropTemplateGrid(activeStyle) {
+      const grid = document.getElementById("backdropTemplateGrid");
+      const activeBadge = document.getElementById("btActiveTplBadge");
+      const current = VALID_BACKDROP_STYLES.includes(activeStyle) ? activeStyle : "cinematic";
+      const meta = BACKDROP_TEMPLATES.find(t => t.id === current) || BACKDROP_TEMPLATES[0];
+      if (activeBadge) activeBadge.textContent = "Selected: " + meta.title;
+      if (!grid) return;
+      grid.innerHTML = BACKDROP_TEMPLATES.map(tpl => {
+        const activeCls = tpl.id === current ? " is-active" : "";
+        const tagCls = tpl.isNew ? "bt-tpl-tag is-new" : "bt-tpl-tag";
+        return `
+          <button type="button" class="bt-tpl-card${activeCls}" onclick="selectBackdropTemplate('${tpl.id}')">
+            <div class="bt-tpl-top">
+              <span class="bt-tpl-swatch"><span class="material-icons-round" style="font-size:15px;">${tpl.icon}</span></span>
+              <span class="${tagCls}">${tpl.id === current ? "Selected" : tpl.badge}</span>
+            </div>
+            <div class="bt-tpl-title">${esc(tpl.title)}</div>
+            <div class="bt-tpl-desc">${esc(tpl.desc)}</div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectBackdropTemplate(styleKey) {
+      const next = VALID_BACKDROP_STYLES.includes(styleKey) ? styleKey : "cinematic";
+      const sel = document.getElementById("setBackdropStyle");
+      if (sel) sel.value = next;
+      renderBackdropTemplateGrid(next);
+      refreshBackdropPreview();
+    }
+
+    async function applyBackdropTemplateLive() {
+      try {
+        const payload = getBackdropFormPayload();
+        payload.enabled = true;
+        const elEn = document.getElementById("setBackdropEnabled");
+        if (elEn) elEn.checked = true;
+        await db.ref(`${DB_ROOT}/settings/leadership/backdropText`).set(payload);
+        const meta = BACKDROP_TEMPLATES.find(t => t.id === payload.style);
+        const title = meta ? meta.title : payload.style;
+        refreshBackdropPreview();
+        logAudit("LEADERSHIP_UPDATED", `Applied Founder back animation template: ${title}`);
+        showToast(`"${title}" ab Homepage par live hai!`);
+      } catch (e) {
+        showToast("Apply failed: " + e.message);
+      }
+    }
+
     function getBackdropFormPayload() {
+      const rawStyle = document.getElementById("setBackdropStyle")?.value || "cinematic";
       return {
         enabled: Boolean(document.getElementById("setBackdropEnabled")?.checked),
         primaryText: (document.getElementById("setBackdropText1")?.value || "").trim(),
         secondaryText: (document.getElementById("setBackdropText2")?.value || "").trim(),
         subText: (document.getElementById("setBackdropSubtext")?.value || "").trim(),
-        style: document.getElementById("setBackdropStyle")?.value || "cinematic",
+        style: VALID_BACKDROP_STYLES.includes(rawStyle) ? rawStyle : "cinematic",
         speed: document.getElementById("setBackdropSpeed")?.value || "normal"
       };
     }
@@ -4779,25 +5005,82 @@
     function refreshBackdropPreview() {
       const cfg = getBackdropFormPayload();
       const badge = document.getElementById("backdropStatusBadge");
-      const mainEl = document.getElementById("backdropPreviewMain");
-      const subEl = document.getElementById("backdropPreviewSub");
+      const contentEl = document.getElementById("backdropPreviewContent");
+      const fxEl = document.getElementById("backdropPreviewFx");
+      const fgEl = document.getElementById("backdropPreviewFg");
+      const fgTextEl = document.getElementById("backdropPreviewFgText");
       const lblEl = document.getElementById("backdropPreviewSlideLabel");
       if (badge) {
         badge.className = cfg.enabled ? "badge b-active" : "badge b-pending";
         badge.textContent = cfg.enabled ? "ON · Live" : "OFF · Hidden";
       }
+      renderBackdropTemplateGrid(cfg.style);
       if (_saBackdropPrevTimer) { clearInterval(_saBackdropPrevTimer); _saBackdropPrevTimer = null; }
-      if (!mainEl || !subEl) return;
+      if (!contentEl) return;
+
+      if (fxEl) fxEl.innerHTML = "";
+      if (fgEl) fgEl.classList.remove("is-on");
 
       if (!cfg.enabled) {
-        mainEl.className = "backdrop-preview-text";
-        mainEl.style.fontSize = "14px";
-        mainEl.style.opacity = "0.6";
-        mainEl.textContent = "Animation is OFF (Hidden on Homepage)";
-        subEl.style.display = "none";
+        contentEl.innerHTML = `<div class="backdrop-preview-text" style="font-size:13px;opacity:0.6;margin-top:20px;">Animation is OFF (Hidden on Homepage)</div>`;
         if (lblEl) lblEl.textContent = "Disabled";
         return;
       }
+
+      const pText = cfg.primaryText || "You Nex";
+      const sText = cfg.secondaryText || "Sumit Sharma";
+      const subTxt = cfg.subText || "";
+
+      // Render decorative FX layer in preview
+      if (fxEl) {
+        if (cfg.style === "spotlight") {
+          fxEl.innerHTML = `<div class="sa-fx-beam"></div>`;
+        } else if (cfg.style === "aurora") {
+          fxEl.innerHTML = `<div class="sa-fx-aurora"></div><div class="sa-fx-aurora b"></div>`;
+        } else if (cfg.style === "parallax") {
+          fxEl.innerHTML = `<div class="sa-fx-grid"></div>`;
+        } else if (cfg.style === "blueprint") {
+          fxEl.innerHTML = `<div class="sa-fx-grid"></div><div class="sa-fx-radar"></div><div class="sa-fx-radar r2"></div><div class="sa-fx-radar r3"></div>`;
+        } else if (cfg.style === "seal") {
+          const initials = pText.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "YN";
+          fxEl.innerHTML = `<div class="sa-fx-seal">${esc(initials)}</div>`;
+        }
+      }
+
+      // Specialized preview: Dual-Row Marquee
+      if (cfg.style === "marquee") {
+        const topItem = `${esc(pText)} · ${esc(pText)} · ${esc(pText)} · ${esc(pText)} · `;
+        const botUnit = esc([sText, subTxt].filter(Boolean).join(" · "));
+        const botItem = `${botUnit} · ${botUnit} · ${botUnit} · `;
+        contentEl.innerHTML = `
+          <div class="sa-fx-mq">
+            <div class="sa-fx-mq-row"><span>${topItem}</span><span>${topItem}</span></div>
+            <div class="sa-fx-mq-row rev"><span>${botItem}</span><span>${botItem}</span></div>
+          </div>
+        `;
+        if (lblEl) lblEl.textContent = "Dual Marquee · Continuous";
+        return;
+      }
+
+      // Specialized preview: Typewriter + Signature Stroke
+      if (cfg.style === "signature") {
+        contentEl.innerHTML = `
+          <div class="backdrop-preview-sub" style="color:#1d4ed8;margin-bottom:2px;">${esc(pText)}</div>
+          <div class="sa-fx-sig-name">${esc(sText)}</div>
+          <svg class="sa-fx-sig-svg" viewBox="0 0 180 18"><path class="sa-fx-sig-path" d="M 8 12 Q 60 3, 105 9 T 172 6"/></svg>
+          ${subTxt ? `<div class="backdrop-preview-sub" style="margin-top:2px;font-size:8.5px;">${esc(subTxt)}</div>` : ""}
+        `;
+        if (lblEl) lblEl.textContent = "Signature Stroke · Loop";
+        return;
+      }
+
+      // Standard kinetic slide preview (with optional 3D front overlay)
+      contentEl.innerHTML = `
+        <div class="backdrop-preview-sub" id="backdropPreviewSub" style="display:none;"></div>
+        <div class="backdrop-preview-text" id="backdropPreviewMain"></div>
+      `;
+      const mainEl = document.getElementById("backdropPreviewMain");
+      const subEl = document.getElementById("backdropPreviewSub");
 
       const slides = [];
       if (cfg.primaryText) slides.push({ text: cfg.primaryText, sub: "" });
@@ -4806,11 +5089,14 @@
 
       const paintSlide = (idx) => {
         const s = slides[idx % slides.length];
+        if (!mainEl || !subEl) return;
         mainEl.style.opacity = "0";
         mainEl.style.transform = "translateY(8px)";
         setTimeout(() => {
-          mainEl.className = "backdrop-preview-text" + (cfg.style === "cobalt" ? " style-cobalt" : cfg.style === "outline" ? " style-outline" : "");
-          mainEl.style.fontSize = s.text.length > 10 ? "24px" : "32px";
+          const styleClass = cfg.style === "cinematic" ? "" : ` style-${cfg.style}`;
+          const fSize = s.text.length > 10 ? "23px" : "30px";
+          mainEl.className = "backdrop-preview-text" + styleClass;
+          mainEl.style.fontSize = fSize;
           mainEl.textContent = s.text;
           mainEl.style.opacity = "1";
           mainEl.style.transform = "translateY(0)";
@@ -4820,8 +5106,16 @@
           } else {
             subEl.style.display = "none";
           }
+          if (cfg.style === "depth3d" && fgEl && fgTextEl) {
+            fgEl.classList.add("is-on");
+            fgTextEl.style.fontSize = fSize;
+            fgTextEl.style.marginTop = s.sub ? "14px" : "0px";
+            fgTextEl.textContent = s.text;
+          } else if (fgEl) {
+            fgEl.classList.remove("is-on");
+          }
           if (lblEl) lblEl.textContent = `Slide ${(idx % slides.length) + 1} of ${slides.length}`;
-        }, 160);
+        }, 140);
       };
 
       _saBackdropPrevIdx = 0;

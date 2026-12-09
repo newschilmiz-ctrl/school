@@ -346,12 +346,13 @@ window.StudentsMod = {
         data: {
           refNo: onlineRefNo || ("ROLL-" + admNo),
           rollNo: admNo,
+          tenantId: EduSaaS.session?.tenantId || "",
           studentName: name,
           course,
           batch,
-          netFee,
+          feeSummary: `Net Payable ₹${netFee.toLocaleString("en-IN")}${discount > 0 ? ` (Discount ₹${discount.toLocaleString("en-IN")})` : ""}`,
           trackerUrl: this.buildInstituteTrackerUrl(onlineRefNo || admNo),
-          studentAppUrl: this.buildStudentAppUrl()
+          loginUrl: this.buildStudentAppUrl()
         }
       });
       emailToast = (mRes && mRes.sent) ? ` • Confirmation Email sent to ${mRes.maskedEmail || email}` : "";
@@ -379,12 +380,13 @@ window.StudentsMod = {
       data: {
         refNo: adm.refNo || refNo,
         rollNo,
+        tenantId: EduSaaS.session?.tenantId || "",
         studentName: stu?.name || adm.name,
         course: stu?.course || adm.course,
         batch: stu?.batch || adm.assignedBatch || adm.preferredBatch,
-        netFee,
+        feeSummary: netFee > 0 ? `Net Payable ₹${netFee.toLocaleString("en-IN")}` : "",
         trackerUrl: this.buildInstituteTrackerUrl(adm.refNo || refNo),
-        studentAppUrl: this.buildStudentAppUrl()
+        loginUrl: this.buildStudentAppUrl()
       }
     });
     if (res && res.sent) {
@@ -508,7 +510,7 @@ window.StudentsMod = {
           corId,
           refNo: cor.refNo || cor.rollNo,
           studentName: stuUpdates.name || cor.studentName,
-          changedFields: changedLabels,
+          changesSummary: changedLabels,
           trackerUrl: this.buildInstituteTrackerUrl(cor.refNo || cor.rollNo)
         }
       });

@@ -2786,6 +2786,7 @@
               course,
               batch,
               mobile: mobileRaw,
+              feeSummary: finalFee > 0 ? `₹${finalFee.toLocaleString("en-IN")}${usedCoupon ? ` (Coupon: ${usedCoupon})` : ""}` : "",
               trackerUrl: buildTrackerDeepLink(refNo)
             }
           });
@@ -3434,7 +3435,8 @@
               corId,
               refNo: state.corTarget.refNo || state.corTarget.rollNo,
               studentName: state.corTarget.current.name,
-              changedFields: changedFieldNames,
+              changesSummary: changedFieldNames,
+              remark: reason,
               trackerUrl: buildTrackerDeepLink(state.corTarget.refNo || state.corTarget.rollNo)
             }
           });
