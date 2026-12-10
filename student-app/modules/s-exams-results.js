@@ -27,6 +27,91 @@ window.StuExamMod = {
   mobilePaletteOpen: false,
   instructionsAgreed: false,
   _lastKnownDurationMin: 0,
+  examListFilter: "all",
+  fontScale: 1,
+  _keyHandler: null,
+
+  adjustFont(delta) {
+    const next = Math.min(1.26, Math.max(0.88, Math.round((this.fontScale + delta) * 100) / 100));
+    this.fontScale = next;
+    const overlay = document.querySelector(".ssc-overlay");
+    if (overlay) {
+      overlay.style.setProperty("--cbt-q-size", `${(16.5 * next).toFixed(1)}px`);
+      overlay.style.setProperty("--cbt-opt-size", `${(15 * next).toFixed(1)}px`);
+    }
+  },
+
+  toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (_) {}
+  },
+
+  bindKeyboardShortcuts() {
+    this.unbindKeyboardShortcuts();
+    this._keyHandler = (ev) => {
+      if (!this.activeTestId || this.isPausedByTeacher || this.submitting) return;
+      const modal = document.getElementById("universalModal");
+      if (modal && modal.classList.contains("open")) return;
+      const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
+      if (tag === "textarea" || tag === "input" || tag === "select") return;
+
+      const t = (StudentApp.data.mcqTests || {})[this.activeTestId];
+      if (!t) return;
+      const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+      const order = this.questionOrder.length === qs.length ? this.questionOrder : qs.map((_, i) => i);
+      const origIdx = order[this.qIdx] ?? 0;
+      const q = qs[origIdx];
+      if (!q) return;
+
+      const k = ev.key;
+      if (k === "Escape" && this.mobilePaletteOpen) {
+        this.mobilePaletteOpen = false;
+        StudentApp.renderAll();
+        return;
+      }
+      if (k === "ArrowLeft") {
+        ev.preventDefault();
+        if (this.qIdx > 0) this.goToQuestion(this.qIdx - 1);
+        return;
+      }
+      if (k === "ArrowRight") {
+        ev.preventDefault();
+        if (this.qIdx < qs.length - 1) this.saveAndNext(origIdx);
+        return;
+      }
+      if (k === "m" || k === "M") {
+        ev.preventDefault();
+        this.markForReviewAndNext(origIdx);
+        return;
+      }
+      if (q.type !== "short" && q.type !== "long") {
+        if (q.type === "tf") {
+          if (k === "1" || k === "t" || k === "T") { ev.preventDefault(); this.selectAnswer(origIdx, "True"); }
+          else if (k === "2" || k === "f" || k === "F") { ev.preventDefault(); this.selectAnswer(origIdx, "False"); }
+        } else {
+          const map = { "1": "A", "2": "B", "3": "C", "4": "D", a: "A", b: "B", c: "C", d: "D", A: "A", B: "B", C: "C", D: "D" };
+          const opt = map[k];
+          if (opt && q[opt]) {
+            ev.preventDefault();
+            this.selectAnswer(origIdx, opt);
+          }
+        }
+      }
+    };
+    document.addEventListener("keydown", this._keyHandler);
+  },
+
+  unbindKeyboardShortcuts() {
+    if (this._keyHandler) {
+      document.removeEventListener("keydown", this._keyHandler);
+      this._keyHandler = null;
+    }
+  },
 
   /* --- SCHEDULE & COUNTDOWN HELPERS --- */
   parseMs(val) {
@@ -239,6 +324,7 @@ window.StuExamMod = {
     });
 
     this.bindAntiCheat(testId, t);
+    this.bindKeyboardShortcuts();
 
     clearInterval(this.timerInterval);
     this.timerInterval = setInterval(() => {
@@ -505,6 +591,7 @@ window.StuExamMod = {
 
     clearInterval(this.timerInterval);
     this.timerInterval = null;
+    this.unbindKeyboardShortcuts();
     if (this._visHandler) document.removeEventListener("visibilitychange", this._visHandler);
     if (document.fullscreenElement && document.exitFullscreen) {
       try { document.exitFullscreen().catch(() => {}); } catch (_) {}
@@ -845,7 +932,7 @@ StudentApp.registerModule({
   icon: "quiz",
   order: 5,
   render(el, app) {
-    /* ----- VIEW A: POST-SUBMIT RECEIPT (RESULT HIDDEN UNTIL ADMIN PUBLISHES) ----- */
+    /* ----- VIEW A: POST-SUBMIT OFFICIAL RECEIPT (RESULT HIDDEN UNTIL ADMIN PUBLISHES) ----- */
     if (StuExamMod.receiptState) {
       const r = StuExamMod.receiptState;
       const liveTest = (app.data.mcqTests || {})[r.testId];
@@ -854,38 +941,51 @@ StudentApp.registerModule({
         <div class="ssc-overlay">
           <header class="ssc-topbar">
             <div class="ssc-brand-block">
-              <div class="ssc-brand-title">${app.esc(app.tenantMeta.name || "You Nex")} — SSC CBT Examination</div>
+              <div class="ssc-brand-mark"><span class="material-icons-round">verified</span></div>
+              <div style="min-width:0;">
+                <div class="ssc-brand-title">${app.esc(app.tenantMeta.name || "You Nex")}</div>
+                <div class="ssc-brand-sub">SSC CBT Examination Submission Receipt</div>
+              </div>
             </div>
             <div class="ssc-top-right">
-              <button class="ssc-top-btn" onclick="StuExamMod.closeReceipt(false)">Back to Exams</button>
+              <button type="button" class="ssc-top-btn" onclick="StuExamMod.closeReceipt(false)">
+                <span class="material-icons-round">arrow_back</span> Back to Exams
+              </button>
             </div>
           </header>
           <div class="ssc-lobby-wrap">
-            <div class="ssc-lobby-card" style="max-width:620px;">
-              <div class="ssc-countdown-banner" style="background:linear-gradient(135deg,#065f46 0%,#0f766e 100%);">
-                <div style="font-size:13px;font-weight:700;color:#d1fae5;margin-bottom:6px;">SUBMISSION RECORDED</div>
-                <div style="font-size:24px;font-weight:800;">Exam Submitted Successfully</div>
+            <div class="ssc-lobby-card" style="max-width:660px;">
+              <div class="ssc-countdown-banner is-success">
+                <div style="width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.25);display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;">
+                  <span class="material-icons-round" style="font-size:30px;color:#a7f3d0;">task_alt</span>
+                </div>
+                <div class="ssc-cd-label">Submission Confirmed</div>
+                <div class="ssc-cd-title" style="margin-bottom:4px;">Examination Submitted Successfully</div>
                 <div class="ssc-cd-note">${app.esc(r.title)} · ${app.esc(r.submitReason)}</div>
               </div>
+
+              <div class="ssc-meta-strip">
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Total Qs</div><div class="ssc-meta-v">${r.totalQuestions}</div></div>
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Answered</div><div class="ssc-meta-v" style="color:#059669;">${r.attempted}</div></div>
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Not Answered</div><div class="ssc-meta-v" style="color:#dc2626;">${r.unattempted}</div></div>
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Marked Review</div><div class="ssc-meta-v" style="color:#7c3aed;">${r.marked}</div></div>
+              </div>
+
               <div class="ssc-lobby-body">
-                <div class="ssc-meta-strip">
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Total Qs</div><div class="ssc-meta-v">${r.totalQuestions}</div></div>
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Attempted</div><div class="ssc-meta-v" style="color:#15803d;">${r.attempted}</div></div>
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Not Answered</div><div class="ssc-meta-v" style="color:#dc2626;">${r.unattempted}</div></div>
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Marked Review</div><div class="ssc-meta-v" style="color:#7c3aed;">${r.marked}</div></div>
+                <div style="font-size:13px;color:#334155;line-height:1.75;padding-bottom:16px;border-bottom:1px solid #e2e8f0;">
+                  <div><span style="color:#64748b;">Candidate:</span> <b>${app.esc(app.me.name)}</b> <span style="color:#64748b;">· Roll ${app.esc(app.me.admNo)}</span></div>
+                  <div><span style="color:#64748b;">Recorded Timestamp:</span> <b style="font-family:'JetBrains Mono',monospace;font-size:12.5px;">${app.esc(r.submittedAt)}</b></div>
                 </div>
-                <div style="font-size:13px;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;line-height:1.65;margin-bottom:16px;">
-                  <div><b>Candidate:</b> ${app.esc(app.me.name)} (Roll: ${app.esc(app.me.admNo)})</div>
-                  <div><b>Submitted At:</b> ${app.esc(r.submittedAt)}</div>
-                  <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;color:${isPub ? "#15803d" : "#92400e"};font-weight:600;">
-                    ${isPub
-                      ? "Result Publish ho chuka hai! Aap Results section me apna Score, Rank aur Answer Key dekh sakte hain."
-                      : "Result turant nahi dikhega. Coaching Admin dwara Result Publish karne ke baad aap 'Results' section me apna Score, Rank aur Answer Key dekh sakenge."}
-                  </div>
+
+                <div style="margin-top:16px;padding:13px 15px;border-radius:10px;border:1px solid ${isPub ? "#bbf7d0" : "#fde68a"};background:${isPub ? "#f0fdf4" : "#fffbeb"};color:${isPub ? "#166534" : "#92400e"};font-size:13px;line-height:1.6;font-weight:600;">
+                  ${isPub
+                    ? "Result publish ho chuka hai! Aap Results section me apna Score, Rank aur Answer Key dekh sakte hain."
+                    : "Aapke answers surakshit record ho gaye hain. Coaching Admin dwara Result publish karne ke baad aap 'Results' tab me apna Score, Rank aur Answer Key dekh sakenge."}
                 </div>
-                <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-                  <button class="ssc-btn ssc-btn-outline" onclick="StuExamMod.closeReceipt(false)">Back to Exams</button>
-                  ${isPub ? `<button class="ssc-btn ssc-btn-save" onclick="StuExamMod.closeReceipt(true)">View Published Result →</button>` : ""}
+
+                <div class="ssc-lobby-foot">
+                  <button type="button" class="ssc-btn ssc-btn-outline" onclick="StuExamMod.closeReceipt(false)">Back to Exams</button>
+                  ${isPub ? `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.closeReceipt(true)">View Published Result <span class="material-icons-round">arrow_forward</span></button>` : ""}
                 </div>
               </div>
             </div>
@@ -895,7 +995,7 @@ StudentApp.registerModule({
       return;
     }
 
-    /* ----- VIEW B: PRE-EXAM SSC WAITING ROOM / COUNTDOWN PANEL ----- */
+    /* ----- VIEW B: PRE-EXAM SSC WAITING ROOM & BRIEFING CONSOLE ----- */
     if (StuExamMod.lobbyTestId) {
       const t = (app.data.mcqTests || {})[StuExamMod.lobbyTestId];
       if (!t) { StuExamMod.closeLobby(); return; }
@@ -910,13 +1010,16 @@ StudentApp.registerModule({
         <div class="ssc-overlay">
           <header class="ssc-topbar">
             <div class="ssc-brand-block">
-              <div>
+              <div class="ssc-brand-mark"><span class="material-icons-round">assignment</span></div>
+              <div style="min-width:0;">
                 <div class="ssc-brand-title">${app.esc(t.title)}</div>
-                <div class="ssc-brand-sub">${app.esc(app.tenantMeta.name || "Coaching Institute")} · Candidate: ${app.esc(app.me.name)} (${app.esc(app.me.admNo)})</div>
+                <div class="ssc-brand-sub">${app.esc(app.tenantMeta.name || "Coaching Institute")} · ${app.esc(app.me.name)} (Roll ${app.esc(app.me.admNo)})</div>
               </div>
             </div>
             <div class="ssc-top-right">
-              <button class="ssc-top-btn" onclick="StuExamMod.closeLobby()">← Back</button>
+              <button type="button" class="ssc-top-btn" onclick="StuExamMod.closeLobby()">
+                <span class="material-icons-round">arrow_back</span> Back
+              </button>
             </div>
           </header>
 
@@ -924,54 +1027,68 @@ StudentApp.registerModule({
             <div class="ssc-lobby-card">
               <div class="ssc-countdown-banner">
                 ${isUpcoming ? `
-                  <div class="ssc-cd-label">UPCOMING SSC CBT EXAM — STARTS IN</div>
+                  <div class="ssc-cd-label">Scheduled SSC CBT Examination · Starts In</div>
+                  <div class="ssc-cd-title">${app.esc(t.title)}</div>
                   <div class="ssc-cd-digits" id="sscLobbyCountdown">${StuExamMod.formatHMS(cdSec)}</div>
-                  <div class="ssc-cd-note">Countdown 00:00:00 hote hi Main CBT Exam Screen apne aap khul jayegi. Kripya is screen par bane rahein.</div>
+                  <div class="ssc-cd-note">Countdown 00:00:00 hote hi examination console apne aap open ho jayega. Kripya is screen par bane rahein.</div>
                 ` : `
-                  <div class="ssc-cd-label">SSC CBT EXAMINATION IS LIVE</div>
-                  <div class="ssc-cd-digits" style="font-size:clamp(22px,4vw,30px);">Ready to Begin</div>
-                  <div class="ssc-cd-note">${t.endAt ? `Auto-Submit Schedule End Time: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : `Duration: ${t.durationMin || 60} Minutes`}</div>
+                  <div class="ssc-cd-label">Examination Window Active</div>
+                  <div class="ssc-cd-title">${app.esc(t.title)}</div>
+                  <div class="ssc-cd-note">${t.endAt ? `Auto-Submit Schedule End Time: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : `Total Allowed Time: ${t.durationMin || 60} Minutes`}</div>
                 `}
               </div>
 
+              <div class="ssc-meta-strip">
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Total Questions</div><div class="ssc-meta-v">${qs.length}</div></div>
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Maximum Marks</div><div class="ssc-meta-v">${totalMarks}</div></div>
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Duration</div><div class="ssc-meta-v">${t.durationMin || 60} min</div></div>
+                <div class="ssc-meta-cell"><div class="ssc-meta-k">Negative Mark</div><div class="ssc-meta-v" style="color:${Number(t.negativeMark || 0) > 0 ? "#dc2626" : "#0f172a"};">-${t.negativeMark || 0}</div></div>
+              </div>
+
               <div class="ssc-lobby-body">
-                <div class="ssc-meta-strip">
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Questions</div><div class="ssc-meta-v">${qs.length} Qs</div></div>
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Total Marks</div><div class="ssc-meta-v">${totalMarks}</div></div>
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Duration</div><div class="ssc-meta-v">${t.durationMin || 60} Min</div></div>
-                  <div class="ssc-meta-cell"><div class="ssc-meta-k">Negative Mark</div><div class="ssc-meta-v">-${t.negativeMark || 0}</div></div>
+                <div class="ssc-brief-grid">
+                  <div>
+                    <div class="ssc-brief-h">Examination Schedule &amp; Instructions</div>
+                    <div style="font-size:12.8px;color:#475569;line-height:1.65;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;">
+                      <div><b>Window:</b> ${app.esc(StuExamMod.formatSchedTime(t.startAt))} — ${app.esc(StuExamMod.formatSchedTime(t.endAt))}</div>
+                      ${sections.length ? `<div style="margin-top:4px;"><b>Sections (${sections.length}):</b> ${sections.map(s => app.esc(s)).join(" · ")}</div>` : ""}
+                      <div style="margin-top:4px;"><b>Candidate:</b> ${app.esc(app.me.name)} · Roll ${app.esc(app.me.admNo)} · ${app.esc(app.me.batch || "")}</div>
+                    </div>
+                    <ul class="ssc-inst-list">
+                      <li>Har question ko save karne ke liye <b>Save &amp; Next</b> button dabayein.</li>
+                      <li>Keyboard shortcuts: <b>1–4</b> (Option), <b>← / →</b> (Navigate), <b>M</b> (Mark Review).</li>
+                      <li>Schedule End Time ya duration poora hone par exam automatically submit ho jayega.</li>
+                      <li>Submit ke turant baad Result nahi dikhega — Admin dwara publish hone par Results tab me dikhega.</li>
+                    </ul>
+                  </div>
+
+                  <div>
+                    <div class="ssc-brief-h">Question Palette Status Guide</div>
+                    <div class="ssc-legend" style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;">
+                      <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-ans">1</span> Answered</div>
+                      <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">2</span> Not Answered</div>
+                      <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">3</span> Not Visited</div>
+                      <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-rev">4</span> Marked Review</div>
+                      <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">5</span> Answered &amp; Marked for Review (Evaluated)</div>
+                    </div>
+                  </div>
                 </div>
 
-                <div style="font-size:12.5px;color:#475569;margin-bottom:14px;">
-                  <b>Schedule:</b> ${app.esc(StuExamMod.formatSchedTime(t.startAt))} &nbsp;to&nbsp; ${app.esc(StuExamMod.formatSchedTime(t.endAt))}
-                  ${sections.length ? `<div style="margin-top:4px;"><b>Sections:</b> ${sections.map(s => app.esc(s)).join(" · ")}</div>` : ""}
-                </div>
-
-                <div style="font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">General SSC CBT Instructions</div>
-                <div class="ssc-legend" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;">
-                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-ans">1</span> Answered</div>
-                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">2</span> Not Answered</div>
-                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">3</span> Not Visited</div>
-                  <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-rev">4</span> Marked for Review</div>
-                  <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">5</span> Answered &amp; Marked for Review (Evaluation me count hoga)</div>
-                </div>
-                <ul class="ssc-inst-list">
-                  <li>Har question ko save karne ke liye <b>Save &amp; Next</b> button dabayein.</li>
-                  <li>Schedule End Time par exam automatically submit ho jayega.</li>
-                  <li>Exam submit hone ke turant baad Result nahi dikhega — Admin dwara publish hone ke baad Results tab me dikhega.</li>
-                </ul>
-
-                <div style="margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                  <button class="ssc-btn ssc-btn-outline" onclick="StuExamMod.closeLobby()">← Back to Upcoming Exams</button>
+                <div class="ssc-lobby-foot">
+                  <button type="button" class="ssc-btn ssc-btn-outline" onclick="StuExamMod.closeLobby()">
+                    <span class="material-icons-round">arrow_back</span> Back to Exams
+                  </button>
                   ${isUpcoming ? `
-                    <button class="ssc-btn ssc-btn-save" id="sscLobbyWaitBtn" disabled>Waiting for Scheduled Start (${StuExamMod.formatHMS(cdSec)})...</button>
+                    <button type="button" class="ssc-btn ssc-btn-save" id="sscLobbyWaitBtn" disabled>Waiting for Scheduled Start (${StuExamMod.formatHMS(cdSec)})...</button>
                   ` : `
-                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#1e293b;cursor:pointer;">
+                    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                      <label class="ssc-agree-lbl">
                         <input type="checkbox" ${StuExamMod.instructionsAgreed ? "checked" : ""} onchange="StuExamMod.instructionsAgreed=this.checked;StudentApp.renderAll();" />
                         I have read all instructions
                       </label>
-                      <button class="ssc-btn ssc-btn-save" ${StuExamMod.instructionsAgreed ? "" : "disabled"} onclick="StuExamMod.startExam('${t.id}')">I am ready to begin →</button>
+                      <button type="button" class="ssc-btn ssc-btn-save" ${StuExamMod.instructionsAgreed ? "" : "disabled"} onclick="StuExamMod.startExam('${t.id}')">
+                        Begin Examination <span class="material-icons-round">arrow_forward</span>
+                      </button>
                     </div>
                   `}
                 </div>
@@ -983,7 +1100,7 @@ StudentApp.registerModule({
       return;
     }
 
-    /* ----- VIEW C: AUTHENTIC FULL-SCREEN SSC / TCS iON MAIN CBT EXAM PANEL ----- */
+    /* ----- VIEW C: EXECUTIVE FULL-SCREEN SSC / TCS iON CBT EXAM CONSOLE ----- */
     if (StuExamMod.activeTestId) {
       const t = (app.data.mcqTests || {})[StuExamMod.activeTestId];
       const qs = t ? (Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {})) : [];
@@ -991,10 +1108,18 @@ StudentApp.registerModule({
       const origIdx = order[StuExamMod.qIdx] ?? 0;
       const q = qs[origIdx];
 
-      if (!t || !q) { StuExamMod.activeTestId = null; app.renderAll(); return; }
+      if (!t || !q) { StuExamMod.activeTestId = null; StuExamMod.unbindKeyboardShortcuts(); app.renderAll(); return; }
 
       StuExamMod.visited[origIdx] = true;
       const myAns = StuExamMod.answers[origIdx] || "";
+      const curState = StuExamMod.getQuestionState(origIdx);
+      const stateTextMap = {
+        ans: "Answered",
+        ansrev: "Answered & Marked",
+        rev: "Marked for Review",
+        notans: "Not Answered",
+        notvis: "Viewing"
+      };
       const curSecName = String(q.section || "General").trim() || "General";
       const sectionStats = StuExamMod.computeSectionStats(qs);
       const curSecObj = sectionStats.find(s => s.name === curSecName) || sectionStats[0];
@@ -1008,109 +1133,183 @@ StudentApp.registerModule({
         return acc;
       }, { ans: 0, notans: 0, notvis: 0, rev: 0, ansrev: 0 });
 
+      const answeredTotal = totals.ans + totals.ansrev;
+      const pctDone = qs.length ? Math.round((answeredTotal / qs.length) * 100) : 0;
       const initials = String(app.me.name || "S").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+      const safeQImg = q.img && /^https?:\/\//i.test(String(q.img).trim()) ? String(q.img).trim() : "";
+      const qFontPx = (16.5 * StuExamMod.fontScale).toFixed(1);
+      const optFontPx = (15 * StuExamMod.fontScale).toFixed(1);
 
       el.innerHTML = `
-        <div class="ssc-overlay">
-          <!-- 1. SSC NAVY TOP BAR -->
+        <div class="ssc-overlay" style="--cbt-q-size:${qFontPx}px;--cbt-opt-size:${optFontPx}px;">
+          <!-- 1. EXECUTIVE TOP BAR -->
           <header class="ssc-topbar">
             <div class="ssc-brand-block">
-              <div>
+              <div class="ssc-brand-mark"><span class="material-icons-round">quiz</span></div>
+              <div style="min-width:0;">
                 <div class="ssc-brand-title">${app.esc(t.title)}</div>
-                <div class="ssc-brand-sub">${app.esc(app.tenantMeta.name || "Coaching Institute")}${t.endAt ? ` · Auto-Submit: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : ""}</div>
+                <div class="ssc-brand-sub">${app.esc(app.tenantMeta.name || "Coaching Institute")}${t.endAt ? ` · Auto-Submit ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : ""}</div>
               </div>
             </div>
             <div class="ssc-top-right">
-              <div class="ssc-clock ${StuExamMod.secondsLeft <= 300 ? "urgent" : ""}" id="sscClockWrap" title="Remaining Exam Time">
-                <span>Time Left</span>
+              <div class="ssc-clock ${StuExamMod.secondsLeft <= 300 ? "urgent" : ""}" id="sscClockWrap" title="Remaining Examination Time">
+                <span class="material-icons-round">schedule</span>
+                <span class="ssc-clock-lbl">Time Left</span>
                 <span id="cbtTimerClock">${StuExamMod.formatHMS(StuExamMod.secondsLeft)}</span>
               </div>
-              <button class="ssc-top-btn" onclick="StuExamMod.openInstructionsModal()">Instructions</button>
-              <button class="ssc-top-btn ssc-pal-toggle" onclick="StuExamMod.mobilePaletteOpen=!StuExamMod.mobilePaletteOpen;StudentApp.renderAll()">
-                Palette (${totals.ans + totals.ansrev}/${qs.length})
+              <div class="ssc-font-group ssc-hide-sm" role="group" aria-label="Adjust Reading Size">
+                <button type="button" class="ssc-font-btn" title="Decrease Font Size" onclick="StuExamMod.adjustFont(-0.1)">A-</button>
+                <button type="button" class="ssc-font-btn" title="Increase Font Size" onclick="StuExamMod.adjustFont(0.1)">A+</button>
+              </div>
+              <button type="button" class="ssc-top-btn ssc-hide-sm" title="Toggle Fullscreen" onclick="StuExamMod.toggleFullscreen()">
+                <span class="material-icons-round">fullscreen</span>
+              </button>
+              <button type="button" class="ssc-top-btn ssc-hide-sm" onclick="StuExamMod.openInstructionsModal()">
+                <span class="material-icons-round">info</span> Instructions
+              </button>
+              <button type="button" class="ssc-top-btn ssc-pal-toggle" onclick="StuExamMod.mobilePaletteOpen=!StuExamMod.mobilePaletteOpen;StudentApp.renderAll()">
+                <span class="material-icons-round">grid_view</span> ${answeredTotal}/${qs.length}
               </button>
             </div>
           </header>
 
-          <!-- 2. SSC SECTION TABS BAR -->
-          <div class="ssc-secbar" role="tablist">
+          <!-- SLEEK OVERALL ATTEMPT PROGRESS RAIL -->
+          <div class="ssc-top-progress" aria-hidden="true">
+            <div class="ssc-top-progress-fill" style="width:${pctDone}%;"></div>
+          </div>
+
+          <!-- 2. SECTION TABS BAR -->
+          <div class="ssc-secbar" role="tablist" aria-label="Exam Sections">
             ${sectionStats.map(sec => `
-              <button type="button" class="ssc-sec-tab ${sec.name === curSecName ? "active" : ""}" onclick="StuExamMod.goToQuestion(${sec.firstDisplayPos})">
+              <button type="button" role="tab" aria-selected="${sec.name === curSecName}" class="ssc-sec-tab ${sec.name === curSecName ? "active" : ""}" onclick="StuExamMod.goToQuestion(${sec.firstDisplayPos})">
                 <span>${app.esc(sec.name)}</span>
-                <span class="ssc-sec-cnt">(${sec.ans + sec.ansrev}/${sec.total})</span>
+                <span class="ssc-sec-cnt">${sec.ans + sec.ansrev}/${sec.total}</span>
               </button>
             `).join("")}
           </div>
 
           ${StuExamMod.isPausedByTeacher ? `
-            <div style="background:#fef3c7;color:#92400e;padding:10px 18px;font-size:13px;font-weight:700;border-bottom:1px solid #fde68a;">
-              Exam Paused by Invigilator — Kripya intezar karein. Resume hote hi timer aur sawal wapas khul jayenge.
+            <div class="ssc-pause-banner">
+              <span class="material-icons-round" style="font-size:19px;">pause_circle</span>
+              <span>Exam Paused by Invigilator — Kripya intezar karein. Resume hote hi timer aur sawal wapas khul jayenge.</span>
             </div>
           ` : ""}
 
           <!-- 3. SPLIT 2-COLUMN WORKSPACE (QUESTION STAGE + CANDIDATE PALETTE) -->
           <div class="ssc-workspace">
             <!-- LEFT QUESTION STAGE -->
-            <div class="ssc-main-col" style="opacity:${StuExamMod.isPausedByTeacher ? "0.45" : "1"};pointer-events:${StuExamMod.isPausedByTeacher ? "none" : "auto"};">
+            <div class="ssc-main-col" style="opacity:${StuExamMod.isPausedByTeacher ? "0.42" : "1"};pointer-events:${StuExamMod.isPausedByTeacher ? "none" : "auto"};">
               <div class="ssc-q-header">
-                <div style="font-weight:800;color:#0f172a;">
-                  Question No. ${StuExamMod.qIdx + 1} <span style="font-weight:500;color:#64748b;">of ${qs.length}</span>
+                <div class="ssc-q-num">
+                  <span>Question ${String(StuExamMod.qIdx + 1).padStart(2, "0")} <span class="ssc-q-of">of ${qs.length}</span></span>
+                  <span style="color:#cbd5e1;">·</span>
+                  <span class="ssc-q-state-lbl st-${curState}">${stateTextMap[curState] || "Viewing"}</span>
                 </div>
-                <div style="display:flex;align-items:center;gap:12px;font-size:12px;color:#475569;font-weight:600;">
-                  <span>Section: <b style="color:#1b365d;">${app.esc(curSecName)}</b></span>
-                  <span>Marks: <b style="color:#15803d;">+${q.marks || t.defaultMarks || 1}</b> / <b style="color:#dc2626;">-${t.negativeMark || 0}</b></span>
-                  ${t.antiCheat === "strict" ? `<span style="color:${StuExamMod.tabSwitches ? "#dc2626" : "#64748b"};">Warnings: ${StuExamMod.tabSwitches}/${t.maxTabSwitches || 3}</span>` : ""}
+                <div class="ssc-q-meta">
+                  <span>${app.esc(curSecName)}</span>
+                  <span style="color:#cbd5e1;">·</span>
+                  <span><span class="pos">+${q.marks || t.defaultMarks || 1}</span> / <span class="neg">-${t.negativeMark || 0}</span></span>
+                  ${t.antiCheat === "strict" ? `<span style="color:#cbd5e1;">·</span><span style="color:${StuExamMod.tabSwitches ? "#dc2626" : "#64748b"};">Warnings ${StuExamMod.tabSwitches}/${t.maxTabSwitches || 3}</span>` : ""}
                 </div>
               </div>
 
               <div class="ssc-q-body">
-                <div class="ssc-q-text">${app.esc(q.q)}</div>
+                <div class="ssc-q-stage">
+                  ${safeQImg ? `<img src="${app.esc(safeQImg)}" alt="Question illustration" class="ssc-q-img" referrerpolicy="no-referrer" />` : ""}
+                  <div class="ssc-q-text">${app.esc(q.q)}</div>
 
-                ${q.type === "short" || q.type === "long" ? `
-                  <textarea class="input" style="width:100%;" rows="${q.type === "long" ? 7 : 4}" placeholder="Apna answer yahan likhein..." oninput="StuExamMod.selectAnswer(${origIdx}, this.value)">${app.esc(myAns)}</textarea>
-                ` : q.type === "tf" ? `
-                  ${["True", "False"].map((opt, idx) => `
-                    <div class="ssc-opt-row ${myAns === opt ? "selected" : ""}" onclick="StuExamMod.selectAnswer(${origIdx}, '${opt}')">
-                      <span class="ssc-opt-radio">${idx === 0 ? "T" : "F"}</span>
-                      <span class="ssc-opt-text">${opt}</span>
+                  ${q.type === "short" || q.type === "long" ? `
+                    <textarea class="input" style="width:100%;font-size:var(--cbt-opt-size);line-height:1.6;padding:14px;" rows="${q.type === "long" ? 7 : 4}" placeholder="Apna answer yahan likhein..." oninput="StuExamMod.selectAnswer(${origIdx}, this.value)">${app.esc(myAns)}</textarea>
+                  ` : q.type === "tf" ? `
+                    <div class="ssc-opts-list" role="radiogroup" aria-label="Answer Options">
+                      ${["True", "False"].map((opt, idx) => `
+                        <button type="button" role="radio" aria-checked="${myAns === opt}" class="ssc-opt-row ${myAns === opt ? "selected" : ""}" onclick="StuExamMod.selectAnswer(${origIdx}, '${opt}')">
+                          <span class="ssc-opt-radio">${idx === 0 ? "T" : "F"}</span>
+                          <span class="ssc-opt-text">${opt}</span>
+                          <span class="material-icons-round ssc-opt-check" aria-hidden="true">check_circle</span>
+                        </button>
+                      `).join("")}
                     </div>
-                  `).join("")}
-                ` : `
-                  ${["A", "B", "C", "D"].filter(k => q[k]).map(k => `
-                    <div class="ssc-opt-row ${myAns === k ? "selected" : ""}" onclick="StuExamMod.selectAnswer(${origIdx}, '${k}')">
-                      <span class="ssc-opt-radio">${k}</span>
-                      <span class="ssc-opt-text">${app.esc(q[k])}</span>
+                  ` : `
+                    <div class="ssc-opts-list" role="radiogroup" aria-label="Answer Options">
+                      ${["A", "B", "C", "D"].filter(k => q[k]).map(k => `
+                        <button type="button" role="radio" aria-checked="${myAns === k}" class="ssc-opt-row ${myAns === k ? "selected" : ""}" onclick="StuExamMod.selectAnswer(${origIdx}, '${k}')">
+                          <span class="ssc-opt-radio">${k}</span>
+                          <span class="ssc-opt-text">${app.esc(q[k])}</span>
+                          <span class="material-icons-round ssc-opt-check" aria-hidden="true">check_circle</span>
+                        </button>
+                      `).join("")}
                     </div>
-                  `).join("")}
-                `}
+                  `}
+
+                  ${q.type !== "short" && q.type !== "long" ? `
+                    <div class="ssc-kbd-hint">
+                      <span><kbd>1</kbd>–<kbd>4</kbd> Select Option</span>
+                      <span><kbd>←</kbd> <kbd>→</kbd> Navigate</span>
+                      <span><kbd>M</kbd> Mark Review</span>
+                    </div>
+                  ` : ""}
+                </div>
               </div>
 
-              <!-- AUTHENTIC SSC BOTTOM ACTION BAR -->
+              <!-- GROUNDED BOTTOM ACTION BAR -->
               <div class="ssc-actionbar">
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="ssc-btn ssc-btn-review" onclick="StuExamMod.markForReviewAndNext(${origIdx})">Mark for Review &amp; Next</button>
-                  <button type="button" class="ssc-btn ssc-btn-outline" onclick="StuExamMod.clearResponse(${origIdx})">Clear Response</button>
+                <div class="ssc-act-group">
+                  <button type="button" class="ssc-btn ssc-btn-review" onclick="StuExamMod.markForReviewAndNext(${origIdx})">
+                    <span class="material-icons-round">bookmark_border</span>
+                    <span class="ssc-btn-lbl-full">Mark for Review &amp; Next</span>
+                    <span class="ssc-btn-lbl-short">Review</span>
+                  </button>
+                  <button type="button" class="ssc-btn ssc-btn-outline" ${!myAns ? "disabled" : ""} onclick="StuExamMod.clearResponse(${origIdx})">
+                    <span class="ssc-btn-lbl-full">Clear Response</span>
+                    <span class="ssc-btn-lbl-short">Clear</span>
+                  </button>
                 </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="ssc-btn ssc-btn-outline" ${StuExamMod.qIdx === 0 ? "disabled" : ""} onclick="StuExamMod.goToQuestion(${StuExamMod.qIdx - 1})">← Previous</button>
+                <div class="ssc-act-group">
+                  <button type="button" class="ssc-btn ssc-btn-outline" ${StuExamMod.qIdx === 0 ? "disabled" : ""} onclick="StuExamMod.goToQuestion(${StuExamMod.qIdx - 1})">
+                    <span class="material-icons-round">arrow_back</span>
+                    <span class="ssc-btn-lbl-full">Previous</span>
+                  </button>
                   ${StuExamMod.qIdx < qs.length - 1
-                    ? `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.saveAndNext(${origIdx})">Save &amp; Next →</button>`
-                    : `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.confirmSubmitExam()">Save &amp; Submit</button>`}
+                    ? `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.saveAndNext(${origIdx})">
+                         <span class="ssc-btn-lbl-full">Save &amp; Next</span>
+                         <span class="ssc-btn-lbl-short">Save</span>
+                         <span class="material-icons-round">arrow_forward</span>
+                       </button>`
+                    : `<button type="button" class="ssc-btn ssc-btn-save" onclick="StuExamMod.confirmSubmitExam()">
+                         <span>Review &amp; Submit</span>
+                         <span class="material-icons-round">check</span>
+                       </button>`}
                 </div>
               </div>
             </div>
 
+            <!-- MOBILE DRAWER SCRIM -->
+            <div class="ssc-drawer-scrim ${StuExamMod.mobilePaletteOpen ? "open" : ""}" onclick="StuExamMod.mobilePaletteOpen=false;StudentApp.renderAll()"></div>
+
             <!-- RIGHT CANDIDATE + 5-STATE SSC QUESTION PALETTE -->
-            <aside class="ssc-side-col ${StuExamMod.mobilePaletteOpen ? "open" : ""}">
+            <aside class="ssc-side-col ${StuExamMod.mobilePaletteOpen ? "open" : ""}" aria-label="Question Palette">
               <div class="ssc-cand-box">
                 <div class="ssc-cand-avatar">
-                  ${app.me.photoUrl ? `<img src="${app.esc(app.me.photoUrl)}" alt="Candidate" />` : app.esc(initials)}
+                  ${app.me.photoUrl ? `<img src="${app.esc(app.me.photoUrl)}" alt="Candidate" referrerpolicy="no-referrer" />` : app.esc(initials)}
                 </div>
                 <div style="min-width:0;flex:1;">
-                  <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(app.me.name)}</div>
-                  <div style="font-size:11.5px;color:#64748b;">Roll: <b>${app.esc(app.me.admNo)}</b> · ${app.esc(app.me.batch || "")}</div>
+                  <div style="font-weight:800;font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(app.me.name)}</div>
+                  <div style="font-size:11.5px;color:#64748b;margin-top:1px;">Roll <b>${app.esc(app.me.admNo)}</b> · ${app.esc(app.me.batch || "")}</div>
                 </div>
-                <button class="ssc-btn ssc-btn-outline ssc-pal-toggle" style="padding:4px 8px;font-size:12px;" onclick="StuExamMod.mobilePaletteOpen=false;StudentApp.renderAll()">✕</button>
+                <button type="button" class="ssc-btn ssc-btn-outline ssc-pal-toggle" style="height:32px;padding:0 9px;" aria-label="Close Palette" onclick="StuExamMod.mobilePaletteOpen=false;StudentApp.renderAll()">
+                  <span class="material-icons-round" style="font-size:17px;">close</span>
+                </button>
+              </div>
+
+              <div class="ssc-side-prog">
+                <div class="ssc-side-prog-row">
+                  <span>Attempt Progress</span>
+                  <span>${answeredTotal}/${qs.length} (${pctDone}%)</span>
+                </div>
+                <div class="ssc-side-prog-track">
+                  <div class="ssc-side-prog-bar" style="width:${pctDone}%;"></div>
+                </div>
               </div>
 
               <div class="ssc-legend">
@@ -1118,7 +1317,7 @@ StudentApp.registerModule({
                 <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">${totals.notans}</span> Not Answered</div>
                 <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">${totals.notvis}</span> Not Visited</div>
                 <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-rev">${totals.rev}</span> Marked Review</div>
-                <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">${totals.ansrev}</span> Answered &amp; Marked for Review (Evaluated)</div>
+                <div class="ssc-leg-item full"><span class="ssc-leg-chip ssc-st-ansrev">${totals.ansrev}</span> Answered &amp; Marked (Evaluated)</div>
               </div>
 
               <div class="ssc-pal-head">
@@ -1129,7 +1328,7 @@ StudentApp.registerModule({
               <div class="ssc-pal-scroll">
                 <div class="ssc-pal-grid">
                   ${(curSecObj ? curSecObj.items : []).map(item => `
-                    <button type="button" class="ssc-qbtn ssc-st-${item.state} ${item.displayPos === StuExamMod.qIdx ? "ssc-current" : ""}" onclick="StuExamMod.goToQuestion(${item.displayPos})">
+                    <button type="button" class="ssc-qbtn ssc-st-${item.state} ${item.displayPos === StuExamMod.qIdx ? "ssc-current" : ""}" onclick="StuExamMod.goToQuestion(${item.displayPos})" aria-label="Question ${item.displayPos + 1}">
                       ${item.displayPos + 1}
                     </button>
                   `).join("")}
@@ -1137,7 +1336,9 @@ StudentApp.registerModule({
               </div>
 
               <div class="ssc-side-foot">
-                <button type="button" class="ssc-btn ssc-btn-submit" onclick="StuExamMod.confirmSubmitExam()">Submit Exam</button>
+                <button type="button" class="ssc-btn ssc-btn-submit" onclick="StuExamMod.confirmSubmitExam()">
+                  <span class="material-icons-round">send</span> Submit Exam (${answeredTotal}/${qs.length})
+                </button>
               </div>
             </aside>
           </div>
@@ -1146,7 +1347,7 @@ StudentApp.registerModule({
       return;
     }
 
-    /* ----- VIEW D: UPCOMING & LIVE SSC CBT EXAMS LIST ----- */
+    /* ----- VIEW D: MODERN SSC CBT ASSESSMENTS HUB ----- */
     const tests = Object.values(app.data.mcqTests || {})
       .filter(t => t && t.published !== false && t.status !== "Draft" && (t.batch === "All Batches" || t.batch === app.me.batch))
       .reverse();
@@ -1166,86 +1367,121 @@ StudentApp.registerModule({
 
     StuExamMod.ensureListTicker(hasUpcoming);
 
+    const activeList = enriched.filter(x => !x.done && x.info.phase !== "ended");
+    const completedList = enriched.filter(x => Boolean(x.done) || x.info.phase === "ended");
+    const visibleList = StuExamMod.examListFilter === "active"
+      ? activeList
+      : StuExamMod.examListFilter === "completed"
+        ? completedList
+        : enriched;
+
     const offlineExams = Object.values(app.data.fullExams || {})
       .filter(ex => ex && (ex.batch === app.me.batch || ex.batch === "All Batches"))
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
 
     el.innerHTML = `
-      <div class="card">
-        <div class="card-header">
+      <div class="card" style="padding:18px 20px;">
+        <div class="cbt-hub-head">
           <div>
-            <div class="card-title">${app.t("आगामी एवं लाइव SSC CBT परीक्षाएं", "Upcoming & Live SSC CBT Exams")}</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
-              Exam par <b>Open Exam Panel</b> click karein — countdown khatam hote hi main SSC screen open hogi aur schedule end time par auto-submit hoga.
+            <div class="cbt-hub-title">${app.t("ऑनलाइन SSC CBT परीक्षाएं", "SSC CBT Examinations")}</div>
+            <div class="cbt-hub-sub">
+              ${app.t("Exam Panel खोलें — countdown पूरा होते ही SSC CBT स्क्रीन खुलेगी और schedule end time पर auto-submit होगा।", "Open any scheduled exam panel — the CBT console launches at start time and auto-submits when the window closes.")}
             </div>
           </div>
-          <span class="badge b-blue">${tests.length} Exams</span>
+          <div class="cbt-seg-group" role="tablist" aria-label="Filter Examinations">
+            <button type="button" class="cbt-seg-btn ${StuExamMod.examListFilter === "all" ? "active" : ""}" onclick="StuExamMod.examListFilter='all';StudentApp.renderAll()">All (${enriched.length})</button>
+            <button type="button" class="cbt-seg-btn ${StuExamMod.examListFilter === "active" ? "active" : ""}" onclick="StuExamMod.examListFilter='active';StudentApp.renderAll()">Live &amp; Upcoming (${activeList.length})</button>
+            <button type="button" class="cbt-seg-btn ${StuExamMod.examListFilter === "completed" ? "active" : ""}" onclick="StuExamMod.examListFilter='completed';StudentApp.renderAll()">Completed (${completedList.length})</button>
+          </div>
         </div>
-        ${locked ? `<div class="banner warn">फीस बकाया होने के कारण Online Exams अभी लॉक हैं।</div>` : ""}
 
-        <div class="table-wrap"><table>
-          <thead><tr><th>CBT Exam &amp; Schedule</th><th>Questions &amp; Marks</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>${enriched.map(({ t, qCnt, done, info, inProgress }) => {
-            const isPubResult = t.resultPublished === true;
-            const statusHtml = done
-              ? (isPubResult
-                  ? `<span class="badge b-green">Result Published</span>`
-                  : `<span class="badge b-amber">Submitted · Result Pending</span>`)
-              : info.phase === "upcoming"
-                ? `<span class="badge b-blue" data-upcoming-start="${info.startMs}">Starts in ${StuExamMod.formatHMS(Math.ceil((info.startMs - Date.now()) / 1000))}</span>`
-                : info.phase === "ended"
-                  ? `<span class="badge b-red">Schedule Ended</span>`
-                  : `<span class="badge b-green">Live Now</span>`;
+        ${locked ? `<div class="banner warn" style="margin-bottom:14px;">फीस बकाया होने के कारण Online Exams अभी लॉक हैं।</div>` : ""}
 
-            const actionHtml = done
-              ? (isPubResult
-                  ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                      <span class="badge b-green">Score: ${done.score}/${done.totalMarks || "—"}</span>
-                      <button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${t.id}')">Solutions</button>
-                    </div>`
-                  : `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openSubmissionReceipt('${t.id}')">View Receipt</button>`)
-              : locked
-                ? `<span class="badge b-red">Fee Locked</span>`
-                : info.phase === "ended"
-                  ? `<span style="font-size:12px;color:var(--muted);">Window Closed</span>`
-                  : `<button class="btn btn-primary btn-sm" onclick="StuExamMod.openExamPanel('${t.id}')">
-                      ${inProgress ? "Resume Exam Panel →" : "Open Exam Panel →"}
-                    </button>`;
+        ${visibleList.length ? `
+          <div class="cbt-exam-grid">
+            ${visibleList.map(({ t, qCnt, done, info, inProgress }) => {
+              const isPubResult = t.resultPublished === true;
+              const isLiveNow = !done && info.phase === "live";
+              const statusMarkup = done
+                ? (isPubResult
+                    ? `<span class="cbt-status-line published">Result Published</span>`
+                    : `<span class="cbt-status-line pending">Submitted · Result Pending</span>`)
+                : info.phase === "upcoming"
+                  ? `<span class="cbt-status-line upcoming" data-upcoming-start="${info.startMs}">Starts in ${StuExamMod.formatHMS(Math.ceil((info.startMs - Date.now()) / 1000))}</span>`
+                  : info.phase === "ended"
+                    ? `<span class="cbt-status-line ended">Schedule Ended</span>`
+                    : `<span class="cbt-status-line live"><span class="cbt-live-dot"></span>${inProgress ? "In Progress" : "Live Now"}</span>`;
 
-            return `<tr>
-              <td>
-                <b>${app.esc(t.title)}</b>
-                <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
-                  ${t.startAt ? `Start: ${app.esc(StuExamMod.formatSchedTime(t.startAt))}` : "Open Anytime"}
-                  ${t.endAt ? ` · End: ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : ""}
-                </div>
-              </td>
-              <td>
-                <b>${qCnt} Qs</b> · ${t.durationMin || 60} min
-                <div style="font-size:11px;color:var(--muted);">+${t.defaultMarks ?? 2} / -${t.negativeMark || 0} Neg</div>
-              </td>
-              <td>${statusHtml}</td>
-              <td>${actionHtml}</td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px;">अभी कोई CBT परीक्षा निर्धारित (scheduled) नहीं है।</td></tr>`}</tbody>
-        </table></div>
+              const footerLeft = done && isPubResult
+                ? `<div class="cbt-score-readout">Score: ${done.score} / ${done.totalMarks || "—"}</div>`
+                : `<div style="font-size:11.8px;color:var(--muted);">${t.antiCheat === "strict" ? "Proctored CBT" : "Standard CBT"}</div>`;
+
+              const footerAction = done
+                ? (isPubResult
+                    ? `<button type="button" class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${t.id}')">View Solutions</button>`
+                    : `<button type="button" class="btn btn-outline btn-sm" onclick="StuExamMod.openSubmissionReceipt('${t.id}')">Submission Receipt</button>`)
+                : locked
+                  ? `<button type="button" class="btn btn-outline btn-sm" onclick="StudentApp.switchTab('fees')">Fee Locked</button>`
+                  : info.phase === "ended"
+                    ? `<span style="font-size:12px;color:var(--muted);font-weight:600;">Window Closed</span>`
+                    : `<button type="button" class="btn btn-primary btn-sm" onclick="StuExamMod.openExamPanel('${t.id}')">
+                         ${inProgress ? "Resume Exam" : "Open Exam Panel"} <span class="material-icons-round" style="font-size:15px;">arrow_forward</span>
+                       </button>`;
+
+              return `
+                <article class="cbt-exam-card ${isLiveNow ? "is-live" : ""}">
+                  <div class="cbt-card-top">
+                    ${statusMarkup}
+                    <span style="font-size:11.5px;color:var(--muted);font-weight:600;">${app.esc(t.batch || "All Batches")}</span>
+                  </div>
+                  <div class="cbt-card-title">${app.esc(t.title)}</div>
+                  <div class="cbt-meta-line">
+                    <span><strong>${qCnt}</strong> Qs</span>
+                    <span class="cbt-meta-sep" aria-hidden="true">·</span>
+                    <span><strong>${t.durationMin || 60}</strong> min</span>
+                    <span class="cbt-meta-sep" aria-hidden="true">·</span>
+                    <span>+${t.defaultMarks ?? 2} / -${t.negativeMark || 0} Marks</span>
+                  </div>
+                  <div class="cbt-sched-line">
+                    <span class="material-icons-round">event</span>
+                    <span>${t.startAt ? `${app.esc(StuExamMod.formatSchedTime(t.startAt))}` : "Open Anytime"}${t.endAt ? ` → ${app.esc(StuExamMod.formatSchedTime(t.endAt))}` : ""}</span>
+                  </div>
+                  <div class="cbt-card-foot">
+                    ${footerLeft}
+                    ${footerAction}
+                  </div>
+                </article>
+              `;
+            }).join("")}
+          </div>
+        ` : `
+          <div class="cbt-empty-box">
+            <span class="material-icons-round">assignment_turned_in</span>
+            <div style="font-size:14px;font-weight:700;color:var(--text);">
+              ${StuExamMod.examListFilter === "all" ? "अभी कोई CBT परीक्षा निर्धारित नहीं है" : "Is filter me koi CBT exam nahi hai"}
+            </div>
+            <div style="font-size:12.5px;margin-top:4px;">Teacher ya Admin jaise hi naya CBT exam schedule karenge, woh yahan live countdown ke saath dikhega.</div>
+          </div>
+        `}
       </div>
 
       ${offlineExams.length ? `
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">${app.t("ऑफलाइन OMR परीक्षा शेड्यूल एवं सीट जानकारी", "Offline OMR Exam Schedule & Seat Info")}</div>
-            <span class="badge b-purple">${offlineExams.length} Scheduled</span>
+        <div class="card" style="padding:18px 20px;">
+          <div class="cbt-hub-head" style="margin-bottom:12px;">
+            <div>
+              <div class="cbt-hub-title" style="font-size:16.5px;">${app.t("ऑफलाइन OMR परीक्षा शेड्यूल एवं सीट जानकारी", "Offline OMR Exam Schedule & Seating")}</div>
+              <div class="cbt-hub-sub">${offlineExams.length} scheduled offline assessments for your batch</div>
+            </div>
           </div>
           <div class="table-wrap"><table>
             <thead><tr><th>Exam &amp; Subject</th><th>Date &amp; Time</th><th>Room / Seat</th><th>Result Status</th></tr></thead>
             <tbody>${offlineExams.map(ex => {
               const mySeat = (ex.seatingPlan || {})[app.me.id];
               return `<tr>
-                <td><b>${app.esc(ex.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(ex.subject)} · ${ex.totalMarks} Marks</div></td>
-                <td>${app.formatDMY(ex.date)}<div style="font-size:11px;color:var(--muted);">${app.esc(ex.examTime || "10:00 AM — 01:00 PM")}</div></td>
-                <td>${mySeat ? `<b>${app.esc(mySeat.room)} · Seat #${mySeat.seatNo}</b><div style="font-size:11px;color:var(--muted);">Sr: ${app.esc(mySeat.serialCode)} · SET-${app.esc(mySeat.set)}</div>` : '<span style="color:var(--muted);">Pending Allocation</span>'}</td>
-                <td><span class="badge ${ex.resultPublished ? "b-green" : "b-amber"}">${ex.resultPublished ? "Published (See Results)" : "Scheduled / Draft"}</span></td>
+                <td><b>${app.esc(ex.name)}</b><div style="font-size:11.5px;color:var(--muted);">${app.esc(ex.subject)} · ${ex.totalMarks} Marks</div></td>
+                <td>${app.formatDMY(ex.date)}<div style="font-size:11.5px;color:var(--muted);">${app.esc(ex.examTime || "10:00 AM — 01:00 PM")}</div></td>
+                <td>${mySeat ? `<b>${app.esc(mySeat.room)} · Seat #${mySeat.seatNo}</b><div style="font-size:11.5px;color:var(--muted);">Sr: ${app.esc(mySeat.serialCode)} · SET-${app.esc(mySeat.set)}</div>` : '<span style="color:var(--muted);">Pending Allocation</span>'}</td>
+                <td style="font-weight:700;font-size:12px;color:${ex.resultPublished ? "#059669" : "#b45309"};">${ex.resultPublished ? "Published (See Results)" : "Scheduled"}</td>
               </tr>`;
             }).join("")}</tbody>
           </table></div>
