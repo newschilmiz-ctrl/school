@@ -116,24 +116,51 @@ window.StudentApp = {
   },
   nowStamp() { return new Date().toISOString().slice(0, 16).replace("T", " "); },
 
-  toast(msg) {
+  toast(msg, type) {
     const t = document.getElementById("toast");
     if (!t) return;
-    t.textContent = msg;
-    t.style.display = "block";
+    const lower = String(msg || "").toLowerCase();
+    const resolved = type || (
+      /(error|fail|expired|suspended|invalid|nahi|blocked|denied|galat|band|cannot)/.test(lower) ? "error"
+      : /(warn|due|limit|pending|lock)/.test(lower) ? "warn"
+      : /(saved|success|done|updated|created|sent|deleted|added|copied|submitted|ready|भाषा|language)/.test(lower) ? "success"
+      : "info"
+    );
+    const ico = resolved === "success" ? "check_circle" : resolved === "error" ? "error_outline" : resolved === "warn" ? "warning_amber" : "info";
+    t.className = `toast toast-${resolved}`;
+    t.innerHTML = `<span class="material-icons-round toast-ico">${ico}</span><span>${this.esc(msg)}</span>`;
+    t.style.display = "flex";
     clearTimeout(this._tt);
-    this._tt = setTimeout(() => { t.style.display = "none"; }, 3000);
+    this._tt = setTimeout(() => { t.style.display = "none"; }, 3200);
   },
 
   modal(title, bodyHtml, maxWidth = "580px") {
     document.getElementById("uModalTitle").textContent = title;
     document.getElementById("uModalBody").innerHTML = bodyHtml;
     document.getElementById("universalModalBox").style.maxWidth = maxWidth;
-    document.getElementById("universalModal").classList.add("open");
+    const backdrop = document.getElementById("universalModal");
+    backdrop.classList.add("open");
+    document.body.classList.add("modal-open");
+    if (!backdrop.dataset.boundClose) {
+      backdrop.dataset.boundClose = "1";
+      backdrop.addEventListener("click", (ev) => {
+        if (ev.target === backdrop) this.closeModal();
+      });
+    }
+    if (!this._modalEscHandler) {
+      this._modalEscHandler = (ev) => {
+        if (ev.key === "Escape" && backdrop.classList.contains("open")) {
+          this.closeModal();
+        }
+      };
+      document.addEventListener("keydown", this._modalEscHandler);
+    }
   },
 
   closeModal() {
-    document.getElementById("universalModal").classList.remove("open");
+    const backdrop = document.getElementById("universalModal");
+    if (backdrop) backdrop.classList.remove("open");
+    document.body.classList.remove("modal-open");
   },
 
   printA4(html) {
@@ -311,7 +338,7 @@ window.StudentApp = {
       this.tenantMeta = acc.coach;
       this.me = { ...this.me, ...acc.student };
       this.session = { tenantId: acc.tid, studentId: acc.student.id };
-      sessionStorage.setItem("edusaas_stu_mod", JSON.stringify(this.session));
+      this._saveSession(this.session);
       try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
@@ -354,7 +381,7 @@ window.StudentApp = {
       this.tenantMeta = acc.coach;
       this.me = { ...this.me, ...acc.student };
       this.session = { tenantId: acc.tid, studentId: acc.student.id };
-      sessionStorage.setItem("edusaas_stu_mod", JSON.stringify(this.session));
+      this._saveSession(this.session);
       try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
@@ -377,10 +404,16 @@ window.StudentApp = {
     return await this.openForgotPassword();
   },
 
+  _saveSession(sess) {
+    try { sessionStorage.setItem("edusaas_stu_mod", JSON.stringify(sess)); } catch (_) {}
+    try { if (!sess.isDemo) localStorage.setItem("younex_student_session_v1", JSON.stringify(sess)); } catch (_) {}
+  },
+
   logout() {
     const wasDemo = Boolean(this.session && this.session.isDemo);
     this.detachListeners();
-    sessionStorage.removeItem("edusaas_stu_mod");
+    try { sessionStorage.removeItem("edusaas_stu_mod"); } catch (_) {}
+    try { localStorage.removeItem("younex_student_session_v1"); } catch (_) {}
     if (wasDemo) {
       location.href = "/";
       return;
@@ -486,11 +519,11 @@ window.StudentApp = {
 
     this._watch(`${this.SAAS_ROOT}/coachings/${tid}`, val => {
       if (val) this.tenantMeta = val;
-      this.renderAll();
+      this.scheduleRender();
     });
     this._watch(`${this.SAAS_ROOT}/plans`, val => {
       this.saasPlans = val || {};
-      this.renderAll();
+      this.scheduleRender();
     });
 
     let profileReady = false;
@@ -499,12 +532,12 @@ window.StudentApp = {
       if (val) {
         if (val.status === "Archived" || val.status === "Inactive" || val.appAccess === "Disabled") {
           if (window.YouNexLoader) window.YouNexLoader.failTask();
-          this.toast("Aapka Student App Access band kar diya gaya hai.");
+          this.toast("Aapka Student App Access band kar diya gaya hai.", "error");
           setTimeout(() => this.logout(), 1200);
           return;
         }
         this.me = { ...this.me, ...val };
-        this.renderAll();
+        this.scheduleRender();
       }
       if (!profileReady) {
         profileReady = true;
@@ -534,13 +567,13 @@ window.StudentApp = {
         if (node === "examAttempts" && this._rawMcqCache) {
           this.data.mcqTests = this._sanitizeMcqTests(this._rawMcqCache);
         }
-        this.renderAll();
+        this.scheduleRender();
       });
     });
 
     this._watch(`${base}/fullExams`, val => {
       this.data.fullExams = this._sanitizeFullExams(val || {});
-      this.renderAll();
+      this.scheduleRender();
     });
 
     this._watch(`${base}/mcqTests`, val => {
@@ -550,8 +583,40 @@ window.StudentApp = {
       if (window.StuExamMod && typeof window.StuExamMod.onLiveTestUpdate === "function") {
         window.StuExamMod.onLiveTestUpdate(this.data.mcqTests);
       }
-      this.renderAll();
+      this.scheduleRender();
     });
+  },
+
+  _isEditingActiveSection() {
+    const activeSec = document.getElementById("sec-" + this.activeTab);
+    const ae = document.activeElement;
+    if (!activeSec || !ae || !activeSec.contains(ae)) return false;
+    const tag = (ae.tagName || "").toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || ae.isContentEditable;
+  },
+
+  scheduleRender() {
+    clearTimeout(this._renderTimer);
+    this._renderTimer = setTimeout(() => {
+      // Never interrupt an active YouTube player iframe or active typing focus on background sync
+      if (this._isEditingActiveSection()) {
+        this._deferredRender = true;
+        const ae = document.activeElement;
+        if (ae && !ae.dataset.ynBlurFlush) {
+          ae.dataset.ynBlurFlush = "1";
+          ae.addEventListener("blur", () => {
+            delete ae.dataset.ynBlurFlush;
+            if (this._deferredRender) {
+              this._deferredRender = false;
+              this.renderAll();
+            }
+          }, { once: true });
+        }
+        return;
+      }
+      this._deferredRender = false;
+      this.renderAll();
+    }, 65);
   },
 
   renderAll() {
@@ -559,7 +624,7 @@ window.StudentApp = {
     document.getElementById("brandStuMeta").textContent = `${this.me.name} • ${this.me.admNo}`;
     document.getElementById("sidebarBatchBadge").textContent = this.me.batch || "Student";
     if (this.tenantMeta.logoUrl) {
-      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(this.tenantMeta.logoUrl)}" />`;
+      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(this.tenantMeta.logoUrl)}" alt="${this.esc(this.tenantMeta.name || "Logo")}" />`;
     }
 
     const due = this.getMyDueFee();
@@ -579,18 +644,21 @@ window.StudentApp = {
       </div>
     `).join("");
 
-    const bottomIds = ["home", "study", "exams", "results", "profile"];
+    const bottomIds = ["home", "study", "exams", "results"];
+    const drawerTabs = this._modules.map(m => m.id).filter(id => !bottomIds.includes(id));
+    const moreActive = drawerTabs.includes(this.activeTab);
     document.getElementById("dynamicBottomNav").innerHTML = bottomIds.map(bid => {
       const m = this._modules.find(x => x.id === bid) || { id: bid, title: bid, icon: "circle" };
       return `<div class="bnav-item ${m.id === this.activeTab ? 'active' : ''}" data-btab="${m.id}" onclick="StudentApp.switchTab('${m.id}')">
         <span class="material-icons-round">${m.icon}</span><span>${this.esc(this.t(m.shortHi || m.shortTitle || m.title, m.shortTitle || m.title))}</span>
       </div>`;
-    }).join("");
+    }).join("") + `<div class="bnav-item ${moreActive ? 'active' : ''}" onclick="StudentApp.toggleDrawer(true)"><span class="material-icons-round">menu</span><span>${this.esc(this.t("मेनू", "More"))}</span></div>`;
 
-    this._modules.forEach(m => {
-      const el = document.getElementById("sec-" + m.id);
-      if (el && typeof m.render === "function") m.render(el, this);
-    });
+    const activeMod = this._modules.find(m => m.id === this.activeTab);
+    if (activeMod) {
+      const el = document.getElementById("sec-" + activeMod.id);
+      if (el && typeof activeMod.render === "function") activeMod.render(el, this);
+    }
   },
 
   openExternalUrl(url) {
@@ -621,9 +689,13 @@ window.addEventListener("DOMContentLoaded", () => {
       titleSelector: ".yn-auth-h1"
     });
   }
-  const saved = sessionStorage.getItem("edusaas_stu_mod");
+  const saved = sessionStorage.getItem("edusaas_stu_mod") || localStorage.getItem("younex_student_session_v1");
   if (saved) {
-    StudentApp.session = JSON.parse(saved);
-    StudentApp.boot();
+    try {
+      StudentApp.session = JSON.parse(saved);
+      if (StudentApp.session && StudentApp.session.tenantId && StudentApp.session.studentId) {
+        StudentApp.boot();
+      }
+    } catch (_) {}
   }
 });

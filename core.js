@@ -135,13 +135,22 @@ window.EduSaaS = {
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   },
 
-  toast(msg) {
+  toast(msg, type) {
     const t = document.getElementById("toast");
     if (!t) return;
-    t.textContent = msg;
-    t.style.display = "block";
+    const lower = String(msg || "").toLowerCase();
+    const resolved = type || (
+      /(error|fail|expired|suspended|invalid|nahi|blocked|denied|galat|cannot)/.test(lower) ? "error"
+      : /(warn|due|limit|pending|lock)/.test(lower) ? "warn"
+      : /(saved|success|done|updated|created|sent|deleted|added|copied|approved|published|ready|ho gaya)/.test(lower) ? "success"
+      : "info"
+    );
+    const ico = resolved === "success" ? "check_circle" : resolved === "error" ? "error_outline" : resolved === "warn" ? "warning_amber" : "info";
+    t.className = `toast toast-${resolved}`;
+    t.innerHTML = `<span class="material-icons-round toast-ico">${ico}</span><span>${this.esc(msg)}</span>`;
+    t.style.display = "flex";
     clearTimeout(this._tt);
-    this._tt = setTimeout(() => { t.style.display = "none"; }, 3000);
+    this._tt = setTimeout(() => { t.style.display = "none"; }, 3200);
   },
 
   modal(title, bodyHtml, maxWidth = "560px", onClose = null) {
@@ -152,7 +161,23 @@ window.EduSaaS = {
     document.getElementById("uModalTitle").textContent = title;
     document.getElementById("uModalBody").innerHTML = bodyHtml;
     document.getElementById("universalModalBox").style.maxWidth = maxWidth;
-    document.getElementById("universalModal").classList.add("open");
+    const backdrop = document.getElementById("universalModal");
+    backdrop.classList.add("open");
+    document.body.classList.add("modal-open");
+    if (!backdrop.dataset.boundClose) {
+      backdrop.dataset.boundClose = "1";
+      backdrop.addEventListener("click", (ev) => {
+        if (ev.target === backdrop) this.closeModal();
+      });
+    }
+    if (!this._modalEscHandler) {
+      this._modalEscHandler = (ev) => {
+        if (ev.key === "Escape" && backdrop.classList.contains("open")) {
+          this.closeModal();
+        }
+      };
+      document.addEventListener("keydown", this._modalEscHandler);
+    }
   },
 
   closeModal() {
@@ -161,7 +186,9 @@ window.EduSaaS = {
       this._onModalClose = null;
       try { cb(); } catch (_) {}
     }
-    document.getElementById("universalModal").classList.remove("open");
+    const backdrop = document.getElementById("universalModal");
+    if (backdrop) backdrop.classList.remove("open");
+    document.body.classList.remove("modal-open");
   },
 
   getPrintBrandFooter() {
@@ -415,7 +442,7 @@ window.EduSaaS = {
 
       if (window.YouNexLoader) window.YouNexLoader.updateTask(72, "Syncing Institute ERP Workspace...");
       this.session = { tenantId: acc.tid, role: acc.role, identity: acc.email, staffName: acc.staffName };
-      sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
+      this._saveSession(this.session);
       try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
@@ -462,7 +489,7 @@ window.EduSaaS = {
       }
 
       this.session = { tenantId: acc.tid, role: acc.role, identity: acc.email, staffName: acc.staffName };
-      sessionStorage.setItem("coach_mod_session", JSON.stringify(this.session));
+      this._saveSession(this.session);
       try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
@@ -486,9 +513,15 @@ window.EduSaaS = {
     return await this.openForgotPassword();
   },
 
+  _saveSession(sess) {
+    try { sessionStorage.setItem("coach_mod_session", JSON.stringify(sess)); } catch (_) {}
+    try { if (!sess.isDemo) localStorage.setItem("younex_admin_session_v1", JSON.stringify(sess)); } catch (_) {}
+  },
+
   logout() {
     const wasDemo = Boolean(this.session && this.session.isDemo);
-    sessionStorage.removeItem("coach_mod_session");
+    try { sessionStorage.removeItem("coach_mod_session"); } catch (_) {}
+    try { localStorage.removeItem("younex_admin_session_v1"); } catch (_) {}
     if (wasDemo) {
       location.href = "/";
       return;
@@ -548,11 +581,11 @@ window.EduSaaS = {
         metaReady = true;
         maybeSyncDirectory();
       }
-      this.renderAll();
+      this.scheduleRender();
     });
     this.db.ref(`${this.SAAS_ROOT}/plans`).on("value", s => {
       this.saasPlans = s.val() || {};
-      this.renderAll();
+      this.scheduleRender();
     });
     this.db.ref(`${this.TENANT_ROOT}/${this.session.tenantId}`).on("value", s => {
       const incoming = s.val() || {};
@@ -564,7 +597,7 @@ window.EduSaaS = {
         homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {},
         ...incoming
       };
-      this.renderAll();
+      this.scheduleRender();
       if (!initialSynced) {
         initialSynced = true;
         maybeSyncDirectory();
@@ -573,12 +606,57 @@ window.EduSaaS = {
     });
   },
 
+  _isEditingActiveSection() {
+    const activeSec = document.getElementById("sec-" + this.activeTab);
+    const ae = document.activeElement;
+    if (!activeSec || !ae || !activeSec.contains(ae)) return false;
+    const tag = (ae.tagName || "").toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || ae.isContentEditable;
+  },
+
+  scheduleRender() {
+    clearTimeout(this._renderTimer);
+    this._renderTimer = setTimeout(() => {
+      if (this._isEditingActiveSection()) {
+        this._deferredRender = true;
+        const ae = document.activeElement;
+        if (ae && !ae.dataset.ynBlurFlush) {
+          ae.dataset.ynBlurFlush = "1";
+          ae.addEventListener("blur", () => {
+            delete ae.dataset.ynBlurFlush;
+            if (this._deferredRender) {
+              this._deferredRender = false;
+              this.renderAll();
+            }
+          }, { once: true });
+        }
+        return;
+      }
+      this._deferredRender = false;
+      this.renderAll();
+    }, 60);
+  },
+
+  _getNavGroup(id) {
+    if (["dashboard", "enquiries"].includes(id)) return "Overview";
+    if (["courses", "batches", "teachers", "students", "timetable", "attendance"].includes(id)) return "Academics";
+    if (["fees", "coupons", "expenses"].includes(id)) return "Finance";
+    if (["fullexam", "omrexam", "mcq", "contentops", "printstudio"].includes(id)) return "Exams & Learning";
+    return "Administration";
+  },
+
+  _getDisplayTitle(m) {
+    if (m.id === "fullexam") return "Offline & OMR Exams";
+    if (m.id === "mcq") return "Online CBT Exams";
+    return m.title;
+  },
+
   renderAll() {
     const c = this.tenantMeta;
     document.getElementById("brandCoachingName").textContent = c.name || "Coaching ERP";
     document.getElementById("brandTenantMeta").textContent = `${c.id} • ${c.planName || "Launch"}`;
     if (c.logoUrl) {
-      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(c.logoUrl)}" />`;
+      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(c.logoUrl)}" alt="${this.esc(c.name || "Logo")}" />`;
     }
 
     const activeCnt = Object.values(this.data.students || {}).filter(s => s.status === "Active").length;
@@ -597,16 +675,22 @@ window.EduSaaS = {
 
     const visibleModules = this._modules.filter(m => this.canAccessTab(m.id));
     const activeMod = visibleModules.find(m => m.id === this.activeTab);
-    if (activeMod) document.getElementById("topTitle").textContent = activeMod.title;
+    if (activeMod) document.getElementById("topTitle").textContent = this._getDisplayTitle(activeMod);
 
-    document.getElementById("dynamicSidebarNav").innerHTML = visibleModules.map(m => {
-      const unlocked = this.hasFeature(m.featureKey);
-      return `<div class="nav-item ${m.id === this.activeTab ? 'active' : ''}" data-tab="${m.id}" onclick="EduSaaS.switchTab('${m.id}')">
-        <span class="material-icons-round">${m.icon}</span>
-        <span>${this.esc(m.title)}</span>
-        ${!unlocked ? `<span class="lock-tag">PRO</span>` : ""}
-      </div>`;
+    const groupOrder = ["Overview", "Academics", "Finance", "Exams & Learning", "Administration"];
+    const navHtml = groupOrder.map(grp => {
+      const items = visibleModules.filter(m => this._getNavGroup(m.id) === grp);
+      if (!items.length) return "";
+      return `<div class="nav-group-label">${grp}</div>` + items.map(m => {
+        const unlocked = this.hasFeature(m.featureKey);
+        return `<div class="nav-item ${m.id === this.activeTab ? 'active' : ''}" data-tab="${m.id}" onclick="EduSaaS.switchTab('${m.id}')">
+          <span class="material-icons-round">${m.icon}</span>
+          <span>${this.esc(this._getDisplayTitle(m))}</span>
+          ${!unlocked ? `<span class="lock-tag">PRO</span>` : ""}
+        </div>`;
+      }).join("");
     }).join("");
+    document.getElementById("dynamicSidebarNav").innerHTML = navHtml;
 
     const quickIds = ["dashboard", "students", "attendance", "fees"];
     const quick4 = quickIds.map(id => visibleModules.find(m => m.id === id)).filter(Boolean);
@@ -617,24 +701,26 @@ window.EduSaaS = {
       </div>
     `).join("") + `<div class="bnav-item" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span><span>More</span></div>`;
 
-    visibleModules.forEach(m => {
-      const el = document.getElementById("sec-" + m.id);
-      if (!el) return;
-      if (!this.hasFeature(m.featureKey)) {
-        el.innerHTML = `
-          <div class="locked-box">
-            <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">lock</span></div>
-            <h3 style="font-size:17px;font-weight:800;margin-bottom:6px;">${this.esc(m.title)} — Plan Upgrade Required</h3>
-            <p style="font-size:13px;color:var(--muted);max-width:420px;margin:0 auto 14px;">
-              Yeh feature aapke current <b>${this.esc(c.planName)}</b> plan me shamil nahi hai. Super Admin se plan upgrade karke ise turant unlock karein.
-            </p>
-            <button class="btn btn-primary" onclick="EduSaaS.requestUpgrade('${this.esc(m.title)}')">Request Plan Upgrade</button>
-          </div>
-        `;
-      } else if (typeof m.render === "function") {
-        m.render(el, this);
+    // Render ONLY the active section for instant, lag-free performance
+    if (activeMod) {
+      const el = document.getElementById("sec-" + activeMod.id);
+      if (el) {
+        if (!this.hasFeature(activeMod.featureKey)) {
+          el.innerHTML = `
+            <div class="locked-box">
+              <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">lock</span></div>
+              <h3 style="font-size:17px;font-weight:800;margin-bottom:6px;">${this.esc(this._getDisplayTitle(activeMod))} — Plan Upgrade Required</h3>
+              <p style="font-size:13px;color:var(--muted);max-width:420px;margin:0 auto 14px;">
+                Yeh feature aapke current <b>${this.esc(c.planName)}</b> plan me shamil nahi hai. Super Admin se plan upgrade karke ise turant unlock karein.
+              </p>
+              <button class="btn btn-primary" onclick="EduSaaS.requestUpgrade('${this.esc(activeMod.title)}')">Request Plan Upgrade</button>
+            </div>
+          `;
+        } else if (typeof activeMod.render === "function") {
+          activeMod.render(el, this);
+        }
       }
-    });
+    }
   },
 
   openExternalUrl(url) {
@@ -669,11 +755,15 @@ window.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
-  const saved = sessionStorage.getItem("coach_mod_session");
+  const saved = sessionStorage.getItem("coach_mod_session") || localStorage.getItem("younex_admin_session_v1");
   if (saved) {
-    EduSaaS.session = JSON.parse(saved);
-    EduSaaS.boot();
-    return;
+    try {
+      EduSaaS.session = JSON.parse(saved);
+      if (EduSaaS.session && EduSaaS.session.tenantId) {
+        EduSaaS.boot();
+        return;
+      }
+    } catch (_) {}
   }
   if (window.YouNexDB && typeof window.YouNexDB.applyWhiteLabelBranding === "function") {
     window.YouNexDB.applyWhiteLabelBranding({

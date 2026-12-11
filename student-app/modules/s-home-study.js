@@ -156,14 +156,14 @@ StudentApp.registerModule({
     ];
 
     const liveBannerHtml = liveNow.length ? `
-      <div class="card" style="background:linear-gradient(135deg,#fef2f2 0%,#fff1f2 100%);border:1.5px solid #fca5a5;margin-bottom:12px;">
+      <div class="card live-now-banner">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="width:11px;height:11px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 4px rgba(220,38,38,0.2);display:inline-block;flex-shrink:0;"></span>
             <div>
-              <div style="font-size:11px;font-weight:800;color:#b91c1c;letter-spacing:0.04em;text-transform:uppercase;">Live Class In Progress ${liveNow.length > 1 ? `(${liveNow.length} Active)` : ""}</div>
-              <div style="font-size:14px;font-weight:800;color:#0f172a;">${app.esc(liveNow[0].topic || "Live Class")}</div>
-              <div style="font-size:11.5px;color:#475569;">${app.esc(liveNow[0].subject || "")} • ${app.esc(liveNow[0].teacher || "Faculty")}</div>
+              <div class="live-now-kicker">Live Class In Progress ${liveNow.length > 1 ? `(${liveNow.length} Active)` : ""}</div>
+              <div class="live-now-title">${app.esc(liveNow[0].topic || "Live Class")}</div>
+              <div class="live-now-sub">${app.esc(liveNow[0].subject || "")} • ${app.esc(liveNow[0].teacher || "Faculty")}</div>
             </div>
           </div>
           <button class="btn btn-danger btn-sm" onclick="if(window.StuWorkMod){StuWorkMod.activeLiveId='${app.esc(liveNow[0].id)}';}StudentApp.switchTab('liveclasses')">

@@ -529,9 +529,9 @@ window.StuExamMod = {
     const t = (StudentApp.data.mcqTests || {})[this.activeTestId || this.lobbyTestId];
     if (!t) return;
     StudentApp.modal("SSC CBT Exam Instructions", `
-      <div style="font-size:13px;line-height:1.65;color:#334155;">
+      <div style="font-size:13px;line-height:1.65;color:var(--text);">
         <p style="margin-bottom:10px;"><b>${StudentApp.esc(t.title)}</b> — Duration: <b>${t.durationMin || 60} min</b> · Negative Marking: <b>-${t.negativeMark || 0}</b></p>
-        <div class="ssc-legend" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;">
+        <div class="ssc-legend" style="border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
           <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-ans">1</span> Answered</div>
           <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notans">2</span> Not Answered</div>
           <div class="ssc-leg-item"><span class="ssc-leg-chip ssc-st-notvis">3</span> Not Visited</div>
@@ -556,7 +556,7 @@ window.StuExamMod = {
     const secs = this.computeSectionStats(qs);
 
     StudentApp.modal("Exam Summary — Confirm Final Submission", `
-      <div style="font-size:13px;color:#334155;margin-bottom:12px;">
+      <div style="font-size:13px;color:var(--text);margin-bottom:12px;">
         Submit karne se pehle apne section-wise attempts check karein. Submit ke baad answers change nahi kiye ja sakenge.
       </div>
       <div class="table-wrap" style="margin-bottom:14px;"><table>
@@ -564,13 +564,13 @@ window.StuExamMod = {
         <tbody>${secs.map(s => `<tr>
           <td><b>${StudentApp.esc(s.name)}</b></td>
           <td>${s.total}</td>
-          <td style="color:#15803d;font-weight:700;">${s.ans + s.ansrev}</td>
-          <td style="color:#dc2626;font-weight:700;">${s.notans}</td>
-          <td style="color:#7c3aed;font-weight:700;">${s.rev + s.ansrev}</td>
-          <td style="color:#64748b;">${s.notvis}</td>
+          <td style="color:var(--success);font-weight:700;">${s.ans + s.ansrev}</td>
+          <td style="color:var(--danger);font-weight:700;">${s.notans}</td>
+          <td style="color:var(--purple);font-weight:700;">${s.rev + s.ansrev}</td>
+          <td style="color:var(--muted);">${s.notvis}</td>
         </tr>`).join("")}</tbody>
       </table></div>
-      <div style="font-size:12px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-bottom:14px;">
+      <div style="font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:14px;">
         Note: Result submit ke turant baad nahi dikhega. Coaching Admin dwara Result Publish hone par aap apna Score aur Answer Key dekh sakenge.
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -1651,10 +1651,10 @@ StudentApp.registerModule({
       <div class="card">
         <div class="card-header"><div class="card-title">${app.t("गलत प्रश्नों की Revision Book (Wrong Questions)", "Wrong Question Revision Notebook")}</div></div>
         ${wrongs.length ? wrongs.slice(0, 12).map(w => `
-          <div style="padding:10px;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;margin-bottom:8px;font-size:12.5px;">
-            <div style="font-weight:700;color:#991b1b;">${app.esc(w.q)}</div>
-            <div style="margin-top:4px;">Your Answer: <b style="color:#dc2626;">${app.esc(w.myAns)}</b> | Correct Answer: <b style="color:#059669;">${app.esc(w.correctAns)}</b></div>
-            ${w.exp ? `<div style="margin-top:3px;font-size:11.5px;color:#1e3a8a;"><b>Solution:</b> ${app.esc(w.exp)}</div>` : ""}
+          <div class="wrong-rev-item">
+            <div class="wrong-rev-q">${app.esc(w.q)}</div>
+            <div style="margin-top:4px;">Your Answer: <b style="color:var(--danger);">${app.esc(w.myAns)}</b> | Correct Answer: <b style="color:var(--success);">${app.esc(w.correctAns)}</b></div>
+            ${w.exp ? `<div class="wrong-rev-exp"><b>Solution:</b> ${app.esc(w.exp)}</div>` : ""}
           </div>
         `).join("") : `<div style="font-size:12.5px;color:var(--muted);">बढ़िया! अभी प्रकाशित परीक्षाओं में कोई गलत प्रश्न नहीं बचा है।</div>`}
       </div>

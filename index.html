@@ -296,7 +296,7 @@
 
       <div class="header-cta">
         <span data-pwa-install-slot data-pwa-variant="outline"></span>
-        <a href="/portal?demo=1" class="btn btn-outline" style="white-space:nowrap;">Live Demo</a>
+        <a href="/portal?demo=1" class="btn btn-outline header-demo-btn" style="white-space:nowrap;">Live Demo</a>
         <a href="/portal" class="btn btn-primary">Coaching Login</a>
         <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu" aria-expanded="false">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -316,7 +316,10 @@
         <a href="#plans" onclick="YouNexLanding.toggleMenu(false)">Plans</a>
         <a href="#contact" onclick="YouNexLanding.toggleMenu(false)">Contact</a>
       </div>
-      <a href="/portal" class="btn btn-primary" style="width:100%;">Coaching Login</a>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <a href="/portal?demo=1" class="btn btn-outline" style="width:100%;">Live Demo</a>
+        <a href="/portal" class="btn btn-primary" style="width:100%;">Coaching Login</a>
+      </div>
     </div>
   </header>
 
@@ -842,7 +845,7 @@
             <div class="contact-info-list">
               <div class="contact-info-row">
                 <span class="contact-info-label">Sales &amp; Onboarding Support</span>
-                <span class="contact-info-val tabular" id="contactPhoneText">+91 9800000000</span>
+                <span class="contact-info-val tabular" id="contactPhoneText">Available via onboarding form</span>
               </div>
               <div class="contact-info-row">
                 <span class="contact-info-label">Support Email</span>
@@ -1063,7 +1066,7 @@
         coupons: {},
         appliedCoupon: null,
         settings: {
-          supportPhone: "+91 9800000000",
+          supportPhone: "",
           supportEmail: "support@younex.in",
           leadership: {}
         }
@@ -1319,16 +1322,22 @@
         const phoneEl = document.getElementById("contactPhoneText");
         const emailEl = document.getElementById("contactEmailText");
         const waBtn = document.getElementById("directWaBtn");
-        const phone = state.settings.supportPhone || "+91 9800000000";
+        const rawPhone = String(state.settings.supportPhone || "").trim();
+        const isPlaceholder = !rawPhone || /^(\+91\s*)?9800000000$/.test(rawPhone);
         const email = state.settings.supportEmail || "support@younex.in";
 
-        if (phoneEl) phoneEl.textContent = phone;
+        if (phoneEl) phoneEl.textContent = isPlaceholder ? "Available via onboarding form" : rawPhone;
         if (emailEl) emailEl.textContent = email;
 
-        const digits = phone.replace(/\D/g, "").slice(-10);
+        const digits = rawPhone.replace(/\D/g, "").slice(-10);
         if (waBtn) {
-          const msg = encodeURIComponent("Hello You Nex Team, I would like to see a demo and activate a coaching ERP plan.");
-          waBtn.href = `https://wa.me/91${digits}?text=${msg}`;
+          if (isPlaceholder || digits.length < 10) {
+            waBtn.style.display = "none";
+          } else {
+            waBtn.style.display = "";
+            const msg = encodeURIComponent("Hello You Nex Team, I would like to see a demo and activate a coaching ERP plan.");
+            waBtn.href = `https://wa.me/91${digits}?text=${msg}`;
+          }
         }
       }
 

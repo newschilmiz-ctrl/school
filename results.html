@@ -71,7 +71,13 @@
     }
     @media (max-width: 720px) {
       .form-grid { grid-template-columns: 1fr; }
-      .nav { display: none; }
+      .topbar-inner { gap: 10px; }
+      .brand { font-size: 14px; }
+      .nav { gap: 12px; }
+      .nav a { font-size: 12px; }
+      .input { font-size: 16px; min-height: 46px; }
+      .btn { min-height: 44px; }
+      .btn-sm { min-height: 36px; }
     }
   </style>
 </head>
@@ -97,8 +103,9 @@
       <form onsubmit="lookupStudent(event)">
         <div class="form-grid">
           <div class="field">
-            <label for="rTenant">Institute Tenant ID *</label>
-            <input class="input" id="rTenant" required placeholder="e.g. TEN-1001" />
+            <label for="rTenant">Coaching Institute <span style="font-weight:500;color:var(--muted);">(Optional — Auto-detect)</span></label>
+            <input class="input" id="rTenant" list="instituteList" placeholder="Search coaching name or leave blank" autocomplete="off" />
+            <datalist id="instituteList"></datalist>
           </div>
           <div class="field">
             <label for="rRoll">Student Roll / Adm No *</label>
@@ -106,7 +113,7 @@
           </div>
           <div class="field">
             <label for="rMob4">Last 4 Digits of Mobile *</label>
-            <input class="input" id="rMob4" required maxlength="4" pattern="[0-9]{4}" placeholder="e.g. 1111" />
+            <input class="input" id="rMob4" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="e.g. 1111" />
           </div>
         </div>
         <div style="margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
@@ -147,6 +154,35 @@
   <script>
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     let state = { meta: null, data: null, student: null, tenantId: "", results: [], admits: [] };
+    let publicCoachings = [];
+
+    function extractTenantIdFromInput(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      const paren = s.match(/\((TEN-[A-Z0-9_-]+)\)/i);
+      if (paren) return paren[1].toUpperCase();
+      if (/^TEN-[A-Z0-9_-]+$/i.test(s)) return s.toUpperCase();
+      const lower = s.toLowerCase();
+      const exact = publicCoachings.find(c => String(c.name || "").trim().toLowerCase() === lower);
+      if (exact) return exact.id;
+      const partial = publicCoachings.find(c => String(c.name || "").toLowerCase().includes(lower));
+      return partial ? partial.id : s.toUpperCase();
+    }
+
+    async function loadInstituteDirectory() {
+      try {
+        const raw = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings`);
+        publicCoachings = Object.entries(raw || {})
+          .map(([id, c]) => ({ id, name: c?.name || id, city: c?.city || "", status: c?.status || "Active" }))
+          .filter(c => c.name && c.status !== "Deleted");
+        const dl = document.getElementById("instituteList");
+        if (dl) {
+          dl.innerHTML = publicCoachings.map(c =>
+            `<option value="${esc(c.name)}${c.city ? " — " + esc(c.city) : ""} (${esc(c.id)})"></option>`
+          ).join("");
+        }
+      } catch (_) {}
+    }
 
     function switchOutTab(tab) {
       document.getElementById("tabResBtn").classList.toggle("active", tab === "results");
@@ -265,7 +301,7 @@
       if (ev) ev.preventDefault();
       const err = document.getElementById("lookupErr");
       err.textContent = "";
-      const tid = document.getElementById("rTenant").value.trim().toUpperCase();
+      let tid = extractTenantIdFromInput(document.getElementById("rTenant").value);
       const roll = document.getElementById("rRoll").value.trim().toLowerCase();
       const mob4 = document.getElementById("rMob4").value.trim();
 
@@ -273,28 +309,49 @@
       btn.disabled = true;
       btn.textContent = "Verifying...";
 
-      try {
-        let meta, tData;
-        if (tid === "TEN-DEMO" && window.YouNexDemo) {
-          const mock = YouNexDemo.createMockDB();
-          meta = (await mock.ref(`edusaas_v1/coachings/${tid}`).once("value")).val();
-          tData = (await mock.ref(`edusaas_tenants/${tid}`).once("value")).val();
-        } else {
-          meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${tid}`);
-          tData = await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${tid}`);
-        }
-        if (!meta || !tData) {
-          err.textContent = "Institute Tenant ID not found.";
-          return;
-        }
-        const students = Object.values(tData.students || {});
-        const stu = students.find((s) => {
+      const matchStudentInData = (tData) => {
+        const students = Object.values((tData && tData.students) || {});
+        return students.find((s) => {
           const rMatch = String(s.admNo || "").trim().toLowerCase() === roll;
           const m1 = String(s.mobile || "").replace(/\D/g, "").slice(-4);
           const m2 = String(s.parentMobile || "").replace(/\D/g, "").slice(-4);
           return rMatch && (mob4 === m1 || mob4 === m2);
         });
-        if (!stu) {
+      };
+
+      try {
+        let meta = null, tData = null, stu = null;
+        if (tid === "TEN-DEMO" && window.YouNexDemo) {
+          const mock = YouNexDemo.createMockDB();
+          meta = (await mock.ref(`edusaas_v1/coachings/${tid}`).once("value")).val();
+          tData = (await mock.ref(`edusaas_tenants/${tid}`).once("value")).val();
+          stu = matchStudentInData(tData);
+        } else if (tid) {
+          meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${tid}`);
+          tData = await YouNexDB.fetchJson(`${YouNexDB.TENANT_ROOT}/${tid}`);
+          if (!meta || !tData) {
+            err.textContent = "Coaching Institute not found. Please select from the list or leave it blank to auto-detect.";
+            return;
+          }
+          stu = matchStudentInData(tData);
+        } else {
+          if (!publicCoachings.length) await loadInstituteDirectory();
+          const allTenants = await YouNexDB.fetchJson(YouNexDB.TENANT_ROOT);
+          for (const [candTid, candData] of Object.entries(allTenants || {})) {
+            const hit = matchStudentInData(candData);
+            if (hit) {
+              tid = candTid;
+              tData = candData;
+              stu = hit;
+              meta = await YouNexDB.fetchJson(`${YouNexDB.SAAS_ROOT}/coachings/${candTid}`);
+              if (meta) {
+                document.getElementById("rTenant").value = `${meta.name || candTid} (${candTid})`;
+              }
+              break;
+            }
+          }
+        }
+        if (!stu || !meta || !tData) {
           err.textContent = "No student matched this Roll Number & last 4 mobile digits.";
           return;
         }
@@ -411,6 +468,7 @@
     }
 
     window.addEventListener("DOMContentLoaded", async () => {
+      loadInstituteDirectory();
       const params = new URLSearchParams(location.search);
       const resolved = await YouNexDB.applyWhiteLabelBranding({ tenantInputId: "rTenant", portalSuffix: "Results & Admit Card" });
       if (resolved && resolved.matched) {

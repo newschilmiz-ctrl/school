@@ -60,7 +60,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="/younex-auth.css" />
@@ -91,9 +91,9 @@
           <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
         </a>
         <nav class="yn-header-links" aria-label="Portal Navigation">
-          <a href="/">Public Website</a>
+          <a href="/">Website</a>
           <a href="/portal">Coaching Portal</a>
-          <a href="/student-app/" class="hide-xs">Student App</a>
+          <a href="/student-app/">Student App</a>
         </nav>
       </div>
     </header>
@@ -189,17 +189,14 @@
             </button>
           </div>
 
-          <div class="yn-auth-links-row">
-            <button type="button" class="yn-text-btn" id="tSwitchModeLink" onclick="TeacherApp.setLoginMode(TeacherApp._loginMode === 'otp' ? 'password' : 'otp')">
-              Use Email OTP Instead
-            </button>
+          <div class="yn-auth-links-row" style="justify-content:flex-end;">
             <button type="button" class="yn-text-btn muted" onclick="TeacherApp.openForgotPassword()">
               Forgot / Set Password via OTP
             </button>
           </div>
 
           <p class="yn-auth-note">
-            First-time faculty login? <b>Email OTP</b> tab se instant login karein aur apna password set kar lein.
+            First-time faculty login? Switch to the <b>Email OTP</b> tab above to sign in instantly and set your password.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>

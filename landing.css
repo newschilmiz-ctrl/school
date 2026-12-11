@@ -2385,6 +2385,9 @@ body.has-studio-hero .header-cta .btn-primary:hover {
     grid-template-columns: 1fr;
     gap: 36px;
   }
+  .header-demo-btn {
+    display: none;
+  }
 }
 
 @media (max-width: 768px) {

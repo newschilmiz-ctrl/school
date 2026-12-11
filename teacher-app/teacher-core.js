@@ -101,24 +101,51 @@ window.TeacherApp = {
   },
   nowStamp() { return new Date().toISOString().slice(0, 16).replace("T", " "); },
 
-  toast(msg) {
+  toast(msg, type) {
     const t = document.getElementById("toast");
     if (!t) return;
-    t.textContent = msg;
-    t.style.display = "block";
+    const lower = String(msg || "").toLowerCase();
+    const resolved = type || (
+      /(error|fail|expired|suspended|invalid|nahi|blocked|denied|galat|cannot)/.test(lower) ? "error"
+      : /(warn|due|limit|pending|lock)/.test(lower) ? "warn"
+      : /(saved|success|done|updated|created|sent|deleted|added|copied|approved|published|ready|ho gaya)/.test(lower) ? "success"
+      : "info"
+    );
+    const ico = resolved === "success" ? "check_circle" : resolved === "error" ? "error_outline" : resolved === "warn" ? "warning_amber" : "info";
+    t.className = `toast toast-${resolved}`;
+    t.innerHTML = `<span class="material-icons-round toast-ico">${ico}</span><span>${this.esc(msg)}</span>`;
+    t.style.display = "flex";
     clearTimeout(this._tt);
-    this._tt = setTimeout(() => { t.style.display = "none"; }, 3000);
+    this._tt = setTimeout(() => { t.style.display = "none"; }, 3200);
   },
 
   modal(title, bodyHtml, maxWidth = "580px") {
     document.getElementById("uModalTitle").textContent = title;
     document.getElementById("uModalBody").innerHTML = bodyHtml;
     document.getElementById("universalModalBox").style.maxWidth = maxWidth;
-    document.getElementById("universalModal").classList.add("open");
+    const backdrop = document.getElementById("universalModal");
+    backdrop.classList.add("open");
+    document.body.classList.add("modal-open");
+    if (!backdrop.dataset.boundClose) {
+      backdrop.dataset.boundClose = "1";
+      backdrop.addEventListener("click", (ev) => {
+        if (ev.target === backdrop) this.closeModal();
+      });
+    }
+    if (!this._modalEscHandler) {
+      this._modalEscHandler = (ev) => {
+        if (ev.key === "Escape" && backdrop.classList.contains("open")) {
+          this.closeModal();
+        }
+      };
+      document.addEventListener("keydown", this._modalEscHandler);
+    }
   },
 
   closeModal() {
-    document.getElementById("universalModal").classList.remove("open");
+    const backdrop = document.getElementById("universalModal");
+    if (backdrop) backdrop.classList.remove("open");
+    document.body.classList.remove("modal-open");
   },
 
   printA4(html) {
@@ -347,7 +374,7 @@ window.TeacherApp = {
       this.tenantMeta = acc.coach;
       this.me = { ...this.me, ...acc.teacher };
       this.session = { tenantId: acc.tid, teacherId: acc.teacher.id };
-      sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(this.session));
+      this._saveSession(this.session);
       try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
@@ -393,7 +420,7 @@ window.TeacherApp = {
       this.tenantMeta = acc.coach;
       this.me = { ...this.me, ...acc.teacher };
       this.session = { tenantId: acc.tid, teacherId: acc.teacher.id };
-      sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(this.session));
+      this._saveSession(this.session);
       try { localStorage.setItem("younex_last_tenant", acc.tid); } catch (_) {}
       this.boot();
     } catch (e) {
@@ -416,10 +443,16 @@ window.TeacherApp = {
     return await this.openForgotPassword();
   },
 
+  _saveSession(sess) {
+    try { sessionStorage.setItem("edusaas_tea_mod", JSON.stringify(sess)); } catch (_) {}
+    try { if (!sess.isDemo) localStorage.setItem("younex_teacher_session_v1", JSON.stringify(sess)); } catch (_) {}
+  },
+
   logout() {
     const wasDemo = Boolean(this.session && this.session.isDemo);
     this.detachListeners();
-    sessionStorage.removeItem("edusaas_tea_mod");
+    try { sessionStorage.removeItem("edusaas_tea_mod"); } catch (_) {}
+    try { localStorage.removeItem("younex_teacher_session_v1"); } catch (_) {}
     if (wasDemo) {
       location.href = "/";
       return;
@@ -471,11 +504,11 @@ window.TeacherApp = {
 
     this._watch(`${this.SAAS_ROOT}/coachings/${tid}`, val => {
       if (val) this.tenantMeta = val;
-      this.renderAll();
+      this.scheduleRender();
     });
     this._watch(`${this.SAAS_ROOT}/plans`, val => {
       this.saasPlans = val || {};
-      this.renderAll();
+      this.scheduleRender();
     });
 
     // Scoped faculty subscriptions (excludes ownerPin/settings, expenses, staff PINs, enquiries)
@@ -496,7 +529,7 @@ window.TeacherApp = {
         if (node === "teachers" && this.data.teachers[this.session.teacherId]) {
           this.me = { ...this.me, ...this.data.teachers[this.session.teacherId] };
         }
-        this.renderAll();
+        this.scheduleRender();
         if (!bootFinished) {
           syncedCount++;
           if (syncedCount >= 4) {
@@ -508,11 +541,43 @@ window.TeacherApp = {
     });
   },
 
+  _isEditingActiveSection() {
+    if (this.activeTab === "whiteboard") return true;
+    const activeSec = document.getElementById("sec-" + this.activeTab);
+    const ae = document.activeElement;
+    if (!activeSec || !ae || !activeSec.contains(ae)) return false;
+    const tag = (ae.tagName || "").toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || ae.isContentEditable;
+  },
+
+  scheduleRender() {
+    clearTimeout(this._renderTimer);
+    this._renderTimer = setTimeout(() => {
+      if (this._isEditingActiveSection()) {
+        this._deferredRender = true;
+        const ae = document.activeElement;
+        if (ae && this.activeTab !== "whiteboard" && !ae.dataset.ynBlurFlush) {
+          ae.dataset.ynBlurFlush = "1";
+          ae.addEventListener("blur", () => {
+            delete ae.dataset.ynBlurFlush;
+            if (this._deferredRender) {
+              this._deferredRender = false;
+              this.renderAll();
+            }
+          }, { once: true });
+        }
+        return;
+      }
+      this._deferredRender = false;
+      this.renderAll();
+    }, 65);
+  },
+
   renderAll() {
     document.getElementById("brandInstName").textContent = this.tenantMeta.name || "Coaching Institute";
     document.getElementById("brandTeaMeta").textContent = `${this.me.name} • ${this.session.tenantId}`;
     if (this.tenantMeta.logoUrl) {
-      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(this.tenantMeta.logoUrl)}" />`;
+      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(this.tenantMeta.logoUrl)}" alt="${this.esc(this.tenantMeta.name || "Logo")}" />`;
     }
 
     const todayRec = ((this.data.teacherAttendance || {})[this.session.teacherId] || {})[this.today()] || {};
@@ -542,10 +607,11 @@ window.TeacherApp = {
       </div>
     `).join("") + `<div class="bnav-item" onclick="TeacherApp.toggleSidebar(true)"><span class="material-icons-round">menu</span><span>All Tools</span></div>`;
 
-    this._modules.forEach(m => {
-      const el = document.getElementById("sec-" + m.id);
-      if (el && typeof m.render === "function") m.render(el, this);
-    });
+    const activeMod = this._modules.find(m => m.id === this.activeTab);
+    if (activeMod) {
+      const el = document.getElementById("sec-" + activeMod.id);
+      if (el && typeof activeMod.render === "function") activeMod.render(el, this);
+    }
   },
 
   openExternalUrl(url) {
@@ -576,9 +642,13 @@ window.addEventListener("DOMContentLoaded", () => {
       titleSelector: ".yn-auth-h1"
     });
   }
-  const saved = sessionStorage.getItem("edusaas_tea_mod");
+  const saved = sessionStorage.getItem("edusaas_tea_mod") || localStorage.getItem("younex_teacher_session_v1");
   if (saved) {
-    TeacherApp.session = JSON.parse(saved);
-    TeacherApp.boot();
+    try {
+      TeacherApp.session = JSON.parse(saved);
+      if (TeacherApp.session && TeacherApp.session.tenantId && TeacherApp.session.teacherId) {
+        TeacherApp.boot();
+      }
+    } catch (_) {}
   }
 });

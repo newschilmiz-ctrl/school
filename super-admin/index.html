@@ -50,9 +50,15 @@
       --sidebar-w: 256px;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'DM Sans', 'Noto Sans Devanagari', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+    body.modal-open { overflow: hidden; }
     h1, h2, h3, .page-title, .card-title, .kpi-val, .plan-price { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; }
+    button, input, select, textarea { font-family: inherit; }
+    .material-icons-round, .material-icons { font-family: 'Material Icons Round' !important; font-weight: normal; font-style: normal; line-height: 1; display: inline-block; white-space: nowrap; -webkit-font-feature-settings: 'liga'; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; flex-shrink: 0; }
+    html.yn-icons-loading .material-icons-round, html.yn-icons-loading .material-icons { width: 1em; height: 1em; overflow: hidden; color: transparent !important; }
+    .nav-group-label { padding: 12px 12px 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; }
+    .nav-group-label:first-child { padding-top: 4px; }
     .kpi-val, .plan-price, td, th { font-variant-numeric: tabular-nums; }
 
     /* Auth Gate — You Nex Design Language */
@@ -1009,11 +1015,17 @@
     .overlay { display: none; position: fixed; inset: 0; background: rgba(11, 13, 18, 0.48); z-index: 110; }
     .overlay.open { display: block; }
     .toast {
-      position: fixed; bottom: 72px; right: 16px; background: var(--ink); color: #fff;
-      border: 1px solid #1f2430;
-      padding: 10px 15px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
-      z-index: 600; display: none; box-shadow: 0 12px 28px rgba(11, 13, 18, 0.25); max-width: 320px;
+      position: fixed; bottom: 24px; right: 18px; background: var(--ink); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 11px 15px; border-radius: 12px; font-size: 13px; font-weight: 600;
+      z-index: 600; display: none; align-items: center; gap: 9px;
+      box-shadow: 0 14px 30px -8px rgba(11, 13, 18, 0.35); max-width: 360px; pointer-events: none; line-height: 1.4;
     }
+    .toast-ico { font-size: 18px; flex-shrink: 0; }
+    .toast-success { background: #065f46; border-color: #10b981; }
+    .toast-error { background: #991b1b; border-color: #f87171; }
+    .toast-warn { background: #92400e; border-color: #f59e0b; }
+    .toast-info { background: #1e293b; border-color: #60a5fa; }
 
     /* Print A4 Invoice */
     #printInvoiceArea { display: none; }
@@ -1032,9 +1044,19 @@
       .sidebar.open { transform: translateX(0); }
       .main { margin-left: 0; }
       .menu-btn { display: inline-flex; }
+      .topbar { padding: 8px 12px; }
+      .content { padding: 12px; }
+      .icon-btn { width: 42px; height: 42px; }
+      .btn { min-height: 40px; }
+      .btn-sm { min-height: 36px; padding: 6px 11px; }
+      .input, select, textarea, .yn-input { font-size: 16px; min-height: 44px; }
       .grid-2 { grid-template-columns: 1fr; }
       .form-grid { grid-template-columns: 1fr; }
       .bottom-nav { display: grid; }
+      .toast { left: 14px; right: 14px; bottom: 72px; max-width: none; }
+    }
+    @media (max-width: 768px) {
+      .yn-auth-editorial { display: none; }
     }
   </style>
 </head>
@@ -1193,20 +1215,24 @@
       </div>
 
       <nav class="nav-list" id="navList">
+        <div class="nav-group-label">Overview</div>
         <div class="nav-item active" data-tab="dashboard"><span class="material-icons-round">dashboard</span>Dashboard</div>
+        <div class="nav-group-label">Tenants &amp; Users</div>
         <div class="nav-item" data-tab="coachings"><span class="material-icons-round">domain</span>Coaching Management</div>
         <div class="nav-item" data-tab="users"><span class="material-icons-round">group</span>User Management</div>
-        <div class="nav-item" data-tab="subscriptions"><span class="material-icons-round">checklist_rtl</span>Plans & Feature Matrix</div>
-        <div class="nav-item" data-tab="payments"><span class="material-icons-round">payments</span>Payments & Invoices</div>
-        <div class="nav-item" data-tab="revenue"><span class="material-icons-round">insights</span>Revenue & Analytics</div>
+        <div class="nav-item" data-tab="domains"><span class="material-icons-round">language</span>Custom Domains</div>
+        <div class="nav-group-label">Billing &amp; Growth</div>
+        <div class="nav-item" data-tab="subscriptions"><span class="material-icons-round">checklist_rtl</span>Plans &amp; Feature Matrix</div>
+        <div class="nav-item" data-tab="payments"><span class="material-icons-round">payments</span>Payments &amp; Invoices</div>
+        <div class="nav-item" data-tab="revenue"><span class="material-icons-round">insights</span>Revenue &amp; Analytics</div>
+        <div class="nav-item" data-tab="coupons"><span class="material-icons-round">local_offer</span>Coupons &amp; Offers</div>
+        <div class="nav-group-label">Operations &amp; System</div>
         <div class="nav-item" data-tab="tickets"><span class="material-icons-round">support_agent</span>Support Tickets <span class="nav-badge" id="openTicketBadge" style="display:none;">0</span></div>
         <div class="nav-item" data-tab="announcements"><span class="material-icons-round">campaign</span>Announcements</div>
-        <div class="nav-item" data-tab="storage"><span class="material-icons-round">cloud_queue</span>Storage & Usage</div>
-        <div class="nav-item" data-tab="audit"><span class="material-icons-round">security</span>Security & Audit Logs</div>
-        <div class="nav-item" data-tab="coupons"><span class="material-icons-round">local_offer</span>Coupons & Offers</div>
-        <div class="nav-item" data-tab="domains"><span class="material-icons-round">language</span>Custom Domains</div>
+        <div class="nav-item" data-tab="storage"><span class="material-icons-round">cloud_queue</span>Storage &amp; Usage</div>
         <div class="nav-item" data-tab="logoanim"><span class="material-icons-round">movie_filter</span>Logo Animation</div>
-        <div class="nav-item" data-tab="settings"><span class="material-icons-round">settings</span>Settings & Roles</div>
+        <div class="nav-item" data-tab="audit"><span class="material-icons-round">security</span>Security &amp; Audit Logs</div>
+        <div class="nav-item" data-tab="settings"><span class="material-icons-round">settings</span>Settings &amp; Roles</div>
       </nav>
 
       <div class="sidebar-foot">
@@ -2699,17 +2725,51 @@
       return base.toISOString().slice(0, 10);
     }
 
-    function showToast(msg) {
+    function showToast(msg, type) {
       const t = document.getElementById("toast");
-      t.textContent = msg;
-      t.style.display = "block";
+      if (!t) return;
+      const text = String(msg || "");
+      let kind = type;
+      if (!kind) {
+        if (/error|fail|denied|invalid|locked|blocked|wrong|delete|nahi|required/i.test(text)) kind = "error";
+        else if (/warn|expir|pending|alert/i.test(text)) kind = "warn";
+        else if (/save|create|update|approv|sent|success|active|done|copied|publish|verified|added|restored/i.test(text)) kind = "success";
+        else kind = "info";
+      }
+      const iconMap = { success: "check_circle", error: "error_outline", warn: "warning_amber", info: "info" };
+      t.className = "toast toast-" + kind;
+      t.innerHTML = `<span class="material-icons-round toast-ico">${iconMap[kind] || "info"}</span><span>${esc(text)}</span>`;
+      t.style.display = "flex";
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 3000);
+      window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 3400);
     }
-    function toast(msg) { showToast(msg); }
+    function toast(msg, type) { showToast(msg, type); }
 
-    function openModal(id) { document.getElementById(id).classList.add("open"); }
-    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add("open");
+      document.body.classList.add("modal-open");
+      if (!el.dataset.backdropBound) {
+        el.dataset.backdropBound = "1";
+        el.addEventListener("click", (e) => { if (e.target === el) closeModal(id); });
+      }
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("open");
+      if (!document.querySelector(".modal-backdrop.open")) {
+        document.body.classList.remove("modal-open");
+      }
+    }
+    if (!window._saEscBound) {
+      window._saEscBound = true;
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        const openModals = document.querySelectorAll(".modal-backdrop.open");
+        if (openModals.length) closeModal(openModals[openModals.length - 1].id);
+      });
+    }
 
     function askConfirm(title, msg, onYes) {
       document.getElementById("confirmTitle").textContent = title;

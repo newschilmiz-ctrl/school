@@ -499,6 +499,34 @@
         50% { opacity: 1; }
       }
 
+      /* Universal Material Icons Font Lock & Anti-FOUT Containment */
+      .material-icons-round, .material-icons {
+        font-family: 'Material Icons Round' !important;
+        font-weight: normal !important;
+        font-style: normal !important;
+        line-height: 1;
+        letter-spacing: normal;
+        text-transform: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+        word-wrap: normal;
+        direction: ltr;
+        -webkit-font-feature-settings: 'liga';
+        font-feature-settings: 'liga';
+        -webkit-font-smoothing: antialiased;
+        flex-shrink: 0;
+        user-select: none;
+      }
+      html.yn-icons-loading .material-icons-round,
+      html.yn-icons-loading .material-icons {
+        width: 1em;
+        height: 1em;
+        overflow: hidden;
+        color: transparent !important;
+      }
+
       @media (prefers-reduced-motion: reduce) {
         #ynScreenLoader *, #ynScreenLoader *::before, #ynScreenLoader *::after,
         #ynTaskLoader *, #ynTaskLoader *::before, #ynTaskLoader *::after {
@@ -614,22 +642,14 @@
         if (node && node.parentNode) node.remove();
         if (loaderEl === node) loaderEl = null;
         isDismissing = false;
-      }, 500);
-    }, 180);
+      }, 280);
+    }, 80);
   }
 
   function done() {
+    setTopBar(100);
     if (!loaderEl || isDismissing) return;
-    const reduced = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const minDuration = reduced ? 320 : 1550;
-    const elapsed = Date.now() - shownAt;
-    const wait = Math.max(0, minDuration - elapsed);
-    if (wait > 0) {
-      setProgress(Math.max(currentPct, 92));
-      setTimeout(dismissNow, wait);
-    } else {
-      dismissNow();
-    }
+    dismissNow();
   }
 
   function show(opts = {}) {
@@ -643,20 +663,20 @@
     const mountTarget = doc.body || doc.documentElement;
     mountTarget.insertBefore(loaderEl, mountTarget.firstChild);
 
-    setProgress(8, opts.label || DEFAULT_LABEL);
+    setProgress(12, opts.label || DEFAULT_LABEL);
 
     progressTimer = setInterval(() => {
       if (!loaderEl || isDismissing) return;
-      if (currentPct < 42) {
-        setProgress(currentPct + 7);
-      } else if (currentPct < 74) {
-        setProgress(currentPct + 5);
-      } else if (currentPct < 91) {
+      if (currentPct < 45) {
+        setProgress(currentPct + 9);
+      } else if (currentPct < 78) {
+        setProgress(currentPct + 6);
+      } else if (currentPct < 92) {
         setProgress(currentPct + 2);
       }
-    }, 120);
+    }, 100);
 
-    const maxWait = Number(opts.maxWaitMs) || 3800;
+    const maxWait = Number(opts.maxWaitMs) || 3200;
     failsafeTimer = setTimeout(() => {
       dismissNow();
     }, maxWait);
@@ -703,9 +723,9 @@
       setTimeout(() => {
         if (bar) {
           bar.style.opacity = "0";
-          setTimeout(() => { if (bar) bar.style.width = "0%"; }, 240);
+          setTimeout(() => { if (bar) bar.style.width = "0%"; }, 200);
         }
-      }, 220);
+      }, 160);
     }
   }
 
@@ -824,7 +844,7 @@
       setTimeout(() => {
         if (node && node.parentNode) node.remove();
         if (taskEl === node) taskEl = null;
-      }, 240);
+      }, 200);
     }, delayMs);
   }
 
@@ -835,7 +855,7 @@
       return;
     }
     applyTaskProgress(100, doneLabel || "Done");
-    removeTaskNode(200);
+    removeTaskNode(140);
   }
 
   function failTask() {
@@ -858,7 +878,7 @@
   }
 
   /* =========================================================================
-     C. SAME-ORIGIN PORTAL NAVIGATION PROGRESS + BFCACHE CLEANUP
+     C. SAME-ORIGIN PORTAL NAVIGATION PROGRESS (SLIM TOP BAR — NON-BLOCKING)
      ========================================================================= */
   function attachNavHooks() {
     doc.addEventListener("click", (ev) => {
@@ -878,17 +898,33 @@
       if (url.origin !== global.location.origin) return;
       if (url.pathname === global.location.pathname && url.search === global.location.search && url.hash) return;
 
-      const text = (a.getAttribute("data-nav-label") || a.textContent || "").trim().replace(/\s+/g, " ");
-      const navLabel = text && text.length <= 36 ? `Opening ${text}...` : "Opening You Nex...";
-      startTask(navLabel, { initialPct: 24, timeoutMs: 8000 });
+      // Instant non-blocking slim top bar instead of hijacking viewport with a full-screen modal
+      setTopBar(38);
+      setTimeout(() => setTopBar(76), 240);
     }, true);
 
     global.addEventListener("pageshow", (ev) => {
       if (ev.persisted) {
         failTask();
+        setTopBar(0);
         if (loaderEl) dismissNow();
       }
     });
+  }
+
+  /* =========================================================================
+     D. MATERIAL ICONS ANTI-FOUT PROTECTION (NEVER SHOW RAW LIGATURE TEXT)
+     ========================================================================= */
+  function protectMaterialIcons() {
+    if (!doc.fonts || typeof doc.fonts.load !== "function") return;
+    if (doc.querySelector('link[href*="Material+Icons"]')) {
+      doc.documentElement.classList.add("yn-icons-loading");
+      const reveal = () => doc.documentElement.classList.remove("yn-icons-loading");
+      Promise.race([
+        doc.fonts.load('24px "Material Icons Round"'),
+        new Promise((r) => setTimeout(r, 1400))
+      ]).then(reveal, reveal);
+    }
   }
 
   function saveThemePreset(preset) {
@@ -916,21 +952,16 @@
   };
 
   attachNavHooks();
+  protectMaterialIcons();
 
   if (!SKIP_AUTO) {
-    show({ label: DEFAULT_LABEL });
-
+    // Non-blocking top progress bar on page init (0ms forced wait)
+    setTopBar(32);
     if (doc.readyState === "complete") {
-      setProgress(90);
-      done();
+      setTopBar(100);
     } else {
-      doc.addEventListener("DOMContentLoaded", () => {
-        setProgress(Math.max(currentPct, 66));
-      }, { once: true });
-      global.addEventListener("load", () => {
-        setProgress(Math.max(currentPct, 92));
-        done();
-      }, { once: true });
+      doc.addEventListener("DOMContentLoaded", () => setTopBar(74), { once: true });
+      global.addEventListener("load", () => setTopBar(100), { once: true });
     }
   }
 })(window, document);

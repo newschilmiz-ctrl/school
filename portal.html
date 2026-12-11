@@ -86,9 +86,9 @@
           <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
         </a>
         <nav class="yn-header-links" aria-label="Portal Navigation">
-          <a href="/">Public Website</a>
+          <a href="/">Website</a>
           <a href="/student-app/">Student App</a>
-          <a href="/teacher-app/" class="hide-xs">Teacher App</a>
+          <a href="/teacher-app/">Teacher App</a>
         </nav>
       </div>
     </header>
@@ -184,17 +184,14 @@
             </button>
           </div>
 
-          <div class="yn-auth-links-row">
-            <button type="button" class="yn-text-btn" onclick="EduSaaS.setLoginMode(EduSaaS._loginMode === 'otp' ? 'password' : 'otp')" id="adminSwitchModeLink">
-              Use Email OTP Instead
-            </button>
+          <div class="yn-auth-links-row" style="justify-content:flex-end;">
             <button type="button" class="yn-text-btn muted" onclick="EduSaaS.openForgotPassword()">
               Forgot / Set Password via OTP
             </button>
           </div>
 
           <p class="yn-auth-note">
-            Pehli baar login kar rahe hain? <b>Email OTP</b> tab se seedha login karein ya <b>Set Password via OTP</b> par click karein. New institute? <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">You Nex Plans</a> dekhein.
+            First-time login? Switch to the <b>Email OTP</b> tab above for instant passwordless sign-in. New institute? <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">View You Nex Plans</a>.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>
