@@ -1,16 +1,19 @@
 /**
  * =========================================================================
- * YOU NEX — 100% FREE AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v3.0)
+ * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v4.0)
  * =========================================================================
- * Setup Steps (2 Minutes, Zero Cost, Zero Server Required):
- * 1. Go to https://script.google.com and open your You Nex project (or New Project).
+ * Features:
+ *  - Executive Branded HTML Email Templates with Registered Institute Logo,
+ *    Name, Director, Address, Helpline, Email, Code & Website Footer
+ *  - Official A4 Letterhead PDFs (with embedded Institute Logo & Student Photo)
+ *    auto-attached on Admission Confirmation, Fee Receipt & Correction Approval
+ *  - Branded 6-Digit Email OTP Verification with rate limiting & SHA-256 hash
+ *
+ * Setup / Upgrade Steps (2 Minutes, 100% Free):
+ * 1. Go to https://script.google.com and open your You Nex project.
  * 2. Replace ALL code with this entire file and press Ctrl+S (Save).
- * 3. Click "Deploy" -> "Manage deployments" -> Edit (pencil) -> Version: "New version"
- *    (or "New deployment" -> Type: "Web app").
- *    - Execute as: "Me (your Gmail)"
- *    - Who has access: "Anyone"
- * 4. Click "Deploy", authorize Gmail permission, and keep the Web App URL in
- *    Super Admin -> Settings -> Free Email OTP (Google Apps Script).
+ * 3. Click "Deploy" -> "Manage deployments" -> Edit (pencil) ->
+ *    Version: "New version" -> Click "Deploy" (approve permissions if asked).
  * =========================================================================
  */
 
@@ -24,9 +27,9 @@ var MAX_VERIFY_ATTEMPTS = 5;      // Lock out OTP challenge after 5 wrong guesse
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: "You Nex Free Auto-Email, OTP & PDF Mailer",
-    version: "3.0",
-    features: ["otp", "pdf_attachments", "attendance", "corrections", "fees", "results", "notices"],
+    service: "You Nex Branded Auto-Email, OTP & Official PDF Mailer",
+    version: "4.0",
+    features: ["branded_html", "institute_logo", "pdf_attachments", "otp", "attendance", "corrections", "fees", "results", "notices"],
     status: "ready"
   });
 }
@@ -41,7 +44,7 @@ function doPost(e) {
       return jsonResponse({
         ok: true,
         status: "ready",
-        version: "3.0",
+        version: "4.0",
         quotaRemaining: MailApp.getRemainingDailyQuota()
       });
     }
@@ -60,6 +63,223 @@ function doPost(e) {
   }
 }
 
+function extractInstituteBranding(data) {
+  var src = (data && data.institute && typeof data.institute === "object") ? data.institute : {};
+  var d = (data && data.data && typeof data.data === "object") ? data.data : {};
+  var brandFallback = sanitizeShort(data && data.brand ? data.brand : "You Nex", 60);
+  var rawName = sanitizeShort(src.name || (data && data.instituteName) || "", 90);
+  if (!rawName || rawName.toLowerCase() === "coaching institute") {
+    rawName = sanitizeShort(src.name || "", 90) || rawName || brandFallback;
+  }
+  var instName = rawName || brandFallback;
+  var logoUrl = sanitizeSafeUrl(src.logoUrl || d.logoUrl || "");
+  var city = sanitizeShort(src.city || src.address || d.city || "", 120);
+  var mobile = sanitizeShort(src.mobile || src.helpline || d.helpline || "", 32);
+  var instEmail = normalizeEmail(src.email || d.instituteEmail || "");
+  if (!isValidEmail(instEmail)) instEmail = "";
+  var owner = sanitizeShort(src.owner || src.director || d.director || "", 80);
+  var tenantId = sanitizeShort(src.tenantId || src.id || d.tenantId || "", 36);
+  var websiteUrl = sanitizeSafeUrl(src.websiteUrl || d.websiteUrl || "");
+
+  var words = instName.replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  var initials = words.length >= 2
+    ? (words[0].charAt(0) + words[1].charAt(0)).toUpperCase()
+    : instName.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase();
+  if (!initials) initials = "IN";
+
+  return {
+    name: instName,
+    brand: brandFallback,
+    logoUrl: logoUrl,
+    city: city,
+    mobile: mobile,
+    email: instEmail,
+    owner: owner,
+    tenantId: tenantId,
+    websiteUrl: websiteUrl,
+    initials: initials
+  };
+}
+
+function fetchImageAsDataUri(url) {
+  var safeUrl = sanitizeSafeUrl(url);
+  if (!safeUrl || safeUrl.indexOf("https://") !== 0) return "";
+  // Block localhost / private network hosts
+  if (/^https:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(safeUrl)) {
+    return "";
+  }
+  try {
+    var cache = CacheService.getScriptCache();
+    var cKey = "img_b64_" + sha256Hex(safeUrl).slice(0, 32);
+    var cached = cache.get(cKey);
+    if (cached) return cached;
+
+    var resp = UrlFetchApp.fetch(safeUrl, {
+      muteHttpExceptions: true,
+      followRedirects: true
+    });
+    if (!resp || resp.getResponseCode() !== 200) return "";
+    var blob = resp.getBlob();
+    var ct = String(blob.getContentType() || "").toLowerCase().split(";")[0].trim();
+    if (ct !== "image/png" && ct !== "image/jpeg" && ct !== "image/jpg" && ct !== "image/webp" && ct !== "image/gif") {
+      return "";
+    }
+    var bytes = blob.getBytes();
+    if (!bytes || bytes.length === 0 || bytes.length > 900000) return "";
+    var dataUri = "data:" + (ct === "image/jpg" ? "image/jpeg" : ct) + ";base64," + Utilities.base64Encode(bytes);
+    if (dataUri.length < 90000) {
+      cache.put(cKey, dataUri, 1800);
+    }
+    return dataUri;
+  } catch (e) {
+    return "";
+  }
+}
+
+function buildBrandedEmailHtml(cfg) {
+  var inst = cfg.inst;
+  var accentColor = cfg.accentColor || "#1d4ed8";
+  var badgeBg = cfg.badgeBg || "#eff6ff";
+  var badgeColor = cfg.badgeColor || "#1d4ed8";
+  var ribbonBorder = cfg.ribbonBorder || "#bfdbfe";
+  var badgeText = cfg.badgeText || "OFFICIAL NOTIFICATION";
+  var rightStamp = cfg.rightStamp || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy");
+  var heading = cfg.heading || "";
+  var intro = cfg.intro || "";
+  var highlightLabel = cfg.highlightLabel || "";
+  var highlightValue = cfg.highlightValue || "";
+  var highlightSub = cfg.highlightSub || "";
+  var studentPhotoUrl = sanitizeSafeUrl(cfg.studentPhotoUrl || "");
+  var rows = cfg.rows || [];
+  var ctaLabel = cfg.ctaLabel || "";
+  var ctaUrl = sanitizeSafeUrl(cfg.ctaUrl || "");
+  var attachmentName = cfg.attachmentName || "";
+  var footerNote = cfg.footerNote || "";
+
+  var logoCellHtml = inst.logoUrl
+    ? '<td style="width:62px;vertical-align:middle;padding-right:14px;">' +
+        '<div style="width:54px;height:54px;background:#ffffff;border-radius:10px;padding:3px;box-sizing:border-box;text-align:center;">' +
+          '<img src="' + escapeHtml(inst.logoUrl) + '" width="48" height="48" alt="' + escapeHtml(inst.name) + '" style="display:block;width:48px;height:48px;object-fit:contain;border-radius:7px;" />' +
+        '</div>' +
+      '</td>'
+    : '<td style="width:60px;vertical-align:middle;padding-right:14px;">' +
+        '<div style="width:50px;height:50px;background:#1e293b;border:1.5px solid #38bdf8;border-radius:10px;text-align:center;line-height:50px;font-size:18px;font-weight:800;color:#ffffff;letter-spacing:1px;">' +
+          escapeHtml(inst.initials) +
+        '</div>' +
+      '</td>';
+
+  var headerSubParts = [];
+  if (inst.city) headerSubParts.push(inst.city);
+  var headerContactParts = [];
+  if (inst.mobile) headerContactParts.push("Helpline: " + inst.mobile);
+  if (inst.tenantId) headerContactParts.push("Code: " + inst.tenantId);
+
+  var rowsHtml = rows.map(function (r, idx) {
+    var rowBg = (idx % 2 === 1) ? "#f8fafc" : "#ffffff";
+    return '<tr style="background:' + rowBg + ';">' +
+      '<td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:12.5px;font-weight:600;width:40%;vertical-align:top;">' + escapeHtml(r[0]) + '</td>' +
+      '<td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-size:13px;font-weight:700;vertical-align:top;">' + escapeHtml(r[1]) + '</td>' +
+    '</tr>';
+  }).join("");
+
+  var highlightHtml = "";
+  if (highlightValue) {
+    highlightHtml =
+      '<table role="presentation" style="width:100%;border-collapse:collapse;margin:18px 0;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid ' + accentColor + ';border-radius:8px;">' +
+        '<tr>' +
+          '<td style="padding:15px 16px;vertical-align:middle;">' +
+            '<div style="font-size:10.5px;font-weight:800;color:#475569;letter-spacing:1.1px;text-transform:uppercase;">' + escapeHtml(highlightLabel) + '</div>' +
+            '<div style="font-size:26px;font-weight:800;letter-spacing:2px;color:#0f172a;font-family:Courier New,Consolas,monospace;margin-top:4px;line-height:1.2;">' + escapeHtml(highlightValue) + '</div>' +
+            (highlightSub ? '<div style="font-size:12px;color:#475569;margin-top:4px;">' + escapeHtml(highlightSub) + '</div>' : '') +
+          '</td>' +
+          (studentPhotoUrl ? (
+            '<td style="width:74px;padding:12px 14px 12px 0;vertical-align:middle;text-align:right;">' +
+              '<img src="' + escapeHtml(studentPhotoUrl) + '" width="58" height="66" alt="Student" style="display:inline-block;width:58px;height:66px;object-fit:cover;border-radius:8px;border:1.5px solid #cbd5e1;" />' +
+            '</td>'
+          ) : '') +
+        '</tr>' +
+      '</table>';
+  }
+
+  var attachmentHtml = attachmentName
+    ? '<div style="margin-top:16px;padding:11px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:12.5px;color:#166534;line-height:1.5;">' +
+        '<strong>Official PDF Attached:</strong> ' + escapeHtml(attachmentName) + ' — Download karke future verification ke liye sambhal kar rakhein.' +
+      '</div>'
+    : '';
+
+  var ctaHtml = ctaUrl
+    ? '<div style="margin-top:22px;text-align:center;">' +
+        '<a href="' + escapeHtml(ctaUrl) + '" style="display:inline-block;background:' + accentColor + ';color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 26px;border-radius:8px;letter-spacing:0.2px;">' +
+          escapeHtml(ctaLabel || "Open Portal") +
+        '</a>' +
+      '</div>'
+    : '';
+
+  var footerDetails = [];
+  if (inst.owner) footerDetails.push("Director: " + inst.owner);
+  if (inst.city) footerDetails.push("Address: " + inst.city);
+  var footerContact = [];
+  if (inst.mobile) footerContact.push("Helpline: " + inst.mobile);
+  if (inst.email) footerContact.push("Email: " + inst.email);
+  if (inst.tenantId) footerContact.push("Institute Code: " + inst.tenantId);
+
+  return (
+    '<!DOCTYPE html><html><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>' +
+    '<body style="margin:0;padding:0;background:#eef2f6;font-family:Segoe UI,Roboto,Helvetica Neue,Arial,sans-serif;color:#0f172a;">' +
+      '<table role="presentation" style="width:100%;border-collapse:collapse;background:#eef2f6;">' +
+        '<tr><td align="center" style="padding:18px 10px;">' +
+          '<table role="presentation" style="width:100%;max-width:600px;border-collapse:collapse;background:#ffffff;border:1px solid #dbe4ee;border-radius:14px;overflow:hidden;">' +
+            // Top Accent Stripe
+            '<tr><td style="height:5px;background:' + accentColor + ';font-size:0;line-height:0;">&nbsp;</td></tr>' +
+            // Navy Branded Institute Header
+            '<tr><td style="background:#0f172a;padding:20px 22px;">' +
+              '<table role="presentation" style="width:100%;border-collapse:collapse;"><tr>' +
+                logoCellHtml +
+                '<td style="vertical-align:middle;">' +
+                  '<div style="font-size:18px;font-weight:800;color:#ffffff;letter-spacing:0.3px;line-height:1.25;">' + escapeHtml(inst.name) + '</div>' +
+                  (headerSubParts.length ? '<div style="font-size:12px;color:#cbd5e1;margin-top:3px;line-height:1.4;">' + escapeHtml(headerSubParts.join(" · ")) + '</div>' : '') +
+                  (headerContactParts.length ? '<div style="font-size:11.5px;color:#94a3b8;margin-top:3px;line-height:1.4;">' + escapeHtml(headerContactParts.join("  |  ")) + '</div>' : '') +
+                '</td>' +
+              '</tr></table>' +
+            '</td></tr>' +
+            // Status Ribbon Bar
+            '<tr><td style="background:' + badgeBg + ';border-bottom:1px solid ' + ribbonBorder + ';padding:9px 22px;">' +
+              '<table role="presentation" style="width:100%;border-collapse:collapse;"><tr>' +
+                '<td style="font-size:11px;font-weight:800;letter-spacing:0.9px;color:' + badgeColor + ';text-transform:uppercase;">&#9679;&nbsp; ' + escapeHtml(badgeText) + '</td>' +
+                '<td style="text-align:right;font-size:11px;font-weight:600;color:#475569;">' + escapeHtml(rightStamp) + '</td>' +
+              '</tr></table>' +
+            '</td></tr>' +
+            // Main Body
+            '<tr><td style="padding:24px 22px 22px;">' +
+              '<h1 style="margin:0 0 10px;font-size:20px;font-weight:800;color:#0f172a;line-height:1.3;">' + escapeHtml(heading) + '</h1>' +
+              '<p style="margin:0 0 14px;font-size:14px;color:#334155;line-height:1.65;">' + escapeHtml(intro) + '</p>' +
+              highlightHtml +
+              (rowsHtml ? (
+                '<table role="presentation" style="width:100%;border-collapse:collapse;margin-top:10px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">' +
+                  rowsHtml +
+                '</table>'
+              ) : '') +
+              attachmentHtml +
+              ctaHtml +
+              (footerNote ? '<p style="margin:18px 0 0;font-size:12.5px;color:#64748b;line-height:1.55;">' + escapeHtml(footerNote) + '</p>' : '') +
+            '</td></tr>' +
+            // Registered Institute Official Footer
+            '<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 22px;">' +
+              '<div style="font-size:13.5px;font-weight:800;color:#0f172a;">' + escapeHtml(inst.name) + '</div>' +
+              (footerDetails.length ? '<div style="font-size:12px;color:#475569;margin-top:4px;line-height:1.5;">' + escapeHtml(footerDetails.join("  ·  ")) + '</div>' : '') +
+              (footerContact.length ? '<div style="font-size:11.5px;color:#64748b;margin-top:3px;line-height:1.5;">' + escapeHtml(footerContact.join("  |  ")) + '</div>' : '') +
+              (inst.websiteUrl ? '<div style="margin-top:6px;font-size:12px;"><a href="' + escapeHtml(inst.websiteUrl) + '" style="color:#1d4ed8;font-weight:700;text-decoration:none;">Visit Official Institute Website &rarr;</a></div>' : '') +
+              '<div style="margin-top:10px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:10.5px;color:#94a3b8;line-height:1.45;">' +
+                'This is an official automated communication from ' + escapeHtml(inst.name) + '. Please keep this email for your institute records.' +
+              '</div>' +
+            '</td></tr>' +
+          '</table>' +
+        '</td></tr>' +
+      '</table>' +
+    '</body></html>'
+  );
+}
+
 function handleSendOtp(data) {
   var email = normalizeEmail(data.email);
   if (!isValidEmail(email)) {
@@ -67,8 +287,7 @@ function handleSendOtp(data) {
   }
 
   var purpose = sanitizeShort(data.purpose || "Verification", 48);
-  var brand = sanitizeShort(data.brand || "You Nex", 60);
-  var instituteName = sanitizeShort(data.instituteName || "", 80);
+  var inst = extractInstituteBranding(data);
 
   var cache = CacheService.getScriptCache();
   var emailHash = sha256Hex(email);
@@ -101,42 +320,39 @@ function handleSendOtp(data) {
   cache.put(cooldownKey, "1", RESEND_COOLDOWN_SEC);
   cache.put(rateKey, String(sentCount + 1), MAX_SENDS_WINDOW_SEC);
 
-  var titleBrand = instituteName ? (instituteName + " (" + brand + ")") : brand;
-  var subject = otp + " is your " + titleBrand + " Verification Code (" + purpose + ")";
+  var subject = otp + " is your " + inst.name + " Verification OTP (" + purpose + ")";
   var plainBody =
     "Namaste,\n\n" +
-    "Your 6-digit verification OTP for " + purpose + " on " + titleBrand + " is:\n\n" +
+    "Your 6-digit verification OTP for " + purpose + " at " + inst.name + " is:\n\n" +
     otp + "\n\n" +
     "This OTP is valid for 5 minutes. Do not share this code with anyone.\n\n" +
-    "Regards,\n" + titleBrand;
+    "Regards,\n" + inst.name + (inst.city ? ("\n" + inst.city) : "") + (inst.mobile ? ("\nHelpline: " + inst.mobile) : "");
 
-  var htmlBody =
-    '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:12px;">' +
-      '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:28px 24px;">' +
-        '<div style="font-size:12px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:1px;">' + escapeHtml(titleBrand) + '</div>' +
-        '<h2 style="margin:8px 0 6px;font-size:20px;color:#0f172a;">Email Verification OTP</h2>' +
-        '<p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.5;">' +
-          'Purpose: <strong>' + escapeHtml(purpose) + '</strong>. Neeche diya gaya 6-digit code enter karke verification complete karein:' +
-        '</p>' +
-        '<div style="background:#eff6ff;border:2px dashed #93c5fd;border-radius:10px;padding:16px;text-align:center;margin:16px 0;">' +
-          '<div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#1e3a8a;font-family:monospace;">' + escapeHtml(otp) + '</div>' +
-        '</div>' +
-        '<p style="margin:14px 0 0;font-size:12.5px;color:#64748b;line-height:1.5;">' +
-          '• Yeh OTP sirf <strong>5 minutes</strong> ke liye valid hai.<br/>' +
-          '• Security ke liye yeh code kisi ke saath share na karein.' +
-        '</p>' +
-      '</div>' +
-      '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:12px;">' +
-        'Automated security email · ' + escapeHtml(brand) +
-      '</div>' +
-    '</div>';
+  var htmlBody = buildBrandedEmailHtml({
+    inst: inst,
+    accentColor: "#1d4ed8",
+    badgeBg: "#eff6ff",
+    badgeColor: "#1d4ed8",
+    ribbonBorder: "#bfdbfe",
+    badgeText: "SECURITY VERIFICATION OTP",
+    heading: "Email Verification Code",
+    intro: "Namaste! " + inst.name + " par " + purpose + " verify karne ke liye neeche diya gaya 6-digit One-Time Password (OTP) enter karein.",
+    highlightLabel: "6-DIGIT VERIFICATION CODE",
+    highlightValue: otp,
+    highlightSub: "Valid for 5 minutes only · Do not share with anyone",
+    rows: [
+      ["Verification Purpose", purpose],
+      ["Registered Email", email]
+    ],
+    footerNote: "Agar aapne yeh OTP request nahi kiya hai, toh is email ko ignore karein. Kisi bhi staff ya person ko apna OTP na batayein."
+  });
 
   MailApp.sendEmail({
     to: email,
     subject: subject,
     body: plainBody,
     htmlBody: htmlBody,
-    name: titleBrand
+    name: inst.name
   });
 
   return jsonResponse({
@@ -208,63 +424,140 @@ function handleVerifyOtp(data) {
   });
 }
 
+function pdfSafeText(str) {
+  // Replace rupee sign with "Rs. " so headless PDF fonts never render a blank box
+  return String(str || "").replace(/\u20B9/g, "Rs. ");
+}
+
 function buildOfficialPdfBlob(cfg) {
+  var inst = cfg.inst;
   var docTitle = sanitizeShort(cfg.docTitle || "OFFICIAL CONFIRMATION", 80);
-  var inst = sanitizeShort(cfg.inst || "Coaching Institute", 90);
-  var instMeta = sanitizeShort(cfg.instMeta || "", 140);
+  var docSub = sanitizeShort(cfg.docSub || "Official Registered Institute Record", 100);
   var badgeText = sanitizeShort(cfg.badgeText || "VERIFIED", 40);
   var accentColor = cfg.accentColor || "#1d4ed8";
   var heroLabel = sanitizeShort(cfg.heroLabel || "", 50);
   var heroValue = sanitizeShort(cfg.heroValue || "", 40);
   var rows = cfg.rows || [];
-  var note = sanitizeShort(cfg.note || "", 320);
-  var fileName = String(cfg.fileName || "Document").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) || "Document";
+  var note = sanitizeShort(cfg.note || "", 360);
+  var fileName = String(cfg.fileName || "Document").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) || "Document";
+  var issuedOn = Utilities.formatDate(new Date(), "Asia/Kolkata", "dd-MM-yyyy, hh:mm a");
+
+  // Embed real registered Institute Logo & Student Photo directly as Base64 so PDF always renders them crisply
+  var logoDataUri = inst.logoUrl ? fetchImageAsDataUri(inst.logoUrl) : "";
+  var photoDataUri = cfg.studentPhotoUrl ? fetchImageAsDataUri(cfg.studentPhotoUrl) : "";
+
+  var logoBoxHtml = logoDataUri
+    ? '<td style="width:74px;vertical-align:middle;padding-right:14px;">' +
+        '<div style="width:64px;height:64px;background:#ffffff;border-radius:8px;padding:4px;text-align:center;">' +
+          '<img src="' + logoDataUri + '" style="width:56px;height:56px;object-fit:contain;display:block;margin:0 auto;" />' +
+        '</div>' +
+      '</td>'
+    : '<td style="width:68px;vertical-align:middle;padding-right:14px;">' +
+        '<div style="width:58px;height:58px;background:#1e293b;border:2px solid #38bdf8;border-radius:8px;text-align:center;line-height:54px;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:1px;">' +
+          escapeHtml(inst.initials) +
+        '</div>' +
+      '</td>';
+
+  var headerInfoLines = [];
+  if (inst.city) headerInfoLines.push(inst.city);
+  var contactBits = [];
+  if (inst.mobile) contactBits.push("Helpline: " + inst.mobile);
+  if (inst.email) contactBits.push("Email: " + inst.email);
+  if (inst.tenantId) contactBits.push("Reg / Code: " + inst.tenantId);
+  if (contactBits.length) headerInfoLines.push(contactBits.join("  |  "));
+  if (inst.websiteUrl) headerInfoLines.push("Website: " + inst.websiteUrl.replace(/^https?:\/\//i, ""));
 
   var trHtml = rows.map(function (r, idx) {
     var bg = (idx % 2 === 1) ? "#f8fafc" : "#ffffff";
     return '<tr style="background:' + bg + ';">' +
-      '<td style="padding:9px 12px;border:1px solid #cbd5e1;color:#475569;font-size:12px;font-weight:700;width:36%;">' + escapeHtml(r[0]) + '</td>' +
-      '<td style="padding:9px 12px;border:1px solid #cbd5e1;color:#0f172a;font-size:12.5px;font-weight:700;">' + escapeHtml(r[1]) + '</td>' +
+      '<td style="padding:8.5px 12px;border:1px solid #cbd5e1;color:#475569;font-size:11.5px;font-weight:700;width:36%;">' + escapeHtml(pdfSafeText(r[0])) + '</td>' +
+      '<td style="padding:8.5px 12px;border:1px solid #cbd5e1;color:#0f172a;font-size:12px;font-weight:700;">' + escapeHtml(pdfSafeText(r[1])) + '</td>' +
     '</tr>';
   }).join("");
 
   var pdfHtml =
     '<!DOCTYPE html><html><head><meta charset="UTF-8" />' +
     '<style>' +
-      '@page { size: A4 portrait; margin: 14mm; }' +
+      '@page { size: A4 portrait; margin: 12mm; }' +
       'body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 0; }' +
     '</style></head><body>' +
-    '<div style="border:2px solid #0f172a;padding:18px 22px;">' +
-      '<div style="height:4px;background:#0f172a;margin-bottom:2px;"></div>' +
-      '<div style="height:2px;background:' + accentColor + ';margin-bottom:14px;"></div>' +
-      '<table style="width:100%;border-collapse:collapse;margin-bottom:14px;border-bottom:1.5px solid #cbd5e1;padding-bottom:10px;">' +
-        '<tr>' +
-          '<td style="vertical-align:top;padding-bottom:10px;">' +
-            '<div style="font-size:20px;font-weight:800;color:#0f172a;text-transform:uppercase;">' + escapeHtml(inst) + '</div>' +
-            (instMeta ? '<div style="font-size:11px;color:#475569;margin-top:3px;">' + escapeHtml(instMeta) + '</div>' : '') +
+    '<div style="border:2px solid #0f172a;padding:0;background:#ffffff;">' +
+      // Executive Branded Navy Letterhead
+      '<div style="background:#0f172a;padding:18px 20px;border-bottom:4px solid ' + accentColor + ';">' +
+        '<table style="width:100%;border-collapse:collapse;"><tr>' +
+          logoBoxHtml +
+          '<td style="vertical-align:middle;">' +
+            '<div style="font-size:21px;font-weight:800;color:#ffffff;text-transform:uppercase;letter-spacing:0.6px;line-height:1.2;">' + escapeHtml(pdfSafeText(inst.name)) + '</div>' +
+            headerInfoLines.map(function (ln, i) {
+              return '<div style="font-size:' + (i === 0 ? "11.5px" : "10.5px") + ';color:' + (i === 0 ? "#e2e8f0" : "#cbd5e1") + ';margin-top:3px;">' + escapeHtml(pdfSafeText(ln)) + '</div>';
+            }).join("") +
           '</td>' +
-          '<td style="vertical-align:top;text-align:right;padding-bottom:10px;">' +
-            '<div style="display:inline-block;padding:4px 10px;border:1.5px solid ' + accentColor + ';color:' + accentColor + ';font-size:10px;font-weight:800;letter-spacing:0.8px;">' + escapeHtml(badgeText) + '</div>' +
-            '<div style="font-size:13px;font-weight:800;color:#0f172a;margin-top:5px;">' + escapeHtml(docTitle) + '</div>' +
-          '</td>' +
-        '</tr>' +
-      '</table>' +
-      (heroValue ? (
-        '<div style="background:#f1f5f9;border:1.5px solid ' + accentColor + ';padding:12px 16px;text-align:center;margin:12px 0 16px;">' +
-          '<div style="font-size:10px;font-weight:700;color:#475569;letter-spacing:1px;">' + escapeHtml(heroLabel) + '</div>' +
-          '<div style="font-size:26px;font-weight:800;color:#0f172a;letter-spacing:2px;margin-top:3px;font-family:Courier New,monospace;">' + escapeHtml(heroValue) + '</div>' +
-        '</div>'
-      ) : '') +
-      '<table style="width:100%;border-collapse:collapse;margin-top:8px;">' + trHtml + '</table>' +
-      (note ? '<div style="margin-top:14px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;font-size:11px;color:#334155;line-height:1.55;"><strong>Note:</strong> ' + escapeHtml(note) + '</div>' : '') +
-      '<table style="width:100%;border-collapse:collapse;margin-top:34px;">' +
-        '<tr>' +
-          '<td style="font-size:10.5px;color:#64748b;vertical-align:bottom;">Computer-generated official document · Valid without physical stamp</td>' +
-          '<td style="text-align:right;vertical-align:bottom;">' +
-            '<div style="display:inline-block;border-top:1.2px solid #0f172a;padding-top:4px;min-width:160px;text-align:center;font-size:11px;font-weight:700;color:#0f172a;">Authorized Signatory<br/><span style="font-weight:400;color:#64748b;">' + escapeHtml(inst) + '</span></div>' +
-          '</td>' +
-        '</tr>' +
-      '</table>' +
+        '</tr></table>' +
+      '</div>' +
+
+      // Document Content Container
+      '<div style="padding:18px 22px 20px;">' +
+        // Document Title & Official Stamp Strip
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:14px;border-bottom:1.5px solid #cbd5e1;">' +
+          '<tr>' +
+            '<td style="padding-bottom:10px;vertical-align:middle;">' +
+              '<div style="font-size:16px;font-weight:800;color:#0f172a;letter-spacing:0.4px;">' + escapeHtml(pdfSafeText(docTitle)) + '</div>' +
+              '<div style="font-size:10.5px;color:#64748b;margin-top:2px;">' + escapeHtml(pdfSafeText(docSub)) + ' · Issued: ' + escapeHtml(issuedOn) + '</div>' +
+            '</td>' +
+            '<td style="padding-bottom:10px;text-align:right;vertical-align:middle;">' +
+              '<div style="display:inline-block;padding:5px 12px;border:2px solid ' + accentColor + ';color:' + accentColor + ';background:#f8fafc;font-size:10.5px;font-weight:800;letter-spacing:0.9px;">' + escapeHtml(pdfSafeText(badgeText)) + '</div>' +
+            '</td>' +
+          '</tr>' +
+        '</table>' +
+
+        // Hero Highlight + Optional Student Passport Photo
+        (heroValue ? (
+          '<table style="width:100%;border-collapse:collapse;margin:10px 0 16px;">' +
+            '<tr>' +
+              '<td style="background:#f8fafc;border:1.5px solid #cbd5e1;border-left:5px solid ' + accentColor + ';padding:13px 16px;vertical-align:middle;">' +
+                '<div style="font-size:10px;font-weight:800;color:#475569;letter-spacing:1px;text-transform:uppercase;">' + escapeHtml(pdfSafeText(heroLabel)) + '</div>' +
+                '<div style="font-size:26px;font-weight:800;color:#0f172a;letter-spacing:2px;margin-top:4px;font-family:Courier New,monospace;">' + escapeHtml(pdfSafeText(heroValue)) + '</div>' +
+              '</td>' +
+              (photoDataUri ? (
+                '<td style="width:92px;padding-left:14px;vertical-align:middle;text-align:right;">' +
+                  '<div style="display:inline-block;border:1.5px solid #94a3b8;padding:3px;background:#ffffff;">' +
+                    '<img src="' + photoDataUri + '" style="width:74px;height:86px;object-fit:cover;display:block;" />' +
+                  '</div>' +
+                '</td>'
+              ) : '') +
+            '</tr>' +
+          '</table>'
+        ) : '') +
+
+        // Structured Data Table
+        '<table style="width:100%;border-collapse:collapse;margin-top:6px;">' + trHtml + '</table>' +
+
+        // Official Instructions / Note Box
+        (note ? (
+          '<div style="margin-top:14px;padding:10px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-left:3.5px solid #0f172a;font-size:11px;color:#334155;line-height:1.55;">' +
+            '<strong>Important Note:</strong> ' + escapeHtml(pdfSafeText(note)) +
+          '</div>'
+        ) : '') +
+
+        // Registered Institute Verification & Authorized Signatory Footer
+        '<table style="width:100%;border-collapse:collapse;margin-top:34px;">' +
+          '<tr>' +
+            '<td style="font-size:10px;color:#64748b;vertical-align:bottom;line-height:1.55;width:58%;">' +
+              '<div style="font-weight:700;color:#0f172a;font-size:11px;">' + escapeHtml(pdfSafeText(inst.name)) + '</div>' +
+              (inst.city ? '<div>' + escapeHtml(pdfSafeText(inst.city)) + '</div>' : '') +
+              (inst.mobile || inst.email ? '<div>' + escapeHtml(pdfSafeText([inst.mobile ? ("Helpline: " + inst.mobile) : "", inst.email ? ("Email: " + inst.email) : ""].filter(Boolean).join(" | "))) + '</div>' : '') +
+              '<div style="margin-top:3px;color:#94a3b8;">Digitally generated official record · Valid without physical stamp</div>' +
+            '</td>' +
+            '<td style="text-align:right;vertical-align:bottom;width:42%;">' +
+              '<div style="display:inline-block;border-top:1.5px solid #0f172a;padding-top:6px;min-width:175px;text-align:center;">' +
+                '<div style="font-size:11.5px;font-weight:800;color:#0f172a;">' + escapeHtml(pdfSafeText(inst.owner || "Authorized Signatory")) + '</div>' +
+                '<div style="font-size:10px;color:#475569;margin-top:2px;">Director / Authorized Signatory</div>' +
+                '<div style="font-size:10px;color:#64748b;margin-top:1px;">' + escapeHtml(pdfSafeText(inst.name)) + '</div>' +
+              '</div>' +
+            '</td>' +
+          '</tr>' +
+        '</table>' +
+      '</div>' +
     '</div>' +
     '</body></html>';
 
@@ -288,8 +581,7 @@ function handleNotifyEmail(data) {
   cache.put(nRateKey, String(nCount + 1), MAX_SENDS_WINDOW_SEC);
 
   var template = sanitizeShort(data.template || "admission_submitted", 40).toLowerCase();
-  var brand = sanitizeShort(data.brand || "You Nex", 60);
-  var inst = sanitizeShort(data.instituteName || brand, 90);
+  var inst = extractInstituteBranding(data);
   var d = (data.data && typeof data.data === "object") ? data.data : {};
 
   var stuName = sanitizeShort(d.studentName || "Student", 80);
@@ -299,15 +591,13 @@ function handleNotifyEmail(data) {
   var dob = sanitizeShort(d.dob || "", 25);
   var gender = sanitizeShort(d.gender || "", 20);
   var address = sanitizeShort(d.address || "", 160);
-  var instCity = sanitizeShort(d.city || "", 80);
-  var helpline = sanitizeShort(d.helpline || "", 30);
-  var instMeta = [instCity, helpline ? ("Helpline: " + helpline) : ""].filter(Boolean).join(" · ");
+  var studentPhotoUrl = sanitizeSafeUrl(d.studentPhotoUrl || d.photoUrl || "");
 
   var refNo = sanitizeShort(d.refNo || "", 40);
   var rollNo = sanitizeShort(d.rollNo || "", 30);
   var course = sanitizeShort(d.course || "", 80);
   var batch = sanitizeShort(d.batch || "", 80);
-  var tenantId = sanitizeShort(d.tenantId || "", 30);
+  var tenantId = sanitizeShort(d.tenantId || inst.tenantId || "", 36);
   var corId = sanitizeShort(d.corId || "", 40);
   var remark = sanitizeShort(d.remark || d.note || "", 260);
   var changesText = sanitizeShort(d.changesSummary || "", 450);
@@ -338,54 +628,65 @@ function handleNotifyEmail(data) {
   var mailSubject = "";
   var heading = "";
   var badgeText = "";
+  var accentColor = "#1d4ed8";
   var badgeBg = "#eff6ff";
   var badgeColor = "#1d4ed8";
+  var ribbonBorder = "#bfdbfe";
   var intro = "";
   var highlightLabel = "";
   var highlightValue = "";
+  var highlightSub = "";
   var rows = [];
   var ctaLabel = "";
   var ctaUrl = "";
-  var footerNote = "Please keep this email for your official institute records.";
+  var footerNote = "Kripya yeh official email apne records ke liye save rakhein.";
   var pdfCfg = null;
 
   if (template === "admission_submitted") {
-    mailSubject = "Admission Application Received — Ref: " + refNo + " | " + inst;
+    mailSubject = "Admission Application Received — Ref: " + refNo + " | " + inst.name;
     heading = "Online Admission Application Received";
     badgeText = "PENDING INSTITUTE APPROVAL";
+    accentColor = "#b45309";
     badgeBg = "#fffbeb";
-    badgeColor = "#b45309";
-    intro = "Namaste " + stuName + ", aapka online admission form " + inst + " me successfully receive ho gaya hai. Neeche diya gaya Reference Number sambhal kar rakhein — isse aap apna status track aur correction kar sakte hain.";
+    badgeColor = "#92400e";
+    ribbonBorder = "#fde68a";
+    intro = "Namaste " + stuName + ", aapka online admission form " + inst.name + " me successfully receive ho gaya hai. Neeche diya gaya Reference Number sambhal kar rakhein — isse aap live status track aur form correction kar sakte hain.";
     highlightLabel = "ADMISSION REFERENCE NUMBER";
     highlightValue = refNo;
+    highlightSub = "Keep this reference number for live status tracking";
     if (father) rows.push(["Father's Name", father]);
-    if (course) rows.push(["Course", course]);
+    if (course) rows.push(["Course Applied", course]);
     if (batch) rows.push(["Preferred Batch", batch]);
     if (feeSummary) rows.push(["Fee Summary", feeSummary]);
     rows.push(["Current Status", "Pending Final Approval by Coaching Admin"]);
-    ctaLabel = "Track Admission Status";
-    ctaUrl = trackerUrl;
-    footerNote = "Coaching Admin ke final approval ke baad aapke isi email par Admission Confirmation Letter (PDF) aur Official Roll Number auto-send ho jayega.";
+    ctaLabel = "Track Live Admission Status";
+    ctaUrl = trackerUrl || inst.websiteUrl;
+    footerNote = "Coaching Admin ke final approval ke baad aapke isi email par Official Admission Confirmation Letter (PDF) aur Roll Number auto-send ho jayega.";
 
   } else if (template === "admission_approved") {
-    mailSubject = "Admission Confirmed! Official Roll No: " + rollNo + " (PDF Attached) — " + inst;
+    mailSubject = "Admission Confirmed! Official Roll No: " + rollNo + " (PDF Attached) — " + inst.name;
     heading = "Congratulations! Admission Confirmed";
-    badgeText = "ADMISSION APPROVED";
+    badgeText = "ADMISSION CONFIRMED";
+    accentColor = "#15803d";
     badgeBg = "#ecfdf5";
-    badgeColor = "#047857";
-    intro = "Namaste " + stuName + ", badhai ho! " + inst + " ne aapka admission officially confirm kar diya hai. Aapka Official Admission Confirmation Letter PDF is email ke saath attach hai.";
-    highlightLabel = "OFFICIAL ROLL NUMBER";
+    badgeColor = "#065f46";
+    ribbonBorder = "#a7f3d0";
+    intro = "Namaste " + stuName + ", badhai ho! " + inst.name + " ne aapka admission officially confirm kar diya hai. Aapka Official Admission Confirmation Letter PDF is email ke saath attach hai.";
+    highlightLabel = "OFFICIAL ALLOTTED ROLL NUMBER";
     highlightValue = rollNo;
-    if (refNo) rows.push(["Reference Number", refNo]);
+    highlightSub = [course, batch].filter(Boolean).join(" · ");
+    if (refNo) rows.push(["Admission Reference No", refNo]);
     if (father) rows.push(["Father's Name", father]);
-    if (course) rows.push(["Course", course]);
+    if (mother) rows.push(["Mother's Name", mother]);
+    if (course) rows.push(["Course Enrolled", course]);
     if (batch) rows.push(["Assigned Batch", batch]);
     if (feeSummary) rows.push(["Fee Structure", feeSummary]);
+    if (dateStr) rows.push(["Admission Date", dateStr]);
     if (tenantId) rows.push(["Institute Code", tenantId]);
-    rows.push(["Student App Login", "Student App me seedha apne isi Email ID se OTP ya Password dwara login karein"]);
-    ctaLabel = "Open Student Portal";
-    ctaUrl = loginUrl || trackerUrl;
-    footerNote = "Attached PDF (Admission Confirmation Slip) ko download karke sambhal kar rakhein.";
+    rows.push(["Student App Login", "Student App me apne isi Email ID se OTP ya Password dwara login karein"]);
+    ctaLabel = "Open Student App Portal";
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
+    footerNote = "Attached Official Admission Confirmation Letter PDF ko download karke sambhal kar rakhein.";
 
     var pdfRows = [
       ["Student Full Name", stuName],
@@ -394,121 +695,136 @@ function handleNotifyEmail(data) {
     if (refNo) pdfRows.push(["Admission Reference No", refNo]);
     if (father) pdfRows.push(["Father / Guardian Name", father]);
     if (mother) pdfRows.push(["Mother's Name", mother]);
-    if (gender || dob) pdfRows.push(["Gender / DOB", [gender, dob].filter(Boolean).join(" · ")]);
+    if (gender || dob) pdfRows.push(["Gender / Date of Birth", [gender, dob].filter(Boolean).join(" · ")]);
     if (mobile) pdfRows.push(["Registered Mobile", mobile]);
     pdfRows.push(["Registered Email", email]);
     if (course) pdfRows.push(["Course Enrolled", course]);
     if (batch) pdfRows.push(["Assigned Batch", batch]);
     if (feeSummary) pdfRows.push(["Fee Details", feeSummary]);
-    if (address) pdfRows.push(["Address", address]);
+    if (address) pdfRows.push(["Student Address", address]);
     pdfRows.push(["Admission Date", dateStr || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd-MM-yyyy")]);
-    if (tenantId) pdfRows.push(["Institute Tenant Code", tenantId]);
+    if (tenantId) pdfRows.push(["Institute Registration Code", tenantId]);
 
     pdfCfg = {
-      docTitle: "ADMISSION CONFIRMATION LETTER",
       inst: inst,
-      instMeta: instMeta,
+      docTitle: "ADMISSION CONFIRMATION LETTER",
+      docSub: "Official Student Enrollment & Roll Number Allotment Certificate",
       badgeText: "ADMISSION CONFIRMED",
       accentColor: "#15803d",
       heroLabel: "OFFICIAL ALLOTTED ROLL NUMBER",
       heroValue: rollNo || refNo,
+      studentPhotoUrl: studentPhotoUrl,
       rows: pdfRows,
-      note: "Student App me login karne ke liye apna registered Email ID (" + email + ") use karein. Class timing, attendance, fee receipts aur exam results wahin milenge.",
+      note: "Student App me login karne ke liye apna registered Email ID (" + email + ") use karein. Class schedule, daily attendance alerts, fee receipts aur exam results wahin milenge.",
       fileName: "Admission_Confirmation_" + (rollNo || refNo || stuName)
     };
 
   } else if (template === "admission_rejected") {
-    mailSubject = "Admission Application Update — Ref: " + refNo + " | " + inst;
+    mailSubject = "Admission Application Update — Ref: " + refNo + " | " + inst.name;
     heading = "Admission Application Update";
-    badgeText = "ACTION NEEDED";
+    badgeText = "ACTION REQUIRED";
+    accentColor = "#b91c1c";
     badgeBg = "#fef2f2";
-    badgeColor = "#b91c1c";
-    intro = "Namaste " + stuName + ", aapke online admission application (" + refNo + ") par " + inst + " office ka update aaya hai.";
-    highlightLabel = "REFERENCE NUMBER";
+    badgeColor = "#991b1b";
+    ribbonBorder = "#fecaca";
+    intro = "Namaste " + stuName + ", aapke online admission application (" + refNo + ") par " + inst.name + " office ka update aaya hai.";
+    highlightLabel = "APPLICATION REFERENCE NUMBER";
     highlightValue = refNo;
     if (course) rows.push(["Course", course]);
     if (remark) rows.push(["Institute Remark", remark]);
     ctaLabel = "Check Status / Request Correction";
-    ctaUrl = trackerUrl;
+    ctaUrl = trackerUrl || inst.websiteUrl;
 
   } else if (template === "correction_submitted") {
-    mailSubject = "Form Correction Request Received — " + corId + " | " + inst;
+    mailSubject = "Form Correction Request Received — " + corId + " | " + inst.name;
     heading = "Correction Request Submitted";
-    badgeText = "UNDER REVIEW";
-    intro = "Namaste " + stuName + ", aapka form correction request " + inst + " office ko mil gaya hai. Aap Correction ID se live status track kar sakte hain.";
-    highlightLabel = "CORRECTION ID";
+    badgeText = "UNDER ADMIN REVIEW";
+    accentColor = "#1d4ed8";
+    badgeBg = "#eff6ff";
+    badgeColor = "#1e40af";
+    ribbonBorder = "#bfdbfe";
+    intro = "Namaste " + stuName + ", aapka form correction request " + inst.name + " office ko mil gaya hai. Aap neeche diye gaye Correction ID se live status track kar sakte hain.";
+    highlightLabel = "CORRECTION TRACKING ID";
     highlightValue = corId;
     if (refNo) rows.push(["Application / Roll No", refNo]);
     if (changesText) rows.push(["Requested Changes", changesText]);
-    if (remark) rows.push(["Reason", remark]);
-    ctaLabel = "Track Correction Status";
-    ctaUrl = trackerUrl;
+    if (remark) rows.push(["Student Reason", remark]);
+    ctaLabel = "Track Live Correction Status";
+    ctaUrl = trackerUrl || inst.websiteUrl;
 
   } else if (template === "correction_approved") {
-    mailSubject = "Form Correction Approved & Updated — " + corId + " (PDF Attached) | " + inst;
-    heading = "Form Correction Approved";
-    badgeText = "UPDATED SUCCESSFULLY";
+    mailSubject = "Form Correction Approved — " + corId + " (PDF Attached) | " + inst.name;
+    heading = "Form Correction Approved & Updated";
+    badgeText = "RECORD UPDATED";
+    accentColor = "#15803d";
     badgeBg = "#ecfdf5";
-    badgeColor = "#047857";
-    intro = "Namaste " + stuName + ", aapki correction request (" + corId + ") approve karke aapke official student record me update kar di gayi hai. Updated record PDF attach hai.";
-    highlightLabel = "CORRECTION ID";
+    badgeColor = "#065f46";
+    ribbonBorder = "#a7f3d0";
+    intro = "Namaste " + stuName + ", aapki correction request (" + corId + ") approve karke aapke official student record me update kar di gayi hai. Updated record ka Official Confirmation PDF attach hai.";
+    highlightLabel = "CORRECTION REQUEST ID";
     highlightValue = corId;
     if (refNo) rows.push(["Application / Roll No", refNo]);
     if (changesText) rows.push(["Updated Fields", changesText]);
     if (remark) rows.push(["Admin Note", remark]);
-    ctaLabel = "View Updated Status";
-    ctaUrl = trackerUrl;
+    ctaLabel = "View Updated Record Status";
+    ctaUrl = trackerUrl || inst.websiteUrl;
 
     pdfCfg = {
-      docTitle: "CORRECTION CONFIRMATION SLIP",
       inst: inst,
-      instMeta: instMeta,
+      docTitle: "CORRECTION CONFIRMATION SLIP",
+      docSub: "Official Student Profile & Admission Record Update Confirmation",
       badgeText: "RECORD UPDATED",
       accentColor: "#15803d",
       heroLabel: "CORRECTION REQUEST ID",
       heroValue: corId,
+      studentPhotoUrl: studentPhotoUrl,
       rows: [
         ["Student Name", stuName],
         ["Application / Roll No", refNo || rollNo || "-"],
         ["Registered Email", email],
         ["Updated Fields", changesText || "Student Profile Updated"],
-        ["Status", "Approved & Synced in Official Record"],
+        ["Verification Status", "Approved & Synced in Official Database"],
         ["Updated Date", dateStr || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd-MM-yyyy")]
       ],
-      note: "Aapke naye details official database, ID card aur Student App me update ho chuke hain.",
+      note: "Aapke updated details official institute database, ID card aur Student App me sync ho chuke hain.",
       fileName: "Correction_Approved_" + corId
     };
 
   } else if (template === "correction_rejected") {
-    mailSubject = "Form Correction Update — " + corId + " | " + inst;
+    mailSubject = "Form Correction Update — " + corId + " | " + inst.name;
     heading = "Correction Request Not Approved";
-    badgeText = "CORRECTION REJECTED";
+    badgeText = "CORRECTION DECLINED";
+    accentColor = "#b91c1c";
     badgeBg = "#fef2f2";
-    badgeColor = "#b91c1c";
-    intro = "Namaste " + stuName + ", aapki correction request (" + corId + ") par " + inst + " admin ne remark diya hai.";
-    highlightLabel = "CORRECTION ID";
+    badgeColor = "#991b1b";
+    ribbonBorder = "#fecaca";
+    intro = "Namaste " + stuName + ", aapki correction request (" + corId + ") par " + inst.name + " admin ne remark diya hai.";
+    highlightLabel = "CORRECTION REQUEST ID";
     highlightValue = corId;
     if (refNo) rows.push(["Application / Roll No", refNo]);
     if (changesText) rows.push(["Requested Fields", changesText]);
     if (remark) rows.push(["Admin Reason / Remark", remark]);
     ctaLabel = "Track / Submit New Correction";
-    ctaUrl = trackerUrl;
+    ctaUrl = trackerUrl || inst.websiteUrl;
 
   } else if (template === "attendance_marked") {
     var stUp = String(statusStr || "Present").toUpperCase();
     var isAbs = stUp === "ABSENT";
     var isLate = stUp === "LATE";
     var isLeave = stUp === "LEAVE";
+    accentColor = isAbs ? "#b91c1c" : (isLate ? "#b45309" : (isLeave ? "#1d4ed8" : "#15803d"));
     badgeBg = isAbs ? "#fef2f2" : (isLate ? "#fffbeb" : (isLeave ? "#eff6ff" : "#ecfdf5"));
-    badgeColor = isAbs ? "#b91c1c" : (isLate ? "#b45309" : (isLeave ? "#1d4ed8" : "#047857"));
-    badgeText = "ATTENDANCE: " + stUp;
-    mailSubject = "Attendance Alert (" + statusStr + ") — " + stuName + " | " + (dateStr || "Today") + " | " + inst;
+    badgeColor = isAbs ? "#991b1b" : (isLate ? "#92400e" : (isLeave ? "#1e40af" : "#065f46"));
+    ribbonBorder = isAbs ? "#fecaca" : (isLate ? "#fde68a" : (isLeave ? "#bfdbfe" : "#a7f3d0"));
+    badgeText = "DAILY ATTENDANCE: " + stUp;
+    mailSubject = "Attendance Alert (" + statusStr + ") — " + stuName + " | " + (dateStr || "Today") + " | " + inst.name;
     heading = isAbs ? "Student Absent Alert" : ("Attendance Marked: " + statusStr);
     intro = isAbs
-      ? ("Namaste, " + inst + " se suchna hai ki " + stuName + " (Roll No: " + (rollNo || "-") + ") aaj (" + (dateStr || "Today") + ") class me ABSENT raha/rahi.")
-      : ("Namaste, " + inst + " me " + stuName + " (Roll No: " + (rollNo || "-") + ") ki aaj ki attendance (" + statusStr + ") safely mark ho gayi hai.");
-    highlightLabel = "ATTENDANCE STATUS (" + (dateStr || "TODAY") + ")";
+      ? ("Namaste, " + inst.name + " se suchna hai ki " + stuName + " (Roll No: " + (rollNo || "-") + ") aaj (" + (dateStr || "Today") + ") class me ABSENT raha/rahi.")
+      : ("Namaste, " + inst.name + " me " + stuName + " (Roll No: " + (rollNo || "-") + ") ki aaj ki attendance (" + statusStr + ") safely mark ho gayi hai.");
+    highlightLabel = "ATTENDANCE STATUS · " + (dateStr || "TODAY");
     highlightValue = stUp;
+    highlightSub = [batch, attPct ? ("Overall Attendance: " + attPct) : ""].filter(Boolean).join("  |  ");
     if (rollNo) rows.push(["Official Roll No", rollNo]);
     if (batch) rows.push(["Batch", batch]);
     if (course) rows.push(["Course", course]);
@@ -517,166 +833,188 @@ function handleNotifyEmail(data) {
     if (attPct) rows.push(["Overall Attendance", attPct]);
     if (markedBy) rows.push(["Marked By", markedBy]);
     ctaLabel = "View Attendance Register";
-    ctaUrl = loginUrl || trackerUrl;
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
     footerNote = isAbs ? "Kripya anupasthiti ka karan office ya Student App me update karein." : "Regular class attendance ke liye dhanyavaad.";
 
   } else if (template === "fee_receipt") {
-    mailSubject = "Fee Receipt " + receiptId + " (₹" + amountPaid + ") — PDF Attached | " + inst;
-    heading = "Fee Payment Received";
+    mailSubject = "Fee Receipt " + receiptId + " (₹" + amountPaid + ") — PDF Attached | " + inst.name;
+    heading = "Official Fee Payment Receipt";
     badgeText = "PAYMENT CONFIRMED";
+    accentColor = "#15803d";
     badgeBg = "#ecfdf5";
-    badgeColor = "#047857";
-    intro = "Namaste " + stuName + ", " + inst + " me aapki ₹" + amountPaid + " fee successfully jama ho gayi hai. Official Fee Receipt PDF is email ke saath attach hai.";
+    badgeColor = "#065f46";
+    ribbonBorder = "#a7f3d0";
+    intro = "Namaste " + stuName + ", " + inst.name + " me aapki ₹" + amountPaid + " tuition fee successfully jama ho gayi hai. Official Fee Receipt PDF is email ke saath attach hai.";
     highlightLabel = "OFFICIAL RECEIPT NUMBER";
     highlightValue = receiptId;
+    highlightSub = "Amount Paid: ₹" + amountPaid + (paymentMode ? ("  ·  Mode: " + paymentMode) : "");
     if (rollNo) rows.push(["Roll Number", rollNo]);
     if (course || batch) rows.push(["Course / Batch", [course, batch].filter(Boolean).join(" · ")]);
-    rows.push(["Amount Paid", "₹" + amountPaid]);
+    rows.push(["Amount Received", "₹" + amountPaid]);
     if (paymentMode) rows.push(["Payment Mode", paymentMode]);
     if (discountText) rows.push(["Discount / Coupon", discountText]);
-    if (remainingDue) rows.push(["Remaining Balance Due", "₹" + remainingDue]);
+    if (remainingDue !== "") rows.push(["Remaining Balance Due", "₹" + remainingDue]);
     if (dateStr) rows.push(["Payment Date", dateStr]);
     ctaLabel = "View Fee Ledger in Student App";
-    ctaUrl = loginUrl || trackerUrl;
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
 
     pdfCfg = {
-      docTitle: "OFFICIAL FEE RECEIPT",
       inst: inst,
-      instMeta: instMeta,
-      badgeText: "PAID",
+      docTitle: "OFFICIAL FEE RECEIPT",
+      docSub: "Registered Institute Tuition Fee Payment Acknowledgement",
+      badgeText: "PAID & VERIFIED",
       accentColor: "#1d4ed8",
-      heroLabel: "RECEIPT NUMBER",
+      heroLabel: "OFFICIAL RECEIPT NUMBER",
       heroValue: receiptId,
       rows: [
-        ["Student Name", stuName],
-        ["Roll Number", rollNo || "-"],
+        ["Student Full Name", stuName],
+        ["Official Roll Number", rollNo || "-"],
         ["Course & Batch", [course, batch].filter(Boolean).join(" · ") || "-"],
         ["Payment Date", dateStr || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd-MM-yyyy")],
         ["Payment Mode", paymentMode || "Cash"],
         ["Amount Received", "Rs. " + amountPaid],
         ["Discount / Concession", discountText || "None"],
         ["Remaining Balance Due", "Rs. " + (remainingDue || "0")],
-        ["Remarks", remark || "Tuition Fee Installment"]
+        ["Particulars / Remarks", remark || "Course Tuition Fee Installment"]
       ],
-      note: "Thank you for your payment! Keep this official PDF receipt for future verification.",
+      note: "Thank you for your payment! Keep this official PDF receipt safe for future account verification.",
       fileName: "Fee_Receipt_" + receiptId
     };
 
   } else if (template === "fee_due_reminder") {
-    mailSubject = "Fee Due Reminder (₹" + remainingDue + ") — " + stuName + " | " + inst;
-    heading = "Fee Installment Reminder";
+    mailSubject = "Fee Due Reminder (₹" + remainingDue + ") — " + stuName + " | " + inst.name;
+    heading = "Course Fee Installment Reminder";
     badgeText = "FEE REMINDER";
+    accentColor = "#b45309";
     badgeBg = "#fffbeb";
-    badgeColor = "#b45309";
-    intro = "Namaste " + stuName + ", " + inst + " me aapki pending course fee jama karne ka friendly reminder hai.";
+    badgeColor = "#92400e";
+    ribbonBorder = "#fde68a";
+    intro = "Namaste " + stuName + ", " + inst.name + " me aapki pending course fee jama karne ka gentle reminder hai.";
     highlightLabel = "PENDING FEE BALANCE";
     highlightValue = "₹" + remainingDue;
+    highlightSub = dateStr ? ("Due Date: " + dateStr) : "";
     if (rollNo) rows.push(["Roll Number", rollNo]);
     if (course || batch) rows.push(["Course / Batch", [course, batch].filter(Boolean).join(" · ")]);
     if (feeSummary) rows.push(["Fee Summary", feeSummary]);
-    if (dateStr) rows.push(["Due Date", dateStr]);
+    if (dateStr) rows.push(["Installment Due Date", dateStr]);
     ctaLabel = "Check Fee Status";
-    ctaUrl = loginUrl || trackerUrl;
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
 
   } else if (template === "exam_result_published") {
-    mailSubject = "Exam Result Published: " + examName + " | " + inst;
-    heading = "Exam Result Declared";
+    mailSubject = "Exam Result Declared: " + examName + " | " + inst.name;
+    heading = "Official Exam Result Declared";
     badgeText = "RESULT LIVE";
+    accentColor = "#1d4ed8";
     badgeBg = "#eff6ff";
-    badgeColor = "#1d4ed8";
-    intro = "Namaste " + stuName + ", " + inst + " dwara " + examName + " ka result publish kar diya gaya hai.";
+    badgeColor = "#1e40af";
+    ribbonBorder = "#bfdbfe";
+    intro = "Namaste " + stuName + ", " + inst.name + " dwara " + examName + " ka result publish kar diya gaya hai. Apna complete scorecard aur rank neeche dekhein.";
     highlightLabel = scoreText ? "YOUR SCORE" : "EXAM RESULT LIVE";
     highlightValue = scoreText || examName;
+    highlightSub = rankText ? ("All-Batch Rank: " + rankText) : "";
     if (rollNo) rows.push(["Roll Number", rollNo]);
     if (examName) rows.push(["Exam / Test", examName]);
     if (subject) rows.push(["Subject", subject]);
     if (batch) rows.push(["Batch", batch]);
-    if (rankText) rows.push(["Rank / Percentage", rankText]);
-    ctaLabel = "View Full Result & Rank";
-    ctaUrl = loginUrl || trackerUrl;
+    if (rankText) rows.push(["Rank", rankText]);
+    ctaLabel = "View Full Result & Scorecard";
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
 
   } else if (template === "student_updated") {
-    mailSubject = "Student Record Updated — " + stuName + " | " + inst;
+    mailSubject = "Student Record Updated — " + stuName + " | " + inst.name;
     heading = "Your Student Record Was Updated";
-    badgeText = "PROFILE UPDATED";
-    intro = "Namaste " + stuName + ", " + inst + " admin ne aapke student record me update kiya hai.";
+    badgeText = "PROFILE SYNCED";
+    accentColor = "#1d4ed8";
+    badgeBg = "#eff6ff";
+    badgeColor = "#1e40af";
+    ribbonBorder = "#bfdbfe";
+    intro = "Namaste " + stuName + ", " + inst.name + " admin ne aapke official student record me update kiya hai.";
     if (rollNo) rows.push(["Roll Number", rollNo]);
     if (course) rows.push(["Course", course]);
     if (batch) rows.push(["Batch", batch]);
     if (changesText) rows.push(["Update Details", changesText]);
-    ctaLabel = "Open Student App";
-    ctaUrl = loginUrl || trackerUrl;
+    if (dateStr) rows.push(["Updated Date", dateStr]);
+    ctaLabel = "Open Student Portal";
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
 
   } else if (template === "general_notice") {
-    mailSubject = (noticeTitle || "Important Notice") + " | " + inst;
+    mailSubject = (noticeTitle || "Important Notice") + " | " + inst.name;
     heading = noticeTitle || "Official Institute Notice";
-    badgeText = "INSTITUTE NOTICE";
-    intro = noticeBody || ("Namaste " + stuName + ", " + inst + " se naya official notice jari hua hai.");
+    badgeText = "OFFICIAL NOTICE";
+    accentColor = "#0f172a";
+    badgeBg = "#f1f5f9";
+    badgeColor = "#0f172a";
+    ribbonBorder = "#cbd5e1";
+    intro = noticeBody || ("Namaste " + stuName + ", " + inst.name + " se naya official notice jari hua hai.");
     if (batch) rows.push(["Target Batch", batch]);
     if (dateStr) rows.push(["Notice Date", dateStr]);
     if (markedBy) rows.push(["Issued By", markedBy]);
     ctaLabel = "Open Student Portal";
-    ctaUrl = loginUrl || trackerUrl;
+    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;
 
   } else {
     return jsonResponse({ ok: false, error: "Unknown notification template: " + template });
   }
 
-  var rowsHtml = rows.map(function (r) {
-    return '<tr><td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:13px;width:42%;">' + escapeHtml(r[0]) + '</td>' +
-           '<td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-size:13px;font-weight:700;">' + escapeHtml(r[1]) + '</td></tr>';
-  }).join("");
+  var pdfAttached = false;
+  var attachmentBlob = null;
+  var attachmentFileName = "";
+  if (pdfCfg) {
+    try {
+      attachmentBlob = buildOfficialPdfBlob(pdfCfg);
+      if (attachmentBlob) {
+        pdfAttached = true;
+        attachmentFileName = attachmentBlob.getName();
+      }
+    } catch (pdfErr) {
+      attachmentBlob = null;
+      pdfAttached = false;
+    }
+  }
 
-  var ctaHtml = ctaUrl
-    ? '<div style="margin-top:20px;text-align:center;"><a href="' + escapeHtml(ctaUrl) + '" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 22px;border-radius:8px;">' + escapeHtml(ctaLabel || "Open Portal") + '</a></div>'
-    : "";
-
-  var htmlBody =
-    '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;padding:22px;background:#f8fafc;border-radius:12px;">' +
-      '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:26px 24px;">' +
-        '<div style="display:inline-block;background:' + badgeBg + ';color:' + badgeColor + ';font-size:11px;font-weight:800;letter-spacing:0.8px;padding:4px 10px;border-radius:6px;margin-bottom:10px;">' + escapeHtml(badgeText) + '</div>' +
-        '<div style="font-size:13px;font-weight:700;color:#1d4ed8;">' + escapeHtml(inst) + '</div>' +
-        '<h2 style="margin:6px 0 10px;font-size:21px;color:#0f172a;">' + escapeHtml(heading) + '</h2>' +
-        '<p style="margin:0 0 16px;font-size:14px;color:#334155;line-height:1.55;">' + escapeHtml(intro) + '</p>' +
-        (highlightValue ? (
-          '<div style="background:#f1f5f9;border:2px dashed #94a3b8;border-radius:10px;padding:14px;text-align:center;margin:14px 0 18px;">' +
-            '<div style="font-size:11px;font-weight:700;color:#475569;letter-spacing:1px;">' + escapeHtml(highlightLabel) + '</div>' +
-            '<div style="font-size:24px;font-weight:800;letter-spacing:1.5px;color:#0f172a;font-family:monospace;margin-top:4px;">' + escapeHtml(highlightValue) + '</div>' +
-          '</div>'
-        ) : '') +
-        (rowsHtml ? '<table style="width:100%;border-collapse:collapse;margin-top:8px;">' + rowsHtml + '</table>' : '') +
-        ctaHtml +
-        '<p style="margin:18px 0 0;font-size:12.5px;color:#64748b;line-height:1.5;">' + escapeHtml(footerNote) + '</p>' +
-      '</div>' +
-      '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:12px;">' + escapeHtml(inst) + ' · Automated Institute Notification</div>' +
-    '</div>';
+  var htmlBody = buildBrandedEmailHtml({
+    inst: inst,
+    accentColor: accentColor,
+    badgeBg: badgeBg,
+    badgeColor: badgeColor,
+    ribbonBorder: ribbonBorder,
+    badgeText: badgeText,
+    rightStamp: dateStr || Utilities.formatDate(new Date(), "Asia/Kolkata", "dd MMM yyyy"),
+    heading: heading,
+    intro: intro,
+    highlightLabel: highlightLabel,
+    highlightValue: highlightValue,
+    highlightSub: highlightSub,
+    studentPhotoUrl: studentPhotoUrl,
+    rows: rows,
+    ctaLabel: ctaLabel,
+    ctaUrl: ctaUrl,
+    attachmentName: attachmentFileName,
+    footerNote: footerNote
+  });
 
   var plainBody =
-    inst + "\n" + heading + "\n\n" + intro + "\n\n" +
+    inst.name + (inst.city ? (" — " + inst.city) : "") + "\n" +
+    heading + "\n\n" +
+    intro + "\n\n" +
     (highlightValue ? (highlightLabel + ": " + highlightValue + "\n") : "") +
     rows.map(function (r) { return r[0] + ": " + r[1]; }).join("\n") +
-    (ctaUrl ? ("\n\nLink: " + ctaUrl) : "") +
-    "\n\n" + footerNote;
+    (ctaUrl ? ("\n\nPortal Link: " + ctaUrl) : "") +
+    "\n\n" + footerNote +
+    "\n\n---\n" + inst.name +
+    (inst.owner ? ("\nDirector: " + inst.owner) : "") +
+    (inst.mobile ? ("\nHelpline: " + inst.mobile) : "") +
+    (inst.websiteUrl ? ("\nWebsite: " + inst.websiteUrl) : "");
 
   var mailOptions = {
     to: email,
     subject: mailSubject,
     body: plainBody,
     htmlBody: htmlBody,
-    name: inst
+    name: inst.name
   };
-
-  var pdfAttached = false;
-  if (pdfCfg) {
-    try {
-      var blob = buildOfficialPdfBlob(pdfCfg);
-      if (blob) {
-        mailOptions.attachments = [blob];
-        pdfAttached = true;
-      }
-    } catch (pdfErr) {
-      // Deliver email gracefully even if PDF generation fails transiently
-    }
+  if (attachmentBlob) {
+    mailOptions.attachments = [attachmentBlob];
   }
 
   MailApp.sendEmail(mailOptions);
@@ -732,7 +1070,7 @@ function sanitizeShort(val, maxLen) {
 
 function sanitizeSafeUrl(url) {
   var u = String(url || "").trim();
-  if (/^https?:\/\/[^\s<>"]+$/i.test(u)) return u.slice(0, 400);
+  if (/^https?:\/\/[^\s<>"]+$/i.test(u)) return u.slice(0, 500);
   return "";
 }
 

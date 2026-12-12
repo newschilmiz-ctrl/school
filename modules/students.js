@@ -427,12 +427,13 @@ window.StudentsMod = {
       const mRes = await window.YouNexOtp.sendNotificationEmail({
         email,
         template: "admission_approved",
-        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
         data: {
           refNo: onlineRefNo || ("ROLL-" + admNo),
           rollNo: admNo,
           tenantId: EduSaaS.session?.tenantId || "",
           studentName: name,
+          photoUrl: photoUrl || "",
           father: fatherVal,
           mother: motherVal,
           mobile,
@@ -465,7 +466,7 @@ window.StudentsMod = {
         window.YouNexOtp.sendNotificationEmail({
           email,
           template: "student_updated",
-          instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+          instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
           data: {
             studentName: name,
             rollNo: admNo,
@@ -497,12 +498,13 @@ window.StudentsMod = {
     const res = await window.YouNexOtp.sendNotificationEmail({
       email: stu?.email || adm.email,
       template: "admission_approved",
-      instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+      instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
       data: {
         refNo: adm.refNo || refNo,
         rollNo,
         tenantId: EduSaaS.session?.tenantId || "",
         studentName: stu?.name || adm.name,
+        photoUrl: stu?.photoUrl || adm.photoUrl || "",
         father: stu?.father || adm.father || "",
         mother: stu?.mother || adm.mother || "",
         mobile: stu?.mobile || adm.mobile || "",
@@ -522,7 +524,7 @@ window.StudentsMod = {
     if (res && res.sent) {
       EduSaaS.toast(`Confirmation email${res.pdfAttached ? " + Official PDF" : ""} resent to ${res.maskedEmail || adm.email}`);
     } else {
-      EduSaaS.toast(res?.error || "Email send nahi ho saka — Super Admin me Apps Script v3.0 check karein");
+      EduSaaS.toast(res?.error || "Email send nahi ho saka — Super Admin me Apps Script v4.0 check karein");
     }
   },
 
@@ -563,7 +565,7 @@ window.StudentsMod = {
       await window.YouNexOtp.sendNotificationEmail({
         email: adm.email,
         template: "admission_rejected",
-        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
         data: {
           refNo,
           studentName: adm.name,
@@ -657,15 +659,17 @@ window.StudentsMod = {
     const changedLabels = Object.keys(changes).map(k => this.COR_LABELS[k] || k).join(", ");
     let corMailNote = "";
     if (targetEmail && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      const linkedStu = targetStuId ? (EduSaaS.data.students || {})[targetStuId] : null;
       const cRes = await window.YouNexOtp.sendNotificationEmail({
         email: targetEmail,
         template: "correction_approved",
-        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
         data: {
           corId,
           refNo: cor.refNo || cor.rollNo,
-          rollNo: cor.rollNo || (targetStuId ? (EduSaaS.data.students || {})[targetStuId]?.admNo || "" : ""),
+          rollNo: cor.rollNo || linkedStu?.admNo || "",
           studentName: stuUpdates.name || cor.studentName,
+          photoUrl: stuUpdates.photoUrl || linkedStu?.photoUrl || "",
           changesSummary: changedLabels,
           remark: approveRemark,
           date: resolvedDate,
@@ -712,7 +716,7 @@ window.StudentsMod = {
       await window.YouNexOtp.sendNotificationEmail({
         email: cor.email,
         template: "correction_rejected",
-        instituteName: EduSaaS.session?.coachingName || "Coaching Institute",
+        instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
         data: {
           corId,
           refNo: cor.refNo || cor.rollNo,

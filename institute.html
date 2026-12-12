@@ -2319,6 +2319,10 @@
       }
 
       state.meta = meta;
+      window.YN_INSTITUTE_META = {
+        ...meta,
+        id: meta.id || state.tenantId
+      };
       tData = tData || {};
       const instName = meta.name || state.tenantId;
 
@@ -2804,6 +2808,7 @@
             data: {
               refNo,
               studentName: name,
+              photoUrl: photoUrl || "",
               father,
               course,
               batch,
