@@ -295,7 +295,46 @@ window.BizExamMod = {
         EduSaaS.data.mcqTests[testId].resultPublished = nextState;
       }
       EduSaaS.log(nextState ? "Publish CBT Result" : "Hide CBT Result", testId);
-      EduSaaS.toast(nextState ? "Result Published! Ab students apna Score, Rank aur Answer Key dekh sakte hain." : "Result hidden from students.");
+      if (nextState && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+        const t = (EduSaaS.data.mcqTests || {})[testId] || {};
+        const subsMap = (EduSaaS.data.mcqSubmissions || {})[testId] || {};
+        const allStus = EduSaaS.data.students || {};
+        const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
+        const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`;
+        const subRows = Object.entries(subsMap)
+          .map(([sid, sub]) => ({ sid, stu: allStus[sid], score: Number(sub?.score ?? 0), max: Number(sub?.maxMarks || t.totalMarks || 0) }))
+          .sort((a, b) => b.score - a.score);
+        let rank = 0, lastScore = null;
+        const emailItems = [];
+        subRows.forEach((r, idx) => {
+          if (r.score !== lastScore) { rank = idx + 1; lastScore = r.score; }
+          if (r.stu && r.stu.email) {
+            emailItems.push({
+              email: r.stu.email,
+              template: "exam_result_published",
+              instituteName: instName,
+              data: {
+                studentName: r.stu.name,
+                rollNo: r.stu.admNo || "",
+                examName: t.title || "Online CBT Exam",
+                subject: t.subject || "",
+                batch: t.batch || r.stu.batch || "",
+                score: r.max > 0 ? `${r.score} / ${r.max}` : String(r.score),
+                rank: `#${rank}`,
+                loginUrl
+              }
+            });
+          }
+        });
+        if (emailItems.length) {
+          window.YouNexOtp.sendBatchNotifications(emailItems).catch(() => {});
+          EduSaaS.toast(`Result Published! Result emails queued (${emailItems.length} students).`);
+        } else {
+          EduSaaS.toast("Result Published! Ab students apna Score, Rank aur Answer Key dekh sakte hain.");
+        }
+      } else {
+        EduSaaS.toast(nextState ? "Result Published! Ab students apna Score, Rank aur Answer Key dekh sakte hain." : "Result hidden from students.");
+      }
       if (reopenModal) this.openCbtResultsModal(testId);
     });
   },

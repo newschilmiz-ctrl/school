@@ -1734,15 +1734,15 @@
         </div>
       </section>
 
-      <!-- 7. LIVE ADMISSION TRACKER SYSTEM -->
+      <!-- 7. LIVE ADMISSION & CORRECTION STATUS TRACKER -->
       <section class="section" id="tracker">
         <div class="container">
           <div class="section-header">
             <div>
               <div class="section-kicker">Live Status Verification</div>
-              <h2 class="section-title">Admission Tracker</h2>
+              <h2 class="section-title">Admission &amp; Correction Status Tracker</h2>
               <p class="section-desc" style="margin-top:6px;">
-                Check whether your online admission is pending review or approved by Coaching Admin, view your allotted Roll Number, and track form correction requests.
+                Track your Online Admission or Form Correction Request (<code>COR-...</code>) in real time, view your allotted Roll Number, inspect field-by-field correction status, and print your confirmation slip.
               </p>
             </div>
             <a href="#correction" class="btn btn-outline">Need Correction? Open Form Correction →</a>
@@ -1750,8 +1750,8 @@
 
           <div class="portal-tool-card">
             <form class="tracker-search-bar" onsubmit="event.preventDefault(); trackAdmissionStatus();">
-              <input class="input tabular" id="trackQueryInp" placeholder="Enter Reference No (e.g. ADM-2026-123456), Registered Email, Mobile or Roll No" required />
-              <button type="submit" class="btn btn-primary" id="trackSearchBtn">Track Application</button>
+              <input class="input tabular" id="trackQueryInp" placeholder="Enter Correction ID (COR-...), Admission Ref (ADM-...), Roll No, Email, or Mobile" required />
+              <button type="submit" class="btn btn-primary" id="trackSearchBtn">Track Status</button>
             </form>
             <div id="trackErrorMsg" class="form-error" role="alert"></div>
             <div id="trackResultHost" style="margin-top:22px;"></div>
@@ -1883,7 +1883,7 @@
               <p id="corSuccessMsg" style="font-size:14.5px;color:var(--body);margin:8px 0 18px;"></p>
               <div id="corSuccessDiff" class="diff-box" style="margin-bottom:18px;"></div>
               <div style="display:flex;flex-wrap:wrap;gap:10px;">
-                <button type="button" class="btn btn-primary" onclick="jumpToTrackerFromCorrection()">Track Status in Admission Tracker</button>
+                <button type="button" class="btn btn-primary" onclick="jumpToTrackerFromCorrection()">Track Live Correction Status →</button>
                 <button type="button" class="btn btn-outline" onclick="resetCorrectionFlow()">Submit Another Correction</button>
               </div>
             </div>
@@ -2930,7 +2930,88 @@
       printSlipRecord(state.lastTrackedRecord);
     }
 
-    /* ================= ADMISSION TRACKER ENGINE ================= */
+    /* ================= ADMISSION & CORRECTION STATUS TRACKER ENGINE ================= */
+    function renderCorrectionStatusCard(c, highlight) {
+      const st = c.status || "Pending";
+      const isApp = st === "Approved";
+      const isRej = st === "Rejected";
+      const cCls = isApp ? "approved" : (isRej ? "rejected" : "pending");
+      const cLabel = isApp ? "Approved & Applied" : (isRej ? "Correction Rejected" : "Pending Admin Review");
+      const step2Cls = isApp || isRej ? "done" : "active";
+      const step3Cls = isApp ? "done" : (isRej ? "rejected" : "");
+      const changes = c.changes || {};
+      const keys = Object.keys(changes);
+      const borderStyle = highlight ? "2px solid var(--accent)" : "1px solid var(--rule)";
+      const bgStyle = highlight ? "#ffffff" : "var(--stone)";
+
+      return `
+        <div style="padding:18px;border:${borderStyle};border-radius:12px;margin-bottom:14px;background:${bgStyle};">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:11.5px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:var(--accent);">Form Correction Request</div>
+              <div class="tabular" style="font-size:18px;font-weight:700;color:var(--ink);margin-top:2px;">${esc(c.id)}</div>
+              <div class="tabular" style="font-size:12.5px;color:var(--muted);margin-top:2px;">
+                ${esc(c.studentName || "Student")}${c.refNo ? " · Ref: " + esc(c.refNo) : ""}${c.rollNo ? " · Roll No: " + esc(c.rollNo) : ""} · Submitted: ${esc(c.date || "-")}
+              </div>
+            </div>
+            <span class="status-chip ${cCls}">${cLabel}</span>
+          </div>
+
+          <div class="track-stepper" style="margin-top:14px;">
+            <div class="track-step done">
+              <div class="track-step-num">STEP 01 · DONE</div>
+              <div class="track-step-title">Correction Submitted</div>
+              <div class="track-step-sub">${c.emailVerified ? "Verified via Email OTP" : "Request Logged"} · ${esc(c.date || "-")}</div>
+            </div>
+            <div class="track-step ${step2Cls}">
+              <div class="track-step-num">STEP 02 · ${isApp || isRej ? "DONE" : "IN PROGRESS"}</div>
+              <div class="track-step-title">Admin Verification</div>
+              <div class="track-step-sub">${isApp || isRej ? "Reviewed on " + esc(c.resolvedDate || c.date || "-") : "Waiting for Admin review"}</div>
+            </div>
+            <div class="track-step ${step3Cls}">
+              <div class="track-step-num">STEP 03 · ${isApp ? "APPLIED" : (isRej ? "DECLINED" : "WAITING")}</div>
+              <div class="track-step-title">${isApp ? "Record Updated" : (isRej ? "Request Declined" : "Final Update")}</div>
+              <div class="track-step-sub">${isApp ? "Applied to official record & emailed" : (isRej ? "See admin note below" : "Auto-emailed once approved")}</div>
+            </div>
+          </div>
+
+          ${keys.length ? `
+            <div class="diff-box" style="margin-top:14px;">
+              <div style="font-weight:700;color:var(--ink);margin-bottom:6px;font-size:13px;">Requested Field Changes (${keys.length}):</div>
+              ${keys.map(k => {
+                const oldVal = k === "photoUrl" ? (changes[k]?.old ? "Previous Photo" : "None") : (changes[k]?.old || "(Empty)");
+                const newVal = k === "photoUrl" ? "New Passport Photo" : (changes[k]?.next || "(Empty)");
+                return `
+                  <div class="diff-row">
+                    <strong>${esc(COR_FIELD_LABELS[k] || k)}:</strong>
+                    <span class="diff-old">${esc(oldVal)}</span>
+                    <span>→</span>
+                    <span class="diff-new">${esc(newVal)}</span>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : ""}
+
+          ${c.reason ? `<div style="font-size:13px;color:var(--body);margin-top:10px;"><strong>Student Reason:</strong> ${esc(c.reason)}</div>` : ""}
+
+          ${isApp ? `
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:11px 14px;margin-top:12px;color:#166534;font-size:13.5px;">
+              <strong>Admin Update:</strong> ${esc(c.adminRemark || "Approved & applied to official student record.")}${c.resolvedDate ? " (Updated on " + esc(c.resolvedDate) + ")" : ""}
+            </div>
+          ` : isRej ? `
+            <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:11px 14px;margin-top:12px;color:#991b1b;font-size:13.5px;">
+              <strong>Admin Remark:</strong> ${esc(c.adminRemark || "Your correction request could not be approved. Please contact the institute office.")}
+            </div>
+          ` : `
+            <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:11px 14px;margin-top:12px;color:#92400e;font-size:13.5px;">
+              Your correction request is currently under review by Coaching Admin. Once approved or updated, an automatic email confirmation will be sent to <strong>${esc(c.email || "your registered email")}</strong>.
+            </div>
+          `}
+        </div>
+      `;
+    }
+
     async function trackAdmissionStatus() {
       const qRaw = (document.getElementById("trackQueryInp")?.value || "").trim();
       const errEl = document.getElementById("trackErrorMsg");
@@ -2938,14 +3019,14 @@
       const btn = document.getElementById("trackSearchBtn");
       if (errEl) errEl.style.display = "none";
       if (!qRaw) {
-        errEl.textContent = "Please enter your Reference Number, Email ID, Mobile Number, or Roll No.";
+        errEl.textContent = "Please enter your Correction ID (COR-...), Admission Ref (ADM-...), Roll No, Email, or Mobile.";
         errEl.style.display = "block";
         return;
       }
 
       btn.disabled = true;
       btn.textContent = "Searching...";
-      host.innerHTML = `<div style="font-size:14px;color:var(--muted);">Checking institute admission records...</div>`;
+      host.innerHTML = `<div style="font-size:14px;color:var(--muted);">Checking institute admission &amp; correction records...</div>`;
 
       try {
         const [admMap, stuMap, corMap] = await Promise.all([
@@ -2960,7 +3041,12 @@
 
         const admList = Object.values(admMap || {}).sort((a, b) => Number(b.ts || b.submittedAt || 0) - Number(a.ts || a.submittedAt || 0));
         const stuList = Object.values(stuMap || {});
+        const corList = Object.values(corMap || {}).sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
 
+        // 1. Direct Correction ID lookup (COR-...)
+        const directCor = corList.find(c => String(c.id || "").toUpperCase() === qUpper);
+
+        // 2. Admission / Student lookup (or linked via directCor)
         let matchedAdm = admList.find(a =>
           String(a.refNo || a.id || "").toUpperCase() === qUpper ||
           (a.assignedRollNo && String(a.assignedRollNo).toLowerCase() === qLower) ||
@@ -2980,14 +3066,49 @@
           );
         }
 
-        if (!matchedAdm && !matchedStu) {
+        // If searched by COR-... ID, also pull linked student/admission record
+        if (directCor && !matchedAdm && !matchedStu) {
+          if (directCor.refNo && admMap[directCor.refNo]) matchedAdm = admMap[directCor.refNo];
+          if (directCor.studentId && stuMap[directCor.studentId]) {
+            matchedStu = stuMap[directCor.studentId];
+          } else if (directCor.rollNo) {
+            matchedStu = stuList.find(s => String(s.admNo || "").toLowerCase() === String(directCor.rollNo).toLowerCase());
+          }
+          if (!matchedAdm && matchedStu && matchedStu.onlineRefNo && admMap[matchedStu.onlineRefNo]) {
+            matchedAdm = admMap[matchedStu.onlineRefNo];
+          }
+        }
+
+        // Also match correction requests directly by email/mobile if neither admission nor student matched
+        const standaloneCors = (!matchedAdm && !matchedStu && !directCor)
+          ? corList.filter(c =>
+              (c.email && String(c.email).toLowerCase() === qLower) ||
+              (qDigits.length >= 10 && String(c.mobile || "").replace(/\D/g, "").slice(-10) === qDigits.slice(-10))
+            )
+          : [];
+
+        if (!matchedAdm && !matchedStu && !directCor && !standaloneCors.length) {
           host.innerHTML = "";
-          errEl.textContent = `No admission record found for "${qRaw}". Please check your Reference Number, Email, Mobile, or Roll No.`;
+          errEl.textContent = `No admission or correction record found for "${qRaw}". Please check your Correction ID, Reference Number, Email, Mobile, or Roll No.`;
           errEl.style.display = "block";
           return;
         }
 
-        // Merge into unified view record
+        // Case A: Only correction request(s) found (no admission/student record found)
+        if (!matchedAdm && !matchedStu) {
+          const toShow = directCor ? [directCor] : standaloneCors;
+          host.innerHTML = `
+            <div style="border-top:1px solid var(--rule);padding-top:20px;">
+              <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:12px;">
+                Live Correction Request Status (${toShow.length})
+              </div>
+              ${toShow.map(c => renderCorrectionStatusCard(c, true)).join("")}
+            </div>
+          `;
+          return;
+        }
+
+        // Merge into unified admission/student view record
         const rec = matchedAdm ? {
           ...matchedAdm,
           name: matchedStu?.name || matchedAdm.name,
@@ -3027,14 +3148,14 @@
 
         state.lastTrackedRecord = rec;
 
-        // Find linked correction requests
-        const corrections = Object.values(corMap || {})
-          .filter(c =>
-            (rec.refNo && c.refNo === rec.refNo) ||
-            (rec.studentId && c.studentId === rec.studentId) ||
-            (rec.assignedRollNo && c.rollNo && String(c.rollNo) === String(rec.assignedRollNo))
-          )
-          .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+        // Find all linked correction requests
+        const corrections = corList.filter(c =>
+          (directCor && c.id === directCor.id) ||
+          (rec.refNo && c.refNo === rec.refNo) ||
+          (rec.studentId && c.studentId === rec.studentId) ||
+          (rec.assignedRollNo && c.rollNo && String(c.rollNo) === String(rec.assignedRollNo)) ||
+          (rec.email && c.email && String(c.email).toLowerCase() === String(rec.email).toLowerCase())
+        );
 
         const isApproved = rec.status === "Approved";
         const isRejected = rec.status === "Rejected";
@@ -3047,8 +3168,22 @@
         const safeRef = esc(rec.refNo || "").replace(/'/g, "\\'");
         const safeEmail = esc(rec.email || "").replace(/'/g, "\\'");
 
+        const otherCorrections = directCor ? corrections.filter(c => c.id !== directCor.id) : corrections;
+
         host.innerHTML = `
           <div style="border-top:1px solid var(--rule);padding-top:20px;">
+            ${directCor ? `
+              <div style="margin-bottom:22px;">
+                <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.05em;">
+                  Tracked Correction Status
+                </div>
+                ${renderCorrectionStatusCard(directCor, true)}
+              </div>
+              <div style="font-size:13px;font-weight:700;color:var(--muted);margin:18px 0 12px;text-transform:uppercase;letter-spacing:0.05em;">
+                Linked Admission &amp; Student Profile
+              </div>
+            ` : ""}
+
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px;">
               <div style="display:flex;align-items:center;gap:14px;">
                 ${rec.photoUrl
@@ -3077,7 +3212,7 @@
               <div class="track-step ${step3Cls}">
                 <div class="track-step-num">STEP 03 · ${isApproved ? "CONFIRMED" : (isRejected ? "DECLINED" : "WAITING")}</div>
                 <div class="track-step-title">${isApproved ? "Roll No Allotted" : (isRejected ? "Application Rejected" : "Final Approval & Roll No")}</div>
-                <div class="track-step-sub">${isApproved ? "Official Roll No: " + esc(rec.assignedRollNo) : (isRejected ? "See admin remark below" : "Auto-emailed upon approval")}</div>
+                <div class="track-step-sub">${isApproved ? "Official Roll No: " + esc(rec.assignedRollNo) : (isRejected ? "See admin remark below" : "Auto-emailed + PDF on approval")}</div>
               </div>
             </div>
 
@@ -3092,7 +3227,7 @@
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;">
                   <a href="/student-app/${state.qSuffix}" class="btn btn-primary">Open Student App →</a>
-                  <button type="button" class="btn btn-outline" onclick="printTrackedSlip()">Print Confirmation Slip</button>
+                  <button type="button" class="btn btn-outline" onclick="printTrackedSlip()">Download / Print Confirmation PDF</button>
                 </div>
               </div>
             ` : isRejected ? `
@@ -3101,7 +3236,7 @@
               </div>
             ` : `
               <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:16px;margin-top:12px;color:#92400e;font-size:14px;">
-                Your admission form is currently waiting for final verification by Coaching Admin. Once approved, your <strong>Official Roll Number</strong> will appear here and be sent automatically to <strong>${esc(rec.email || "your registered email")}</strong>.
+                Your admission form is currently waiting for final verification by Coaching Admin. Once approved, your <strong>Official Roll Number &amp; Admission Confirmation PDF</strong> will appear here and be emailed automatically to <strong>${esc(rec.email || "your registered email")}</strong>.
               </div>
             `}
 
@@ -3117,37 +3252,23 @@
               <button type="button" class="btn btn-outline" onclick="jumpToCorrectionWithRef('${safeRef}', '${safeEmail}')">Request Form Correction →</button>
             </div>
 
-            ${corrections.length ? `
-              <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--rule);">
-                <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:10px;">Form Correction Requests (${corrections.length})</div>
-                ${corrections.map(c => {
-                  const st = c.status || "Pending";
-                  const cCls = st === "Approved" ? "approved" : (st === "Rejected" ? "rejected" : "pending");
-                  const keys = Object.keys(c.changes || {});
-                  return `
-                    <div style="padding:12px 14px;border:1px solid var(--rule);border-radius:8px;margin-bottom:8px;background:var(--stone);">
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                        <strong class="tabular" style="font-size:13.5px;">${esc(c.id)}</strong>
-                        <span class="status-chip ${cCls}">${esc(st)}</span>
-                      </div>
-                      <div style="font-size:13px;color:var(--body);margin-top:6px;">
-                        Fields: ${keys.length ? keys.map(k => esc(COR_FIELD_LABELS[k] || k)).join(", ") : "Profile Update"} · Date: ${esc(c.date || "-")}
-                      </div>
-                      ${c.adminRemark ? `<div style="font-size:12.5px;color:var(--muted);margin-top:4px;">Admin Note: ${esc(c.adminRemark)}</div>` : ""}
-                    </div>
-                  `;
-                }).join("")}
+            ${otherCorrections.length ? `
+              <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--rule);">
+                <div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:12px;">
+                  ${directCor ? `Other Form Correction Requests (${otherCorrections.length})` : `Live Form Correction Status (${otherCorrections.length})`}
+                </div>
+                ${otherCorrections.map(c => renderCorrectionStatusCard(c, false)).join("")}
               </div>
             ` : ""}
           </div>
         `;
       } catch (_) {
         host.innerHTML = "";
-        errEl.textContent = "Unable to check admission status right now. Please try again.";
+        errEl.textContent = "Unable to check status right now. Please try again.";
         errEl.style.display = "block";
       } finally {
         btn.disabled = false;
-        btn.textContent = "Track Application";
+        btn.textContent = "Track Status";
       }
     }
 
@@ -3459,14 +3580,15 @@
               studentName: state.corTarget.current.name,
               changesSummary: changedFieldNames,
               remark: reason,
-              trackerUrl: buildTrackerDeepLink(state.corTarget.refNo || state.corTarget.rollNo)
+              trackerUrl: buildTrackerDeepLink(corId)
             }
           });
           if (mailRes && mailRes.sent) {
-            mailMsg = `✓ Correction ID ${corId} has been emailed to ${mailRes.maskedEmail || state.corTarget.current.email}. Once Coaching Admin approves, your student record will be updated automatically.`;
+            mailMsg = `✓ Correction ID ${corId} has been emailed to ${mailRes.maskedEmail || state.corTarget.current.email}. Once Coaching Admin approves, your student record will be updated automatically and emailed with a Confirmation PDF.`;
           }
         }
 
+        state.corLastId = corId;
         state.corLastRef = state.corTarget.refNo || state.corTarget.rollNo || state.corTarget.current.email;
         document.getElementById("corSuccessId").textContent = corId;
         document.getElementById("corSuccessMsg").textContent = mailMsg;
@@ -3492,7 +3614,8 @@
 
     function jumpToTrackerFromCorrection() {
       const inp = document.getElementById("trackQueryInp");
-      if (inp && state.corLastRef) inp.value = state.corLastRef;
+      const targetKey = state.corLastId || state.corLastRef;
+      if (inp && targetKey) inp.value = targetKey;
       document.getElementById("tracker")?.scrollIntoView({ behavior: "smooth" });
       trackAdmissionStatus();
     }

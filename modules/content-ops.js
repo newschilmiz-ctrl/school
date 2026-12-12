@@ -60,6 +60,31 @@ window.ContentOpsMod = {
     };
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/notifications/${id}`).set(payload).then(() => {
       EduSaaS.log("Publish Notice", `${d.heading} (${d.batch})`);
+      if (window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+        const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
+        const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`;
+        const targetStus = Object.values(EduSaaS.data.students || {}).filter(s =>
+          s.status === "Active" && s.email && (d.batch === "All Batches" || !d.batch || s.batch === d.batch)
+        );
+        if (targetStus.length) {
+          window.YouNexOtp.sendBatchNotifications(targetStus.map(s => ({
+            email: s.email,
+            template: "general_notice",
+            instituteName: instName,
+            data: {
+              studentName: s.name,
+              title: d.heading,
+              message: d.body,
+              batch: d.batch,
+              date: EduSaaS.formatDMY(d.date),
+              signatory: d.signatory,
+              loginUrl
+            }
+          }))).catch(() => {});
+          EduSaaS.toast(`Notice live publish ho gaya! Email alerts queued (${targetStus.length} students).`);
+          return;
+        }
+      }
       EduSaaS.toast("Notice Student & Teacher App me live publish ho gaya!");
     });
   },

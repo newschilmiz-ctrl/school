@@ -6,6 +6,8 @@ window.AttFeeMod = {
   attBatch: "",
   attDate: EduSaaS.today(),
   attMonth: EduSaaS.today().slice(0, 7),
+  attAutoEmailMode: (typeof localStorage !== "undefined" && localStorage.getItem("yn_att_auto_email")) || "all",
+  _qrLastScan: {},
   qrScanner: null,
 
   feeSearch: "",
@@ -14,6 +16,62 @@ window.AttFeeMod = {
 
   getNetFee(s) {
     return Math.max(0, Number(s?.totalFee || 0) - Number(s?.discount || 0));
+  },
+
+  setAttAutoEmailMode(mode) {
+    this.attAutoEmailMode = mode || "all";
+    try { localStorage.setItem("yn_att_auto_email", this.attAutoEmailMode); } catch (_) {}
+    const labels = { all: "All Status (Present/Absent/Late)", absent_late: "Absent & Late Only", off: "Off" };
+    EduSaaS.toast(`Attendance Auto-Email: ${labels[this.attAutoEmailMode] || this.attAutoEmailMode}`);
+  },
+
+  shouldEmailAttendance(status) {
+    if (this.attAutoEmailMode === "off") return false;
+    if (this.attAutoEmailMode === "absent_late") return status === "Absent" || status === "Late" || status === "Leave";
+    return true;
+  },
+
+  getStudentOverallAttPct(stuId) {
+    let total = 0, present = 0;
+    Object.values(EduSaaS.data.attendance || {}).forEach(dayObj => {
+      Object.values(dayObj || {}).forEach(bObj => {
+        if (bObj && bObj[stuId]) {
+          total++;
+          if (bObj[stuId] === "Present" || bObj[stuId] === "Late") present++;
+        }
+      });
+    });
+    return total ? Math.round((present / total) * 100) : 100;
+  },
+
+  buildStudentAppUrl() {
+    const tid = EduSaaS.session?.tenantId || "";
+    try {
+      return `${window.location.origin}/student-app/?tenant=${encodeURIComponent(tid)}`;
+    } catch (_) {
+      return "";
+    }
+  },
+
+  sendAttendanceEmail(stu, batch, dateIso, status, markedBy) {
+    if (!stu || !stu.email || !this.shouldEmailAttendance(status)) return;
+    if (!window.YouNexOtp || typeof window.YouNexOtp.sendNotificationEmail !== "function") return;
+    const pct = this.getStudentOverallAttPct(stu.id);
+    window.YouNexOtp.sendNotificationEmail({
+      email: stu.email,
+      template: "attendance_marked",
+      instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+      data: {
+        studentName: stu.name,
+        rollNo: stu.admNo || "",
+        batch,
+        date: EduSaaS.formatDMY(dateIso),
+        status,
+        markedBy: markedBy || EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin",
+        overallPct: String(pct),
+        loginUrl: this.buildStudentAppUrl()
+      }
+    }).catch(() => {});
   },
 
   /* ---------------- ATTENDANCE (QR + MANUAL + TEACHER) ---------------- */
@@ -63,17 +121,35 @@ window.AttFeeMod = {
       if (resEl) { resEl.style.color = "var(--danger)"; resEl.textContent = "Invalid ID Card QR!"; }
       return;
     }
+    const now = Date.now();
+    if (this._qrLastScan[stu.id] && (now - this._qrLastScan[stu.id]) < 3500) {
+      return; // Prevent rapid duplicate writes & emails for the same card
+    }
+    this._qrLastScan[stu.id] = now;
     const dt = EduSaaS.today();
     const batch = stu.batch || "Morning Batch";
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${dt}/${batch}/${stu.id}`).set("Present");
-    if (resEl) { resEl.style.color = "var(--success)"; resEl.textContent = `✓ PRESENT: ${stu.name} (Roll ${stu.admNo})`; }
+    const alreadyPresent = (((EduSaaS.data.attendance || {})[dt] || {})[batch] || {})[stu.id] === "Present";
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${dt}/${batch}/${stu.id}`).set("Present")
+      .then(() => {
+        if (!alreadyPresent) {
+          this.sendAttendanceEmail(stu, batch, dt, "Present", "QR Gate Scanner");
+        }
+      });
+    if (resEl) { resEl.style.color = "var(--success)"; resEl.textContent = `✓ PRESENT: ${stu.name} (Roll ${stu.admNo})${stu.email && this.shouldEmailAttendance("Present") && !alreadyPresent ? " • Email Alert Sent" : ""}`; }
   },
 
   setManualAtt(stuId, status) {
     if (!EduSaaS.canWrite()) return;
     const batches = Object.values(EduSaaS.data.batches || {});
     const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}/${stuId}`).set(status);
+    const prevStatus = (((EduSaaS.data.attendance || {})[this.attDate] || {})[batch] || {})[stuId];
+    const stu = (EduSaaS.data.students || {})[stuId];
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}/${stuId}`).set(status)
+      .then(() => {
+        if (prevStatus !== status && stu) {
+          this.sendAttendanceEmail(stu, batch, this.attDate, status, EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin");
+        }
+      });
   },
 
   markAllPresent() {
@@ -81,12 +157,37 @@ window.AttFeeMod = {
     const batches = Object.values(EduSaaS.data.batches || {});
     const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
     const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && s.status === "Active");
+    const prevMap = ((EduSaaS.data.attendance || {})[this.attDate] || {})[batch] || {};
     const map = {};
     stus.forEach(s => { map[s.id] = "Present"; });
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}`).set(map)
       .then(() => {
         EduSaaS.log("ATTENDANCE_ALL_PRESENT", `${batch} (${this.attDate})`);
-        EduSaaS.toast("All students marked Present!");
+        const toNotify = stus.filter(s => s.email && prevMap[s.id] !== "Present");
+        if (toNotify.length && this.shouldEmailAttendance("Present") && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+          const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
+          const markedBy = EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin";
+          const dmy = EduSaaS.formatDMY(this.attDate);
+          const loginUrl = this.buildStudentAppUrl();
+          window.YouNexOtp.sendBatchNotifications(toNotify.map(s => ({
+            email: s.email,
+            template: "attendance_marked",
+            instituteName: instName,
+            data: {
+              studentName: s.name,
+              rollNo: s.admNo || "",
+              batch,
+              date: dmy,
+              status: "Present",
+              markedBy,
+              overallPct: String(this.getStudentOverallAttPct(s.id)),
+              loginUrl
+            }
+          }))).catch(() => {});
+          EduSaaS.toast(`All students marked Present! Attendance emails queued (${toNotify.length}).`);
+        } else {
+          EduSaaS.toast("All students marked Present!");
+        }
       });
   },
 
@@ -286,12 +387,15 @@ window.AttFeeMod = {
     const newPaid = Number(s.paidFee || 0) + amt;
     const remDue = Math.max(0, updatedNetFee - newPaid);
     const nextDue = remDue > 0 ? (document.getElementById("fmNextDue")?.value || s.nextFeeDueDate || "") : "";
+    const payMode = document.getElementById("fmMode").value;
+    const payDate = document.getElementById("fmDate").value;
+    const payNote = document.getElementById("fmNote").value;
 
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/feePayments/${recId}`).set({
       id: recId, studentId: stuId, studentName: s.name, admNo: s.admNo,
       amount: amt, couponCode: appliedCp, couponDiscount: extraDisc,
-      mode: document.getElementById("fmMode").value,
-      date: document.getElementById("fmDate").value, note: document.getElementById("fmNote").value, status: "Paid"
+      mode: payMode,
+      date: payDate, note: payNote, status: "Paid"
     }).then(() => {
       const updates = { paidFee: newPaid, nextFeeDueDate: nextDue };
       if (extraDisc > 0) {
@@ -304,6 +408,39 @@ window.AttFeeMod = {
       EduSaaS.log("FEE_COLLECTED", `₹${amt} from ${s.name} [${recId}]${appliedCp ? ` (Coupon ${appliedCp}: -₹${extraDisc})` : ""}`);
       EduSaaS.closeModal();
       EduSaaS.toast(appliedCp ? `Fee collected with Coupon ${appliedCp} (−₹${extraDisc})!` : "Fee collected!");
+
+      // Auto-email Official Fee Receipt PDF to Student
+      if (s.email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+        window.YouNexOtp.sendNotificationEmail({
+          email: s.email,
+          template: "fee_receipt",
+          instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+          data: {
+            receiptId: recId,
+            studentName: s.name,
+            rollNo: s.admNo || "",
+            course: s.course || "",
+            batch: s.batch || "",
+            amount: amt,
+            mode: payMode,
+            date: EduSaaS.formatDMY(payDate),
+            note: payNote || "Course Tuition Fee",
+            discount: updatedDiscount,
+            couponCode: appliedCp || s.couponCode || "",
+            netFee: updatedNetFee,
+            totalPaid: newPaid,
+            remainingDue: remDue,
+            nextDueDate: nextDue ? EduSaaS.formatDMY(nextDue) : "",
+            city: EduSaaS.tenantMeta?.city || "",
+            helpline: EduSaaS.tenantMeta?.mobile || "",
+            loginUrl: this.buildStudentAppUrl()
+          }
+        }).then(mRes => {
+          if (mRes && mRes.sent) {
+            EduSaaS.toast(`Fee Receipt${mRes.pdfAttached ? " PDF" : ""} emailed to ${mRes.maskedEmail || s.email}`);
+          }
+        }).catch(() => {});
+      }
     });
   },
 
@@ -344,6 +481,35 @@ window.AttFeeMod = {
     const duePart = s.nextFeeDueDate ? ` (Due Date: ${EduSaaS.formatDMY(s.nextFeeDueDate)})` : "";
     const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (Roll ${s.admNo}) ki ₹${due} course fee due hai${duePart}. Kripya samay par jama karein.`);
     EduSaaS.openExternalUrl(`https://wa.me/91${phone}?text=${msg}`);
+  },
+
+  async sendEmailDue(stuId) {
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s || !s.email) return EduSaaS.toast("Student email available nahi hai");
+    if (!window.YouNexOtp || typeof window.YouNexOtp.sendNotificationEmail !== "function") {
+      return EduSaaS.toast("Email mailer loaded nahi hai");
+    }
+    const due = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+    if (due <= 0) return EduSaaS.toast("Student ka koi due pending nahi hai");
+    const res = await window.YouNexOtp.sendNotificationEmail({
+      email: s.email,
+      template: "fee_due_reminder",
+      instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+      data: {
+        studentName: s.name,
+        rollNo: s.admNo || "",
+        course: s.course || "",
+        batch: s.batch || "",
+        dueAmount: due,
+        dueDate: s.nextFeeDueDate ? EduSaaS.formatDMY(s.nextFeeDueDate) : "",
+        loginUrl: this.buildStudentAppUrl()
+      }
+    });
+    if (res && res.sent) {
+      EduSaaS.toast(`Fee Due Reminder emailed to ${res.maskedEmail || s.email}`);
+    } else {
+      EduSaaS.toast(res?.error || "Email send nahi ho saka — Super Admin me Email Mailer check karein");
+    }
   },
 
   exportFeeCSV() {
@@ -432,6 +598,11 @@ EduSaaS.registerModule({
           </button>
           <button class="btn btn-success btn-sm" onclick="AttFeeMod.markAllPresent()">All Present</button>
           <button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendAbsentWhatsApp()">WhatsApp Absent List</button>
+          <select title="Attendance Auto-Email Alert Mode" onchange="AttFeeMod.setAttAutoEmailMode(this.value)" style="min-width:170px;">
+            <option value="all" ${AttFeeMod.attAutoEmailMode === 'all' ? 'selected' : ''}>Auto-Email: All Status</option>
+            <option value="absent_late" ${AttFeeMod.attAutoEmailMode === 'absent_late' ? 'selected' : ''}>Auto-Email: Absent &amp; Late</option>
+            <option value="off" ${AttFeeMod.attAutoEmailMode === 'off' ? 'selected' : ''}>Auto-Email: Off</option>
+          </select>
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Roll No</th><th>Student</th><th>Status</th><th>Mark Today & Parent Alert</th></tr></thead>
@@ -583,6 +754,7 @@ EduSaaS.registerModule({
               <td style="white-space:nowrap;">
                 <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
                 ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp Due</button>` : ""}
+                ${due > 0 && s.email ? `<button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendEmailDue('${s.id}')">Email Due</button>` : ""}
               </td>
             </tr>`;
           }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No matching students</td></tr>`}</tbody>

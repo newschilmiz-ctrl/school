@@ -2715,7 +2715,31 @@ window.FullExamMod = {
           msg: `${exam.subject} (${exam.batch}) ka parinam live ho gaya hai. Student App -> Results dekhein.`,
           time: EduSaaS.nowStamp()
         })
-      ]).then(() => EduSaaS.toast(`Result Published for ${merit.length} students!`));
+      ]).then(() => {
+        const emailItems = merit
+          .filter(r => r.stu && r.stu.email)
+          .map(r => ({
+            email: r.stu.email,
+            template: "exam_result_published",
+            instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+            data: {
+              studentName: r.stu.name,
+              rollNo: r.stu.admNo || "",
+              examName: exam.name || "Official Exam",
+              subject: exam.subject || "",
+              batch: exam.batch || r.stu.batch || "",
+              score: `${r.score}${exam.totalMarks ? " / " + exam.totalMarks : ""}`,
+              rank: `#${r.rank}`,
+              loginUrl: `${window.location.origin}/student-app/?tenant=${encodeURIComponent(tid)}`
+            }
+          }));
+        if (emailItems.length && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+          window.YouNexOtp.sendBatchNotifications(emailItems).catch(() => {});
+          EduSaaS.toast(`Result Published for ${merit.length} students! Result emails queued (${emailItems.length}).`);
+        } else {
+          EduSaaS.toast(`Result Published for ${merit.length} students!`);
+        }
+      });
     } else {
       // CRITICAL FIX: Also remove published results/{exam.id} so Student App immediately hides unpublished marks!
       Promise.all([

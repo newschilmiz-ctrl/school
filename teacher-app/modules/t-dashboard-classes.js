@@ -7,6 +7,29 @@ window.TeaClassMod = {
   attDate: TeacherApp.today(),
   classFilter: "ALL",
 
+  sendAttendanceEmail(stu, batch, dateIso, status) {
+    if (!stu || !stu.email) return;
+    if (!window.YouNexOtp || typeof window.YouNexOtp.sendNotificationEmail !== "function") return;
+    const stats = this.getStudentAttStats(stu.id);
+    const tid = TeacherApp.session?.tenantId || "";
+    const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(tid)}`;
+    window.YouNexOtp.sendNotificationEmail({
+      email: stu.email,
+      template: "attendance_marked",
+      instituteName: TeacherApp.tenantMeta?.name || TeacherApp.session?.coachingName || "Coaching Institute",
+      data: {
+        studentName: stu.name,
+        rollNo: stu.admNo || "",
+        batch,
+        date: typeof TeacherApp.formatDMY === "function" ? TeacherApp.formatDMY(dateIso) : dateIso,
+        status,
+        markedBy: TeacherApp.me?.name || "Teacher",
+        overallPct: String(stats.pct),
+        loginUrl
+      }
+    }).catch(() => {});
+  },
+
   setAtt(stuId, status) {
     if (!TeacherApp.canWrite()) return;
     const batches = TeacherApp.getMyBatches();
@@ -29,14 +52,22 @@ window.TeaClassMod = {
       return;
     }
 
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendance/${dt}/${batch}/${stuId}`).set(status);
+    const stu = (TeacherApp.data.students || {})[stuId];
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendance/${dt}/${batch}/${stuId}`).set(status)
+      .then(() => {
+        if (existing !== status && stu) this.sendAttendanceEmail(stu, batch, dt, status);
+      });
   },
 
   confirmAttEdit(stuId, status, batch, dt, oldStatus) {
     const reason = document.getElementById("attEditReason").value.trim();
     if (!reason) return TeacherApp.toast("Reason लिखना अनिवार्य है!");
     const reqId = "ATTREQ_" + Date.now();
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendance/${dt}/${batch}/${stuId}`).set(status);
+    const stu = (TeacherApp.data.students || {})[stuId];
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendance/${dt}/${batch}/${stuId}`).set(status)
+      .then(() => {
+        if (stu) this.sendAttendanceEmail(stu, batch, dt, status);
+      });
     TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendanceRequests/${reqId}`).set({
       id: reqId, stuId, batch, date: dt, oldStatus, newStatus: status, reason,
       teacherName: TeacherApp.me.name, time: TeacherApp.nowStamp(), approvalStatus: "Logged"
@@ -50,12 +81,37 @@ window.TeaClassMod = {
     if (!TeacherApp.canWrite()) return;
     const batch = this.attBatch || TeacherApp.getMyBatches()[0];
     const stus = Object.values(TeacherApp.data.students || {}).filter(s => s.batch === batch && s.status === "Active");
+    const prevMap = ((TeacherApp.data.attendance || {})[this.attDate] || {})[batch] || {};
     const map = {};
     stus.forEach(s => { map[s.id] = "Present"; });
     TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendance/${this.attDate}/${batch}`).set(map)
       .then(() => {
         TeacherApp.log("ATTENDANCE_SUBMITTED", `Marked all ${stus.length} Present in ${batch} (${this.attDate})`);
-        TeacherApp.toast("Batch attendance submitted!");
+        const toNotify = stus.filter(s => s.email && prevMap[s.id] !== "Present");
+        if (toNotify.length && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+          const instName = TeacherApp.tenantMeta?.name || TeacherApp.session?.coachingName || "Coaching Institute";
+          const tid = TeacherApp.session?.tenantId || "";
+          const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(tid)}`;
+          const dateLabel = typeof TeacherApp.formatDMY === "function" ? TeacherApp.formatDMY(this.attDate) : this.attDate;
+          window.YouNexOtp.sendBatchNotifications(toNotify.map(s => ({
+            email: s.email,
+            template: "attendance_marked",
+            instituteName: instName,
+            data: {
+              studentName: s.name,
+              rollNo: s.admNo || "",
+              batch,
+              date: dateLabel,
+              status: "Present",
+              markedBy: TeacherApp.me?.name || "Teacher",
+              overallPct: String(this.getStudentAttStats(s.id).pct),
+              loginUrl
+            }
+          }))).catch(() => {});
+          TeacherApp.toast(`Batch attendance submitted! Emails queued (${toNotify.length}).`);
+        } else {
+          TeacherApp.toast("Batch attendance submitted!");
+        }
       });
   },
 

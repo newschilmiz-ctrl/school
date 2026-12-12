@@ -981,6 +981,30 @@ window.AcadMod = {
     EduSaaS.log("BATCH_STUDENTS_MOVED", `${ids.length} students -> ${b.name}`);
     EduSaaS.closeModal();
     EduSaaS.toast(`${ids.length} student${ids.length === 1 ? "" : "s"} moved to ${b.name}!`);
+
+    if (window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+      const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
+      const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`;
+      const today = EduSaaS.formatDMY(EduSaaS.today());
+      const items = ids
+        .map(sid => (EduSaaS.data.students || {})[sid])
+        .filter(s => s && s.email)
+        .map(s => ({
+          email: s.email,
+          template: "student_updated",
+          instituteName: instName,
+          data: {
+            studentName: s.name,
+            rollNo: s.admNo || "",
+            course: b.course || s.course || "",
+            batch: b.name,
+            date: today,
+            changesSummary: `Batch updated to ${b.name}${b.timing ? ` (${b.timing})` : ""}`,
+            loginUrl
+          }
+        }));
+      if (items.length) window.YouNexOtp.sendBatchNotifications(items).catch(() => {});
+    }
   },
 
   openTransferStudentModal(studentId) {
@@ -1010,6 +1034,7 @@ window.AcadMod = {
     const targetId = document.getElementById("cpTrBatch")?.value;
     const targetBatch = (EduSaaS.data.batches || {})[targetId];
     if (!targetBatch) return;
+    const stu = (EduSaaS.data.students || {})[studentId];
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${studentId}`).update({
       batch: targetBatch.name,
       course: targetBatch.course || ""
@@ -1017,6 +1042,23 @@ window.AcadMod = {
     EduSaaS.log("STUDENT_TRANSFERRED", `${studentId} -> ${targetBatch.name}`);
     EduSaaS.closeModal();
     EduSaaS.toast(`Student transferred to ${targetBatch.name}!`);
+
+    if (stu && stu.email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      window.YouNexOtp.sendNotificationEmail({
+        email: stu.email,
+        template: "student_updated",
+        instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+        data: {
+          studentName: stu.name,
+          rollNo: stu.admNo || "",
+          course: targetBatch.course || stu.course || "",
+          batch: targetBatch.name,
+          date: EduSaaS.formatDMY(EduSaaS.today()),
+          changesSummary: `Batch transferred from ${stu.batch || "Previous Batch"} to ${targetBatch.name}${targetBatch.timing ? ` (${targetBatch.timing})` : ""}`,
+          loginUrl: `${window.location.origin}/student-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`
+        }
+      }).catch(() => {});
+    }
   },
 
   /* ---------------- TEACHERS ---------------- */
