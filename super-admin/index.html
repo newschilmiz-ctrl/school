@@ -573,8 +573,15 @@
     .backdrop-preview-text.style-parallax,
     .backdrop-preview-text.style-blueprint,
     .backdrop-preview-text.style-bodyOrbit,
-    .backdrop-preview-text.style-bodyRibbon { color: #1e3a8a; }
-    .backdrop-preview-text.style-bodyAura {
+    .backdrop-preview-text.style-bodyRibbon,
+    .backdrop-preview-text.style-bodyHelix,
+    .backdrop-preview-text.style-bodyScanner,
+    .backdrop-preview-text.style-bodyPrism,
+    .backdrop-preview-text.style-bodyWave,
+    .backdrop-preview-text.style-bodyConstellation { color: #1e3a8a; }
+    .backdrop-preview-text.style-bodyAura,
+    .backdrop-preview-text.style-bodyWings,
+    .backdrop-preview-text.style-bodySpotlight {
       background: linear-gradient(115deg, #1d283a 0%, #1d4ed8 45%, #b4832c 65%, #1d283a 100%);
       -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
     }
@@ -680,8 +687,28 @@
       stroke: #d4a238; stroke-width: 2.2; stroke-dasharray: 130 870;
       animation: saPrevOrbitRev 3.8s linear infinite;
     }
+    .sa-fx-scan-bar {
+      position: absolute; left: 10%; right: 10%; top: 24px; height: 2px;
+      background: linear-gradient(90deg, transparent, #1d4ed8 50%, transparent);
+      box-shadow: 0 0 10px rgba(37,99,235,0.65);
+      animation: saPrevScan 3s ease-in-out infinite;
+    }
+    .sa-fx-prism-cw { transform-origin: 110px 96px; animation: saPrevSpin 14s linear infinite; }
+    .sa-fx-prism-ccw { transform-origin: 110px 96px; animation: saPrevSpinRev 11s linear infinite; }
+    .sa-fx-wing { fill: none; stroke: rgba(29,78,216,0.34); stroke-width: 1.4; stroke-linecap: round; animation: saPrevWing 3.2s ease-in-out infinite; }
+    .sa-fx-wing.gold { stroke: rgba(180,131,44,0.48); animation-delay: -1.2s; }
+    .sa-fx-cone-l {
+      position: absolute; top: 0; left: -6%; width: 58%; height: 100%;
+      background: linear-gradient(155deg, rgba(212,162,56,0.35), transparent 72%);
+      clip-path: polygon(0 0, 28% 0, 100% 100%, 30% 100%);
+    }
+    .sa-fx-cone-r {
+      position: absolute; top: 0; right: -6%; width: 58%; height: 100%;
+      background: linear-gradient(205deg, rgba(29,78,216,0.28), transparent 72%);
+      clip-path: polygon(72% 0, 100% 0, 70% 100%, 0 100%);
+    }
 
-    /* Visual 14-Template Picker Grid */
+    /* Visual 21-Template Picker Grid */
     .bt-tpl-header {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin: 14px 0 8px; padding-top: 12px; border-top: 1px dashed var(--border);
@@ -725,12 +752,15 @@
     @keyframes saPrevAurora { 0%,100% { transform: translate(0,0) scale(0.95); opacity: 0.7; } 50% { transform: translate(12px,-8px) scale(1.1); opacity: 1; } }
     @keyframes saPrevRadar { 0% { transform: translate(-50%,-50%) scale(0.28); opacity: 0.85; } 100% { transform: translate(-50%,-50%) scale(1.3); opacity: 0; } }
     @keyframes saPrevSpin { to { transform: rotate(360deg); } }
+    @keyframes saPrevSpinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
     @keyframes saPrevMqL { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
     @keyframes saPrevMqR { 0% { transform: translateX(-50%); } 100% { transform: translateX(0); } }
     @keyframes saPrevFloat { 0%,100% { transform: translate(3px, 4px); } 50% { transform: translate(-2px, 0px); } }
     @keyframes saPrevSig { 0% { stroke-dashoffset: 180; opacity: 0.3; } 35%,80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -180; opacity: 0.2; } }
     @keyframes saPrevOrbit { 0% { stroke-dashoffset: 1000; } 100% { stroke-dashoffset: 0; } }
     @keyframes saPrevOrbitRev { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 1000; } }
+    @keyframes saPrevScan { 0%,100% { transform: translateY(0); } 50% { transform: translateY(112px); } }
+    @keyframes saPrevWing { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
     @keyframes saPrevRimPulse {
       0%,100% { filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16)) drop-shadow(0 0 6px rgba(29,78,216,0.18)); }
       50% { filter: drop-shadow(0 8px 14px rgba(15,23,42,0.2)) drop-shadow(0 0 14px rgba(29,78,216,0.45)); }
@@ -1905,7 +1935,7 @@
                 <div>
                   <div class="grid-2" style="margin-bottom:12px;gap:10px;">
                     <div class="form-group" style="margin-bottom:0;">
-                      <label>Animation Template (14 Styles)</label>
+                      <label>Animation Template (21 Styles · 10 Full Body)</label>
                       <select class="input" id="setBackdropStyle" onchange="selectBackdropTemplate(this.value)">
                         <optgroup label="Classic Studio Styles">
                           <option value="cinematic">Cinematic Ink Depth</option>
@@ -1922,10 +1952,17 @@
                           <option value="blueprint">7. Architectural Blueprint + Radar</option>
                           <option value="signature">8. Typewriter + Signature Stroke</option>
                         </optgroup>
-                        <optgroup label="Full-Body Surround Animations (Charo Taraf)">
-                          <option value="bodyOrbit">9. 3D Orbital Rings (Full Body)</option>
-                          <option value="bodyAura">10. Full-Body Studio Arch &amp; Rim Glow</option>
-                          <option value="bodyRibbon">11. 360° Kinetic Ribbon Orbit (Full Body)</option>
+                        <optgroup label="10 Full-Body Surround Animations (Charo Taraf)">
+                          <option value="bodyOrbit">FB-1. 3D Orbital Rings (Full Body)</option>
+                          <option value="bodyAura">FB-2. Studio Arch &amp; Rim Glow</option>
+                          <option value="bodyRibbon">FB-3. 360° Kinetic Ribbon Orbit</option>
+                          <option value="bodyHelix">FB-4. Twin DNA Energy Helix</option>
+                          <option value="bodyScanner">FB-5. Holographic Studio Scanner</option>
+                          <option value="bodyWings">FB-6. Architectural Wings &amp; Crown Halo</option>
+                          <option value="bodyPrism">FB-7. Rotating Sacred Geometry Prism</option>
+                          <option value="bodyWave">FB-8. Soundwave &amp; Harmonic Ripple</option>
+                          <option value="bodyConstellation">FB-9. Starfield Constellation Network</option>
+                          <option value="bodySpotlight">FB-10. Dual Stage Beams &amp; Gold Dust</option>
                         </optgroup>
                       </select>
                     </div>
@@ -5299,9 +5336,16 @@
       { id: "seal", title: "6. Stamp + Rotating Seal", desc: "Editorial text + slow-spinning institutional badge", icon: "verified", badge: "Pro", isNew: true },
       { id: "blueprint", title: "7. Blueprint + Radar Pulse", desc: "Precision engineering grid + concentric radar rings", icon: "radar", badge: "Pro", isNew: true },
       { id: "signature", title: "8. Typewriter + Signature", desc: "Editorial serif name reveal + SVG brush underline", icon: "draw", badge: "Pro", isNew: true },
-      { id: "bodyOrbit", title: "9. 3D Orbital Rings", desc: "Glowing 3D rings & light beams wrapping full body (back + front)", icon: "motion_photos_on", badge: "Full Body", isBody: true },
-      { id: "bodyAura", title: "10. Full-Body Arch & Rim Glow", desc: "360° perimeter light sweep + breathing silhouette rim aura", icon: "accessibility_new", badge: "Full Body", isBody: true },
-      { id: "bodyRibbon", title: "11. 360° Kinetic Ribbon Orbit", desc: "Curved wraparound brand ribbon + floating diamonds around body", icon: "360", badge: "Full Body", isBody: true }
+      { id: "bodyOrbit", title: "FB-1. 3D Orbital Rings", desc: "Glowing 3D rings & light beams wrapping full body (back + front)", icon: "motion_photos_on", badge: "Full Body", isBody: true },
+      { id: "bodyAura", title: "FB-2. Studio Arch & Rim Glow", desc: "360° perimeter light sweep + breathing silhouette rim aura", icon: "accessibility_new", badge: "Full Body", isBody: true },
+      { id: "bodyRibbon", title: "FB-3. 360° Kinetic Ribbon Orbit", desc: "Curved wraparound brand ribbon + floating diamonds around body", icon: "360", badge: "Full Body", isBody: true },
+      { id: "bodyHelix", title: "FB-4. Twin DNA Energy Helix", desc: "Intertwining cobalt & gold helix strands weaving head to toe", icon: "all_inclusive", badge: "Full Body", isBody: true },
+      { id: "bodyScanner", title: "FB-5. Holographic Studio Scan", desc: "Full-body vertical laser scan bar + biometric studio grid", icon: "qr_code_scanner", badge: "Full Body", isBody: true },
+      { id: "bodyWings", title: "FB-6. Architectural Wings & Halo", desc: "Layered symmetrical light wings + golden crown halo above head", icon: "flare", badge: "Full Body", isBody: true },
+      { id: "bodyPrism", title: "FB-7. Rotating Geometry Prism", desc: "Counter-rotating octagon & hexagon prism framing full silhouette", icon: "hexagon", badge: "Full Body", isBody: true },
+      { id: "bodyWave", title: "FB-8. Soundwave & Ripple Aura", desc: "Expanding harmonic full-body ripples + dual side equalizer bars", icon: "graphic_eq", badge: "Full Body", isBody: true },
+      { id: "bodyConstellation", title: "FB-9. Starfield Constellation", desc: "Connected glowing star network + animated energy paths around body", icon: "hub", badge: "Full Body", isBody: true },
+      { id: "bodySpotlight", title: "FB-10. Dual Stage Beams & Dust", desc: "Converging gold & cobalt stage spotlights + floating gold dust", icon: "highlight", badge: "Full Body", isBody: true }
     ];
     const VALID_BACKDROP_STYLES = BACKDROP_TEMPLATES.map(t => t.id);
 
@@ -5494,6 +5538,98 @@
               </svg>
             `;
           }
+        } else if (cfg.style === "bodyHelix") {
+          const sA = "M 52 152 C 180 134, 42 108, 174 86 C 44 66, 170 46, 62 28";
+          const sB = "M 168 152 C 40 134, 178 108, 46 86 C 176 66, 50 46, 158 28";
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <defs><clipPath id="saHxB"><rect x="0" y="20" width="220" height="58" /><rect x="0" y="106" width="220" height="32" /></clipPath></defs>
+              <g clip-path="url(#saHxB)">
+                <path d="${sA}" fill="none" stroke="rgba(29,78,216,0.24)" stroke-width="1.4" />
+                <path class="sa-fx-orbit-beam" d="${sA}" pathLength="1000" />
+              </g>
+              <path d="${sB}" fill="none" stroke="rgba(180,131,44,0.22)" stroke-width="1.3" />
+            </svg>
+          `;
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <defs><clipPath id="saHxF"><rect x="0" y="76" width="220" height="34" /><rect x="0" y="134" width="220" height="24" /></clipPath></defs>
+                <g clip-path="url(#saHxF)">
+                  <path class="sa-fx-orbit-beam" d="${sA}" pathLength="1000" />
+                  <path class="sa-fx-orbit-beam gold" d="${sB}" pathLength="1000" />
+                </g>
+              </svg>
+            `;
+          }
+        } else if (cfg.style === "bodyScanner") {
+          fxEl.innerHTML = `<div class="sa-fx-grid"></div>`;
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <div class="sa-fx-scan-bar"></div>
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <path d="M 32 42 L 32 30 L 44 30 M 188 42 L 188 30 L 176 30 M 32 140 L 32 152 L 44 152 M 188 140 L 188 152 L 176 152" fill="none" stroke="rgba(29,78,216,0.58)" stroke-width="1.6" />
+              </svg>
+            `;
+          }
+        } else if (cfg.style === "bodyWings") {
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <ellipse cx="110" cy="40" rx="38" ry="8" fill="none" stroke="#d4a238" stroke-width="1.6" stroke-dasharray="6 4" />
+              <path class="sa-fx-wing" d="M 102 82 Q 56 54, 24 72 M 118 82 Q 164 54, 196 72" />
+              <path class="sa-fx-wing gold" d="M 100 98 Q 52 80, 18 104 M 120 98 Q 168 80, 202 104" />
+              <path class="sa-fx-wing" d="M 102 116 Q 58 108, 30 132 M 118 116 Q 162 108, 190 132" />
+            </svg>
+          `;
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <path d="M 48 148 Q 110 158, 172 148" fill="none" stroke="rgba(212,162,56,0.65)" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            `;
+          }
+        } else if (cfg.style === "bodyPrism") {
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <g class="sa-fx-prism-cw">
+                <polygon points="110,36 156,56 174,96 156,136 110,154 64,136 46,96 64,56" fill="rgba(255,255,255,0.22)" stroke="rgba(29,78,216,0.4)" stroke-width="1.3" />
+              </g>
+              <g class="sa-fx-prism-ccw">
+                <polygon points="110,48 152,72 152,120 110,144 68,120 68,72" fill="none" stroke="rgba(180,131,44,0.45)" stroke-width="1.3" />
+              </g>
+            </svg>
+          `;
+        } else if (cfg.style === "bodyWave") {
+          fxEl.innerHTML = `<div class="sa-fx-radar"></div><div class="sa-fx-radar r2"></div><div class="sa-fx-radar r3"></div>`;
+          if (prevCutoutEl) prevCutoutEl.classList.add("is-aura-rim");
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <path d="M 28 148 Q 70 138, 110 148 T 192 148" fill="none" stroke="rgba(29,78,216,0.5)" stroke-width="1.6" />
+              </svg>
+            `;
+          }
+        } else if (cfg.style === "bodyConstellation") {
+          const poly = "M 110 38 L 64 56 L 38 92 L 50 136 L 110 152 L 170 136 L 182 92 L 156 56 Z";
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <path d="${poly}" fill="none" stroke="rgba(29,78,216,0.26)" stroke-width="1.1" />
+              <path class="sa-fx-orbit-beam" d="${poly}" pathLength="1000" />
+              <circle cx="110" cy="38" r="2.6" fill="#d4a238" />
+              <circle cx="38" cy="92" r="2.6" fill="#1d4ed8" />
+              <circle cx="182" cy="92" r="2.6" fill="#1d4ed8" />
+              <circle cx="50" cy="136" r="2.4" fill="#d4a238" />
+              <circle cx="170" cy="136" r="2.4" fill="#d4a238" />
+            </svg>
+          `;
+        } else if (cfg.style === "bodySpotlight") {
+          fxEl.innerHTML = `
+            <div class="sa-fx-cone-l"></div>
+            <div class="sa-fx-cone-r"></div>
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <ellipse cx="110" cy="150" rx="68" ry="8" fill="rgba(212,162,56,0.3)" stroke="rgba(212,162,56,0.55)" stroke-width="1.1" />
+            </svg>
+          `;
         }
       }
 

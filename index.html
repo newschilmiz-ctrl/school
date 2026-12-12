@@ -1368,7 +1368,14 @@
         "signature",
         "bodyOrbit",
         "bodyAura",
-        "bodyRibbon"
+        "bodyRibbon",
+        "bodyHelix",
+        "bodyScanner",
+        "bodyWings",
+        "bodyPrism",
+        "bodyWave",
+        "bodyConstellation",
+        "bodySpotlight"
       ];
 
       const BACKDROP_DEFAULTS = {
@@ -1698,6 +1705,249 @@
         }
       }
 
+      function buildBodyHelixLayers(fxLayer, fgOverlay) {
+        const strandA = "M 105 526 C 380 468, 80 374, 368 304 C 82 234, 355 156, 132 96";
+        const strandB = "M 355 526 C 80 468, 380 374, 92 304 C 378 234, 105 156, 328 96";
+        const rungs = [148, 212, 276, 340, 404, 468]
+          .map(y => `<line class="studio-helix-rung" x1="126" y1="${y}" x2="334" y2="${y}" />`)
+          .join("");
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <div class="studio-orbit-floor"></div>
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <defs>
+                <clipPath id="hxBackA"><rect x="0" y="80" width="460" height="150" /><rect x="0" y="340" width="460" height="110" /></clipPath>
+                <clipPath id="hxBackB"><rect x="0" y="210" width="460" height="140" /><rect x="0" y="450" width="460" height="90" /></clipPath>
+              </defs>
+              ${rungs}
+              <g clip-path="url(#hxBackA)">
+                <path class="studio-helix-track" d="${strandA}" />
+                <path class="studio-helix-pulse" d="${strandA}" pathLength="1000" />
+              </g>
+              <g clip-path="url(#hxBackB)">
+                <path class="studio-helix-track is-gold" d="${strandB}" />
+                <path class="studio-helix-pulse is-gold" d="${strandB}" pathLength="1000" />
+              </g>
+            </svg>
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <defs>
+                <clipPath id="hxFrontA"><rect x="0" y="230" width="460" height="110" /><rect x="0" y="450" width="460" height="90" /></clipPath>
+                <clipPath id="hxFrontB"><rect x="0" y="80" width="460" height="130" /><rect x="0" y="350" width="460" height="100" /></clipPath>
+              </defs>
+              <g clip-path="url(#hxFrontA)">
+                <path class="studio-helix-track" d="${strandA}" />
+                <path class="studio-helix-pulse is-front" d="${strandA}" pathLength="1000" />
+              </g>
+              <g clip-path="url(#hxFrontB)">
+                <path class="studio-helix-track is-gold" d="${strandB}" />
+                <path class="studio-helix-pulse is-gold is-front" d="${strandB}" pathLength="1000" />
+              </g>
+            </svg>
+          `;
+        }
+      }
+
+      function buildBodyScannerLayers(fxLayer, fgOverlay) {
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <div class="studio-scan-grid"></div>
+            <div class="studio-scan-ruler is-left"></div>
+            <div class="studio-scan-ruler is-right"></div>
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <ellipse cx="230" cy="524" rx="146" ry="12" fill="rgba(29,78,216,0.1)" stroke="rgba(29,78,216,0.34)" stroke-width="1.2" stroke-dasharray="6 5" />
+              <path d="M 76 134 L 76 520 M 384 134 L 384 520" stroke="rgba(29,78,216,0.16)" stroke-width="1" stroke-dasharray="3 6" />
+            </svg>
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <div class="studio-scan-bar"></div>
+            <span class="studio-aura-bracket tl"></span>
+            <span class="studio-aura-bracket tr"></span>
+            <span class="studio-aura-bracket bl"></span>
+            <span class="studio-aura-bracket br"></span>
+          `;
+        }
+      }
+
+      function buildBodyWingsLayers(fxLayer, fgOverlay) {
+        const leftArcs = [
+          { d: "M 216 270 Q 124 184, 48 228", gold: false, delay: 0 },
+          { d: "M 212 308 Q 108 242, 34 304", gold: true, delay: -0.6 },
+          { d: "M 212 348 Q 112 306, 44 382", gold: false, delay: -1.2 },
+          { d: "M 216 390 Q 128 370, 68 446", gold: true, delay: -1.8 },
+          { d: "M 220 430 Q 148 430, 102 496", gold: false, delay: -2.4 }
+        ];
+        const rightArcs = [
+          { d: "M 244 270 Q 336 184, 412 228", gold: false, delay: 0 },
+          { d: "M 248 308 Q 352 242, 426 304", gold: true, delay: -0.6 },
+          { d: "M 248 348 Q 348 306, 416 382", gold: false, delay: -1.2 },
+          { d: "M 244 390 Q 332 370, 392 446", gold: true, delay: -1.8 },
+          { d: "M 240 430 Q 312 430, 358 496", gold: false, delay: -2.4 }
+        ];
+        const wingsSvg = [...leftArcs, ...rightArcs]
+          .map(a => `<path class="studio-wing-arc${a.gold ? " is-gold" : ""}" d="${a.d}" style="--w-delay:${a.delay}s;" />`)
+          .join("");
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <ellipse class="studio-wing-crown" cx="230" cy="112" rx="84" ry="18" pathLength="1000" />
+              <ellipse cx="230" cy="112" rx="96" ry="23" fill="none" stroke="rgba(29,78,216,0.16)" stroke-width="1" />
+              ${wingsSvg}
+            </svg>
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <path d="M 88 510 Q 230 540, 372 510" fill="none" stroke="rgba(212, 162, 56, 0.55)" stroke-width="2.2" stroke-linecap="round" />
+              <path d="M 122 522 Q 230 544, 338 522" fill="none" stroke="rgba(29, 78, 216, 0.34)" stroke-width="1.4" stroke-linecap="round" />
+            </svg>
+          `;
+        }
+      }
+
+      function buildBodyPrismLayers(fxLayer, fgOverlay) {
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <circle cx="230" cy="318" r="196" fill="none" stroke="rgba(29, 78, 216, 0.14)" stroke-width="1.2" stroke-dasharray="4 6" />
+              <g class="studio-prism-spin">
+                <polygon points="230,122 368,180 426,318 368,456 230,514 92,456 34,318 92,180" fill="rgba(255,255,255,0.18)" stroke="rgba(29, 78, 216, 0.34)" stroke-width="1.6" />
+                <circle cx="230" cy="122" r="4" fill="#1d4ed8" />
+                <circle cx="426" cy="318" r="4" fill="#d4a238" />
+                <circle cx="230" cy="514" r="4" fill="#1d4ed8" />
+                <circle cx="34" cy="318" r="4" fill="#d4a238" />
+              </g>
+              <g class="studio-prism-spin is-rev">
+                <polygon points="230,164 364,240 364,396 230,472 96,396 96,240" fill="none" stroke="rgba(180, 131, 44, 0.38)" stroke-width="1.5" />
+                <rect x="122" y="210" width="216" height="216" fill="none" stroke="rgba(29, 40, 58, 0.16)" stroke-width="1.1" transform="rotate(45 230 318)" />
+              </g>
+            </svg>
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <path d="M 68 486 L 230 530 L 392 486" fill="none" stroke="rgba(29, 78, 216, 0.42)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="68" cy="486" r="3.5" fill="#1d4ed8" />
+              <circle cx="392" cy="486" r="3.5" fill="#d4a238" />
+            </svg>
+          `;
+        }
+      }
+
+      function buildBodyWaveLayers(fxLayer, fgOverlay, speedFactor) {
+        const rings = [0, 0.25, 0.5, 0.75]
+          .map(frac => `<div class="studio-wave-ring" style="--rw-delay:calc(var(--fx-dur, 4.8s) * -${frac});"></div>`)
+          .join("");
+        const mkEq = (side) => {
+          const bars = [1.4, 1.9, 1.25, 2.1, 1.6]
+            .map((dur, i) => `<span class="studio-wave-bar" style="--eq-dur:${(dur * speedFactor).toFixed(2)}s;--eq-delay:${(-i * 0.26).toFixed(2)}s;"></span>`)
+            .join("");
+          return `<div class="studio-wave-eq ${side}">${bars}</div>`;
+        };
+        if (fxLayer) {
+          fxLayer.innerHTML = `${rings}${mkEq("is-left")}${mkEq("is-right")}`;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <path d="M 52 518 Q 140 494, 230 518 T 408 518" fill="none" stroke="rgba(29, 78, 216, 0.45)" stroke-width="2" stroke-linecap="round" />
+              <path class="studio-orbit-beam is-front" d="M 52 518 Q 140 494, 230 518 T 408 518" pathLength="1000" />
+            </svg>
+          `;
+        }
+      }
+
+      function buildBodyConstellationLayers(fxLayer, fgOverlay, speedFactor) {
+        const pts = [
+          [230, 108], [134, 154], [74, 242], [58, 352], [88, 464], [166, 520],
+          [294, 520], [372, 464], [402, 352], [386, 242], [326, 154]
+        ];
+        const polyD = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0]} ${p[1]}`).join(" ") + " Z";
+        const crossLines = [
+          [pts[1], pts[3]], [pts[10], pts[8]], [pts[2], pts[4]], [pts[9], pts[7]], [pts[1], pts[10]]
+        ].map(([a, b]) => `<line class="studio-const-edge" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" />`).join("");
+
+        const nodes = pts.map((p, i) => `
+          <circle class="studio-const-node${i % 3 === 0 ? " is-gold" : ""}" cx="${p[0]}" cy="${p[1]}" r="${i % 2 === 0 ? 4 : 3}" style="--n-dur:${((2.6 + (i % 4) * 0.5) * speedFactor).toFixed(2)}s;--n-delay:${(-i * 0.35).toFixed(2)}s;" />
+        `).join("");
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <path class="studio-const-edge" d="${polyD}" />
+              ${crossLines}
+              <path class="studio-const-flow" d="${polyD}" pathLength="500" />
+              ${nodes}
+            </svg>
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <g fill="#d4a238" opacity="0.82">
+                <path d="M 88 290 l 3 8 l 8 3 l -8 3 l -3 8 l -3 -8 l -8 -3 l 8 -3 z" />
+                <path d="M 378 398 l 2.5 6.5 l 6.5 2.5 l -6.5 2.5 l -2.5 6.5 l -2.5 -6.5 l -6.5 -2.5 l 6.5 -2.5 z" />
+              </g>
+              <g fill="#1d4ed8" opacity="0.72">
+                <path d="M 366 218 l 2.5 6.5 l 6.5 2.5 l -6.5 2.5 l -2.5 6.5 l -2.5 -6.5 l -6.5 -2.5 l 6.5 -2.5 z" />
+                <path d="M 102 436 l 2.2 5.8 l 5.8 2.2 l -5.8 2.2 l -2.2 5.8 l -2.2 -5.8 l -5.8 -2.2 l 5.8 -2.2 z" />
+              </g>
+            </svg>
+          `;
+        }
+      }
+
+      function buildBodySpotlightLayers(fxLayer, fgOverlay, speedFactor) {
+        const backDust = [
+          { left: "14%", bottom: "18%", dur: 5.4, delay: -0.5, gold: true },
+          { left: "22%", bottom: "46%", dur: 6.2, delay: -2.1, gold: true },
+          { left: "18%", bottom: "68%", dur: 5.8, delay: -3.4, gold: false },
+          { left: "82%", bottom: "24%", dur: 5.2, delay: -1.4, gold: true },
+          { left: "78%", bottom: "52%", dur: 6.4, delay: -2.8, gold: false },
+          { left: "86%", bottom: "66%", dur: 5.6, delay: -0.9, gold: true }
+        ].map(m => `<span class="studio-body-mote${m.gold ? " is-gold" : ""}" style="left:${m.left};bottom:${m.bottom};--m-dur:${(m.dur * speedFactor).toFixed(2)}s;--m-delay:${(m.delay * speedFactor).toFixed(2)}s;"></span>`).join("");
+
+        const frontDust = [
+          { left: "26%", bottom: "14%", dur: 6.0, delay: -1.2, gold: true },
+          { left: "72%", bottom: "22%", dur: 5.7, delay: -2.7, gold: true },
+          { left: "34%", bottom: "36%", dur: 6.5, delay: -3.8, gold: false },
+          { left: "66%", bottom: "42%", dur: 5.9, delay: -0.4, gold: true }
+        ].map(m => `<span class="studio-body-mote${m.gold ? " is-gold" : ""}" style="left:${m.left};bottom:${m.bottom};--m-dur:${(m.dur * speedFactor).toFixed(2)}s;--m-delay:${(m.delay * speedFactor).toFixed(2)}s;"></span>`).join("");
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <div class="studio-stage-cone is-left"></div>
+            <div class="studio-stage-cone is-right"></div>
+            <div class="studio-stage-disc"></div>
+            ${backDust}
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            ${frontDust}
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <path d="M 96 520 Q 230 546, 364 520" fill="none" stroke="rgba(212, 162, 56, 0.56)" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          `;
+        }
+      }
+
       function attachBackdropParallax(stage) {
         const hero = document.getElementById("founderStudioHero") || stage;
         let rafId = 0;
@@ -1841,6 +2091,27 @@
           } else if (style === "bodyRibbon") {
             if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyRibbon");
             buildBodyRibbonLayers(fxLayer, fgOverlay, primaryText, secondaryText, subText, speedFactor, reducedMotion);
+          } else if (style === "bodyHelix") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyHelix");
+            buildBodyHelixLayers(fxLayer, fgOverlay);
+          } else if (style === "bodyScanner") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyScanner");
+            buildBodyScannerLayers(fxLayer, fgOverlay);
+          } else if (style === "bodyWings") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyWings");
+            buildBodyWingsLayers(fxLayer, fgOverlay);
+          } else if (style === "bodyPrism") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyPrism");
+            buildBodyPrismLayers(fxLayer, fgOverlay);
+          } else if (style === "bodyWave") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyWave");
+            buildBodyWaveLayers(fxLayer, fgOverlay, speedFactor);
+          } else if (style === "bodyConstellation") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyConstellation");
+            buildBodyConstellationLayers(fxLayer, fgOverlay, speedFactor);
+          } else if (style === "bodySpotlight") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodySpotlight");
+            buildBodySpotlightLayers(fxLayer, fgOverlay, speedFactor);
           }
         }
 

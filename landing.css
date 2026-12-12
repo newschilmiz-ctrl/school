@@ -2017,7 +2017,14 @@ body.has-studio-hero .header-cta .btn-primary:hover {
    ========================================================================= */
 .studio-bg-stage[data-style="bodyOrbit"] .studio-fx-layer,
 .studio-bg-stage[data-style="bodyAura"] .studio-fx-layer,
-.studio-bg-stage[data-style="bodyRibbon"] .studio-fx-layer {
+.studio-bg-stage[data-style="bodyRibbon"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyHelix"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyScanner"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyWings"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyPrism"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyWave"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyConstellation"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodySpotlight"] .studio-fx-layer {
   overflow: visible;
 }
 
@@ -2039,16 +2046,26 @@ body.has-studio-hero .header-cta .btn-primary:hover {
 }
 
 /* Subtle contour rim-light on the transparent Founder PNG itself */
-.studio-cutout-col[data-body-fx="bodyOrbit"] .studio-cutout-img {
+.studio-cutout-col[data-body-fx="bodyOrbit"] .studio-cutout-img,
+.studio-cutout-col[data-body-fx="bodyHelix"] .studio-cutout-img,
+.studio-cutout-col[data-body-fx="bodyConstellation"] .studio-cutout-img {
   filter: drop-shadow(0 20px 28px rgba(15, 23, 42, 0.18)) drop-shadow(0 0 18px rgba(29, 78, 216, 0.14));
 }
 
-.studio-cutout-col[data-body-fx="bodyAura"] .studio-cutout-img {
+.studio-cutout-col[data-body-fx="bodyAura"] .studio-cutout-img,
+.studio-cutout-col[data-body-fx="bodyWave"] .studio-cutout-img {
   animation: studioBodyRimPulse var(--fx-dur, 4.6s) ease-in-out infinite;
 }
 
-.studio-cutout-col[data-body-fx="bodyRibbon"] .studio-cutout-img {
+.studio-cutout-col[data-body-fx="bodyRibbon"] .studio-cutout-img,
+.studio-cutout-col[data-body-fx="bodyScanner"] .studio-cutout-img,
+.studio-cutout-col[data-body-fx="bodyPrism"] .studio-cutout-img {
   filter: drop-shadow(0 22px 30px rgba(15, 23, 42, 0.2)) drop-shadow(0 0 14px rgba(37, 99, 235, 0.12));
+}
+
+.studio-cutout-col[data-body-fx="bodyWings"] .studio-cutout-img,
+.studio-cutout-col[data-body-fx="bodySpotlight"] .studio-cutout-img {
+  filter: drop-shadow(0 22px 30px rgba(15, 23, 42, 0.22)) drop-shadow(0 -2px 18px rgba(212, 162, 56, 0.22));
 }
 
 /* 9) 3D ORBITAL HALO RINGS (FULL BODY WRAP — BACK + FRONT) */
@@ -2285,6 +2302,298 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   border-color: #1d4ed8;
 }
 
+/* 12) TWIN DNA ENERGY HELIX (VERTICAL FULL-BODY WEAVE) */
+.studio-bg-stage[data-style="bodyHelix"] .studio-bg-halo {
+  width: min(92%, 440px);
+  top: 16%;
+  background: radial-gradient(ellipse 65% 85% at 50% 55%, rgba(29, 78, 216, 0.16) 0%, rgba(212, 162, 56, 0.08) 45%, transparent 74%);
+}
+.studio-bg-stage[data-style="bodyHelix"] .studio-bg-char {
+  background: linear-gradient(120deg, #0f172a 0%, #1d4ed8 45%, #3b82f6 58%, #0f172a 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-helix-track {
+  fill: none;
+  stroke: rgba(29, 78, 216, 0.2);
+  stroke-width: 1.8;
+}
+.studio-helix-track.is-gold {
+  stroke: rgba(180, 131, 44, 0.24);
+}
+.studio-helix-pulse {
+  fill: none;
+  stroke: #1d4ed8;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 135 865;
+  animation: studioOrbitTrace var(--fx-dur, 5.2s) linear infinite;
+}
+.studio-helix-pulse.is-gold {
+  stroke: #d4a238;
+  stroke-width: 3;
+  stroke-dasharray: 120 880;
+  animation: studioOrbitTraceRev var(--fx-dur-alt, 6.4s) linear infinite;
+}
+.studio-helix-pulse.is-front {
+  filter: drop-shadow(0 0 7px rgba(29, 78, 216, 0.55));
+}
+.studio-helix-pulse.is-gold.is-front {
+  filter: drop-shadow(0 0 7px rgba(212, 162, 56, 0.58));
+}
+.studio-helix-rung {
+  stroke: rgba(29, 78, 216, 0.22);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+}
+
+/* 13) HOLOGRAPHIC STUDIO SCANNER & TELEMETRY GRID */
+.studio-bg-stage[data-style="bodyScanner"] .studio-bg-halo {
+  display: none;
+}
+.studio-bg-stage[data-style="bodyScanner"] .studio-bg-char {
+  background: linear-gradient(120deg, #0f172a 0%, #1d4ed8 50%, #0284c7 66%, #0f172a 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-bg-stage[data-style="bodyScanner"] .studio-bg-sub {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  color: rgba(29, 78, 216, 0.88);
+  letter-spacing: 0.14em;
+}
+.studio-scan-grid {
+  position: absolute;
+  inset: 14% 6% 4% 6%;
+  background-image:
+    linear-gradient(to right, rgba(29, 78, 216, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(29, 78, 216, 0.08) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 52%, #000 35%, transparent 82%);
+  mask-image: radial-gradient(ellipse 68% 72% at 50% 52%, #000 35%, transparent 82%);
+}
+.studio-scan-bar {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 18%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, rgba(29, 78, 216, 0.45) 18%, #1d4ed8 50%, rgba(29, 78, 216, 0.45) 82%, transparent 100%);
+  box-shadow: 0 0 16px rgba(37, 99, 235, 0.65), 0 0 4px rgba(255, 255, 255, 0.9);
+  animation: studioScanSweep var(--fx-dur, 4.8s) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform, opacity;
+}
+.studio-scan-bar::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 2px;
+  height: 44px;
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0) 100%);
+}
+.studio-scan-ruler {
+  position: absolute;
+  top: 20%;
+  bottom: 14px;
+  width: 14px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(29, 78, 216, 0.36) 0 1.5px,
+    transparent 1.5px 14px
+  );
+  opacity: 0.72;
+}
+.studio-scan-ruler.is-left { left: 6%; }
+.studio-scan-ruler.is-right { right: 6%; }
+
+/* 14) ARCHITECTURAL RADIAL WINGS & CROWN HALO */
+.studio-bg-stage[data-style="bodyWings"] .studio-bg-halo {
+  width: min(98%, 500px);
+  top: 14%;
+  background: radial-gradient(circle, rgba(212, 162, 56, 0.2) 0%, rgba(29, 78, 216, 0.08) 44%, transparent 72%);
+}
+.studio-bg-stage[data-style="bodyWings"] .studio-bg-char {
+  background: linear-gradient(115deg, #1c1917 0%, #8a5e1a 38%, #d4a238 52%, #1d283a 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-wing-arc {
+  fill: none;
+  stroke: rgba(29, 78, 216, 0.28);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: studioWingBreathe var(--fx-dur, 5.2s) ease-in-out var(--w-delay, 0s) infinite;
+}
+.studio-wing-arc.is-gold {
+  stroke: rgba(180, 131, 44, 0.42);
+}
+.studio-wing-crown {
+  fill: none;
+  stroke: #d4a238;
+  stroke-width: 2;
+  stroke-dasharray: 18 8;
+  animation: studioOrbitTrace calc(var(--fx-dur, 5.2s) * 1.4) linear infinite;
+}
+
+/* 15) ROTATING SACRED GEOMETRY PRISM */
+.studio-bg-stage[data-style="bodyPrism"] .studio-bg-halo {
+  width: min(92%, 440px);
+  top: 16%;
+  background: radial-gradient(circle, rgba(29, 78, 216, 0.14) 0%, rgba(148, 163, 184, 0.1) 46%, transparent 72%);
+}
+.studio-bg-stage[data-style="bodyPrism"] .studio-bg-char {
+  background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 48%, #4f46e5 62%, #0f172a 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-prism-spin {
+  transform-origin: 230px 318px;
+  animation: studioPrismCW calc(var(--fx-dur, 5.2s) * 4.2) linear infinite;
+}
+.studio-prism-spin.is-rev {
+  animation: studioPrismCCW calc(var(--fx-dur, 5.2s) * 3.2) linear infinite;
+}
+
+/* 16) SOUNDWAVE & HARMONIC RIPPLE AURA */
+.studio-bg-stage[data-style="bodyWave"] .studio-bg-halo {
+  display: none;
+}
+.studio-bg-stage[data-style="bodyWave"] .studio-bg-char {
+  background: linear-gradient(120deg, #0f172a 0%, #2563eb 48%, #0ea5e9 60%, #0f172a 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-wave-ring {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  width: min(74%, 340px);
+  aspect-ratio: 1 / 1.18;
+  border-radius: 50%;
+  border: 1.8px solid rgba(29, 78, 216, 0.34);
+  transform: translate(-50%, -50%) scale(0.42);
+  opacity: 0;
+  animation: studioWaveExpand var(--fx-dur, 4.8s) cubic-bezier(0.16, 1, 0.3, 1) var(--rw-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+.studio-wave-eq {
+  position: absolute;
+  bottom: 22%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 150px;
+}
+.studio-wave-eq.is-left { left: 6%; }
+.studio-wave-eq.is-right { right: 6%; }
+.studio-wave-bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(29, 78, 216, 0.15) 0%, rgba(29, 78, 216, 0.65) 50%, rgba(14, 165, 233, 0.25) 100%);
+  transform: scaleY(0.25);
+  animation: studioEqPulse var(--eq-dur, 1.8s) ease-in-out var(--eq-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+/* 17) STARFIELD CONSTELLATION NETWORK */
+.studio-bg-stage[data-style="bodyConstellation"] .studio-bg-halo {
+  width: min(94%, 460px);
+  top: 14%;
+  background: radial-gradient(circle, rgba(29, 78, 216, 0.14) 0%, rgba(79, 70, 229, 0.08) 44%, transparent 72%);
+}
+.studio-bg-stage[data-style="bodyConstellation"] .studio-bg-char {
+  background: linear-gradient(120deg, #0f172a 0%, #1e40af 45%, #4f46e5 60%, #0f172a 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-const-edge {
+  fill: none;
+  stroke: rgba(29, 78, 216, 0.22);
+  stroke-width: 1.25;
+}
+.studio-const-flow {
+  fill: none;
+  stroke: #1d4ed8;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 56 444;
+  animation: studioConstFlow var(--fx-dur, 5.2s) linear infinite;
+}
+.studio-const-node {
+  fill: #1d4ed8;
+  animation: studioNodeTwinkle var(--n-dur, 3.2s) ease-in-out var(--n-delay, 0s) infinite;
+}
+.studio-const-node.is-gold {
+  fill: #d4a238;
+}
+
+/* 18) DUAL STAGE BEAMS & GOLD DUST (KEYNOTE SPOTLIGHT) */
+.studio-bg-stage[data-style="bodySpotlight"] .studio-bg-halo {
+  width: min(94%, 460px);
+  top: 18%;
+  background: radial-gradient(circle, rgba(212, 162, 56, 0.22) 0%, rgba(254, 243, 199, 0.14) 45%, transparent 72%);
+}
+.studio-bg-stage[data-style="bodySpotlight"] .studio-bg-char {
+  background: linear-gradient(115deg, #1c1917 0%, #78531a 32%, #d4a238 48%, #f6e09c 54%, #78531a 70%, #1c1917 100%);
+  background-size: 280% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-bg-stage[data-style="bodySpotlight"] .studio-bg-sub {
+  color: rgba(120, 83, 26, 0.88);
+}
+.studio-stage-cone {
+  position: absolute;
+  top: -8%;
+  width: 56%;
+  height: 112%;
+  pointer-events: none;
+  opacity: 0.72;
+  will-change: transform, opacity;
+}
+.studio-stage-cone.is-left {
+  left: -8%;
+  transform-origin: top left;
+  background: linear-gradient(155deg, rgba(212, 162, 56, 0.32) 0%, rgba(254, 243, 199, 0.16) 44%, transparent 76%);
+  clip-path: polygon(0 0, 26% 0, 100% 100%, 28% 100%);
+  animation: studioConeSwayL var(--fx-dur, 5.2s) ease-in-out infinite;
+}
+.studio-stage-cone.is-right {
+  right: -8%;
+  transform-origin: top right;
+  background: linear-gradient(205deg, rgba(29, 78, 216, 0.24) 0%, rgba(219, 234, 254, 0.14) 44%, transparent 76%);
+  clip-path: polygon(74% 0, 100% 0, 72% 100%, 0 100%);
+  animation: studioConeSwayR var(--fx-dur-alt, 6.6s) ease-in-out infinite;
+}
+.studio-stage-disc {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(84%, 350px);
+  height: 36px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(212, 162, 56, 0.34) 0%, rgba(29, 78, 216, 0.12) 48%, transparent 74%);
+  border: 1.5px solid rgba(212, 162, 56, 0.42);
+  animation: studioFloorPulse var(--fx-dur, 5.2s) ease-in-out infinite;
+}
+
 .studio-bg-sub {
   margin-bottom: 6px;
   font-family: var(--font-display);
@@ -2472,6 +2781,57 @@ body.has-studio-hero .header-cta .btn-primary:hover {
 @keyframes studioDiamondFloat {
   0%, 100% { transform: translateY(0) rotate(45deg) scale(0.92); opacity: 0.55; }
   50% { transform: translateY(-12px) rotate(90deg) scale(1.1); opacity: 1; }
+}
+
+@keyframes studioScanSweep {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  12%, 88% { opacity: 0.95; }
+  50% { transform: translateY(330px); opacity: 1; }
+}
+
+@keyframes studioWingBreathe {
+  0%, 100% { transform: scale(0.96); opacity: 0.48; }
+  50% { transform: scale(1.045); opacity: 0.95; }
+}
+
+@keyframes studioPrismCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes studioPrismCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes studioWaveExpand {
+  0% { transform: translate(-50%, -50%) scale(0.36); opacity: 0.82; }
+  100% { transform: translate(-50%, -50%) scale(1.42); opacity: 0; }
+}
+
+@keyframes studioEqPulse {
+  0%, 100% { transform: scaleY(0.22); opacity: 0.45; }
+  50% { transform: scaleY(0.96); opacity: 0.95; }
+}
+
+@keyframes studioConstFlow {
+  0% { stroke-dashoffset: 500; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes studioNodeTwinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes studioConeSwayL {
+  0%, 100% { transform: rotate(-3deg); opacity: 0.58; }
+  50% { transform: rotate(4deg); opacity: 0.9; }
+}
+
+@keyframes studioConeSwayR {
+  0%, 100% { transform: rotate(3deg); opacity: 0.55; }
+  50% { transform: rotate(-4deg); opacity: 0.88; }
 }
 
 .studio-copy-col {
@@ -2901,11 +3261,27 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   .studio-aura-pillar,
   .studio-aura-bracket,
   .studio-body-diamond,
-  .studio-cutout-col[data-body-fx="bodyAura"] .studio-cutout-img {
+  .studio-helix-pulse,
+  .studio-scan-bar,
+  .studio-wing-arc,
+  .studio-wing-crown,
+  .studio-prism-spin,
+  .studio-wave-ring,
+  .studio-wave-bar,
+  .studio-const-flow,
+  .studio-const-node,
+  .studio-stage-cone,
+  .studio-stage-disc,
+  .studio-cutout-col[data-body-fx="bodyAura"] .studio-cutout-img,
+  .studio-cutout-col[data-body-fx="bodyWave"] .studio-cutout-img {
     animation: none !important;
   }
   .studio-body-mote {
     opacity: 0.45 !important;
+  }
+  .studio-wave-ring {
+    opacity: 0.25 !important;
+    transform: translate(-50%, -50%) scale(0.95) !important;
   }
   .studio-sig-brand,
   .studio-sig-char,
