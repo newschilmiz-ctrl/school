@@ -28,8 +28,26 @@ window.StuExamMod = {
   instructionsAgreed: false,
   _lastKnownDurationMin: 0,
   examListFilter: "all",
+  paletteFilter: "all",
+  cbtDark: null,
+  resFilter: "all",
+  resSearch: "",
+  showAllWrongs: false,
+  _draftSaveTimer: null,
   fontScale: 1,
   _keyHandler: null,
+
+  isCbtDark() {
+    if (this.cbtDark !== null) return this.cbtDark;
+    return document.body.classList.contains("dark-theme");
+  },
+
+  toggleCbtDark() {
+    this.cbtDark = !this.isCbtDark();
+    const overlay = document.querySelector(".ssc-overlay");
+    if (overlay) overlay.classList.toggle("cbt-dark", this.cbtDark);
+    StudentApp.renderAll();
+  },
 
   adjustFont(delta) {
     const next = Math.min(1.26, Math.max(0.88, Math.round((this.fontScale + delta) * 100) / 100));
@@ -449,6 +467,46 @@ window.StuExamMod = {
     StudentApp.renderAll();
   },
 
+  /* Non-destructive handler for subjective <textarea> so typing never loses focus or spams Firebase */
+  updateSubjectiveAnswer(origIdx, val) {
+    if (this.isPausedByTeacher) return;
+    this.visited[origIdx] = true;
+    this.answers[origIdx] = val;
+
+    const st = this.getQuestionState(origIdx);
+    const stateTextMap = {
+      ans: "Answered",
+      ansrev: "Answered & Marked",
+      rev: "Marked for Review",
+      notans: "Not Answered",
+      notvis: "Viewing"
+    };
+    const stLbl = document.getElementById("sscCurStateLbl");
+    if (stLbl) {
+      stLbl.className = `ssc-q-state-lbl st-${st}`;
+      stLbl.textContent = stateTextMap[st] || "Viewing";
+    }
+    const clrBtn = document.getElementById("sscClearRespBtn");
+    if (clrBtn) clrBtn.disabled = !String(val || "").trim();
+
+    if (this._draftSaveTimer) clearTimeout(this._draftSaveTimer);
+    this._draftSaveTimer = setTimeout(() => {
+      if (this.activeTestId) {
+        StudentApp.db.ref(
+          `${StudentApp.TENANT_ROOT}/${StudentApp.session.tenantId}/examMonitoring/${this.activeTestId}/${StudentApp.session.studentId}/draftAnswers/${origIdx}`
+        ).set(val);
+      }
+    }, 450);
+  },
+
+  async removeWrongBookItem(wrongKey) {
+    if (!wrongKey || !StudentApp.session?.studentId) return;
+    await StudentApp.db.ref(
+      `${StudentApp.TENANT_ROOT}/${StudentApp.session.tenantId}/wrongQuestions/${StudentApp.session.studentId}/${wrongKey}`
+    ).remove();
+    StudentApp.toast("Marked as revised & removed from Wrong Book!");
+  },
+
   clearResponse(origIdx) {
     if (this.isPausedByTeacher) return;
     delete this.answers[origIdx];
@@ -785,18 +843,19 @@ window.StuExamMod = {
           const isSubj = q.type === "short" || q.type === "long";
           const isRight = !isSubj && given && String(given).toUpperCase() === String(correctAns).toUpperCase();
 
+          const cardCls = isSubj ? "sol-card is-subj" : !given ? "sol-card" : isRight ? "sol-card is-right" : "sol-card is-wrong";
           return `
-            <div style="border:1px solid ${isSubj ? "#cbd5e1" : !given ? "#e2e8f0" : isRight ? "#bbf7d0" : "#fecaca"};background:${isSubj ? "#f8fafc" : !given ? "#fff" : isRight ? "#f0fdf4" : "#fef2f2"};border-radius:10px;padding:10px;margin-bottom:8px;font-size:12.5px;">
-              <div style="font-size:11px;color:#64748b;margin-bottom:2px;">${StudentApp.esc(q.section || "General")}</div>
-              <div style="font-weight:700;margin-bottom:4px;">Q${idx + 1}. ${StudentApp.esc(q.q)}</div>
-              ${!isSubj && q.A ? `<div style="font-size:11.5px;color:#475569;margin-bottom:4px;">(A) ${StudentApp.esc(q.A)} &nbsp;|&nbsp; (B) ${StudentApp.esc(q.B || "")} ${q.C ? `&nbsp;|&nbsp; (C) ${StudentApp.esc(q.C)}` : ""} ${q.D ? `&nbsp;|&nbsp; (D) ${StudentApp.esc(q.D)}` : ""}</div>` : ""}
+            <div class="${cardCls}">
+              <div class="sol-meta">${StudentApp.esc(q.section || "General")}</div>
+              <div class="sol-q">Q${idx + 1}. ${StudentApp.esc(q.q)}</div>
+              ${!isSubj && q.A ? `<div class="sol-opts">(A) ${StudentApp.esc(q.A)} &nbsp;|&nbsp; (B) ${StudentApp.esc(q.B || "")} ${q.C ? `&nbsp;|&nbsp; (C) ${StudentApp.esc(q.C)}` : ""} ${q.D ? `&nbsp;|&nbsp; (D) ${StudentApp.esc(q.D)}` : ""}</div>` : ""}
               <div>
                 Your Answer: <b>${StudentApp.esc(given || "Not Attempted")}</b> &nbsp;|&nbsp;
                 ${isSubj
                   ? `Teacher Marks: <b>${att.subjectiveGrades && att.subjectiveGrades[idx] !== undefined ? `${att.subjectiveGrades[idx]} / ${q.marks || 1}` : "Pending Check"}</b>`
-                  : `Correct Answer: <b style="color:#059669;">${StudentApp.esc(correctAns)}</b>`}
+                  : `Correct Answer: <b style="color:var(--success);">${StudentApp.esc(correctAns)}</b>`}
               </div>
-              ${exp ? `<div style="margin-top:4px;font-size:11.5px;color:#1e3a8a;"><b>Solution:</b> ${StudentApp.esc(exp)}</div>` : ""}
+              ${exp ? `<div class="sol-exp"><b>Solution:</b> ${StudentApp.esc(exp)}</div>` : ""}
             </div>
           `;
         }).join("")}
@@ -827,14 +886,15 @@ window.StuExamMod = {
           const key = keyMap[qNum] || "";
           const qObj = setQs[i] || null;
           const isRight = given && given === key;
+          const cardCls = !given ? "sol-card" : isRight ? "sol-card is-right" : "sol-card is-wrong";
           return `
-            <div style="border:1px solid ${!given ? "#e2e8f0" : isRight ? "#bbf7d0" : "#fecaca"};background:${!given ? "#fff" : isRight ? "#f0fdf4" : "#fef2f2"};border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px;">
-              <div style="font-weight:700;">Q.${qNum}${qObj?.q ? ` — ${StudentApp.esc(qObj.q)}` : ""}</div>
+            <div class="${cardCls}">
+              <div class="sol-q">Q.${qNum}${qObj?.q ? ` — ${StudentApp.esc(qObj.q)}` : ""}</div>
               <div style="margin-top:3px;">
                 Your OMR Bubble: <b>${StudentApp.esc(given || "Blank")}</b> &nbsp;|&nbsp;
-                Official Key: <b style="color:#059669;">${StudentApp.esc(key)}</b>
+                Official Key: <b style="color:var(--success);">${StudentApp.esc(key)}</b>
               </div>
-              ${qObj?.exp ? `<div style="margin-top:3px;font-size:11.5px;color:#1e3a8a;"><b>Solution:</b> ${StudentApp.esc(qObj.exp)}</div>` : ""}
+              ${qObj?.exp ? `<div class="sol-exp"><b>Solution:</b> ${StudentApp.esc(qObj.exp)}</div>` : ""}
             </div>
           `;
         }).join("") : '<div style="color:var(--muted);font-size:13px;">Is OMR exam ke liye detailed answer key upload nahi hui hai.</div>'}
@@ -1140,8 +1200,16 @@ StudentApp.registerModule({
       const qFontPx = (16.5 * StuExamMod.fontScale).toFixed(1);
       const optFontPx = (15 * StuExamMod.fontScale).toFixed(1);
 
+      const isDarkCbt = StuExamMod.isCbtDark();
+      const rawSecItems = curSecObj ? curSecObj.items : [];
+      const filteredPalItems = rawSecItems.filter(item => {
+        if (StuExamMod.paletteFilter === "unanswered") return item.state === "notans" || item.state === "notvis";
+        if (StuExamMod.paletteFilter === "review") return item.state === "rev" || item.state === "ansrev";
+        return true;
+      });
+
       el.innerHTML = `
-        <div class="ssc-overlay" style="--cbt-q-size:${qFontPx}px;--cbt-opt-size:${optFontPx}px;">
+        <div class="ssc-overlay ${isDarkCbt ? "cbt-dark" : ""}" style="--cbt-q-size:${qFontPx}px;--cbt-opt-size:${optFontPx}px;">
           <!-- 1. EXECUTIVE TOP BAR -->
           <header class="ssc-topbar">
             <div class="ssc-brand-block">
@@ -1161,6 +1229,9 @@ StudentApp.registerModule({
                 <button type="button" class="ssc-font-btn" title="Decrease Font Size" onclick="StuExamMod.adjustFont(-0.1)">A-</button>
                 <button type="button" class="ssc-font-btn" title="Increase Font Size" onclick="StuExamMod.adjustFont(0.1)">A+</button>
               </div>
+              <button type="button" class="ssc-top-btn ssc-hide-sm" title="Toggle Night / Eye-Care Mode" onclick="StuExamMod.toggleCbtDark()">
+                <span class="material-icons-round">${isDarkCbt ? "light_mode" : "dark_mode"}</span>
+              </button>
               <button type="button" class="ssc-top-btn ssc-hide-sm" title="Toggle Fullscreen" onclick="StuExamMod.toggleFullscreen()">
                 <span class="material-icons-round">fullscreen</span>
               </button>
@@ -1176,6 +1247,23 @@ StudentApp.registerModule({
           <!-- SLEEK OVERALL ATTEMPT PROGRESS RAIL -->
           <div class="ssc-top-progress" aria-hidden="true">
             <div class="ssc-top-progress-fill" style="width:${pctDone}%;"></div>
+          </div>
+
+          <!-- MOBILE QUICK UTILITY STRIP (A-/A+, Night Mode, Info, Direct Submit) -->
+          <div class="ssc-mob-utilbar">
+            <div class="ssc-mob-util-left">
+              <button type="button" class="ssc-mob-chip" onclick="StuExamMod.adjustFont(-0.1)" aria-label="Smaller Font">A-</button>
+              <button type="button" class="ssc-mob-chip" onclick="StuExamMod.adjustFont(0.1)" aria-label="Larger Font">A+</button>
+              <button type="button" class="ssc-mob-chip" onclick="StuExamMod.toggleCbtDark()" aria-label="Night Mode">
+                <span class="material-icons-round">${isDarkCbt ? "light_mode" : "dark_mode"}</span>
+              </button>
+              <button type="button" class="ssc-mob-chip" onclick="StuExamMod.openInstructionsModal()">
+                <span class="material-icons-round">info</span> Rules
+              </button>
+            </div>
+            <button type="button" class="ssc-mob-chip is-submit" onclick="StuExamMod.confirmSubmitExam()">
+              <span class="material-icons-round">send</span> Submit
+            </button>
           </div>
 
           <!-- 2. SECTION TABS BAR -->
@@ -1203,7 +1291,7 @@ StudentApp.registerModule({
                 <div class="ssc-q-num">
                   <span>Question ${String(StuExamMod.qIdx + 1).padStart(2, "0")} <span class="ssc-q-of">of ${qs.length}</span></span>
                   <span style="color:#cbd5e1;">·</span>
-                  <span class="ssc-q-state-lbl st-${curState}">${stateTextMap[curState] || "Viewing"}</span>
+                  <span id="sscCurStateLbl" class="ssc-q-state-lbl st-${curState}">${stateTextMap[curState] || "Viewing"}</span>
                 </div>
                 <div class="ssc-q-meta">
                   <span>${app.esc(curSecName)}</span>
@@ -1219,7 +1307,7 @@ StudentApp.registerModule({
                   <div class="ssc-q-text">${app.esc(q.q)}</div>
 
                   ${q.type === "short" || q.type === "long" ? `
-                    <textarea class="input" style="width:100%;font-size:var(--cbt-opt-size);line-height:1.6;padding:14px;" rows="${q.type === "long" ? 7 : 4}" placeholder="Apna answer yahan likhein..." oninput="StuExamMod.selectAnswer(${origIdx}, this.value)">${app.esc(myAns)}</textarea>
+                    <textarea class="input" style="width:100%;font-size:var(--cbt-opt-size);line-height:1.6;padding:14px;" rows="${q.type === "long" ? 7 : 4}" placeholder="Apna answer yahan likhein..." oninput="StuExamMod.updateSubjectiveAnswer(${origIdx}, this.value)">${app.esc(myAns)}</textarea>
                   ` : q.type === "tf" ? `
                     <div class="ssc-opts-list" role="radiogroup" aria-label="Answer Options">
                       ${["True", "False"].map((opt, idx) => `
@@ -1260,7 +1348,7 @@ StudentApp.registerModule({
                     <span class="ssc-btn-lbl-full">Mark for Review &amp; Next</span>
                     <span class="ssc-btn-lbl-short">Review</span>
                   </button>
-                  <button type="button" class="ssc-btn ssc-btn-outline" ${!myAns ? "disabled" : ""} onclick="StuExamMod.clearResponse(${origIdx})">
+                  <button type="button" id="sscClearRespBtn" class="ssc-btn ssc-btn-outline" ${!myAns ? "disabled" : ""} onclick="StuExamMod.clearResponse(${origIdx})">
                     <span class="ssc-btn-lbl-full">Clear Response</span>
                     <span class="ssc-btn-lbl-short">Clear</span>
                   </button>
@@ -1294,7 +1382,7 @@ StudentApp.registerModule({
                   ${app.me.photoUrl ? `<img src="${app.esc(app.me.photoUrl)}" alt="Candidate" referrerpolicy="no-referrer" />` : app.esc(initials)}
                 </div>
                 <div style="min-width:0;flex:1;">
-                  <div style="font-weight:800;font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(app.me.name)}</div>
+                  <div class="ssc-cand-name" style="font-weight:800;font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(app.me.name)}</div>
                   <div style="font-size:11.5px;color:#64748b;margin-top:1px;">Roll <b>${app.esc(app.me.admNo)}</b> · ${app.esc(app.me.batch || "")}</div>
                 </div>
                 <button type="button" class="ssc-btn ssc-btn-outline ssc-pal-toggle" style="height:32px;padding:0 9px;" aria-label="Close Palette" onclick="StuExamMod.mobilePaletteOpen=false;StudentApp.renderAll()">
@@ -1322,17 +1410,25 @@ StudentApp.registerModule({
 
               <div class="ssc-pal-head">
                 <span>${app.esc(curSecObj ? curSecObj.name : "Questions")}</span>
-                <span>${curSecObj ? curSecObj.total : qs.length} Qs</span>
+                <span>${filteredPalItems.length}/${rawSecItems.length} Qs</span>
+              </div>
+
+              <div class="ssc-pal-filters" role="group" aria-label="Filter Questions">
+                <button type="button" class="ssc-pf-btn ${StuExamMod.paletteFilter === "all" ? "active" : ""}" onclick="StuExamMod.paletteFilter='all';StudentApp.renderAll()">All</button>
+                <button type="button" class="ssc-pf-btn ${StuExamMod.paletteFilter === "unanswered" ? "active" : ""}" onclick="StuExamMod.paletteFilter='unanswered';StudentApp.renderAll()">Unanswered</button>
+                <button type="button" class="ssc-pf-btn ${StuExamMod.paletteFilter === "review" ? "active" : ""}" onclick="StuExamMod.paletteFilter='review';StudentApp.renderAll()">Marked</button>
               </div>
 
               <div class="ssc-pal-scroll">
-                <div class="ssc-pal-grid">
-                  ${(curSecObj ? curSecObj.items : []).map(item => `
-                    <button type="button" class="ssc-qbtn ssc-st-${item.state} ${item.displayPos === StuExamMod.qIdx ? "ssc-current" : ""}" onclick="StuExamMod.goToQuestion(${item.displayPos})" aria-label="Question ${item.displayPos + 1}">
-                      ${item.displayPos + 1}
-                    </button>
-                  `).join("")}
-                </div>
+                ${filteredPalItems.length ? `
+                  <div class="ssc-pal-grid">
+                    ${filteredPalItems.map(item => `
+                      <button type="button" class="ssc-qbtn ssc-st-${item.state} ${item.displayPos === StuExamMod.qIdx ? "ssc-current" : ""}" onclick="StuExamMod.goToQuestion(${item.displayPos})" aria-label="Question ${item.displayPos + 1}">
+                        ${item.displayPos + 1}
+                      </button>
+                    `).join("")}
+                  </div>
+                ` : `<div style="padding:18px 10px;text-align:center;font-size:12px;color:#64748b;">Is filter me koi question nahi hai.</div>`}
               </div>
 
               <div class="ssc-side-foot">
@@ -1586,21 +1682,31 @@ StudentApp.registerModule({
     const bestRank = myResList.length ? Math.min(...myResList.map(r => r.rank)) : "-";
 
     // Only show wrong-book items for exams whose result is PUBLISHED!
-    const wrongs = Object.values((app.data.wrongQuestions || {})[sid] || {})
+    const wrongs = Object.entries((app.data.wrongQuestions || {})[sid] || {})
+      .map(([k, w]) => ({ ...(w || {}), _key: k }))
       .filter(w => {
-        if (!w) return false;
+        if (!w || !w.q) return false;
         const m = w.examId ? (app.data.mcqTests || {})[w.examId] : null;
         if (m && m.resultPublished !== true) return false;
         return true;
       })
       .reverse();
 
+    const qStr = (StuExamMod.resSearch || "").trim().toLowerCase();
+    const filteredRes = myResList.filter(r => {
+      if (StuExamMod.resFilter !== "all" && r.type !== StuExamMod.resFilter) return false;
+      if (qStr && !String(r.title || "").toLowerCase().includes(qStr)) return false;
+      return true;
+    });
+
+    const visibleWrongs = StuExamMod.showAllWrongs ? wrongs : wrongs.slice(0, 10);
+
     el.innerHTML = `
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label">Published Exams</div><div class="kpi-val">${myResList.length}</div></div>
         <div class="kpi-card"><div class="kpi-label">Average Score %</div><div class="kpi-val" style="color:var(--primary);">${avgPct}%</div></div>
         <div class="kpi-card"><div class="kpi-label">Best Class Rank</div><div class="kpi-val" style="color:var(--success);">#${bestRank}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Pending Results</div><div class="kpi-val" style="color:#d97706;">${pendingCbtList.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Results</div><div class="kpi-val" style="color:var(--warning);">${pendingCbtList.length}</div></div>
       </div>
 
       ${pendingCbtList.length ? `
@@ -1622,37 +1728,79 @@ StudentApp.registerModule({
       ` : ""}
 
       <div class="card">
-        <div class="card-header"><div class="card-title">${app.t("मेरे प्रकाशित परीक्षा परिणाम एवं मार्कशीट", "My Published Exam Results & Verified Marksheets")}</div></div>
-        <div class="table-wrap"><table>
+        <div class="card-header">
+          <div class="card-title">${app.t("मेरे प्रकाशित परीक्षा परिणाम एवं मार्कशीट", "My Published Exam Results & Verified Marksheets")}</div>
+          <div class="cbt-seg-group" role="tablist">
+            <button type="button" class="cbt-seg-btn ${StuExamMod.resFilter === "all" ? "active" : ""}" onclick="StuExamMod.resFilter='all';StudentApp.renderAll()">All (${myResList.length})</button>
+            <button type="button" class="cbt-seg-btn ${StuExamMod.resFilter === "cbt" ? "active" : ""}" onclick="StuExamMod.resFilter='cbt';StudentApp.renderAll()">CBT</button>
+            <button type="button" class="cbt-seg-btn ${StuExamMod.resFilter === "omr" ? "active" : ""}" onclick="StuExamMod.resFilter='omr';StudentApp.renderAll()">OMR</button>
+          </div>
+        </div>
+        ${myResList.length > 2 ? `
+          <div class="toolbar">
+            <input class="input" style="flex:1;min-width:180px;" placeholder="Exam naam search karein..." value="${app.esc(StuExamMod.resSearch)}" oninput="StuExamMod.resSearch=this.value;StudentApp.renderAll()" />
+          </div>
+        ` : ""}
+
+        <div class="table-wrap res-desktop-table"><table>
           <thead><tr><th>Examination</th><th>Marks &amp; Breakdown</th><th>Percentage</th><th>Rank</th><th>Actions</th></tr></thead>
-          <tbody>${myResList.map(r => `<tr>
+          <tbody>${filteredRes.map(r => `<tr>
             <td>
               <b>${app.esc(r.title)}</b>
-              <div style="font-size:11px;color:var(--muted);">
-                ${r.set ? `<span class="badge b-blue">SET-${app.esc(r.set)}</span> ` : ""}
-                <span class="badge ${r.evalStatus === "Pending Manual Check" ? "b-amber" : "b-green"}">${app.esc(r.evalStatus)}</span>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+                ${r.set ? `SET-${app.esc(r.set)} · ` : ""}${app.esc(r.evalStatus)}
               </div>
             </td>
             <td>
               <b>${r.marks} / ${r.total}</b>
-              ${r.correct !== undefined ? `<div style="font-size:11px;color:var(--muted);"><b style="color:#059669;">${r.correct}✓</b> · <b style="color:#dc2626;">${r.wrong || 0}✕</b> · ${r.unattempted || 0} Skip</div>` : ""}
+              ${r.correct !== undefined ? `<div style="font-size:11px;color:var(--muted);"><b style="color:var(--success);">${r.correct}✓</b> · <b style="color:var(--danger);">${r.wrong || 0}✕</b> · ${r.unattempted || 0} Skip</div>` : ""}
             </td>
             <td><span class="badge ${r.pct >= 60 ? "b-green" : r.pct >= 33 ? "b-amber" : "b-red"}">${r.pct}%</span></td>
             <td><b style="color:var(--primary);">#${r.rank}</b></td>
-            <td style="display:flex;gap:4px;flex-wrap:wrap;">
+            <td style="display:flex;gap:5px;flex-wrap:wrap;">
               ${r.type === "cbt" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${r.examId}')">Solutions</button>` : ""}
               ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
               <button class="btn btn-primary btn-sm" onclick="StuExamMod.printMyMarksheet('${r.examId}','${app.esc(r.title).replace(/'/g, "")}',${r.marks},${r.total},${r.rank})">Marksheet</button>
             </td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">अभी तक कोई परीक्षा परिणाम प्रकाशित नहीं हुआ है।</td></tr>`}</tbody>
+          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Koi published exam result nahi mila.</td></tr>`}</tbody>
         </table></div>
+
+        <div class="res-mobile-list">
+          ${filteredRes.map(r => `
+            <div class="res-mob-card">
+              <div class="res-mob-top">
+                <div style="min-width:0;">
+                  <div style="font-weight:800;font-size:13.5px;color:var(--text);">${app.esc(r.title)}</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${r.set ? `SET-${app.esc(r.set)} · ` : ""}${app.esc(r.evalStatus)}</div>
+                </div>
+                <span class="badge ${r.pct >= 60 ? "b-green" : r.pct >= 33 ? "b-amber" : "b-red"}">${r.pct}%</span>
+              </div>
+              <div class="res-mob-metrics">
+                <div><div class="res-mob-mk">Score</div><div class="res-mob-mv">${r.marks}/${r.total}</div></div>
+                <div><div class="res-mob-mk">Class Rank</div><div class="res-mob-mv" style="color:var(--primary);">#${r.rank}</div></div>
+                <div><div class="res-mob-mk">Accuracy</div><div class="res-mob-mv" style="font-size:12px;">${r.correct !== undefined ? `${r.correct}✓ ${r.wrong || 0}✕` : "—"}</div></div>
+              </div>
+              <div class="res-mob-actions">
+                ${r.type === "cbt" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${r.examId}')">Solutions</button>` : ""}
+                ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
+                <button class="btn btn-primary btn-sm" onclick="StuExamMod.printMyMarksheet('${r.examId}','${app.esc(r.title).replace(/'/g, "")}',${r.marks},${r.total},${r.rank})">Marksheet</button>
+              </div>
+            </div>
+          `).join("") || `<div style="text-align:center;color:var(--muted);padding:16px;font-size:13px;">Koi published exam result nahi mila.</div>`}
+        </div>
       </div>
 
       <div class="card">
-        <div class="card-header"><div class="card-title">${app.t("गलत प्रश्नों की Revision Book (Wrong Questions)", "Wrong Question Revision Notebook")}</div></div>
-        ${wrongs.length ? wrongs.slice(0, 12).map(w => `
+        <div class="card-header">
+          <div class="card-title">${app.t("गलत प्रश्नों की Revision Book (Wrong Questions)", "Wrong Question Revision Notebook")} <span style="font-size:12px;color:var(--muted);font-weight:600;">(${wrongs.length})</span></div>
+          ${wrongs.length > 10 ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.showAllWrongs=!StuExamMod.showAllWrongs;StudentApp.renderAll()">${StuExamMod.showAllWrongs ? "Show Less" : `Show All (${wrongs.length})`}</button>` : ""}
+        </div>
+        ${visibleWrongs.length ? visibleWrongs.map(w => `
           <div class="wrong-rev-item">
-            <div class="wrong-rev-q">${app.esc(w.q)}</div>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <div class="wrong-rev-q">${app.esc(w.q)}</div>
+              <button class="btn btn-outline btn-sm" style="flex-shrink:0;" onclick="StuExamMod.removeWrongBookItem('${app.esc(w._key)}')">Mark Revised</button>
+            </div>
             <div style="margin-top:4px;">Your Answer: <b style="color:var(--danger);">${app.esc(w.myAns)}</b> | Correct Answer: <b style="color:var(--success);">${app.esc(w.correctAns)}</b></div>
             ${w.exp ? `<div class="wrong-rev-exp"><b>Solution:</b> ${app.esc(w.exp)}</div>` : ""}
           </div>

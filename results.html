@@ -358,22 +358,55 @@
 
         // Collect strictly PUBLISHED results only
         const results = [];
+        const seenIds = new Set();
         Object.values(tData.mcqTests || {}).forEach((t) => {
           if (t && t.resultPublished === true) {
-            const att = ((tData.mcqAttempts || {})[t.id] || {})[stu.id];
-            if (att) {
+            const att =
+              ((tData.examAttempts || {})[t.id] || {})[stu.id] ||
+              ((tData.mcqAttempts || {})[t.id] || {})[stu.id];
+            const resScore = ((tData.results || {})[t.id] || {})[stu.id];
+            if (att || resScore !== undefined) {
+              seenIds.add(t.id);
+              const score = att?.score !== undefined ? Number(att.score) : Number(resScore || 0);
+              const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+              const maxMarks = Number(att?.totalMarks || att?.maxMarks || qs.reduce((a, q) => a + Number(q.marks || t.defaultMarks || 1), 0) || 100);
+              const pct = att?.pct !== undefined ? Number(att.pct) : (maxMarks ? Math.round((score / maxMarks) * 100) : 0);
               results.push({
                 title: t.title || "SSC CBT Exam",
                 type: "SSC CBT Online",
-                score: att.score,
-                maxMarks: att.maxMarks || 100,
-                pct: att.pct || 0,
-                date: att.submittedAt || t.createdAt || ""
+                score,
+                maxMarks,
+                pct,
+                date: att?.submittedAt || t.createdAt || ""
               });
             }
           }
         });
-        Object.values(tData.omrResults || {}).forEach((exMap) => {
+        Object.values(tData.fullExams || {}).forEach((fe) => {
+          if (fe && fe.resultPublished === true) {
+            const att = ((tData.examAttempts || {})[fe.id] || {})[stu.id];
+            const pubScore = ((tData.results || {})[fe.id] || {})[stu.id];
+            const legacyR = (fe.results || {})[stu.id];
+            if (att || pubScore !== undefined || legacyR) {
+              seenIds.add(fe.id);
+              const score = pubScore !== undefined ? Number(pubScore) : Number(att?.score ?? legacyR?.marks ?? legacyR?.score ?? 0);
+              const maxMarks = Number(fe.totalMarks || 100);
+              const pct = maxMarks ? Math.round((score / maxMarks) * 100) : 0;
+              results.push({
+                title: fe.name ? `${fe.name}${fe.subject ? ` (${fe.subject})` : ""}` : "Classroom OMR Exam",
+                type: "Offline OMR Exam",
+                score,
+                maxMarks,
+                pct,
+                date: fe.date || att?.evaluatedAt || ""
+              });
+            }
+          }
+        });
+        Object.entries(tData.omrResults || {}).forEach(([exId, exMap]) => {
+          if (seenIds.has(exId)) return;
+          const fullEx = (tData.fullExams || {})[exId];
+          if (fullEx && fullEx.resultPublished !== true) return;
           const r = exMap && exMap[stu.id];
           if (r) {
             results.push({
@@ -386,24 +419,11 @@
             });
           }
         });
-        Object.values(tData.fullExams || {}).forEach((fe) => {
-          if (fe && fe.resultPublished === true && fe.results && fe.results[stu.id]) {
-            const r = fe.results[stu.id];
-            results.push({
-              title: fe.name || "Classroom Exam",
-              type: "Full Exam OMR",
-              score: r.marks ?? r.score ?? 0,
-              maxMarks: fe.totalMarks || 100,
-              pct: r.pct || 0,
-              date: fe.date || ""
-            });
-          }
-        });
 
         // Collect Admit Cards (published CBT + scheduled Full Exams)
         const admits = [];
         Object.values(tData.mcqTests || {}).forEach((t) => {
-          if (t && t.published && (!t.batch || t.batch === "All Batches" || t.batch === stu.batch)) {
+          if (t && t.published !== false && t.status !== "Draft" && (!t.batch || t.batch === "All Batches" || t.batch === stu.batch)) {
             admits.push({
               title: t.title,
               mode: "SSC CBT Exam",
@@ -412,12 +432,13 @@
           }
         });
         Object.values(tData.fullExams || {}).forEach((fe) => {
-          if (fe && (!fe.batch || fe.batch === stu.batch)) {
-            const seat = (fe.seating || {})[stu.id];
+          if (fe && (!fe.batch || fe.batch === "All Batches" || fe.batch === stu.batch)) {
+            const seat = (fe.seatingPlan || {})[stu.id] || (fe.seating || {})[stu.id];
+            const seatText = seat ? `${seat.room}, Seat #${seat.seatNo}${seat.serialCode ? ` (${seat.serialCode})` : ""}` : "";
             admits.push({
               title: fe.name || "Offline Exam",
               mode: "Offline OMR Exam",
-              schedule: [fe.date, fe.timing, seat ? `Room ${seat.room}, Seat ${seat.seatNo}` : ""].filter(Boolean).join(" · ")
+              schedule: [fe.date, fe.examTime || fe.timing, seatText].filter(Boolean).join(" · ")
             });
           }
         });

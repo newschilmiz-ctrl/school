@@ -5,60 +5,98 @@
 window.TeaExamMod = {
   subTab: "exams", // exams | monitor | subjective | results
   activeTestId: "",
+  searchQ: "",
+  statusFilter: "all", // all | live | draft | ended
+  lastSection: "General Awareness",
+  editingQIdx: null,
 
-  /* --- 1. CREATE ONLINE CBT EXAM (STARTS IN DRAFT + SCHEDULE + ANTI-CHEAT) --- */
-  openCreateTestModal() {
+  /* --- 1. CREATE / EDIT ONLINE CBT EXAM --- */
+  openCreateTestModal(editTestId) {
     if (!TeacherApp.canWrite()) return;
     if (!TeacherApp.hasPerm("canCreateExam")) return TeacherApp.toast("Admin ne aapko Exam create karne ki permission nahi di hai.");
+    const existing = editTestId ? (TeacherApp.data.mcqTests || {})[editTestId] : null;
     const batches = TeacherApp.getMyBatches();
     const subjects = TeacherApp.getMySubjects();
+    const isEdit = Boolean(existing);
 
-    TeacherApp.modal("Create Online Exam (Draft Mode + Anti-Cheat)", `
+    TeacherApp.modal(isEdit ? `Edit Online Exam — ${existing.title}` : "Create Online Exam (Draft Mode + Anti-Cheat)", `
       <div class="form-grid">
-        <div class="form-group"><label>Exam Title *</label><input class="input" id="teTitle" placeholder="Physics Weekly CBT Mock #4" /></div>
-        <div class="form-group"><label>Subject</label><select id="teSub">${subjects.map(s => `<option value="${TeacherApp.esc(s)}">${TeacherApp.esc(s)}</option>`).join("")}</select></div>
-        <div class="form-group"><label>Target Batch</label><select id="teBatch"><option value="All Batches">All Batches</option>${batches.map(b => `<option value="${TeacherApp.esc(b)}">${TeacherApp.esc(b)}</option>`).join("")}</select></div>
+        <div class="form-group"><label>Exam Title *</label><input class="input" id="teTitle" value="${TeacherApp.esc(existing?.title || "")}" placeholder="Physics Weekly CBT Mock #4" /></div>
+        <div class="form-group"><label>Subject</label>
+          <select id="teSub">
+            ${subjects.map(s => `<option value="${TeacherApp.esc(s)}" ${existing?.subject === s ? "selected" : ""}>${TeacherApp.esc(s)}</option>`).join("")}
+            ${existing?.subject && !subjects.includes(existing.subject) ? `<option value="${TeacherApp.esc(existing.subject)}" selected>${TeacherApp.esc(existing.subject)}</option>` : ""}
+          </select>
+        </div>
+        <div class="form-group"><label>Target Batch</label>
+          <select id="teBatch">
+            <option value="All Batches" ${!existing || existing.batch === "All Batches" ? "selected" : ""}>All Batches</option>
+            ${batches.map(b => `<option value="${TeacherApp.esc(b)}" ${existing?.batch === b ? "selected" : ""}>${TeacherApp.esc(b)}</option>`).join("")}
+          </select>
+        </div>
         <div class="form-group"><label>Exam Mode</label>
           <select id="teType">
-            <option value="mcq">Objective MCQ / True-False</option>
-            <option value="mixed">Mixed (MCQ + Subjective Manual Check)</option>
+            <option value="mcq" ${!existing || existing.examType === "mcq" ? "selected" : ""}>Objective MCQ / True-False</option>
+            <option value="mixed" ${existing?.examType === "mixed" ? "selected" : ""}>Mixed (MCQ + Subjective Manual Check)</option>
           </select>
         </div>
-        <div class="form-group"><label>Duration (Minutes)</label><input type="number" class="input" id="teDur" value="30" min="5" /></div>
-        <div class="form-group"><label>Negative Marking (MCQ only)</label><input type="number" step="0.25" class="input" id="teNeg" value="0.25" /></div>
-        <div class="form-group"><label>Anti-Cheat Security</label>
+        <div class="form-group"><label>Duration (Minutes)</label><input type="number" class="input" id="teDur" value="${existing?.durationMin || 60}" min="5" /></div>
+        <div class="form-group"><label>Default Marks / Question</label><input type="number" step="0.5" class="input" id="teDefMarks" value="${existing?.defaultMarks || 2}" min="0.5" /></div>
+        <div class="form-group"><label>Negative Marking (MCQ only)</label><input type="number" step="0.25" class="input" id="teNeg" value="${existing?.negativeMark ?? 0.5}" min="0" /></div>
+        <div class="form-group"><label>Max Tab Switches (Strict)</label><input type="number" class="input" id="teMaxTab" value="${existing?.maxTabSwitches || 3}" min="1" max="10" /></div>
+        <div class="form-group full"><label>Anti-Cheat Security</label>
           <select id="teAnti">
-            <option value="strict">Strict (Fullscreen + Question Shuffle + Auto-Submit)</option>
-            <option value="basic">Standard (Refresh-Proof Timer + Tab Log)</option>
+            <option value="strict" ${!existing || existing.antiCheat === "strict" ? "selected" : ""}>Strict (Fullscreen + Question Shuffle + Auto-Submit)</option>
+            <option value="basic" ${existing?.antiCheat === "basic" ? "selected" : ""}>Standard (Refresh-Proof Timer + Tab Log)</option>
           </select>
         </div>
-        <div class="form-group"><label>Max Tab Switches (Strict)</label><input type="number" class="input" id="teMaxTab" value="3" min="1" max="10" /></div>
-        <div class="form-group"><label>Schedule Start (Optional)</label><input type="datetime-local" class="input" id="teStartAt" /></div>
-        <div class="form-group"><label>Schedule End (Optional)</label><input type="datetime-local" class="input" id="teEndAt" /></div>
+        <div class="form-group"><label>Schedule Start (Optional)</label><input type="datetime-local" class="input" id="teStartAt" value="${TeacherApp.esc(existing?.startAt || "")}" /></div>
+        <div class="form-group"><label>Schedule End (Optional)</label><input type="datetime-local" class="input" id="teEndAt" value="${TeacherApp.esc(existing?.endAt || "")}" /></div>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Exam pehle <b>Draft</b> me banega. Questions add karne ke baad <b>Publish / Go Live</b> dabayein.</div>
+      ${!isEdit ? `<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Exam pehle <b>Draft</b> me banega. Questions add karne ke baad <b>Publish / Go Live</b> dabayein.</div>` : ""}
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="TeacherApp.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="TeaExamMod.saveTest()">Create Draft Exam</button>
+        <button class="btn btn-primary" onclick="TeaExamMod.saveTest('${editTestId || ""}')">${isEdit ? "Save Changes" : "Create Draft Exam"}</button>
       </div>
     `);
   },
 
-  saveTest() {
+  saveTest(editTestId) {
     const title = document.getElementById("teTitle").value.trim();
     if (!title) return TeacherApp.toast("Exam title likhein");
-    const id = "MCQ_" + Date.now();
-    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${id}`).set({
-      id, title,
+    const startAt = document.getElementById("teStartAt")?.value || "";
+    const endAt = document.getElementById("teEndAt")?.value || "";
+    if (startAt && endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+      return TeacherApp.toast("Schedule End Time, Start Time se baad ka hona chahiye.");
+    }
+
+    const payload = {
+      title,
       subject: document.getElementById("teSub").value,
       batch: document.getElementById("teBatch").value,
       examType: document.getElementById("teType").value,
-      durationMin: Math.max(5, Number(document.getElementById("teDur").value || 30)),
-      negativeMark: Number(document.getElementById("teNeg").value || 0),
+      durationMin: Math.max(5, Number(document.getElementById("teDur").value || 60)),
+      defaultMarks: Math.max(0.5, Number(document.getElementById("teDefMarks")?.value || 2)),
+      negativeMark: Math.max(0, Number(document.getElementById("teNeg").value || 0)),
       antiCheat: document.getElementById("teAnti").value,
       maxTabSwitches: Math.max(1, Number(document.getElementById("teMaxTab")?.value || 3)),
-      startAt: document.getElementById("teStartAt")?.value || "",
-      endAt: document.getElementById("teEndAt")?.value || "",
+      startAt,
+      endAt
+    };
+
+    if (editTestId) {
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${editTestId}`).update(payload).then(() => {
+        TeacherApp.log("Update Exam", title);
+        TeacherApp.closeModal();
+        TeacherApp.toast("Exam details & schedule updated!");
+      });
+      return;
+    }
+
+    const id = "MCQ_" + Date.now();
+    TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/mcqTests/${id}`).set({
+      id,
+      ...payload,
       showSolutions: true,
       published: false,
       resultPublished: false,
@@ -70,8 +108,54 @@ window.TeaExamMod = {
     }).then(() => {
       TeacherApp.log("Create Exam", `${title} (Draft)`);
       TeacherApp.closeModal();
-      TeacherApp.toast("Draft Exam created! Ab Questions (Manual ya JSON) add karke Publish karein.");
+      TeacherApp.toast("Draft Exam created! Ab Questions add karke Publish karein.");
     });
+  },
+
+  deleteTest(testId) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    TeacherApp.modal("Confirm Delete Exam", `
+      <p style="font-size:13px;color:var(--text);line-height:1.6;">
+        Kya aap <b>${TeacherApp.esc(t.title)}</b> ko permanently delete karna chahte hain? Iske questions aur answer keys bhi delete ho jayenge.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" onclick="TeacherApp.closeModal()">Cancel</button>
+        <button class="btn btn-danger" onclick="TeaExamMod.confirmDeleteTest('${testId}')">Yes, Delete Exam</button>
+      </div>
+    `, "440px");
+  },
+
+  async confirmDeleteTest(testId) {
+    const tid = TeacherApp.session.tenantId;
+    await Promise.all([
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/mcqTests/${testId}`).remove(),
+      TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).remove()
+    ]);
+    if (this.activeTestId === testId) this.activeTestId = "";
+    TeacherApp.log("Delete Exam", testId);
+    TeacherApp.closeModal();
+    TeacherApp.toast("Exam deleted permanently.");
+  },
+
+  handleRowMoreAction(testId, action, selectEl) {
+    if (selectEl) selectEl.value = "";
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t || !action) return;
+    if (action === "json") this.openAddQuestionModal(testId, "json");
+    else if (action === "edit") this.openCreateTestModal(testId);
+    else if (action === "result") this.toggleResultPublish(testId, t.resultPublished === true);
+    else if (action === "paper") this.printQuestionPaper(testId);
+    else if (action === "monitor") {
+      this.activeTestId = testId;
+      this.subTab = "monitor";
+      TeacherApp.renderAll();
+    } else if (action === "ranks") {
+      this.activeTestId = testId;
+      this.subTab = "results";
+      TeacherApp.renderAll();
+    } else if (action === "delete") this.deleteTest(testId);
   },
 
   togglePublishExam(testId, currentlyPublished) {
@@ -104,20 +188,225 @@ window.TeaExamMod = {
     });
   },
 
-  openJsonImportModal(testId) {
-    if (!TeacherApp.canWrite()) return;
+  /* --- 2. UNIFIED 3-TAB QUESTION BUILDER (MANUAL/EDIT + JSON BULK + SAVED LIST) --- */
+  syncAnswerControl(type, presetVal) {
+    const optsWrap = document.getElementById("tqOptsWrap");
+    const ansWrap = document.getElementById("tqAnsWrap");
+    if (optsWrap) optsWrap.style.display = type === "mcq" ? "grid" : "none";
+    if (!ansWrap) return;
+    const val = presetVal !== undefined ? String(presetVal) : (type === "tf" ? "True" : type === "mcq" ? "A" : "");
+    if (type === "mcq") {
+      ansWrap.innerHTML = `<label>Correct Option *</label>
+        <select id="tqAns">
+          ${["A", "B", "C", "D"].map(o => `<option value="${o}" ${val.toUpperCase() === o ? "selected" : ""}>Option ${o}</option>`).join("")}
+        </select>`;
+    } else if (type === "tf") {
+      ansWrap.innerHTML = `<label>Correct Answer *</label>
+        <select id="tqAns">
+          <option value="True" ${val !== "False" ? "selected" : ""}>True</option>
+          <option value="False" ${val === "False" ? "selected" : ""}>False</option>
+        </select>`;
+    } else {
+      ansWrap.innerHTML = `<label>Model Answer (Reference for Copy Check)</label>
+        <input class="input" id="tqAns" value="${TeacherApp.esc(val)}" placeholder="Key points / expected answer..." />`;
+    }
+  },
+
+  switchQModalTab(tab) {
+    ["manual", "json", "saved"].forEach(k => {
+      const pane = document.getElementById("tqPane_" + k);
+      const btn = document.getElementById("tqTabBtn_" + k);
+      if (pane) pane.style.display = k === tab ? "block" : "none";
+      if (btn) btn.classList.toggle("active", k === tab);
+    });
+  },
+
+  loadSampleJson() {
+    const ta = document.getElementById("teaJsonInput");
+    if (!ta) return;
+    ta.value = JSON.stringify([
+      {
+        section: "General Awareness",
+        q: "Bharat ke Samvidhan ka kaunsa Article 'Right to Equality' se sambandhit hai?",
+        A: "Article 12",
+        B: "Article 14",
+        C: "Article 19",
+        D: "Article 21",
+        ans: "B",
+        marks: 2,
+        exp: "Article 14 sabhi nagrikon ko kanoon ke samaksh samanta deta hai."
+      },
+      {
+        section: "Quantitative Aptitude",
+        q: "Agar kisi sankhya ka 25%, 45 hai, to us sankhya ka 40% kitna hoga?",
+        A: "64",
+        B: "72",
+        C: "80",
+        D: "90",
+        ans: "B",
+        marks: 2,
+        exp: "Number = 45 / 0.25 = 180; 40% of 180 = 72."
+      }
+    ], null, 2);
+    this.previewJsonValidation();
+  },
+
+  handleJsonFileUpload(inputEl) {
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const ta = document.getElementById("teaJsonInput");
+      if (ta) {
+        ta.value = String(reader.result || "");
+        this.previewJsonValidation();
+      }
+    };
+    reader.readAsText(file);
+  },
+
+  previewJsonValidation() {
+    const box = document.getElementById("teaJsonPreview");
+    const raw = (document.getElementById("teaJsonInput")?.value || "").trim();
+    if (!box) return;
+    if (!raw) { box.innerHTML = ""; return; }
+    try {
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : []);
+      const valid = arr.filter(it => it && (it.q || it.question)).length;
+      box.innerHTML = valid
+        ? `<div style="padding:7px 10px;border-radius:8px;background:var(--success-bg);color:var(--success);font-size:12px;font-weight:700;">Valid JSON: ${valid} questions ready to import.</div>`
+        : `<div style="padding:7px 10px;border-radius:8px;background:var(--warning-bg);color:var(--warning);font-size:12px;font-weight:700;">Array mila lekin valid questions (q field) nahi mile.</div>`;
+    } catch (e) {
+      box.innerHTML = `<div style="padding:7px 10px;border-radius:8px;background:var(--danger-bg);color:var(--danger);font-size:12px;font-weight:700;">JSON Syntax Error: ${TeacherApp.esc(e.message)}</div>`;
+    }
+  },
+
+  async openAddQuestionModal(testId, initialTab = "manual", editIdx = null) {
     const t = (TeacherApp.data.mcqTests || {})[testId];
     if (!t) return;
-    TeacherApp.modal(`JSON Bulk Question Import — ${t.title}`, `
-      <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">
-        JSON format me questions paste karein (<code>q</code>, <code>A</code>, <code>B</code>, <code>C</code>, <code>D</code>, <code>ans</code>, <code>section</code>, <code>marks</code>, <code>exp</code>):
+    this.editingQIdx = editIdx;
+    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+    let keyMap = {};
+    try {
+      const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/examKeys/${testId}`).once("value");
+      keyMap = snap.val() || {};
+    } catch (_) {}
+
+    const editQ = editIdx !== null && qs[editIdx] ? qs[editIdx] : null;
+    const editKey = editIdx !== null ? (keyMap[editIdx] || {}) : {};
+    const defSection = editQ?.section || this.lastSection || t.subject || "General Awareness";
+    const defType = editQ?.type || "mcq";
+    const defMarks = editQ?.marks || t.defaultMarks || 2;
+    const defAns = editKey.ans || editQ?.ans || (defType === "tf" ? "True" : defType === "mcq" ? "A" : "");
+    const defExp = editKey.exp || editQ?.exp || "";
+
+    TeacherApp.modal(`Question Bank — ${t.title} (${qs.length} Qs)`, `
+      <div class="q-modal-tabs" role="tablist">
+        <button type="button" id="tqTabBtn_manual" class="q-modal-tab ${initialTab === "manual" ? "active" : ""}" onclick="TeaExamMod.switchQModalTab('manual')">${editQ ? `Edit Q.${editIdx + 1}` : "+ Manual Add"}</button>
+        <button type="button" id="tqTabBtn_json" class="q-modal-tab ${initialTab === "json" ? "active" : ""}" onclick="TeaExamMod.switchQModalTab('json')">JSON Bulk Import</button>
+        <button type="button" id="tqTabBtn_saved" class="q-modal-tab ${initialTab === "saved" ? "active" : ""}" onclick="TeaExamMod.switchQModalTab('saved')">Saved (${qs.length})</button>
       </div>
-      <textarea id="teaJsonInput" class="input" rows="10" style="width:100%;font-family:'JetBrains Mono',monospace;font-size:12px;" placeholder='[{"section":"General Awareness","q":"Question?","A":"Opt 1","B":"Opt 2","C":"Opt 3","D":"Opt 4","ans":"A","marks":2}]'></textarea>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
-        <button class="btn btn-outline btn-sm" onclick="TeacherApp.closeModal()">Cancel</button>
-        <button class="btn btn-primary btn-sm" onclick="TeaExamMod.importJsonQuestions('${testId}')">Import Questions</button>
+
+      <!-- TAB 1: MANUAL ADD / EDIT -->
+      <div id="tqPane_manual" style="display:${initialTab === "manual" ? "block" : "none"};">
+        <div class="form-grid">
+          <div class="form-group"><label>Section / Subject (SSC Tab)</label>
+            <input class="input" id="tqSection" list="teaSecSuggest" value="${TeacherApp.esc(defSection)}" placeholder="e.g. Quantitative Aptitude" />
+            <datalist id="teaSecSuggest">
+              <option value="General Intelligence & Reasoning"></option>
+              <option value="General Awareness"></option>
+              <option value="Quantitative Aptitude"></option>
+              <option value="English Comprehension"></option>
+              <option value="Physics"></option>
+              <option value="Chemistry"></option>
+              <option value="Mathematics"></option>
+            </datalist>
+          </div>
+          <div class="form-group"><label>Question Type</label>
+            <select id="tqType" onchange="TeaExamMod.syncAnswerControl(this.value)">
+              <option value="mcq" ${defType === "mcq" ? "selected" : ""}>Multiple Choice (MCQ — Auto Graded)</option>
+              <option value="tf" ${defType === "tf" ? "selected" : ""}>True / False (Auto Graded)</option>
+              <option value="short" ${defType === "short" ? "selected" : ""}>Short Answer (Manual Check)</option>
+              <option value="long" ${defType === "long" ? "selected" : ""}>Long Answer (Manual Check)</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Marks</label><input type="number" step="0.5" class="input" id="tqMarks" value="${defMarks}" min="0.5" /></div>
+          <div class="form-group" id="tqAnsWrap"></div>
+          <div class="form-group full"><label>Question Text *</label><textarea id="tqText" rows="2" placeholder="Prashn likhein...">${TeacherApp.esc(editQ?.q || "")}</textarea></div>
+        </div>
+        <div id="tqOptsWrap" class="form-grid" style="display:${defType === "mcq" ? "grid" : "none"};">
+          <div class="form-group"><label>Option A *</label><input class="input" id="tqA" value="${TeacherApp.esc(editQ?.A || "")}" /></div>
+          <div class="form-group"><label>Option B *</label><input class="input" id="tqB" value="${TeacherApp.esc(editQ?.B || "")}" /></div>
+          <div class="form-group"><label>Option C</label><input class="input" id="tqC" value="${TeacherApp.esc(editQ?.C || "")}" /></div>
+          <div class="form-group"><label>Option D</label><input class="input" id="tqD" value="${TeacherApp.esc(editQ?.D || "")}" /></div>
+        </div>
+        <div class="form-group"><label>Explanation / Solution (Optional)</label><input class="input" id="tqExp" value="${TeacherApp.esc(defExp)}" placeholder="Shown to student after result publish" /></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+          ${editQ ? `<button class="btn btn-outline" onclick="TeaExamMod.openAddQuestionModal('${testId}','manual',null)">Cancel Edit</button>` : ""}
+          <button class="btn btn-primary" onclick="TeaExamMod.saveQuestion('${testId}')">${editQ ? `Update Q.${editIdx + 1}` : "+ Add Question to Exam"}</button>
+        </div>
       </div>
-    `, "640px");
+
+      <!-- TAB 2: JSON BULK IMPORT -->
+      <div id="tqPane_json" style="display:${initialTab === "json" ? "block" : "none"};">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="TeaExamMod.loadSampleJson()">Load Sample JSON</button>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              Upload .json File
+              <input type="file" accept=".json,application/json" style="display:none;" onchange="TeaExamMod.handleJsonFileUpload(this)" />
+            </label>
+          </div>
+          <select id="teaJsonMode" style="padding:5px 8px;font-size:12px;">
+            <option value="append">Append to Existing (${qs.length})</option>
+            <option value="replace">Replace All Questions</option>
+          </select>
+        </div>
+        <textarea id="teaJsonInput" class="input" rows="9" style="width:100%;font-family:'JetBrains Mono',monospace;font-size:12px;" oninput="TeaExamMod.previewJsonValidation()" placeholder='[{"section":"General Awareness","q":"Question?","A":"Opt 1","B":"Opt 2","C":"Opt 3","D":"Opt 4","ans":"A","marks":2,"exp":"Solution"}]'></textarea>
+        <div id="teaJsonPreview" style="margin-top:8px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+          <button class="btn btn-outline btn-sm" onclick="TeacherApp.closeModal()">Close</button>
+          <button class="btn btn-primary btn-sm" onclick="TeaExamMod.importJsonQuestions('${testId}')">Import Questions</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: SAVED QUESTIONS -->
+      <div id="tqPane_saved" style="display:${initialTab === "saved" ? "block" : "none"};">
+        <div style="margin-bottom:8px;">
+          <input class="input" style="width:100%;" placeholder="Saved questions search karein..." oninput="TeaExamMod.filterSavedQuestions(this.value)" />
+        </div>
+        <div id="teaSavedQList" style="max-height:360px;overflow-y:auto;">
+          ${qs.map((q, i) => {
+            const ansVal = keyMap[i]?.ans || q.ans || "—";
+            return `<div class="tea-saved-q-row" data-qtext="${TeacherApp.esc(`${q.section || ""} ${q.q || ""}`).toLowerCase()}" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 6px;border-bottom:1px solid var(--border);font-size:12px;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:11px;color:var(--muted);margin-bottom:2px;">Q${i + 1} · ${TeacherApp.esc(q.section || "General")} · ${TeacherApp.esc((q.type || "mcq").toUpperCase())} · ${q.marks || 1}M</div>
+                <div style="font-weight:600;color:var(--text);line-height:1.4;">${TeacherApp.esc(q.q)}</div>
+                <div style="font-size:11px;color:var(--success);margin-top:2px;font-weight:700;">Ans: ${TeacherApp.esc(ansVal)}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;">
+                <button class="btn btn-outline btn-sm" onclick="TeaExamMod.openAddQuestionModal('${testId}','manual',${i})">Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="TeaExamMod.deleteQuestion('${testId}', ${i})">✕</button>
+              </div>
+            </div>`;
+          }).join("") || '<div style="font-size:12.5px;color:var(--muted);padding:16px;text-align:center;">Abhi koi question add nahi hua hai.</div>'}
+        </div>
+      </div>
+    `, "680px");
+
+    this.syncAnswerControl(defType, defAns);
+  },
+
+  filterSavedQuestions(q) {
+    const term = String(q || "").trim().toLowerCase();
+    document.querySelectorAll("#teaSavedQList .tea-saved-q-row").forEach(row => {
+      row.style.display = !term || (row.dataset.qtext || "").includes(term) ? "flex" : "none";
+    });
+  },
+
+  openJsonImportModal(testId) {
+    this.openAddQuestionModal(testId, "json");
   },
 
   async importJsonQuestions(testId) {
@@ -131,92 +420,48 @@ window.TeaExamMod = {
     const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : []);
     if (!arr.length) return TeacherApp.toast("JSON me valid questions array nahi mila.");
 
+    const mode = document.getElementById("teaJsonMode")?.value || "append";
     const tid = TeacherApp.session.tenantId;
-    const qs = Array.isArray(t.questions) ? [...t.questions] : Object.values(t.questions || {});
+    const qs = mode === "replace" ? [] : (Array.isArray(t.questions) ? [...t.questions] : Object.values(t.questions || {}));
     let keyMap = {};
-    try {
-      const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).once("value");
-      keyMap = snap.val() || {};
-    } catch (_) {}
+    if (mode !== "replace") {
+      try {
+        const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).once("value");
+        keyMap = snap.val() || {};
+      } catch (_) {}
+    }
 
     let added = 0;
     arr.forEach(item => {
       if (!item || typeof item !== "object") return;
       const q = String(item.q ?? item.question ?? "").trim();
+      const type = ["mcq", "tf", "short", "long"].includes(item.type) ? item.type : "mcq";
       const A = String(Array.isArray(item.options) ? item.options[0] : (item.A ?? item.a ?? "")).trim();
       const B = String(Array.isArray(item.options) ? item.options[1] : (item.B ?? item.b ?? "")).trim();
       const C = String(Array.isArray(item.options) ? item.options[2] : (item.C ?? item.c ?? "")).trim();
       const D = String(Array.isArray(item.options) ? item.options[3] : (item.D ?? item.d ?? "")).trim();
-      if (!q || !A || !B) return;
-      const marks = Math.max(0.5, Number(item.marks ?? 2));
+      if (!q || (type === "mcq" && (!A || !B))) return;
+      const marks = Math.max(0.5, Number(item.marks ?? t.defaultMarks ?? 2));
       const section = String(item.section ?? item.subject ?? t.subject ?? "General").trim() || "General";
-      const rawAns = String(item.ans ?? item.answer ?? "A").trim().toUpperCase();
-      const ans = ["A", "B", "C", "D"].includes(rawAns) ? rawAns : "A";
+      let ans = String(item.ans ?? item.answer ?? (type === "tf" ? "True" : "A")).trim();
+      if (type === "mcq") {
+        const up = ans.toUpperCase();
+        ans = ["A", "B", "C", "D"].includes(up) ? up : "A";
+      }
       const exp = String(item.exp ?? item.explanation ?? "").trim();
       const idx = qs.length;
-      qs.push({ type: "mcq", section, q, A, B, C, D, marks });
-      keyMap[idx] = { ans, exp, type: "mcq", marks };
+      qs.push({ type, section, q, A, B, C, D, marks });
+      keyMap[idx] = { ans, exp, type, marks };
       added++;
     });
 
-    if (!added) return TeacherApp.toast("Koi valid MCQ question nahi mila.");
+    if (!added) return TeacherApp.toast("Koi valid question nahi mila.");
     await Promise.all([
       TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qs),
       TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).set(keyMap)
     ]);
-    TeacherApp.closeModal();
     TeacherApp.toast(`${added} questions JSON se import ho gaye!`);
-  },
-
-  /* --- 2. QUESTION BUILDER (SEPARATE ANSWER KEYS + SOLUTIONS) --- */
-  async openAddQuestionModal(testId) {
-    const t = (TeacherApp.data.mcqTests || {})[testId];
-    if (!t) return;
-    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
-    let keyMap = {};
-    try {
-      const snap = await TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/examKeys/${testId}`).once("value");
-      keyMap = snap.val() || {};
-    } catch (_) {}
-
-    TeacherApp.modal(`Questions — ${t.title} (${qs.length} Qs)`, `
-      <div class="form-grid">
-        <div class="form-group"><label>Question Type</label>
-          <select id="tqType" onchange="document.getElementById('tqOptsWrap').style.display=(this.value==='mcq'?'grid':'none')">
-            <option value="mcq">Multiple Choice (MCQ — Auto Graded)</option>
-            <option value="tf">True / False (Auto Graded)</option>
-            <option value="short">Short Answer (Manual Teacher Check)</option>
-            <option value="long">Long Answer (Manual Teacher Check)</option>
-          </select>
-        </div>
-        <div class="form-group"><label>Marks</label><input type="number" class="input" id="tqMarks" value="1" min="1" /></div>
-        <div class="form-group full"><label>Question Text *</label><textarea id="tqText" rows="2" placeholder="Prashn likhein..."></textarea></div>
-      </div>
-      <div id="tqOptsWrap" class="form-grid">
-        <div class="form-group"><label>Option A</label><input class="input" id="tqA" /></div>
-        <div class="form-group"><label>Option B</label><input class="input" id="tqB" /></div>
-        <div class="form-group"><label>Option C</label><input class="input" id="tqC" /></div>
-        <div class="form-group"><label>Option D</label><input class="input" id="tqD" /></div>
-      </div>
-      <div class="form-grid">
-        <div class="form-group"><label>Correct Answer / Model Answer *</label><input class="input" id="tqAns" placeholder="A / B / C / D / True / Model Answer" value="A" /></div>
-        <div class="form-group"><label>Explanation / Solution (Optional)</label><input class="input" id="tqExp" placeholder="Shown to student after submission" /></div>
-      </div>
-      <button class="btn btn-primary" style="width:100%;margin:8px 0 12px;" onclick="TeaExamMod.saveQuestion('${testId}')">+ Add Question to Exam</button>
-      <div style="max-height:210px;overflow-y:auto;border-top:1px solid var(--border);padding-top:8px;">
-        ${qs.map((q, i) => {
-          const ansVal = keyMap[i]?.ans || q.ans || "—";
-          return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px;border-bottom:1px solid var(--border);font-size:12px;">
-            <div>
-              <b>Q${i + 1}</b> <span class="badge b-blue">${TeacherApp.esc(q.type || 'mcq')}</span>
-              ${TeacherApp.esc(q.q)}
-              <span class="badge b-green" style="margin-left:4px;">Ans: ${TeacherApp.esc(ansVal)}</span>
-            </div>
-            <button class="btn btn-danger btn-sm" onclick="TeaExamMod.deleteQuestion('${testId}', ${i})">✕</button>
-          </div>`;
-        }).join("") || '<div style="font-size:12px;color:var(--muted);">Abhi koi question add nahi hua hai.</div>'}
-      </div>
-    `, "640px");
+    this.openAddQuestionModal(testId, "saved");
   },
 
   async saveQuestion(testId) {
@@ -225,32 +470,34 @@ window.TeaExamMod = {
     if (!t) return;
     const q = document.getElementById("tqText").value.trim();
     if (!q) return TeacherApp.toast("Question likhein");
+    const section = (document.getElementById("tqSection")?.value || "").trim() || t.subject || "General";
+    this.lastSection = section;
     const type = document.getElementById("tqType").value;
-    const marks = Math.max(1, Number(document.getElementById("tqMarks").value || 1));
-    const ans = document.getElementById("tqAns").value.trim() || "A";
+    const marks = Math.max(0.5, Number(document.getElementById("tqMarks").value || t.defaultMarks || 2));
+    const A = type === "mcq" ? document.getElementById("tqA").value.trim() : "";
+    const B = type === "mcq" ? document.getElementById("tqB").value.trim() : "";
+    const C = type === "mcq" ? document.getElementById("tqC").value.trim() : "";
+    const D = type === "mcq" ? document.getElementById("tqD").value.trim() : "";
+    if (type === "mcq" && (!A || !B)) return TeacherApp.toast("Option A aur Option B zaroori hain.");
+    const ans = (document.getElementById("tqAns")?.value || "").trim() || (type === "tf" ? "True" : "A");
     const exp = (document.getElementById("tqExp")?.value || "").trim();
 
     const qs = Array.isArray(t.questions) ? [...t.questions] : Object.values(t.questions || {});
-    const idx = qs.length;
+    const isEdit = this.editingQIdx !== null && qs[this.editingQIdx];
+    const idx = isEdit ? this.editingQIdx : qs.length;
 
-    // Clean question stored on mcqTests (answer key kept in examKeys node!)
-    qs.push({
-      type,
-      q,
-      A: type === "mcq" ? document.getElementById("tqA").value.trim() : "",
-      B: type === "mcq" ? document.getElementById("tqB").value.trim() : "",
-      C: type === "mcq" ? document.getElementById("tqC").value.trim() : "",
-      D: type === "mcq" ? document.getElementById("tqD").value.trim() : "",
-      marks
-    });
+    const qObj = { type, section, q, A, B, C, D, marks };
+    if (isEdit) qs[idx] = qObj;
+    else qs.push(qObj);
 
     const tid = TeacherApp.session.tenantId;
     await Promise.all([
       TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qs),
       TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}/${idx}`).set({ ans, exp, type, marks })
     ]);
-    TeacherApp.toast(`Q.${qs.length} added! (Answer Key secured)`);
-    setTimeout(() => this.openAddQuestionModal(testId), 120);
+    this.editingQIdx = null;
+    TeacherApp.toast(isEdit ? `Q.${idx + 1} updated!` : `Q.${qs.length} added! (Answer Key secured)`);
+    this.openAddQuestionModal(testId, isEdit ? "saved" : "manual");
   },
 
   async deleteQuestion(testId, idx) {
@@ -274,10 +521,27 @@ window.TeaExamMod = {
       TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${tid}/examKeys/${testId}`).set(nextKeys)
     ]);
     TeacherApp.toast("Question removed");
-    setTimeout(() => this.openAddQuestionModal(testId), 120);
+    this.openAddQuestionModal(testId, "saved");
   },
 
-  /* --- 3. LIVE EXAM MONITOR CONTROLS (REAL-TIME SYNC TO RUNNING STUDENTS) --- */
+  /* --- 3. LIVE EXAM MONITOR CONTROLS (WITH CONFIRMATION GUARD) --- */
+  confirmControlExam(testId, status) {
+    if (!TeacherApp.canWrite()) return;
+    const t = (TeacherApp.data.mcqTests || {})[testId];
+    if (!t) return;
+    if (status === "Live") return this.controlExam(testId, "Live");
+    const msg = status === "Ended"
+      ? `Kya aap <b>${TeacherApp.esc(t.title)}</b> ko abhi END karna chahte hain? Jo students abhi exam de rahe hain unka paper turant auto-submit ho jayega.`
+      : `Kya aap <b>${TeacherApp.esc(t.title)}</b> ko PAUSE karna chahte hain? Sabhi live students ka timer aur screen pause ho jayega.`;
+    TeacherApp.modal(status === "Ended" ? "Confirm End Live Exam" : "Confirm Pause Live Exam", `
+      <p style="font-size:13px;line-height:1.6;">${msg}</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" onclick="TeacherApp.closeModal()">Cancel</button>
+        <button class="btn ${status === "Ended" ? "btn-danger" : "btn-warning"}" onclick="TeacherApp.closeModal();TeaExamMod.controlExam('${testId}','${status}')">Yes, ${status === "Ended" ? "End Now" : "Pause Exam"}</button>
+      </div>
+    `, "440px");
+  },
+
   controlExam(testId, status) {
     if (!TeacherApp.canWrite()) return;
     const t = (TeacherApp.data.mcqTests || {})[testId];
@@ -417,7 +681,7 @@ window.TeaExamMod = {
     const m = TeacherApp.tenantMeta;
     const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
     TeacherApp.printA4(`
-      <div style="border:2px solid #0f172a;padding:24px;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
+      <div style="border:2px solid #0f172a;padding:24px;font-family:'DM Sans','Noto Sans Devanagari',sans-serif;">
         <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
           <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${TeacherApp.esc(m.name)}</h1>
           <div style="font-size:14px;font-weight:700;margin-top:4px;">${TeacherApp.esc(t.title)} — ${TeacherApp.esc(t.subject || '')}</div>
@@ -450,7 +714,7 @@ window.TeaExamMod = {
     const pct = maxM ? Math.round((Number(att.score || 0) / maxM) * 100) : 0;
 
     TeacherApp.printA4(`
-      <div style="border:2px solid #0f172a;padding:24px;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
+      <div style="border:2px solid #0f172a;padding:24px;font-family:'DM Sans','Noto Sans Devanagari',sans-serif;">
         <div style="text-align:center;border-bottom:2px solid #1a56db;padding-bottom:10px;margin-bottom:16px;">
           <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${TeacherApp.esc(m.name)}</h1>
           <div style="font-size:13px;font-weight:700;color:#1a56db;margin-top:4px;">OFFICIAL EXAMINATION MARKSHEET</div>
@@ -510,7 +774,6 @@ TeacherApp.registerModule({
     const curTest = (app.data.mcqTests || {})[TeaExamMod.activeTestId];
     const tab = TeaExamMod.subTab;
 
-    // Count pending subjective copies across all tests
     let pendingSubjCount = 0;
     Object.values(app.data.examAttempts || {}).forEach(stuMap => {
       Object.values(stuMap || {}).forEach(att => {
@@ -518,32 +781,71 @@ TeacherApp.registerModule({
       });
     });
 
+    const liveCount = tests.filter(t => t.published !== false && t.status !== "Ended" && t.status !== "Draft").length;
+    const draftCount = tests.filter(t => t.published === false || t.status === "Draft").length;
+
     let bodyHtml = "";
 
     if (tab === "exams") {
+      const qTerm = (TeaExamMod.searchQ || "").trim().toLowerCase();
+      const filteredTests = tests.filter(t => {
+        const isPub = t.published !== false && t.status !== "Draft";
+        const isEnded = t.status === "Ended";
+        if (TeaExamMod.statusFilter === "live" && (!isPub || isEnded)) return false;
+        if (TeaExamMod.statusFilter === "draft" && isPub) return false;
+        if (TeaExamMod.statusFilter === "ended" && !isEnded) return false;
+        if (qTerm && !`${t.title || ""} ${t.subject || ""} ${t.batch || ""}`.toLowerCase().includes(qTerm)) return false;
+        return true;
+      });
+
       bodyHtml = `
+        <div class="toolbar" style="align-items:center;">
+          <input class="input" style="flex:1;min-width:190px;" placeholder="Exam title, subject ya batch search karein..." value="${app.esc(TeaExamMod.searchQ)}" oninput="TeaExamMod.searchQ=this.value;TeacherApp.renderAll()" />
+          <div class="seg-bar" style="margin:0;">
+            <button class="seg-pill ${TeaExamMod.statusFilter === "all" ? "active" : ""}" onclick="TeaExamMod.statusFilter='all';TeacherApp.renderAll()">All (${tests.length})</button>
+            <button class="seg-pill ${TeaExamMod.statusFilter === "live" ? "active" : ""}" onclick="TeaExamMod.statusFilter='live';TeacherApp.renderAll()">Live (${liveCount})</button>
+            <button class="seg-pill ${TeaExamMod.statusFilter === "draft" ? "active" : ""}" onclick="TeaExamMod.statusFilter='draft';TeacherApp.renderAll()">Draft (${draftCount})</button>
+            <button class="seg-pill ${TeaExamMod.statusFilter === "ended" ? "active" : ""}" onclick="TeaExamMod.statusFilter='ended';TeacherApp.renderAll()">Ended</button>
+          </div>
+        </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Exam &amp; Subject</th><th>Batch</th><th>Timer / Neg</th><th>Anti-Cheat</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>${tests.map(t => {
+          <thead><tr><th>Exam &amp; Details</th><th>Batch</th><th>Timer / Neg</th><th>Questions</th><th>Status &amp; Result</th><th>Actions</th></tr></thead>
+          <tbody>${filteredTests.map(t => {
             const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
-            const isPub = t.published !== false;
+            const isPub = t.published !== false && t.status !== "Draft";
             const resPub = t.resultPublished === true;
             return `<tr>
-              <td><b>${app.esc(t.title)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(t.subject || "")}${t.startAt ? ` · Window: ${app.esc(t.startAt.replace("T", " "))}` : ""}</div></td>
-              <td><span class="badge b-blue">${app.esc(t.batch)}</span></td>
+              <td>
+                <b>${app.esc(t.title)}</b>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+                  ${app.esc(t.subject || "General")} · ${t.antiCheat === "strict" ? "Strict Proctoring" : "Standard"}${t.startAt ? ` · ${app.esc(t.startAt.replace("T", " "))}` : ""}
+                </div>
+              </td>
+              <td>${app.esc(t.batch)}</td>
               <td>${t.durationMin}m / -${t.negativeMark || 0}</td>
-              <td><span class="badge ${t.antiCheat === "strict" ? "b-purple" : "b-gray"}">${t.antiCheat === "strict" ? "Strict" : "Standard"}</span></td>
               <td><b>${qCnt} Qs</b></td>
-              <td><span class="badge ${!isPub ? "b-yellow" : t.status === "Ended" ? "b-red" : t.status === "Paused" ? "b-yellow" : "b-green"}">${!isPub ? "Draft" : (t.status || "Live")}</span></td>
-              <td style="display:flex;gap:4px;flex-wrap:wrap;">
-                <button class="btn btn-primary btn-sm" onclick="TeaExamMod.openAddQuestionModal('${t.id}')">+ Questions</button>
-                <button class="btn btn-outline btn-sm" onclick="TeaExamMod.openJsonImportModal('${t.id}')">JSON</button>
-                <button class="btn ${isPub ? "btn-outline" : "btn-success"} btn-sm" onclick="TeaExamMod.togglePublishExam('${t.id}', ${isPub})">${isPub ? "Draft" : "Publish"}</button>
-                <button class="btn ${resPub ? "btn-success" : "btn-outline"} btn-sm" onclick="TeaExamMod.toggleResultPublish('${t.id}', ${resPub})">${resPub ? "Result Live" : "Publish Result"}</button>
-                <button class="btn btn-outline btn-sm" onclick="TeaExamMod.printQuestionPaper('${t.id}')">A4 Paper</button>
+              <td>
+                <span class="badge ${!isPub ? "b-amber" : t.status === "Ended" ? "b-red" : t.status === "Paused" ? "b-amber" : "b-green"}">${!isPub ? "Draft" : (t.status || "Live")}</span>
+                <div style="font-size:11px;color:${resPub ? "var(--success)" : "var(--muted)"};margin-top:3px;font-weight:600;">${resPub ? "Result Published" : "Result Hidden"}</div>
+              </td>
+              <td>
+                <div class="exam-row-acts">
+                  <button class="btn btn-primary btn-sm" onclick="TeaExamMod.openAddQuestionModal('${t.id}','manual')">Questions</button>
+                  <button class="btn ${isPub ? "btn-outline" : "btn-success"} btn-sm" onclick="TeaExamMod.togglePublishExam('${t.id}', ${isPub})">${isPub ? "Unpublish" : "Publish"}</button>
+                  <select class="exam-more-sel" aria-label="More Exam Actions" onchange="TeaExamMod.handleRowMoreAction('${t.id}', this.value, this)">
+                    <option value="">More ▾</option>
+                    <option value="json">JSON Import</option>
+                    <option value="edit">Edit / Schedule</option>
+                    <option value="result">${resPub ? "Hide Result" : "Publish Result"}</option>
+                    <option value="monitor">Live Monitor</option>
+                    <option value="ranks">Ranks & Marksheets</option>
+                    <option value="paper">Print A4 Paper</option>
+                    <option value="delete">Delete Exam</option>
+                  </select>
+                </div>
               </td>
             </tr>`;
-          }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No exams created yet.</td></tr>`}</tbody>
+          }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Is filter me koi exam nahi mila.</td></tr>`}</tbody>
         </table></div>
       `;
     } else if (tab === "monitor") {
@@ -555,9 +857,9 @@ TeacherApp.registerModule({
             ${tests.map(t => `<option value="${t.id}" ${t.id === TeaExamMod.activeTestId ? 'selected' : ''}>${app.esc(t.title)} (${app.esc(t.status || (t.published ? 'Live' : 'Draft'))})</option>`).join("")}
           </select>
           ${curTest ? `
-            <button class="btn btn-success btn-sm" onclick="TeaExamMod.controlExam('${curTest.id}','Live')">Resume / Live</button>
-            <button class="btn btn-warning btn-sm" onclick="TeaExamMod.controlExam('${curTest.id}','Paused')">Pause Exam</button>
-            <button class="btn btn-danger btn-sm" onclick="TeaExamMod.controlExam('${curTest.id}','Ended')">End Now</button>
+            <button class="btn btn-success btn-sm" onclick="TeaExamMod.confirmControlExam('${curTest.id}','Live')">Resume / Live</button>
+            <button class="btn btn-warning btn-sm" onclick="TeaExamMod.confirmControlExam('${curTest.id}','Paused')">Pause Exam</button>
+            <button class="btn btn-danger btn-sm" onclick="TeaExamMod.confirmControlExam('${curTest.id}','Ended')">End Now</button>
             <button class="btn btn-outline btn-sm" onclick="TeaExamMod.extendExamTime('${curTest.id}',10)">+10 Min Extend</button>
           ` : ""}
         </div>
@@ -565,11 +867,11 @@ TeacherApp.registerModule({
           <thead><tr><th>Student</th><th>Status</th><th>Tab Switches</th><th>Started</th><th>Last Heartbeat</th></tr></thead>
           <tbody>${entries.map(m => `<tr>
             <td><b>${app.esc(m.studentName)}</b></td>
-            <td><span class="badge ${m.status === 'Submitted' ? 'b-green' : m.status === 'Paused' ? 'b-yellow' : 'b-blue'}">${app.esc(m.status)}</span></td>
+            <td><span class="badge ${m.status === 'Submitted' ? 'b-green' : m.status === 'Paused' ? 'b-amber' : 'b-blue'}">${app.esc(m.status)}</span></td>
             <td><span class="badge ${(m.tabSwitches || 0) >= 2 ? 'b-red' : 'b-gray'}">${m.tabSwitches || 0} Switches</span></td>
             <td>${m.startedAt ? new Date(m.startedAt).toLocaleTimeString() : '—'}</td>
             <td>${app.esc(m.lastSeen || '—')}</td>
-          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">Koi student abhi is exam me live nahi hai.</td></tr>`}</tbody>
+          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Koi student abhi is exam me live nahi hai.</td></tr>`}</tbody>
         </table></div>
       `;
     } else if (tab === "subjective") {
@@ -592,9 +894,9 @@ TeacherApp.registerModule({
             <td><b>${app.esc(r.stu.name)}</b> <span style="font-size:11px;color:var(--muted);">(${app.esc(r.stu.admNo)})</span></td>
             <td>${r.att.objectiveScore ?? 0}</td>
             <td><b>${r.att.subjectiveScore !== undefined ? r.att.subjectiveScore : 'Pending'}</b></td>
-            <td><span class="badge ${r.att.evaluationStatus === 'Evaluated' ? 'b-green' : 'b-yellow'}">${app.esc(r.att.evaluationStatus || 'Pending')}</span></td>
+            <td><span class="badge ${r.att.evaluationStatus === 'Evaluated' ? 'b-green' : 'b-amber'}">${app.esc(r.att.evaluationStatus || 'Pending')}</span></td>
             <td><button class="btn btn-primary btn-sm" onclick="TeaExamMod.openSubjectiveCheckModal('${r.test.id}','${r.stuId}')">Check Copy</button></td>
-          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Koi subjective copy checking pending nahi hai.</td></tr>`}</tbody>
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Koi subjective copy checking pending nahi hai.</td></tr>`}</tbody>
         </table></div>
       `;
     } else {
@@ -610,6 +912,7 @@ TeacherApp.registerModule({
           <select onchange="TeaExamMod.activeTestId=this.value;TeacherApp.renderAll()">
             ${tests.map(t => `<option value="${t.id}" ${t.id === TeaExamMod.activeTestId ? 'selected' : ''}>${app.esc(t.title)}</option>`).join("")}
           </select>
+          ${curTest ? `<button class="btn ${curTest.resultPublished ? "btn-outline" : "btn-success"} btn-sm" onclick="TeaExamMod.toggleResultPublish('${curTest.id}', ${curTest.resultPublished === true})">${curTest.resultPublished ? "Hide Result" : "Publish Result"}</button>` : ""}
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Rank</th><th>Student</th><th>Score</th><th>Correct / Wrong</th><th>Eval Status</th><th>Marksheet</th></tr></thead>
@@ -618,19 +921,19 @@ TeacherApp.registerModule({
             <td><b>${app.esc(r.stu.name)}</b> (${app.esc(r.stu.admNo)})</td>
             <td><b>${r.score}</b> / ${r.totalMarks || '—'}</td>
             <td><span style="color:var(--success);font-weight:700;">${r.correct || 0}✓</span> / <span style="color:var(--danger);font-weight:700;">${r.wrong || 0}✕</span></td>
-            <td><span class="badge ${r.evaluationStatus === 'Pending Manual Check' ? 'b-yellow' : 'b-green'}">${app.esc(r.evaluationStatus || 'Evaluated')}</span></td>
+            <td><span class="badge ${r.evaluationStatus === 'Pending Manual Check' ? 'b-amber' : 'b-green'}">${app.esc(r.evaluationStatus || 'Evaluated')}</span></td>
             <td style="display:flex;gap:4px;">
               ${r.hasSubjective ? `<button class="btn btn-outline btn-sm" onclick="TeaExamMod.openSubjectiveCheckModal('${TeaExamMod.activeTestId}','${r.sid}')">Check</button>` : ""}
               <button class="btn btn-primary btn-sm" onclick="TeaExamMod.printMarksheet('${TeaExamMod.activeTestId}','${r.sid}')">A4 Marksheet</button>
             </td>
-          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi kisi student ne yeh exam submit nahi kiya hai.</td></tr>`}</tbody>
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Abhi kisi student ne yeh exam submit nahi kiya hai.</td></tr>`}</tbody>
         </table></div>
       `;
     }
 
     el.innerHTML = `<div class="card">
       <div class="card-header">
-        <div class="card-title">Online Exam Suite PRO (CBT, Live Monitor &amp; Copy Checking)</div>
+        <div class="card-title">Online Exam Suite PRO</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn ${tab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="TeaExamMod.subTab='exams';TeacherApp.renderAll()">Exams</button>
           <button class="btn ${tab === 'monitor' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="TeaExamMod.subTab='monitor';TeacherApp.renderAll()">Live Monitor</button>

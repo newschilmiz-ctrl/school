@@ -10,9 +10,19 @@ window.FullExamMod = {
   workspaceTab: "seating", // "seating" | "omr" | "paper" | "merge" | "attendance" | "scanner" | "results"
   activeExamId: "",
   activeSet: "A",
+  listSearch: "",
+  listFilter: "all",     // all | published | draft
+  omrSearch: "",
+  attSearch: "",
+  attRoomFilter: "",
+  resSearch: "",
+  showAddMcqForm: false,
+  editingMcqIdx: null,
+  scanBubbleFilter: "all", // all | blank
+  _bubbleGridScrollTop: 0,
   resultGenderFilter: "ALL",
   cuttingSlipMode: "roll_grid", // "roll_grid" (5x18 pure roll numbers) | "detailed" (3x10 roll+name+bench)
-  mergeRoomCapacity: 40,
+  mergeRoomCapacity: null,
   showAdvancedAdjust: false,
   bulkQueue: [],
   bulkRunning: false,
@@ -172,101 +182,154 @@ window.FullExamMod = {
       .then(() => EduSaaS.toast(`Gender updated: ${newGender}`));
   },
 
-  /* =========================================================================
-     CREATE EXAM MODAL
-     ========================================================================= */
-  openCreateExamModal() {
+  confirmToggleStudentGender(stuId, stuName, newGender) {
     if (!EduSaaS.canWrite()) return;
-    const batches = Object.values(EduSaaS.data.batches || {});
-    const firstBatch = batches[0] ? batches[0].name : "";
-    const initialSubs = this.getSubjectsForBatch(firstBatch);
+    EduSaaS.modal("Confirm Gender Update", `
+      <p style="font-size:13px;line-height:1.6;">
+        Kya aap <b>${EduSaaS.esc(stuName)}</b> ka gender permanently <b>${EduSaaS.esc(newGender)}</b> me change karna chahte hain? Isse OMR serial code bhi update ho jayega.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.toggleStudentGender('${stuId}','${newGender}')">Yes, Move to ${EduSaaS.esc(newGender)}</button>
+      </div>
+    `, "430px");
+  },
 
-    EduSaaS.modal("Create New Examination", `
+  syncRoomCapacity(val) {
+    const cap = Math.max(5, Math.min(200, Number(val) || 30));
+    this.mergeRoomCapacity = cap;
+    const exam = this.getActiveExam();
+    if (exam && EduSaaS.canWrite()) {
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/seatsPerRoom`).set(cap);
+    }
+    EduSaaS.renderAll();
+  },
+
+  /* =========================================================================
+     CREATE / EDIT EXAM MODAL (WITH SUBJECT FALLBACK INPUT — NEVER BLOCKS!)
+     ========================================================================= */
+  openCreateExamModal(editExamId = "") {
+    if (!EduSaaS.canWrite()) return;
+    const existing = editExamId ? this.getAllExams().find(x => x.id === editExamId) : null;
+    const isEdit = Boolean(existing);
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const selBatch = existing?.batch || (batches[0] ? batches[0].name : "");
+    const initialSubs = this.getSubjectsForBatch(selBatch);
+    const defSub = existing?.subject || initialSubs[0] || "";
+
+    EduSaaS.modal(isEdit ? `Edit Examination — ${existing.name}` : "Create New Examination", `
       <div class="form-grid">
         <div class="form-group full">
           <label>Examination Name *</label>
-          <input class="input" id="feName" placeholder="e.g., Monthly OMR Test - Class 12th" />
+          <input class="input" id="feName" value="${EduSaaS.esc(existing?.name || existing?.title || "")}" placeholder="e.g., Monthly OMR Test - Class 12th" />
         </div>
         <div class="form-group">
           <label>Select Batch *</label>
           <select id="feBatch" onchange="FullExamMod.onCreateBatchChange(this.value)">
             ${batches.length
-              ? batches.map(b => `<option value="${EduSaaS.esc(b.name)}">${EduSaaS.esc(b.name)}</option>`).join("")
+              ? batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${selBatch === b.name ? "selected" : ""}>${EduSaaS.esc(b.name)}</option>`).join("")
               : `<option value="">-- Pehle Batch Banayein --</option>`}
+            ${selBatch && !batches.some(b => b.name === selBatch) ? `<option value="${EduSaaS.esc(selBatch)}" selected>${EduSaaS.esc(selBatch)}</option>` : ""}
           </select>
         </div>
         <div class="form-group">
-          <label>Select Subject (Batch Data Only) *</label>
-          <select id="feSubject">
-            ${initialSubs.length
-              ? initialSubs.map(s => `<option value="${EduSaaS.esc(s)}">${EduSaaS.esc(s)}</option>`).join("")
-              : `<option value="">Is Batch me Subject nahi mila</option>`}
-          </select>
+          <label>Subject (Select ya Type karein) *</label>
+          <input class="input" id="feSubject" list="feSubDatalist" value="${EduSaaS.esc(defSub)}" placeholder="e.g., Physics / General Studies" />
+          <datalist id="feSubDatalist">
+            ${initialSubs.map(s => `<option value="${EduSaaS.esc(s)}"></option>`).join("")}
+            <option value="All Subjects"></option>
+          </datalist>
         </div>
         <div class="form-group">
           <label>Examination Date *</label>
-          <input type="date" class="input" id="feDate" value="${EduSaaS.today()}" />
+          <input type="date" class="input" id="feDate" value="${EduSaaS.esc(existing?.date || EduSaaS.today())}" />
         </div>
         <div class="form-group">
           <label>Duration (Minutes) *</label>
-          <input type="number" class="input" id="feDur" value="60" min="5" />
+          <input type="number" class="input" id="feDur" value="${Number(existing?.durationMin || 60)}" min="5" />
         </div>
         <div class="form-group">
           <label>Total Marks *</label>
-          <input type="number" class="input" id="feTotal" value="100" min="1" />
+          <input type="number" class="input" id="feTotal" value="${Number(existing?.totalMarks || 100)}" min="1" />
         </div>
         <div class="form-group">
           <label>Passing Marks *</label>
-          <input type="number" class="input" id="fePass" value="33" min="0" />
+          <input type="number" class="input" id="fePass" value="${Number(existing?.passMarks ?? 33)}" min="0" />
         </div>
         <div class="form-group">
           <label>Negative Marking</label>
-          <input type="number" step="0.05" class="input" id="feNeg" value="0" min="0" />
+          <input type="number" step="0.05" class="input" id="feNeg" value="${Number(existing?.negativeMark || 0)}" min="0" />
         </div>
         <div class="form-group">
           <label>OMR Questions</label>
           <select id="feQCount">
-            <option value="100" selected>100 Questions</option>
-            <option value="50">50 Questions</option>
+            <option value="100" ${Number(existing?.qCount || 100) === 100 ? "selected" : ""}>100 Questions</option>
+            <option value="50" ${Number(existing?.qCount) === 50 ? "selected" : ""}>50 Questions</option>
           </select>
         </div>
         <div class="form-group full">
           <label>Result Publish Control</label>
           <select id="feAutoPub">
-            <option value="false" selected>Manual Approval (Admin Publish button dabane par live)</option>
-            <option value="true">Instant Auto-Publish (Scan save hote hi Student App par live)</option>
+            <option value="false" ${!existing?.autoPublishResult ? "selected" : ""}>Manual Approval (Admin Publish button dabane par live)</option>
+            <option value="true" ${existing?.autoPublishResult ? "selected" : ""}>Instant Auto-Publish (Scan save hote hi Student App par live)</option>
           </select>
         </div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="FullExamMod.saveNewExam()">Create & Open Exam →</button>
+        <button class="btn btn-primary" onclick="FullExamMod.saveNewExam('${editExamId}')">${isEdit ? "Save Changes" : "Create & Open Exam →"}</button>
       </div>
     `);
   },
 
   onCreateBatchChange(batchName) {
-    const subSel = document.getElementById("feSubject");
-    if (!subSel) return;
+    const dl = document.getElementById("feSubDatalist");
+    const subInp = document.getElementById("feSubject");
     const subs = this.getSubjectsForBatch(batchName);
-    subSel.innerHTML = subs.length
-      ? subs.map(s => `<option value="${EduSaaS.esc(s)}">${EduSaaS.esc(s)}</option>`).join("")
-      : `<option value="">Is Batch me koi Subject set nahi hai</option>`;
+    if (dl) {
+      dl.innerHTML = subs.map(s => `<option value="${EduSaaS.esc(s)}"></option>`).join("") + `<option value="All Subjects"></option>`;
+    }
+    if (subInp && subs.length && !subs.includes(subInp.value)) {
+      subInp.value = subs[0];
+    }
   },
 
-  saveNewExam() {
+  saveNewExam(editExamId = "") {
     const name = document.getElementById("feName").value.trim();
     const batch = document.getElementById("feBatch").value;
     const subject = document.getElementById("feSubject").value.trim();
     if (!name || !batch || !subject) return EduSaaS.toast("Exam Name, Batch aur Subject zaroori hain");
 
-    const id = "EXM_" + Date.now();
     const autoPub = document.getElementById("feAutoPub").value === "true";
     const totalMarks = Number(document.getElementById("feTotal").value || 100);
     const passMarks = Number(document.getElementById("fePass").value || 33);
-
-    const instName = (EduSaaS.tenantMeta && EduSaaS.tenantMeta.name) ? EduSaaS.tenantMeta.name : "OFFICIAL EXAMINATION";
+    const dateVal = document.getElementById("feDate").value || EduSaaS.today();
+    const durationMin = Number(document.getElementById("feDur").value || 60);
+    const negativeMark = Number(document.getElementById("feNeg").value || 0);
+    const qCount = Number(document.getElementById("feQCount").value || 100);
     const subCode = subject.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 4) || "101";
+    const tid = EduSaaS.session.tenantId;
+
+    if (editExamId) {
+      Promise.all([
+        EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${editExamId}`).update({
+          name, title: name, batch, subject, subjectCode: subCode,
+          date: dateVal, durationMin, totalMarks, passMarks, negativeMark, qCount,
+          autoPublishResult: autoPub
+        }),
+        EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${editExamId}`).update({
+          name, batch, subject, date: dateVal, totalMarks, passMarks
+        })
+      ]).then(() => {
+        EduSaaS.log("EXAM_UPDATED", `${name} (${batch} - ${subject})`);
+        EduSaaS.closeModal();
+        EduSaaS.toast("Exam details updated!");
+      });
+      return;
+    }
+
+    const id = "EXM_" + Date.now();
+    const instName = (EduSaaS.tenantMeta && EduSaaS.tenantMeta.name) ? EduSaaS.tenantMeta.name : "OFFICIAL EXAMINATION";
 
     const payload = {
       id,
@@ -279,12 +342,13 @@ window.FullExamMod = {
       subject,
       subjectCode: subCode,
       shift: "FIRST",
-      date: document.getElementById("feDate").value || EduSaaS.today(),
-      durationMin: Number(document.getElementById("feDur").value || 60),
+      date: dateVal,
+      durationMin,
       totalMarks,
       passMarks,
-      negativeMark: Number(document.getElementById("feNeg").value || 0),
-      qCount: Number(document.getElementById("feQCount").value || 100),
+      negativeMark,
+      qCount,
+      seatsPerRoom: 30,
       resultPublished: autoPub,
       autoPublishResult: autoPub,
       seatingPlan: {},
@@ -296,7 +360,6 @@ window.FullExamMod = {
       createdAt: EduSaaS.nowStamp()
     };
 
-    const tid = EduSaaS.session.tenantId;
     Promise.all([
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${id}`).set(payload),
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${id}`).set({
@@ -306,16 +369,20 @@ window.FullExamMod = {
     ]).then(() => {
       EduSaaS.log("EXAM_CREATED", `${name} (${batch} - ${subject})`);
       EduSaaS.closeModal();
-      this.openExamWorkspace(id, "omr");
+      this.openExamWorkspace(id, "seating");
       EduSaaS.toast("Exam created!");
     });
   },
 
-  openExamWorkspace(examId, tab = "omr") {
+  openExamWorkspace(examId, tab = "seating") {
     this.activeExamId = examId;
     this.workspaceTab = tab;
     this.view = "workspace";
     this.showAdvancedAdjust = false;
+    this.showAddMcqForm = false;
+    this.editingMcqIdx = null;
+    const ex = this.getAllExams().find(x => x.id === examId);
+    this.mergeRoomCapacity = Number(ex?.seatsPerRoom || 30);
     this.resetScanState();
     this.ensureJsQR();
     EduSaaS.renderAll();
@@ -917,6 +984,16 @@ window.FullExamMod = {
     return Array.isArray(raw) ? raw : Object.values(raw || {});
   },
 
+  startEditMasterMcq(idx) {
+    this.editingMcqIdx = idx;
+    this.showAddMcqForm = true;
+    EduSaaS.renderAll();
+    setTimeout(() => {
+      const box = document.getElementById("feAddMcqFormBox");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 40);
+  },
+
   addMasterMcq() {
     if (!EduSaaS.canWrite()) return;
     const exam = this.getActiveExam();
@@ -934,16 +1011,16 @@ window.FullExamMod = {
     if (!qText || !optA || !optB) return EduSaaS.toast("Question aur kam se kam Option A & B dalein");
 
     const list = [...this.getMasterQuestions(exam)];
-    list.push({ id: "Q_" + Date.now(), q: qText, A: optA, B: optB, C: optC, D: optD, ans, marks, exp });
+    const isEdit = this.editingMcqIdx !== null && list[this.editingMcqIdx];
+    const qObj = { id: isEdit ? (list[this.editingMcqIdx].id || "Q_" + Date.now()) : ("Q_" + Date.now()), q: qText, A: optA, B: optB, C: optC, D: optD, ans, marks, exp };
+    if (isEdit) list[this.editingMcqIdx] = qObj;
+    else list.push(qObj);
 
+    const editedNum = isEdit ? this.editingMcqIdx + 1 : list.length;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/masterQuestions`).set(list).then(() => {
-      document.getElementById("qbQText").value = "";
-      document.getElementById("qbOptA").value = "";
-      document.getElementById("qbOptB").value = "";
-      document.getElementById("qbOptC").value = "";
-      document.getElementById("qbOptD").value = "";
-      if (document.getElementById("qbExp")) document.getElementById("qbExp").value = "";
-      EduSaaS.toast(`Q.${list.length} added to Master Bank!`);
+      this.editingMcqIdx = null;
+      if (isEdit) this.showAddMcqForm = false;
+      EduSaaS.toast(isEdit ? `Q.${editedNum} updated!` : `Q.${list.length} added to Master Bank!`);
     });
   },
 
@@ -953,6 +1030,7 @@ window.FullExamMod = {
     if (!exam) return;
     const list = [...this.getMasterQuestions(exam)];
     list.splice(idx, 1);
+    if (this.editingMcqIdx === idx) this.editingMcqIdx = null;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/masterQuestions`).set(list)
       .then(() => EduSaaS.toast("Question removed"));
   },
@@ -2404,8 +2482,22 @@ window.FullExamMod = {
   },
 
   toggleManualScanBubble(qNum, opt) {
+    const gridEl = document.getElementById("omrManualBubbleGrid");
+    if (gridEl) this._bubbleGridScrollTop = gridEl.scrollTop;
     this.scanState.detectedAnswers[qNum] = this.scanState.detectedAnswers[qNum] === opt ? "" : opt;
     this.recalculateScannedScore();
+  },
+
+  shareAbsentWhatsApp(stuId) {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return;
+    const msg = encodeURIComponent(
+      `*${EduSaaS.tenantMeta.name} — Exam Absent Alert*\nDear Parent, ${s.name} (Roll: ${s.admNo}) aaj ke exam "${exam.name} (${exam.subject})" me ABSENT rahe. Kripya dhyan dein.`
+    );
+    const phone = String(s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+    window.YouNexDB.safeOpenExternal(`https://wa.me/${phone ? "91" + phone : ""}?text=${msg}`);
   },
 
   saveEvaluatedOmrScore() {
@@ -2749,48 +2841,70 @@ EduSaaS.registerModule({
   render(el, app) {
     const allExams = FullExamMod.getAllExams();
 
-    /* ---------- SCREEN 1: SIMPLE EXAM LIST ---------- */
+    /* ---------- SCREEN 1: EXAM LIST WITH SEARCH, FILTER & EDIT ---------- */
     if (FullExamMod.view === "list" || !FullExamMod.getActiveExam()) {
+      const qTerm = (FullExamMod.listSearch || "").trim().toLowerCase();
+      const filteredExams = allExams.filter(ex => {
+        if (FullExamMod.listFilter === "published" && !ex.resultPublished) return false;
+        if (FullExamMod.listFilter === "draft" && ex.resultPublished) return false;
+        if (qTerm && !`${ex.name || ex.title || ""} ${ex.batch || ""} ${ex.subject || ""}`.toLowerCase().includes(qTerm)) return false;
+        return true;
+      });
+
       el.innerHTML = `
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Examinations</div>
+            <div>
+              <div class="card-title">Offline &amp; OMR Examinations</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Seating Plan, QR OMR Sheets, 2-Column Question Papers, Scanner &amp; Merit Lists</div>
+            </div>
             <button class="btn btn-primary" onclick="FullExamMod.openCreateExamModal()">
               <span class="material-icons-round">add</span> Create Exam
             </button>
           </div>
+          <div class="toolbar" style="align-items:center;">
+            <input class="input" style="flex:1;min-width:190px;" placeholder="Exam naam, batch ya subject search karein..." value="${app.esc(FullExamMod.listSearch)}" oninput="FullExamMod.listSearch=this.value;EduSaaS.renderAll()" />
+            <div class="seg-bar">
+              <button class="seg-pill ${FullExamMod.listFilter === "all" ? "active" : ""}" onclick="FullExamMod.listFilter='all';EduSaaS.renderAll()">All (${allExams.length})</button>
+              <button class="seg-pill ${FullExamMod.listFilter === "published" ? "active" : ""}" onclick="FullExamMod.listFilter='published';EduSaaS.renderAll()">Published</button>
+              <button class="seg-pill ${FullExamMod.listFilter === "draft" ? "active" : ""}" onclick="FullExamMod.listFilter='draft';EduSaaS.renderAll()">Draft</button>
+            </div>
+          </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Exam Name</th><th>Batch & Subject</th><th>Date / Marks</th><th>Result</th><th>Action</th></tr></thead>
-            <tbody>${allExams.map(ex => `<tr>
+            <thead><tr><th>Exam Name</th><th>Batch &amp; Subject</th><th>Date &amp; Marks</th><th>Result</th><th>Actions</th></tr></thead>
+            <tbody>${filteredExams.map(ex => `<tr>
               <td><b>${app.esc(ex.name || ex.title)}</b></td>
-              <td>${app.esc(ex.batch)} <span class="badge b-info">${app.esc(ex.subject)}</span></td>
-              <td>${app.formatDMY(ex.date)} • <b>${ex.totalMarks}M</b></td>
-              <td><span class="badge ${ex.resultPublished ? 'b-active' : 'b-due'}">${ex.resultPublished ? 'Published' : 'Draft'}</span></td>
+              <td>${app.esc(ex.batch)} · <span style="color:var(--primary);font-weight:600;">${app.esc(ex.subject)}</span></td>
+              <td>${app.formatDMY(ex.date)} · <b>${ex.totalMarks}M</b></td>
+              <td><span class="badge ${ex.resultPublished ? 'b-active' : 'b-yellow'}">${ex.resultPublished ? 'Published' : 'Draft'}</span></td>
               <td>
-                <div style="display:flex;gap:5px;">
-                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.openExamWorkspace('${ex.id}','omr')">Open →</button>
-                  <button class="btn btn-danger btn-sm" onclick="FullExamMod.deleteExam('${ex.id}')">✕</button>
+                <div class="exam-row-acts">
+                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.openExamWorkspace('${ex.id}','seating')">Open →</button>
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.openCreateExamModal('${ex.id}')">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="FullExamMod.deleteExam('${ex.id}')" title="Delete Exam">Delete</button>
                 </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Abhi koi exam nahi hai. <b>+ Create Exam</b> dabayein.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Koi offline exam nahi mila. <b>+ Create Exam</b> dabayein.</td></tr>`}</tbody>
           </table></div>
         </div>
       `;
       return;
     }
 
-    /* ---------- SCREEN 2: SIMPLE 4-TAB EXAM WORKSPACE ---------- */
+    /* ---------- SCREEN 2: GUIDED 7-STEP EXAM WORKSPACE ---------- */
     const exam = FullExamMod.getActiveExam();
     const split = FullExamMod.getEligibleStudentsSplit(exam);
     const masterQs = FullExamMod.getMasterQuestions(exam);
     const generatedPaperCount = Object.keys(exam.studentPapers || {}).length;
     const savedKeysCount = Object.keys(((exam.answerKeys || {}).A) || {}).length;
     const merit = FullExamMod.buildMeritList(exam);
-    const filteredMerit = FullExamMod.resultGenderFilter === "MALE"
-      ? merit.filter(r => r.stu._genderLabel === "Male")
-      : FullExamMod.resultGenderFilter === "FEMALE"
-        ? merit.filter(r => r.stu._genderLabel === "Female")
-        : merit;
+    const resQ = (FullExamMod.resSearch || "").trim().toLowerCase();
+    const filteredMerit = merit.filter(r => {
+      if (FullExamMod.resultGenderFilter === "MALE" && r.stu._genderLabel !== "Male") return false;
+      if (FullExamMod.resultGenderFilter === "FEMALE" && r.stu._genderLabel !== "Female") return false;
+      if (resQ && !`${r.stu.name || ""} ${r.stu.admNo || ""} ${r.stu._serialCode || ""}`.toLowerCase().includes(resQ)) return false;
+      return true;
+    });
 
     const st = FullExamMod.scanState;
     const matchedStu = split.all.find(s => s.id === st.selectedStuId) || (st.selectedStuId && app.data.students ? app.data.students[st.selectedStuId] : null);
@@ -2798,8 +2912,9 @@ EduSaaS.registerModule({
     const seatingMap = exam.seatingPlan || {};
     const seatedCount = Object.keys(seatingMap).length;
     const attMap = exam.examAttendance || {};
+    const presentStus = split.all.filter(s => attMap[s.id] === "Present");
     const absentStus = split.all.filter(s => attMap[s.id] === "Absent");
-    const presentCount = split.all.length - absentStus.length;
+    const unmarkedCount = split.all.length - presentStus.length - absentStus.length;
 
     const paperCfg = FullExamMod.getPaperConfig(exam);
     const setRangeLabel = paperCfg.setCount === 10 ? "A–J" : "A–D";
@@ -2807,10 +2922,27 @@ EduSaaS.registerModule({
     const effectiveSetOptions = (paperCfg.setCount === 10 || savedSetList.length > 4)
       ? ["A","B","C","D","E","F","G","H","I","J"]
       : ["A","B","C","D"];
-    const activeRoomCap = Number(FullExamMod.mergeRoomCapacity || exam.seatsPerRoom || 40);
+    const activeRoomCap = Number(exam.seatsPerRoom || FullExamMod.mergeRoomCapacity || 30);
+
+    const steps = [
+      { id: "seating", num: 1, label: "Admit & Seating", meta: `${seatedCount}`, done: seatedCount > 0 },
+      { id: "omr", num: 2, label: "OMR Sheets", meta: `${split.all.length}`, done: split.all.length > 0 },
+      { id: "paper", num: 3, label: "Question Paper", meta: `${masterQs.length}Q`, done: savedKeysCount > 0 },
+      { id: "merge", num: 4, label: "Print Pack", meta: "PDF", done: seatedCount > 0 && split.all.length > 0 },
+      { id: "attendance", num: 5, label: "Attendance", meta: `${presentStus.length}/${split.all.length}`, done: presentStus.length + absentStus.length > 0 },
+      { id: "scanner", num: 6, label: "OMR Scanner", meta: `${merit.length}`, done: merit.length > 0 },
+      { id: "results", num: 7, label: "Results", meta: exam.resultPublished ? "Live" : `${merit.length}`, done: Boolean(exam.resultPublished) }
+    ];
+
+    const omrQ = (FullExamMod.omrSearch || "").trim().toLowerCase();
+    const filteredMale = omrQ ? split.male.filter(s => `${s.name} ${s.admNo} ${s._serialCode}`.toLowerCase().includes(omrQ)) : split.male;
+    const filteredFemale = omrQ ? split.female.filter(s => `${s.name} ${s.admNo} ${s._serialCode}`.toLowerCase().includes(omrQ)) : split.female;
+
+    const editMasterQ = FullExamMod.editingMcqIdx !== null ? masterQs[FullExamMod.editingMcqIdx] : null;
+    const showFormNow = FullExamMod.showAddMcqForm || masterQs.length === 0;
 
     el.innerHTML = `
-      <!-- Compact Simple Top Bar -->
+      <!-- Workspace Header + Visual Stepper -->
       <div class="card" style="padding:12px 14px;margin-bottom:12px;">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -2818,39 +2950,40 @@ EduSaaS.registerModule({
             <div>
               <div style="font-size:15.5px;font-weight:800;">${app.esc(exam.name)}</div>
               <div style="font-size:11.5px;color:var(--muted);">
-                ${app.esc(exam.batch)} • <b>${app.esc(exam.subject)}</b> • ${app.formatDMY(exam.date)} • ${exam.totalMarks} Marks • ${split.all.length} Students (M: ${split.male.length} · F: ${split.female.length})
+                ${app.esc(exam.batch)} · <b>${app.esc(exam.subject)}</b> · ${app.formatDMY(exam.date)} · ${exam.totalMarks} Marks · ${split.all.length} Students (M: ${split.male.length} · F: ${split.female.length})
               </div>
             </div>
           </div>
-          <span class="badge ${exam.resultPublished ? 'b-active' : 'b-due'}">${exam.resultPublished ? 'Result Live' : 'Result Draft'}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button class="btn btn-outline btn-sm" onclick="FullExamMod.openCreateExamModal('${exam.id}')">Edit Exam</button>
+            <span class="badge ${exam.resultPublished ? 'b-active' : 'b-yellow'}">${exam.resultPublished ? 'Result Live' : 'Result Draft'}</span>
+          </div>
         </div>
 
-        <!-- Complete Top-Level 7-Step Examination Sequence -->
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'seating' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='seating';EduSaaS.renderAll()">1. Admit &amp; Seating (${seatedCount})</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'omr' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='omr';EduSaaS.renderAll()">2. OMR Sheets (${split.all.length})</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'paper' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='paper';EduSaaS.renderAll()">3. Question Paper (${masterQs.length}Q)</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'merge' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='merge';EduSaaS.renderAll()">4. Merge Downloads</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'attendance' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='attendance';EduSaaS.renderAll()">5. Attendance (${presentCount}/${split.all.length})</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'scanner' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='scanner';EduSaaS.renderAll()">6. OMR Scanner &amp; Bulk</button>
-          <button class="btn btn-sm ${FullExamMod.workspaceTab === 'results' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.workspaceTab='results';EduSaaS.renderAll()">7. Results (${merit.length})</button>
+        <div class="fe-stepper" role="tablist" aria-label="Exam Workflow Steps">
+          ${steps.map(stp => `
+            <button type="button" role="tab" aria-selected="${FullExamMod.workspaceTab === stp.id}" class="fe-step-btn ${FullExamMod.workspaceTab === stp.id ? "active" : ""} ${stp.done ? "done" : ""}" onclick="FullExamMod.workspaceTab='${stp.id}';EduSaaS.renderAll()">
+              <span class="fe-step-num">${stp.done && FullExamMod.workspaceTab !== stp.id ? "✓" : stp.num}</span>
+              <span>${stp.label}</span>
+              <span style="font-size:11px;opacity:0.8;">(${stp.meta})</span>
+            </button>
+          `).join("")}
         </div>
       </div>
 
       ${FullExamMod.workspaceTab === "seating" ? `
-        <!-- ===== TAB 1: SEATING PLAN & LINKED ADMIT CARDS ===== -->
+        <!-- ===== STEP 1: SEATING PLAN & LINKED ADMIT CARDS ===== -->
         <div class="card">
           <div class="card-header">
             <div class="card-title">Hall Seating Plan &amp; Exam-Linked Admit Cards</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.printSeatingChartA4()">Print Seating Chart</button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printCuttingChartByGender('ALL')">Cutting Desk Slips</button>
               <button class="btn btn-primary btn-sm" onclick="FullExamMod.printExamAdmitCards()">Print Batch Admit Cards</button>
             </div>
           </div>
           <div class="form-grid" style="margin-bottom:12px;">
             <div class="form-group"><label>Exam Rooms / Halls (comma separated)</label><input class="input" id="feRoomsInput" value="${app.esc(exam.roomsConfig || 'Hall 1, Hall 2')}" placeholder="Hall 1, Hall 2, Room 101" /></div>
-            <div class="form-group"><label>Seats per Room</label><input type="number" class="input" id="feSeatsPerRoom" value="${Number(exam.seatsPerRoom || 30)}" min="5" /></div>
+            <div class="form-group"><label>Seats per Room (Synced across Print Pack)</label><input type="number" class="input" id="feSeatsPerRoom" value="${activeRoomCap}" min="5" onchange="FullExamMod.syncRoomCapacity(this.value)" /></div>
             <div class="form-group"><label>Exam Timing</label><input class="input" id="feExamTime" value="${app.esc(exam.examTime || '10:00 AM — 01:00 PM')}" /></div>
             <div class="form-group"><label>Exam Center / Venue</label><input class="input" id="feExamCenter" value="${app.esc(exam.examCenter || app.tenantMeta.city || 'Main Coaching Campus')}" /></div>
           </div>
@@ -2875,7 +3008,7 @@ EduSaaS.registerModule({
         </div>
 
       ` : FullExamMod.workspaceTab === "omr" ? `
-        <!-- ===== TAB 2: SIMPLE AUTO OMR (MALE / FEMALE SEPARATE SERIAL) ===== -->
+        <!-- ===== STEP 2: AUTO OMR SHEETS (WITH SEARCH & SAFE GENDER SWITCH) ===== -->
         <div class="card">
           <div class="card-header">
             <div class="card-title">Auto OMR Sheets (Male &amp; Female Separate Serial)</div>
@@ -2885,35 +3018,42 @@ EduSaaS.registerModule({
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('all')">Print All (${split.all.length})</button>
             </div>
           </div>
+          <div class="toolbar">
+            <input class="input" style="flex:1;min-width:200px;" placeholder="Student naam, roll no ya OMR Sr. search karein..." value="${app.esc(FullExamMod.omrSearch)}" oninput="FullExamMod.omrSearch=this.value;EduSaaS.renderAll()" />
+          </div>
 
           <div class="grid-2">
             <div style="border:1px solid var(--border);border-radius:10px;padding:10px;">
-              <div style="font-weight:700;font-size:13px;color:var(--primary);margin-bottom:8px;">Male Serial (M-001 to M-${String(split.male.length).padStart(3,'0')})</div>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Sr.</th><th>Student &amp; Roll</th><th>Set</th><th>OMR</th></tr></thead>
-                <tbody>${split.male.map(s => `<tr>
+              <div style="font-weight:700;font-size:13px;color:var(--primary);margin-bottom:8px;">Male Serial (${filteredMale.length}/${split.male.length})</div>
+              <div class="table-wrap" style="max-height:420px;overflow-y:auto;"><table>
+                <thead><tr><th>Sr.</th><th>Student &amp; Roll</th><th>Set</th><th>Actions</th></tr></thead>
+                <tbody>${filteredMale.map(s => `<tr>
                   <td><b>${s._serialCode}</b></td>
                   <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.admNo)}</div></td>
                   <td><span class="badge b-info">${s._autoSet}</span></td>
                   <td>
-                    <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewSingleOmr('${s.id}')">View</button>
-                    <button class="btn btn-outline btn-sm" onclick="FullExamMod.toggleStudentGender('${s.id}','Female')">→F</button>
+                    <div style="display:flex;gap:4px;">
+                      <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewSingleOmr('${s.id}')">View</button>
+                      <button class="btn btn-outline btn-sm" title="Move student to Female list" onclick="FullExamMod.confirmToggleStudentGender('${s.id}','${app.esc(s.name).replace(/'/g, "")}','Female')">→ Female</button>
+                    </div>
                   </td>
                 </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No Male Students</td></tr>`}</tbody>
               </table></div>
             </div>
 
             <div style="border:1px solid var(--border);border-radius:10px;padding:10px;">
-              <div style="font-weight:700;font-size:13px;color:var(--purple);margin-bottom:8px;">Female Serial (F-001 to F-${String(split.female.length).padStart(3,'0')})</div>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Sr.</th><th>Student &amp; Roll</th><th>Set</th><th>OMR</th></tr></thead>
-                <tbody>${split.female.map(s => `<tr>
+              <div style="font-weight:700;font-size:13px;color:var(--purple);margin-bottom:8px;">Female Serial (${filteredFemale.length}/${split.female.length})</div>
+              <div class="table-wrap" style="max-height:420px;overflow-y:auto;"><table>
+                <thead><tr><th>Sr.</th><th>Student &amp; Roll</th><th>Set</th><th>Actions</th></tr></thead>
+                <tbody>${filteredFemale.map(s => `<tr>
                   <td><b>${s._serialCode}</b></td>
                   <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.admNo)}</div></td>
                   <td><span class="badge b-active">${s._autoSet}</span></td>
                   <td>
-                    <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewSingleOmr('${s.id}')">View</button>
-                    <button class="btn btn-outline btn-sm" onclick="FullExamMod.toggleStudentGender('${s.id}','Male')">→M</button>
+                    <div style="display:flex;gap:4px;">
+                      <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewSingleOmr('${s.id}')">View</button>
+                      <button class="btn btn-outline btn-sm" title="Move student to Male list" onclick="FullExamMod.confirmToggleStudentGender('${s.id}','${app.esc(s.name).replace(/'/g, "")}','Male')">→ Male</button>
+                    </div>
                   </td>
                 </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No Female Students</td></tr>`}</tbody>
               </table></div>
@@ -2922,90 +3062,69 @@ EduSaaS.registerModule({
         </div>
 
       ` : FullExamMod.workspaceTab === "paper" ? `
-        <!-- ===== TAB 3: QUESTION PAPER BUILDER (JSON IMPORT + OFFICIAL 2-COL A4 TEMPLATE) ===== -->
+        <!-- ===== STEP 3: QUESTION PAPER STUDIO (CLEAN & COLLAPSIBLE) ===== -->
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Question Paper Studio (Official 2-Column A4 Template)</div>
-              <div style="font-size:12px;color:var(--muted);">Manual MCQ ya JSON format se bulk questions add karein → Official 2-Column Border + Watermark Sets (${setRangeLabel}) print karein</div>
+              <div class="card-title">Question Paper Studio (${masterQs.length} Questions)</div>
+              <div style="font-size:12px;color:var(--muted);">Official 2-Column A4 Template · ${paperCfg.setCount} Sets (${setRangeLabel}) · Answer Keys: ${savedKeysCount}Q</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.openJsonImportModal()">
-                <span class="material-icons-round">data_object</span> Import JSON
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddMcqForm=!FullExamMod.showAddMcqForm;FullExamMod.editingMcqIdx=null;EduSaaS.renderAll()">
+                ${showFormNow && masterQs.length ? "Hide Form" : "+ Add Manual MCQ"}
               </button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">
-                <span class="material-icons-round">tune</span> Paper Settings
-              </button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${masterQs.length ? '' : 'disabled'}>
-                <span class="material-icons-round">visibility</span> Preview Template
-              </button>
-              <button class="btn btn-success btn-sm" onclick="FullExamMod.autoGenerateAllStudentPapers()">
-                <span class="material-icons-round">auto_awesome</span> Generate ${paperCfg.setCount} Sets &amp; Save Keys
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.openJsonImportModal()">Import JSON</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">Settings</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.autoGenerateAllStudentPapers()">
+                <span class="material-icons-round">auto_awesome</span> Generate Sets &amp; Save Keys
               </button>
             </div>
           </div>
 
-          <!-- Official Template Print & Download Bar -->
-          <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-              <div>
-                <div style="font-size:12.5px;font-weight:800;color:#0f172a;">
-                  Official Template: ${app.esc(paperCfg.headerText)} • ${paperCfg.setCount} Sets (${setRangeLabel})
-                </div>
-                <div style="font-size:11.5px;color:var(--muted);">
-                  Run By: <b>${app.esc(paperCfg.runByText || '—')}</b> · Director: <b>${app.esc(paperCfg.directorText || '—')}</b> · Side Watermark: <b>${app.esc(paperCfg.sideWatermark || 'Off')}</b>
-                </div>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL')" ${masterQs.length ? '' : 'disabled'}>
-                  <span class="material-icons-round">print</span> Download All Sets (${setRangeLabel}) PDF
-                </button>
-                <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('SINGLE')" ${masterQs.length ? '' : 'disabled'}>
-                  Set A Only
-                </button>
-                <button class="btn btn-warning btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf()" ${savedKeysCount ? '' : 'disabled'}>
-                  Answer Keys (${savedSetList.length ? savedSetList[0] + '–' + savedSetList[savedSetList.length - 1] : setRangeLabel})
-                </button>
-              </div>
+          <!-- Compact Print & Export Strip -->
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
+            <div style="font-size:12px;color:var(--text);">
+              <b>${app.esc(paperCfg.headerText)}</b>
+              ${generatedPaperCount > 0 ? ` · <span style="color:var(--success);font-weight:700;">${generatedPaperCount} Student Papers &amp; Keys Saved</span>` : ` · <span style="color:var(--muted);">Questions add karke Generate Sets dabayein</span>`}
             </div>
-
-            ${generatedPaperCount > 0 ? `
-              <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:9px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-                <div style="font-size:12px;color:#166534;">
-                  <b>Ready in Backend:</b> ${generatedPaperCount} Student Papers (${savedSetList.join(", ") || setRangeLabel}) &amp; ${savedKeysCount}Q Answer Keys Auto-Saved!
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL')">Student Papers All (${split.all.length})</button>
-                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('MALE')">Male (${split.male.length})</button>
-                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('FEMALE')">Female (${split.female.length})</button>
-                </div>
-              </div>
-            ` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${masterQs.length ? '' : 'disabled'}>Preview</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL')" ${masterQs.length ? '' : 'disabled'}>All Sets (${setRangeLabel}) PDF</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf()" ${savedKeysCount ? '' : 'disabled'}>Answer Keys</button>
+              ${generatedPaperCount > 0 ? `<button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL')">Student Papers (${split.all.length})</button>` : ""}
+            </div>
           </div>
 
-          <!-- Simple Inline MCQ Form -->
-          <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-              <div style="font-size:13px;font-weight:800;">Add Single MCQ (Ya upar "Import JSON" se 50–100 Questions ek saath daalein)</div>
-              ${masterQs.length > 0 ? `<button class="btn btn-danger btn-sm" onclick="FullExamMod.clearAllMasterQuestions()">Clear All (${masterQs.length})</button>` : ""}
-            </div>
-            <div class="form-grid">
-              <div class="form-group full"><label>Question #${masterQs.length + 1} *</label><textarea id="qbQText" rows="2" placeholder="Prashn likhein..."></textarea></div>
-              <div class="form-group"><label>Option (A) *</label><input class="input" id="qbOptA" /></div>
-              <div class="form-group"><label>Option (B) *</label><input class="input" id="qbOptB" /></div>
-              <div class="form-group"><label>Option (C)</label><input class="input" id="qbOptC" /></div>
-              <div class="form-group"><label>Option (D)</label><input class="input" id="qbOptD" /></div>
-              <div class="form-group"><label>Correct Answer</label>
-                <select id="qbAns"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select>
+          ${showFormNow ? `
+            <div id="feAddMcqFormBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <div style="font-size:13px;font-weight:800;">${editMasterQ ? `Edit Question #${FullExamMod.editingMcqIdx + 1}` : `Add Question #${masterQs.length + 1}`}</div>
+                ${editMasterQ ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.editingMcqIdx=null;FullExamMod.showAddMcqForm=false;EduSaaS.renderAll()">Cancel Edit</button>` : ""}
               </div>
-              <div class="form-group"><label>Marks</label><input type="number" class="input" id="qbMarks" value="1" /></div>
-              <div class="form-group full"><label>Solution / Explanation (Shown to Student after Result Publish)</label><input class="input" id="qbExp" placeholder="Short explanation / formula (Optional)" /></div>
+              <div class="form-grid">
+                <div class="form-group full"><label>Question Text *</label><textarea id="qbQText" rows="2" placeholder="Prashn likhein...">${app.esc(editMasterQ?.q || "")}</textarea></div>
+                <div class="form-group"><label>Option (A) *</label><input class="input" id="qbOptA" value="${app.esc(editMasterQ?.A || "")}" /></div>
+                <div class="form-group"><label>Option (B) *</label><input class="input" id="qbOptB" value="${app.esc(editMasterQ?.B || "")}" /></div>
+                <div class="form-group"><label>Option (C)</label><input class="input" id="qbOptC" value="${app.esc(editMasterQ?.C || "")}" /></div>
+                <div class="form-group"><label>Option (D)</label><input class="input" id="qbOptD" value="${app.esc(editMasterQ?.D || "")}" /></div>
+                <div class="form-group"><label>Correct Answer</label>
+                  <select id="qbAns">
+                    ${["A", "B", "C", "D"].map(o => `<option value="${o}" ${(editMasterQ?.ans || "A") === o ? "selected" : ""}>${o}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="form-group"><label>Marks</label><input type="number" class="input" id="qbMarks" value="${editMasterQ?.marks || 1}" /></div>
+                <div class="form-group full"><label>Solution / Explanation (Optional)</label><input class="input" id="qbExp" value="${app.esc(editMasterQ?.exp || "")}" placeholder="Short explanation / formula" /></div>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.addMasterMcq()">${editMasterQ ? `Update Q.${FullExamMod.editingMcqIdx + 1}` : "+ Add MCQ Question"}</button>
             </div>
-            <button class="btn btn-primary btn-sm" onclick="FullExamMod.addMasterMcq()">+ Add MCQ Question</button>
-          </div>
+          ` : ""}
 
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="font-size:12.5px;font-weight:700;color:var(--muted);">Master Question Bank (${masterQs.length})</div>
+            ${masterQs.length > 0 ? `<button class="btn btn-danger btn-sm" onclick="FullExamMod.clearAllMasterQuestions()">Clear All</button>` : ""}
+          </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>#</th><th>Master Questions (${masterQs.length})</th><th>Key</th><th>Del</th></tr></thead>
+            <thead><tr><th>#</th><th>Question &amp; Options</th><th>Key</th><th>Actions</th></tr></thead>
             <tbody>${masterQs.map((q, i) => `<tr>
               <td><b>${i + 1}</b></td>
               <td style="white-space:normal;min-width:240px;">
@@ -3013,50 +3132,33 @@ EduSaaS.registerModule({
                 <div style="font-size:11px;color:var(--muted);">(A) ${app.esc(q.A)} | (B) ${app.esc(q.B)} | (C) ${app.esc(q.C || '')} | (D) ${app.esc(q.D || '')}</div>
               </td>
               <td><span class="badge b-active">${app.esc(q.ans)}</span></td>
-              <td><button class="btn btn-danger btn-sm" onclick="FullExamMod.removeMasterMcq(${i})">✕</button></td>
-            </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">Manual form se MCQ add karein ya <b>Import JSON</b> button dabakar JSON file/text paste karein.</td></tr>`}</tbody>
+              <td>
+                <div style="display:flex;gap:4px;">
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.startEditMasterMcq(${i})">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="FullExamMod.removeMasterMcq(${i})">✕</button>
+                </div>
+              </td>
+            </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">Manual form se MCQ add karein ya <b>Import JSON</b> use karein.</td></tr>`}</tbody>
           </table></div>
         </div>
 
       ` : FullExamMod.workspaceTab === "merge" ? `
-        <!-- ===== TAB 4: MERGE DOWNLOADS (OMR, SEATING CHART, CUTTING DESK SLIPS) ===== -->
+        <!-- ===== STEP 4: UNIFIED PRINT & MERGE HALL PACK ===== -->
         <div class="card" style="margin-bottom:14px;">
           <div class="card-header">
             <div>
-              <div class="card-title">Merge Downloads — OMR, Seating Chart &amp; Cutting Desk Slips</div>
-              <div style="font-size:12px;color:var(--muted);">Male, Female ya All Merged ek click me print/PDF download karein — Desk par chipkane wali cutting slips ke saath</div>
-            </div>
-            <span class="badge b-info" style="font-size:12px;padding:5px 10px;">Total Enrolled: ${split.all.length}</span>
-          </div>
-
-          <!-- Male / Female Candidate Roster Cards -->
-          <div class="grid-2" style="margin-bottom:14px;">
-            <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;">
-              <div>
-                <div style="font-size:11px;font-weight:800;color:#1d4ed8;text-transform:uppercase;letter-spacing:0.5px;">Male Candidates</div>
-                <div style="font-size:24px;font-weight:900;color:#1e3a8a;margin-top:2px;">${split.male.length}</div>
-                <div style="font-size:11px;color:#3b82f6;">Serial: ${split.male.length ? `M-001 to M-${String(split.male.length).padStart(3,'0')}` : 'None'}</div>
-              </div>
-              <span class="material-icons-round" style="font-size:34px;color:#2563eb;opacity:0.8;">male</span>
-            </div>
-            <div style="background:#fdf2f8;border:1.5px solid #f9a8d4;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;">
-              <div>
-                <div style="font-size:11px;font-weight:800;color:#be185d;text-transform:uppercase;letter-spacing:0.5px;">Female Candidates</div>
-                <div style="font-size:24px;font-weight:900;color:#831843;margin-top:2px;">${split.female.length}</div>
-                <div style="font-size:11px;color:#db2777;">Serial: ${split.female.length ? `F-001 to F-${String(split.female.length).padStart(3,'0')}` : 'None'}</div>
-              </div>
-              <span class="material-icons-round" style="font-size:34px;color:#db2777;opacity:0.8;">female</span>
+              <div class="card-title">Exam Hall Print &amp; Merge Pack</div>
+              <div style="font-size:12px;color:var(--muted);">Synced with Step 1 Room Capacity (${activeRoomCap} students/room) · Total Candidates: ${split.all.length} (M: ${split.male.length} · F: ${split.female.length})</div>
             </div>
           </div>
 
-          <!-- Room Capacity & Cutting Slip Format Controls -->
           <div class="form-grid" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;">
             <div class="form-group">
-              <label>Students per Room (Seating Chart)</label>
-              <input type="number" class="input" min="10" max="200" value="${activeRoomCap}" onchange="FullExamMod.mergeRoomCapacity=Math.max(10,Number(this.value)||40);EduSaaS.renderAll()" />
+              <label>Students per Room (Synced with Step 1)</label>
+              <input type="number" class="input" min="5" max="200" value="${activeRoomCap}" onchange="FullExamMod.syncRoomCapacity(this.value)" />
             </div>
             <div class="form-group">
-              <label>Seating Cutting Chart Style (Seat par chipkane ke liye)</label>
+              <label>Desk Cutting Slip Style</label>
               <select class="input" onchange="FullExamMod.cuttingSlipMode=this.value;EduSaaS.renderAll()">
                 <option value="roll_grid" ${FullExamMod.cuttingSlipMode === 'roll_grid' ? 'selected' : ''}>Roll No Only — 5×18 Grid (90 Cut Slips / Page)</option>
                 <option value="detailed" ${FullExamMod.cuttingSlipMode === 'detailed' ? 'selected' : ''}>Detailed Sticker — Roll + Name + Bench (30 Stickers / Page)</option>
@@ -3065,141 +3167,111 @@ EduSaaS.registerModule({
           </div>
         </div>
 
-        <!-- 4 Action Download Cards -->
         <div class="grid-2">
-          <!-- Card 1: Merged OMR Sheets -->
-          <div class="card" style="margin-bottom:0;border:1.5px solid #bfdbfe;">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-              <div style="width:40px;height:40px;border-radius:10px;background:#dbeafe;color:#1d4ed8;display:flex;align-items:center;justify-content:center;">
-                <span class="material-icons-round">grid_on</span>
-              </div>
-              <div>
-                <div style="font-size:14.5px;font-weight:800;">1. Pre-Printed OMR Sheets (Merged)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Auto QR + Roll No + Serial + Set pre-printed A4 OMR bundle</div>
-              </div>
+          <div class="card" style="margin-bottom:0;">
+            <div style="font-size:14px;font-weight:800;margin-bottom:4px;">1. Pre-Printed OMR Bundle</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Auto QR + Roll No + Serial + Set pre-printed A4 OMR sheets</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('male')" ${split.male.length ? '' : 'disabled'}>Male (${split.male.length})</button>
+              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('female')" ${split.female.length ? '' : 'disabled'}>Female (${split.female.length})</button>
+              <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('all')" ${split.all.length ? '' : 'disabled'}>All (${split.all.length})</button>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('male')" ${split.male.length ? '' : 'disabled'}>
-                <span class="material-icons-round">male</span> Male Download (${split.male.length})
-              </button>
-              <button class="btn btn-sm" style="flex:1;background:#db2777;color:#fff;" onclick="FullExamMod.printOmrGroup('female')" ${split.female.length ? '' : 'disabled'}>
-                <span class="material-icons-round">female</span> Female Download (${split.female.length})
-              </button>
-            </div>
-            <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.printOmrGroup('all')" ${split.all.length ? '' : 'disabled'}>
-              <span class="material-icons-round">download</span> All Merged OMR Download (${split.all.length})
-            </button>
           </div>
 
-          <!-- Card 2: Seating Chart -->
-          <div class="card" style="margin-bottom:0;border:1.5px solid #a7f3d0;">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-              <div style="width:40px;height:40px;border-radius:10px;background:#d1fae5;color:#047857;display:flex;align-items:center;justify-content:center;">
-                <span class="material-icons-round">event_seat</span>
-              </div>
-              <div>
-                <div style="font-size:14.5px;font-weight:800;">2. Seating Chart (Room &amp; Bench Plan)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Room-wise Bench 1A / 1B / 2A layout (${activeRoomCap} students/room)</div>
-              </div>
+          <div class="card" style="margin-bottom:0;">
+            <div style="font-size:14px;font-weight:800;margin-bottom:4px;">2. Room &amp; Bench Seating Chart</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Bench 1A / 1B / 2A layout (${activeRoomCap} students/room)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printSeatingPlanByGender('MALE')" ${split.male.length ? '' : 'disabled'}>Male (${split.male.length})</button>
+              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printSeatingPlanByGender('FEMALE')" ${split.female.length ? '' : 'disabled'}>Female (${split.female.length})</button>
+              <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printSeatingPlanByGender('ALL')" ${split.all.length ? '' : 'disabled'}>All (${split.all.length})</button>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printSeatingPlanByGender('MALE')" ${split.male.length ? '' : 'disabled'}>
-                <span class="material-icons-round">male</span> Male Download (${split.male.length})
-              </button>
-              <button class="btn btn-sm" style="flex:1;background:#db2777;color:#fff;" onclick="FullExamMod.printSeatingPlanByGender('FEMALE')" ${split.female.length ? '' : 'disabled'}>
-                <span class="material-icons-round">female</span> Female Download (${split.female.length})
-              </button>
-            </div>
-            <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.printSeatingPlanByGender('ALL')" ${split.all.length ? '' : 'disabled'}>
-              <span class="material-icons-round">download</span> All Merged Seating Chart (${split.all.length})
-            </button>
           </div>
 
-          <!-- Card 3: Seating Cutting Chart (Desk Slips) -->
-          <div class="card" style="margin-bottom:0;border:1.5px solid #fde68a;">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-              <div style="width:40px;height:40px;border-radius:10px;background:#fef3c7;color:#b45309;display:flex;align-items:center;justify-content:center;">
-                <span class="material-icons-round">content_cut</span>
-              </div>
-              <div>
-                <div style="font-size:14.5px;font-weight:800;">3. Seating Cutting Chart (Desk Slips)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Kaat kar bench / seat par chipkane ke liye (${FullExamMod.cuttingSlipMode === 'roll_grid' ? '5×18 Roll Grid • 90/page' : '3×10 Detailed Stickers • 30/page'})</div>
-              </div>
+          <div class="card" style="margin-bottom:0;">
+            <div style="font-size:14px;font-weight:800;margin-bottom:4px;">3. Cutting Desk Slips</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">${FullExamMod.cuttingSlipMode === 'roll_grid' ? '5×18 Roll Grid (90 slips/page)' : '3×10 Detailed Stickers (30 stickers/page)'}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printCuttingChartByGender('MALE')" ${split.male.length ? '' : 'disabled'}>Male (${split.male.length})</button>
+              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printCuttingChartByGender('FEMALE')" ${split.female.length ? '' : 'disabled'}>Female (${split.female.length})</button>
+              <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printCuttingChartByGender('ALL')" ${split.all.length ? '' : 'disabled'}>All (${split.all.length})</button>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printCuttingChartByGender('MALE')" ${split.male.length ? '' : 'disabled'}>
-                <span class="material-icons-round">male</span> Male Download (${split.male.length})
-              </button>
-              <button class="btn btn-sm" style="flex:1;background:#db2777;color:#fff;" onclick="FullExamMod.printCuttingChartByGender('FEMALE')" ${split.female.length ? '' : 'disabled'}>
-                <span class="material-icons-round">female</span> Female Download (${split.female.length})
-              </button>
-            </div>
-            <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.printCuttingChartByGender('ALL')" ${split.all.length ? '' : 'disabled'}>
-              <span class="material-icons-round">content_cut</span> All Merged Cutting Slips (${split.all.length})
-            </button>
           </div>
 
-          <!-- Card 4: 1-Click Full Exam Hall Merge Pack -->
-          <div class="card" style="margin-bottom:0;border:1.5px solid #c4b5fd;background:linear-gradient(180deg,#ffffff 0%,#f5f3ff 100%);">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-              <div style="width:40px;height:40px;border-radius:10px;background:#ede9fe;color:#6d28d9;display:flex;align-items:center;justify-content:center;">
-                <span class="material-icons-round">inventory_2</span>
-              </div>
-              <div>
-                <div style="font-size:14.5px;font-weight:800;color:#4c1d95;">4. 1-Click Full Merge Hall Pack</div>
-                <div style="font-size:11.5px;color:#5b21b6;">Seating Chart + Cutting Desk Slips + Pre-Printed OMR ek hi PDF me!</div>
-              </div>
+          <div class="card" style="margin-bottom:0;border-color:#93c5fd;background:#f8fafc;">
+            <div style="font-size:14px;font-weight:800;color:var(--primary-dark);margin-bottom:4px;">4. 1-Click Complete Hall Pack</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Seating Chart + Cutting Slips + Pre-Printed OMR ek hi PDF me</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('MALE')" ${split.male.length ? '' : 'disabled'}>Male Pack</button>
+              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('FEMALE')" ${split.female.length ? '' : 'disabled'}>Female Pack</button>
+              <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('ALL')" ${split.all.length ? '' : 'disabled'}>All Merged</button>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('MALE')" ${split.male.length ? '' : 'disabled'}>
-                <span class="material-icons-round">male</span> Male Pack (${split.male.length})
-              </button>
-              <button class="btn btn-sm" style="flex:1;background:#db2777;color:#fff;" onclick="FullExamMod.printFullMergedHallPack('FEMALE')" ${split.female.length ? '' : 'disabled'}>
-                <span class="material-icons-round">female</span> Female Pack (${split.female.length})
-              </button>
-            </div>
-            <button class="btn btn-success btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.printFullMergedHallPack('ALL')" ${split.all.length ? '' : 'disabled'}>
-              <span class="material-icons-round">layers</span> Complete All Merged Hall Pack (${split.all.length})
-            </button>
           </div>
         </div>
 
       ` : FullExamMod.workspaceTab === "attendance" ? `
-        <!-- ===== TAB 5: EXAM ATTENDANCE / ABSENTEE TRACKER ===== -->
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Exam Hall Attendance Sheet</div>
-              <div style="font-size:12px;color:var(--muted);">Present: <b>${presentCount}</b> · Absent: <b style="color:var(--danger);">${absentStus.length}</b> · Total Registered: <b>${split.all.length}</b></div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-success btn-sm" onclick="FullExamMod.markAllExamAttendance('Present')">Mark All Present</button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.markAllExamAttendance('Absent')">Mark All Absent</button>
-            </div>
-          </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>OMR Sr.</th><th>Roll No</th><th>Student Name</th><th>Room / Seat</th><th>Exam Status</th></tr></thead>
-            <tbody>${split.all.map(s => {
-              const cur = attMap[s.id] || "Present";
-              const seat = seatingMap[s.id];
-              return `<tr>
-                <td><b>${app.esc(s._serialCode)}</b></td>
-                <td>${app.esc(s.admNo)}</td>
-                <td><b>${app.esc(s.name)}</b></td>
-                <td>${seat ? `${app.esc(seat.room)} · #${seat.seatNo}` : '—'}</td>
-                <td>
-                  <div style="display:flex;gap:5px;">
-                    <button class="btn btn-sm ${cur === 'Present' ? 'btn-success' : 'btn-outline'}" onclick="FullExamMod.setExamAttendance('${s.id}','Present')">Present</button>
-                    <button class="btn btn-sm ${cur === 'Absent' ? 'btn-danger' : 'btn-outline'}" onclick="FullExamMod.setExamAttendance('${s.id}','Absent')">Absent</button>
+        <!-- ===== STEP 5: EXAM ATTENDANCE (ACCURATE UNMARKED STATE + SEARCH & ROOM FILTER) ===== -->
+        ${(() => {
+          const roomNames = [...new Set(Object.values(seatingMap).map(x => x && x.room).filter(Boolean))];
+          const aq = (FullExamMod.attSearch || "").trim().toLowerCase();
+          const attRows = split.all.filter(s => {
+            const seat = seatingMap[s.id];
+            if (FullExamMod.attRoomFilter && (!seat || seat.room !== FullExamMod.attRoomFilter)) return false;
+            if (aq && !`${s.name} ${s.admNo} ${s._serialCode}`.toLowerCase().includes(aq)) return false;
+            return true;
+          });
+          return `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Exam Hall Attendance Sheet</div>
+                  <div style="font-size:12px;color:var(--muted);">
+                    Present: <b style="color:var(--success);">${presentStus.length}</b> ·
+                    Absent: <b style="color:var(--danger);">${absentStus.length}</b> ·
+                    Unmarked: <b>${unmarkedCount}</b> ·
+                    Total: <b>${split.all.length}</b>
                   </div>
-                </td>
-              </tr>`;
-            }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No students found.</td></tr>`}</tbody>
-          </table></div>
-        </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-success btn-sm" onclick="FullExamMod.markAllExamAttendance('Present')">Mark All Present</button>
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.markAllExamAttendance('Absent')">Mark All Absent</button>
+                </div>
+              </div>
+              <div class="toolbar">
+                <input class="input" style="flex:1;min-width:190px;" placeholder="Student naam, roll no ya OMR Sr. search karein..." value="${app.esc(FullExamMod.attSearch)}" oninput="FullExamMod.attSearch=this.value;EduSaaS.renderAll()" />
+                ${roomNames.length ? `
+                  <select onchange="FullExamMod.attRoomFilter=this.value;EduSaaS.renderAll()">
+                    <option value="">All Rooms (${split.all.length})</option>
+                    ${roomNames.map(rm => `<option value="${app.esc(rm)}" ${FullExamMod.attRoomFilter === rm ? "selected" : ""}>${app.esc(rm)}</option>`).join("")}
+                  </select>
+                ` : ""}
+              </div>
+              <div class="table-wrap"><table>
+                <thead><tr><th>OMR Sr.</th><th>Roll No</th><th>Student Name</th><th>Room / Seat</th><th>Exam Status</th></tr></thead>
+                <tbody>${attRows.map(s => {
+                  const cur = attMap[s.id] || "";
+                  const seat = seatingMap[s.id];
+                  return `<tr>
+                    <td><b>${app.esc(s._serialCode)}</b></td>
+                    <td>${app.esc(s.admNo)}</td>
+                    <td><b>${app.esc(s.name)}</b></td>
+                    <td>${seat ? `${app.esc(seat.room)} · #${seat.seatNo}` : '—'}</td>
+                    <td>
+                      <div style="display:flex;gap:5px;align-items:center;">
+                        <button class="btn btn-sm ${cur === 'Present' ? 'btn-success' : 'btn-outline'}" onclick="FullExamMod.setExamAttendance('${s.id}','Present')">Present</button>
+                        <button class="btn btn-sm ${cur === 'Absent' ? 'btn-danger' : 'btn-outline'}" onclick="FullExamMod.setExamAttendance('${s.id}','Absent')">Absent</button>
+                        ${!cur ? `<span style="font-size:11px;color:var(--muted);">Unmarked</span>` : ""}
+                      </div>
+                    </td>
+                  </tr>`;
+                }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">No matching students found.</td></tr>`}</tbody>
+              </table></div>
+            </div>
+          `;
+        })()}
 
       ` : FullExamMod.workspaceTab === "scanner" ? `
-        <!-- ===== TAB 6: SINGLE & BULK QR-VERIFIED OMR SCANNER ===== -->
+        <!-- ===== STEP 6: SINGLE & BULK QR-VERIFIED OMR SCANNER ===== -->
         <div class="card">
           <div class="card-header">
             <div class="card-title">OMR Scanner (Single + Bulk Multi-Sheet Queue)</div>
@@ -3220,7 +3292,7 @@ EduSaaS.registerModule({
           </div>
 
           ${FullExamMod.bulkQueue.length > 0 || FullExamMod.bulkRunning ? `
-            <div style="border:1.5px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;margin-bottom:14px;">
+            <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;margin-bottom:14px;">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                 <div style="font-weight:800;font-size:13px;color:#1e3a8a;">
                   Bulk OMR Queue (${FullExamMod.bulkQueue.length} sheets scanned${FullExamMod.bulkRunning ? ' — Scanning...' : ''})
@@ -3261,7 +3333,6 @@ EduSaaS.registerModule({
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadSampleFilledPng()">Download Filled Test OMR PNG</button>
             </div>
           ` : `
-            <!-- QR Student Identification Card -->
             <div style="border:1.5px solid ${st.qrVerified ? '#10b981' : '#f59e0b'};background:${st.qrVerified ? '#f0fdf4' : '#fffbeb'};border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
               <div style="display:flex;align-items:center;gap:10px;">
                 ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:52px;height:52px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;" />` : ""}
@@ -3269,7 +3340,7 @@ EduSaaS.registerModule({
                   ${st.qrVerified && matchedStu ? `
                     <div style="font-size:11px;font-weight:800;color:#059669;">✓ QR VERIFIED — AUTO STUDENT MATCHED</div>
                     <div style="font-size:16px;font-weight:800;">${app.esc(matchedStu.name)}</div>
-                    <div style="font-size:12px;color:#334155;">Roll: <b>${app.esc(matchedStu.admNo)}</b> • OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> • Set: <b>SET-${st.detectedSet}</b></div>
+                    <div style="font-size:12px;color:#334155;">Roll: <b>${app.esc(matchedStu.admNo)}</b> · OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> · Set: <b>SET-${st.detectedSet}</b></div>
                   ` : `
                     <div style="font-size:12px;font-weight:700;color:#b45309;">QR blur ya cut hai — Student manually chunein:</div>
                     <select class="input" style="margin-top:4px;" onchange="FullExamMod.scanState.selectedStuId=this.value;EduSaaS.renderAll()">
@@ -3295,12 +3366,11 @@ EduSaaS.registerModule({
 
             ${st.lastResult && st.lastResult.totalKeyQs === 0 ? `
               <div class="banner warn">
-                <span>Answer Key save nahi hai — Tab 3 me <b>Generate Sets &amp; Save Keys</b> dabayein.</span>
-                <button class="btn btn-primary btn-sm" onclick="FullExamMod.workspaceTab='paper';EduSaaS.renderAll()">Open Tab 3 →</button>
+                <span>Answer Key save nahi hai — Step 3 me <b>Generate Sets &amp; Save Keys</b> dabayein.</span>
+                <button class="btn btn-primary btn-sm" onclick="FullExamMod.workspaceTab='paper';EduSaaS.renderAll()">Open Step 3 →</button>
               </div>
             ` : ""}
 
-            <!-- Simple Action Row -->
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
               <button class="btn btn-primary" style="flex:1;" onclick="FullExamMod.saveEvaluatedOmrScore()">
                 <span class="material-icons-round">save</span> Save Score
@@ -3314,14 +3384,12 @@ EduSaaS.registerModule({
               </button>
             </div>
 
-            <!-- Scanned Visual Result -->
             ${st.warpedDataUrl ? `
               <div style="text-align:center;">
                 <img src="${st.warpedDataUrl}" style="width:100%;max-width:460px;border-radius:10px;border:1px solid var(--border);" />
               </div>
             ` : ""}
 
-            <!-- Optional Clean Adjust Drawer (Hidden by Default for Simple UI) -->
             ${FullExamMod.showAdvancedAdjust ? `
               <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
                 <div class="grid-2">
@@ -3331,23 +3399,28 @@ EduSaaS.registerModule({
                     <button class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.runOpticalOmrScan(null)">Re-Scan Sheet</button>
                   </div>
                   <div>
-                    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;">
                       <span>Set:</span>
                       <select onchange="FullExamMod.scanState.detectedSet=this.value;FullExamMod.recalculateScannedScore()">
                         ${effectiveSetOptions.map(sc => `<option value="${sc}" ${st.detectedSet === sc ? 'selected' : ''}>SET-${sc}</option>`).join("")}
                       </select>
                       <span>Darkness:</span>
                       <input type="range" min="0.20" max="0.60" step="0.02" value="${st.threshold}" onchange="FullExamMod.scanState.threshold=Number(this.value);FullExamMod.runOpticalOmrScan(null)" />
+                      <div class="seg-bar" style="margin-left:auto;">
+                        <button class="seg-pill ${FullExamMod.scanBubbleFilter === 'all' ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="FullExamMod.scanBubbleFilter='all';EduSaaS.renderAll()">All</button>
+                        <button class="seg-pill ${FullExamMod.scanBubbleFilter === 'blank' ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="FullExamMod.scanBubbleFilter='blank';EduSaaS.renderAll()">Blank Only</button>
+                      </div>
                     </div>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:5px;max-height:280px;overflow-y:auto;">
+                    <div id="omrManualBubbleGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px;max-height:290px;overflow-y:auto;">
                       ${Array.from({ length: Object.keys(((exam.answerKeys || {})[st.detectedSet]) || {}).length || Number(exam.qCount || 100) }).map((_, i) => {
                         const qNum = i + 1;
                         const marked = st.detectedAnswers[qNum] || "";
+                        if (FullExamMod.scanBubbleFilter === "blank" && marked) return "";
                         const key = (((exam.answerKeys || {})[st.detectedSet]) || {})[qNum] || "";
-                        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:3px 6px;border:1px solid var(--border);border-radius:6px;font-size:11px;">
+                        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:11px;">
                           <b>Q.${qNum}</b>
                           <div style="display:flex;gap:2px;">
-                            ${["A","B","C","D"].map(opt => `<button class="btn btn-sm ${marked === opt ? (opt === key ? 'btn-success' : 'btn-danger') : 'btn-outline'}" style="padding:1px 5px;font-size:10.5px;" onclick="FullExamMod.toggleManualScanBubble(${qNum},'${opt}')">${opt}</button>`).join("")}
+                            ${["A","B","C","D"].map(opt => `<button class="btn btn-sm ${marked === opt ? (opt === key ? 'btn-success' : 'btn-danger') : 'btn-outline'}" style="padding:2px 6px;font-size:11px;" onclick="FullExamMod.toggleManualScanBubble(${qNum},'${opt}')">${opt}</button>`).join("")}
                           </div>
                         </div>`;
                       }).join("")}
@@ -3360,10 +3433,10 @@ EduSaaS.registerModule({
         </div>
 
       ` : `
-        <!-- ===== TAB 4: SIMPLE RESULT PUBLISH & MERIT LIST ===== -->
+        <!-- ===== STEP 7: RESULT PUBLISH & MERIT LIST (WITH SEARCH & ABSENTEE ACTIONS) ===== -->
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Results & Publish Control</div>
+            <div class="card-title">Results &amp; Publish Control</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${exam.resultPublished
                 ? `<button class="btn btn-danger btn-sm" onclick="FullExamMod.toggleResultPublish(false)">Unpublish Result</button>`
@@ -3379,10 +3452,13 @@ EduSaaS.registerModule({
             <div class="kpi-card"><div class="kpi-label">Absent</div><div class="kpi-val" style="color:var(--danger);">${absentStus.length}</div></div>
           </div>
 
-          <div class="toolbar">
-            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'ALL' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='ALL';EduSaaS.renderAll()">All (${merit.length})</button>
-            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'MALE' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='MALE';EduSaaS.renderAll()">Male</button>
-            <button class="btn btn-sm ${FullExamMod.resultGenderFilter === 'FEMALE' ? 'btn-primary' : 'btn-outline'}" onclick="FullExamMod.resultGenderFilter='FEMALE';EduSaaS.renderAll()">Female</button>
+          <div class="toolbar" style="align-items:center;">
+            <input class="input" style="flex:1;min-width:190px;" placeholder="Student naam, roll no ya OMR Sr. search karein..." value="${app.esc(FullExamMod.resSearch)}" oninput="FullExamMod.resSearch=this.value;EduSaaS.renderAll()" />
+            <div class="seg-bar">
+              <button class="seg-pill ${FullExamMod.resultGenderFilter === 'ALL' ? 'active' : ''}" onclick="FullExamMod.resultGenderFilter='ALL';EduSaaS.renderAll()">All (${merit.length})</button>
+              <button class="seg-pill ${FullExamMod.resultGenderFilter === 'MALE' ? 'active' : ''}" onclick="FullExamMod.resultGenderFilter='MALE';EduSaaS.renderAll()">Male</button>
+              <button class="seg-pill ${FullExamMod.resultGenderFilter === 'FEMALE' ? 'active' : ''}" onclick="FullExamMod.resultGenderFilter='FEMALE';EduSaaS.renderAll()">Female</button>
+            </div>
           </div>
 
           <div class="table-wrap"><table>
@@ -3395,18 +3471,31 @@ EduSaaS.registerModule({
               <td><b>${r.score}/${r.maxM}</b> (${r.pct}%)</td>
               <td><span class="badge ${r.passed ? 'b-active' : 'b-due'}">${r.passed ? 'PASS' : 'FAIL'}</span></td>
               <td>
-                <button class="btn btn-outline btn-sm" onclick="FullExamMod.printMarksheetA4('${r.stu.id}')">Marksheet</button>
-                <button class="btn btn-success btn-sm" onclick="FullExamMod.shareResultWhatsApp('${r.stu.id}')">WA</button>
+                <div style="display:flex;gap:4px;">
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.printMarksheetA4('${r.stu.id}')">Marksheet</button>
+                  <button class="btn btn-success btn-sm" onclick="FullExamMod.shareResultWhatsApp('${r.stu.id}')">WA</button>
+                </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Abhi koi score save nahi hua hai.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Koi matching score nahi mila.</td></tr>`}</tbody>
           </table></div>
 
           ${absentStus.length ? `
-            <div style="margin-top:14px;padding:10px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;">
-              <div style="font-size:12.5px;font-weight:800;color:#991b1b;margin-bottom:6px;">Absentee List (${absentStus.length} Students)</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px;">
-                ${absentStus.map(s => `<span class="badge b-due">${app.esc(s._serialCode)} · ${app.esc(s.name)} (Roll ${app.esc(s.admNo)})</span>`).join("")}
-              </div>
+            <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+              <div style="font-size:13px;font-weight:800;color:var(--danger);margin-bottom:8px;">Absentee List (${absentStus.length} Students)</div>
+              <div class="table-wrap"><table>
+                <thead><tr><th>OMR Sr.</th><th>Student</th><th>Roll No</th><th>Quick Actions</th></tr></thead>
+                <tbody>${absentStus.map(s => `<tr>
+                  <td><b>${app.esc(s._serialCode)}</b></td>
+                  <td><b>${app.esc(s.name)}</b></td>
+                  <td>${app.esc(s.admNo)}</td>
+                  <td>
+                    <div style="display:flex;gap:5px;">
+                      <button class="btn btn-outline btn-sm" onclick="FullExamMod.setExamAttendance('${s.id}','Present')">Mark Present</button>
+                      <button class="btn btn-success btn-sm" onclick="FullExamMod.shareAbsentWhatsApp('${s.id}')">WhatsApp Alert</button>
+                    </div>
+                  </td>
+                </tr>`).join("")}</tbody>
+              </table></div>
             </div>
           ` : ""}
         </div>
@@ -3414,7 +3503,13 @@ EduSaaS.registerModule({
     `;
 
     if (FullExamMod.workspaceTab === "scanner" && FullExamMod.showAdvancedAdjust && FullExamMod.scanState.img) {
-      setTimeout(() => FullExamMod.drawCornerCalibrationCanvas(), 40);
+      setTimeout(() => {
+        FullExamMod.drawCornerCalibrationCanvas();
+        const gridEl = document.getElementById("omrManualBubbleGrid");
+        if (gridEl && FullExamMod._bubbleGridScrollTop) {
+          gridEl.scrollTop = FullExamMod._bubbleGridScrollTop;
+        }
+      }, 40);
     }
   }
 });

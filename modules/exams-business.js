@@ -107,6 +107,12 @@ window.BizExamMod = {
 
   /* ---------------- 2. SSC-STYLE ONLINE CBT EXAM ENGINE ---------------- */
   cbtModalTab: "manual", // manual | json | list
+  cbtSubTab: "exams",    // exams | monitor
+  cbtMonitorTestId: "",
+  cbtSearch: "",
+  cbtFilter: "all",      // all | live | draft | ended
+  cbtLastSection: "General Awareness",
+  cbtEditingQIdx: null,
   _parsedJsonPreview: null,
 
   _toLocalInputValue(dateObj) {
@@ -278,16 +284,116 @@ window.BizExamMod = {
     });
   },
 
-  toggleMcqResultPublish(testId, currentlyPublished) {
+  toggleMcqResultPublish(testId, currentlyPublished, reopenModal = false) {
     if (!EduSaaS.canWrite()) return;
     const nextState = !currentlyPublished;
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}`).update({
+    return EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}`).update({
       resultPublished: nextState,
       resultPublishedAt: nextState ? EduSaaS.nowStamp() : ""
     }).then(() => {
+      if (EduSaaS.data.mcqTests && EduSaaS.data.mcqTests[testId]) {
+        EduSaaS.data.mcqTests[testId].resultPublished = nextState;
+      }
       EduSaaS.log(nextState ? "Publish CBT Result" : "Hide CBT Result", testId);
       EduSaaS.toast(nextState ? "Result Published! Ab students apna Score, Rank aur Answer Key dekh sakte hain." : "Result hidden from students.");
+      if (reopenModal) this.openCbtResultsModal(testId);
     });
+  },
+
+  confirmControlCbtExam(testId, status) {
+    if (!EduSaaS.canWrite()) return;
+    const t = (EduSaaS.data.mcqTests || {})[testId];
+    if (!t) return;
+    if (status === "Live") return this.controlCbtExam(testId, "Live");
+    const msg = status === "Ended"
+      ? `Kya aap <b>${EduSaaS.esc(t.title)}</b> ko abhi END karna chahte hain? Sabhi live students ka exam turant auto-submit ho jayega.`
+      : `Kya aap <b>${EduSaaS.esc(t.title)}</b> ko PAUSE karna chahte hain? Live students ka timer pause ho jayega.`;
+    EduSaaS.modal(status === "Ended" ? "Confirm End Live CBT" : "Confirm Pause Live CBT", `
+      <p style="font-size:13px;line-height:1.6;">${msg}</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button class="btn ${status === "Ended" ? "btn-danger" : "btn-warning"}" onclick="EduSaaS.closeModal();BizExamMod.controlCbtExam('${testId}','${status}')">Yes, ${status === "Ended" ? "End Now" : "Pause Exam"}</button>
+      </div>
+    `, "440px");
+  },
+
+  controlCbtExam(testId, status) {
+    if (!EduSaaS.canWrite()) return;
+    const t = (EduSaaS.data.mcqTests || {})[testId];
+    if (!t) return;
+    const updates = { status };
+    if (status === "Paused") {
+      updates.pausedAt = Date.now();
+    } else if (status === "Live" && t.pausedAt) {
+      updates.pausedTotalMs = Number(t.pausedTotalMs || 0) + Math.max(0, Date.now() - Number(t.pausedAt));
+      updates.pausedAt = null;
+    } else if (status === "Ended") {
+      updates.endedAt = Date.now();
+    }
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}`).update(updates).then(() => {
+      EduSaaS.log("CBT Live Control", `${t.title} -> ${status}`);
+      EduSaaS.toast(`Live Exam Status: ${status} (Synced to Students!)`);
+    });
+  },
+
+  extendCbtExamTime(testId, extraMin) {
+    if (!EduSaaS.canWrite()) return;
+    const t = (EduSaaS.data.mcqTests || {})[testId];
+    if (!t) return;
+    const nextDur = Number(t.durationMin || 60) + extraMin;
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/mcqTests/${testId}`).update({
+      durationMin: nextDur,
+      lastExtendedAt: Date.now()
+    }).then(() => {
+      EduSaaS.log("Extend CBT Time", `${t.title} +${extraMin}m`);
+      EduSaaS.toast(`+${extraMin} minutes added live! New duration: ${nextDur} min`);
+    });
+  },
+
+  printCbtQuestionPaper(testId) {
+    const t = (EduSaaS.data.mcqTests || {})[testId];
+    if (!t) return;
+    const m = EduSaaS.tenantMeta || {};
+    const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
+    if (!qs.length) return EduSaaS.toast("Print karne ke liye pehle questions add karein.");
+    EduSaaS.printA4(`
+      <div style="border:2px solid #0f172a;padding:24px;font-family:'DM Sans','Noto Sans Devanagari',sans-serif;">
+        <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+          <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${EduSaaS.esc(m.name || "Institute")}</h1>
+          <div style="font-size:14px;font-weight:700;margin-top:4px;">${EduSaaS.esc(t.title)}</div>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">Batch: ${EduSaaS.esc(t.batch || "All Batches")} | Duration: ${t.durationMin || 60} Min | Marking: +${t.defaultMarks ?? 2} / -${t.negativeMark || 0}</div>
+        </div>
+        ${qs.map((q, i) => `
+          <div style="margin-bottom:12px;font-size:13px;page-break-inside:avoid;">
+            <div><b>Q${i + 1}.</b> ${EduSaaS.esc(q.q)} <span style="float:right;font-size:11px;color:#64748b;">[${EduSaaS.esc(q.section || "General")} · ${q.marks || t.defaultMarks || 2}M]</span></div>
+            ${q.type === "mcq" || !q.type ? `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px;padding-left:18px;font-size:12px;">
+                <div>(A) ${EduSaaS.esc(q.A || "")}</div>
+                <div>(B) ${EduSaaS.esc(q.B || "")}</div>
+                ${q.C ? `<div>(C) ${EduSaaS.esc(q.C)}</div>` : ""}
+                ${q.D ? `<div>(D) ${EduSaaS.esc(q.D)}</div>` : ""}
+              </div>
+            ` : `<div style="margin-top:6px;border-bottom:1px dashed #94a3b8;height:28px;"></div>`}
+          </div>
+        `).join("")}
+      </div>
+    `);
+  },
+
+  handleCbtRowAction(testId, action, selectEl) {
+    if (selectEl) selectEl.value = "";
+    const t = (EduSaaS.data.mcqTests || {})[testId];
+    if (!t || !action) return;
+    if (action === "json") this.openAddQuestionModal(testId, "json");
+    else if (action === "edit") this.openCreateMcqModal(testId);
+    else if (action === "result") this.toggleMcqResultPublish(testId, t.resultPublished === true);
+    else if (action === "rank") this.openCbtResultsModal(testId);
+    else if (action === "monitor") {
+      this.cbtMonitorTestId = testId;
+      this.cbtSubTab = "monitor";
+      EduSaaS.renderAll();
+    } else if (action === "paper") this.printCbtQuestionPaper(testId);
+    else if (action === "delete") this.confirmDeleteNode("mcqTests", testId, t.title || "CBT Exam");
   },
 
   openCbtResultsModal(testId) {
@@ -316,7 +422,7 @@ window.BizExamMod = {
           Total Submissions: <b>${rows.length}</b> · Result Status: <b style="color:${isResPub ? 'var(--success)' : '#b45309'};">${isResPub ? 'Published to Students' : 'Hidden (Not Published)'}</b>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn ${isResPub ? 'btn-outline' : 'btn-success'} btn-sm" onclick="BizExamMod.toggleMcqResultPublish('${testId}', ${isResPub});setTimeout(()=>BizExamMod.openCbtResultsModal('${testId}'),220);">
+          <button class="btn ${isResPub ? 'btn-outline' : 'btn-success'} btn-sm" onclick="BizExamMod.toggleMcqResultPublish('${testId}', ${isResPub}, true)">
             ${isResPub ? "Hide Result" : "Publish Result to Students"}
           </button>
           ${rows.length ? `<button class="btn btn-outline btn-sm" onclick="BizExamMod.exportCbtResultsCSV('${testId}')">Export CSV</button>` : ""}
@@ -586,31 +692,47 @@ window.BizExamMod = {
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   },
 
-  openAddQuestionModal(testId, activeTab = "") {
+  filterAdminSavedQuestions() {
+    const qTerm = (document.getElementById("cbtSavedQSearch")?.value || "").trim().toLowerCase();
+    const secVal = document.getElementById("cbtSavedQSec")?.value || "";
+    document.querySelectorAll("#cbtSavedQWrap .cbt-sq-row").forEach(row => {
+      const okText = !qTerm || (row.dataset.text || "").includes(qTerm);
+      const okSec = !secVal || row.dataset.sec === secVal;
+      row.style.display = okText && okSec ? "flex" : "none";
+    });
+  },
+
+  openAddQuestionModal(testId, activeTab = "", editIdx = null) {
     const test = (EduSaaS.data.mcqTests || {})[testId];
     if (!test) return;
     if (activeTab) this.cbtModalTab = activeTab;
+    this.cbtEditingQIdx = editIdx;
     const tab = this.cbtModalTab || "manual";
     const qList = Array.isArray(test.questions) ? test.questions : Object.values(test.questions || {});
     const keyMap = ((EduSaaS.data.examKeys || {})[testId]) || {};
     const defMarks = test.defaultMarks ?? 2;
+    const editQ = editIdx !== null && qList[editIdx] ? qList[editIdx] : null;
+    const editKey = editIdx !== null ? (keyMap[editIdx] || {}) : {};
+    const sections = [...new Set(qList.map(q => String(q.section || "General").trim() || "General"))];
 
     const tabBar = `
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border);">
-        <button class="btn ${tab === 'manual' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','manual')">+ Manual Add</button>
-        <button class="btn ${tab === 'json' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','json')">{ } JSON Bulk Import</button>
-        <button class="btn ${tab === 'list' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','list')">Saved Questions (${qList.length})</button>
+        <button class="btn ${tab === 'manual' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','manual',null)">${editQ ? `Editing Q.${editIdx + 1}` : "+ Manual Add"}</button>
+        <button class="btn ${tab === 'json' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','json',null)">JSON Bulk Import</button>
+        <button class="btn ${tab === 'list' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','list',null)">Saved Questions (${qList.length})</button>
         ${qList.length ? `<button class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="BizExamMod.exportTestJson('${testId}')">Download JSON</button>` : ""}
       </div>
     `;
 
     let body = "";
     if (tab === "manual") {
+      const secDefault = editQ?.section || this.cbtLastSection || "General Awareness";
+      const ansDefault = (editKey.ans || editQ?.ans || "A").toUpperCase();
       body = `
         <div class="form-grid">
           <div class="form-group">
             <label>Section / Subject (SSC Tabs)</label>
-            <input class="input" id="qSection" list="sscSecList" value="General Awareness" placeholder="e.g. Reasoning / Maths / GK / English" />
+            <input class="input" id="qSection" list="sscSecList" value="${EduSaaS.esc(secDefault)}" placeholder="e.g. Reasoning / Maths / GK / English" />
             <datalist id="sscSecList">
               <option value="General Intelligence & Reasoning"></option>
               <option value="General Awareness"></option>
@@ -621,22 +743,27 @@ window.BizExamMod = {
           </div>
           <div class="form-group">
             <label>Marks</label>
-            <input type="number" step="0.5" class="input" id="qMarks" value="${defMarks}" />
+            <input type="number" step="0.5" class="input" id="qMarks" value="${editQ?.marks ?? defMarks}" />
           </div>
           <div class="form-group full">
             <label>Question Text *</label>
-            <textarea id="qText" rows="2" placeholder="Sawal yahan likhein (Hindi ya English me)..."></textarea>
+            <textarea id="qText" rows="2" placeholder="Sawal yahan likhein (Hindi ya English me)...">${EduSaaS.esc(editQ?.q || "")}</textarea>
           </div>
-          <div class="form-group"><label>Option A *</label><input class="input" id="qA" /></div>
-          <div class="form-group"><label>Option B *</label><input class="input" id="qB" /></div>
-          <div class="form-group"><label>Option C</label><input class="input" id="qC" /></div>
-          <div class="form-group"><label>Option D</label><input class="input" id="qD" /></div>
+          <div class="form-group"><label>Option A *</label><input class="input" id="qA" value="${EduSaaS.esc(editQ?.A || "")}" /></div>
+          <div class="form-group"><label>Option B *</label><input class="input" id="qB" value="${EduSaaS.esc(editQ?.B || "")}" /></div>
+          <div class="form-group"><label>Option C</label><input class="input" id="qC" value="${EduSaaS.esc(editQ?.C || "")}" /></div>
+          <div class="form-group"><label>Option D</label><input class="input" id="qD" value="${EduSaaS.esc(editQ?.D || "")}" /></div>
           <div class="form-group"><label>Correct Answer *</label>
-            <select id="qAns"><option value="A">Option A</option><option value="B">Option B</option><option value="C">Option C</option><option value="D">Option D</option></select>
+            <select id="qAns">
+              ${["A", "B", "C", "D"].map(o => `<option value="${o}" ${ansDefault === o ? "selected" : ""}>Option ${o}</option>`).join("")}
+            </select>
           </div>
-          <div class="form-group"><label>Solution / Trick (Optional)</label><input class="input" id="qExp" placeholder="Result publish ke baad student ko dikhega" /></div>
+          <div class="form-group"><label>Solution / Trick (Optional)</label><input class="input" id="qExp" value="${EduSaaS.esc(editKey.exp || editQ?.exp || "")}" placeholder="Result publish ke baad student ko dikhega" /></div>
         </div>
-        <button class="btn btn-primary" style="width:100%;margin-top:6px;" onclick="BizExamMod.saveQuestion('${testId}')">+ Add Question to Exam</button>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+          ${editQ ? `<button class="btn btn-outline" onclick="BizExamMod.openAddQuestionModal('${testId}','list',null)">Cancel Edit</button>` : ""}
+          <button class="btn btn-primary" style="${editQ ? "" : "width:100%;"}" onclick="BizExamMod.saveQuestion('${testId}')">${editQ ? `Update Question #${editIdx + 1}` : "+ Add Question to Exam"}</button>
+        </div>
       `;
     } else if (tab === "json") {
       body = `
@@ -676,21 +803,34 @@ window.BizExamMod = {
       `;
     } else {
       body = qList.length ? `
-        <div style="max-height:360px;overflow-y:auto;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+          <input id="cbtSavedQSearch" class="input" style="flex:1;min-width:170px;" placeholder="Question search karein..." oninput="BizExamMod.filterAdminSavedQuestions()" />
+          ${sections.length > 1 ? `
+            <select id="cbtSavedQSec" onchange="BizExamMod.filterAdminSavedQuestions()">
+              <option value="">All Sections (${qList.length})</option>
+              ${sections.map(s => `<option value="${EduSaaS.esc(s)}">${EduSaaS.esc(s)}</option>`).join("")}
+            </select>
+          ` : ""}
+        </div>
+        <div id="cbtSavedQWrap" style="max-height:360px;overflow-y:auto;">
           ${qList.map((item, idx) => {
             const kAns = keyMap[idx]?.ans || item.ans || "-";
+            const sec = String(item.section || "General").trim() || "General";
             return `
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;font-size:12.5px;">
-              <div style="min-width:0;">
+            <div class="cbt-sq-row" data-sec="${EduSaaS.esc(sec)}" data-text="${EduSaaS.esc(`${sec} ${item.q || ""}`).toLowerCase()}" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;font-size:12.5px;">
+              <div style="min-width:0;flex:1;">
                 <div style="font-size:11px;color:var(--muted);margin-bottom:2px;">
-                  <b>Q${idx + 1}</b> · ${EduSaaS.esc(item.section || "General")} · +${item.marks || defMarks} Marks · <b style="color:var(--success);">Ans: ${EduSaaS.esc(kAns)}</b>
+                  <b>Q${idx + 1}</b> · ${EduSaaS.esc(sec)} · +${item.marks || defMarks} Marks · <b style="color:var(--success);">Ans: ${EduSaaS.esc(kAns)}</b>
                 </div>
                 <div style="font-weight:600;color:var(--text);">${EduSaaS.esc(item.q)}</div>
                 <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">
                   (A) ${EduSaaS.esc(item.A || "")} &nbsp; (B) ${EduSaaS.esc(item.B || "")} ${item.C ? `&nbsp; (C) ${EduSaaS.esc(item.C)}` : ""} ${item.D ? `&nbsp; (D) ${EduSaaS.esc(item.D)}` : ""}
                 </div>
               </div>
-              <button class="btn btn-danger btn-sm" onclick="BizExamMod.deleteQuestion('${testId}', ${idx})">✕</button>
+              <div style="display:flex;gap:4px;flex-shrink:0;">
+                <button class="btn btn-outline btn-sm" onclick="BizExamMod.openAddQuestionModal('${testId}','manual',${idx})">Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="BizExamMod.deleteQuestion('${testId}', ${idx})">✕</button>
+              </div>
             </div>`;
           }).join("")}
         </div>
@@ -712,25 +852,30 @@ window.BizExamMod = {
     const ans = document.getElementById("qAns").value;
     const exp = (document.getElementById("qExp")?.value || "").trim();
     const section = (document.getElementById("qSection")?.value || "").trim() || "General";
+    this.cbtLastSection = section;
     const marks = Math.max(0.5, Number(document.getElementById("qMarks").value || test.defaultMarks || 2));
-    const idx = qList.length;
+    const isEdit = this.cbtEditingQIdx !== null && qList[this.cbtEditingQIdx];
+    const idx = isEdit ? this.cbtEditingQIdx : qList.length;
 
-    qList.push({
+    const qObj = {
       type: "mcq",
       section,
       q, A, B,
       C: document.getElementById("qC").value.trim(),
       D: document.getElementById("qD").value.trim(),
       marks
-    });
+    };
+    if (isEdit) qList[idx] = qObj;
+    else qList.push(qObj);
 
     const tid = EduSaaS.session.tenantId;
     Promise.all([
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/mcqTests/${testId}/questions`).set(qList),
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examKeys/${testId}/${idx}`).set({ ans, exp, type: "mcq", marks })
     ]).then(() => {
-      EduSaaS.toast(`Question #${qList.length} added! (Answer Key secured)`);
-      setTimeout(() => this.openAddQuestionModal(testId, "manual"), 120);
+      this.cbtEditingQIdx = null;
+      EduSaaS.toast(isEdit ? `Question #${idx + 1} updated!` : `Question #${qList.length} added! (Answer Key secured)`);
+      setTimeout(() => this.openAddQuestionModal(testId, isEdit ? "list" : "manual", null), 120);
     });
   },
 
@@ -754,7 +899,7 @@ window.BizExamMod = {
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examKeys/${testId}`).set(nextKeys)
     ]).then(() => {
       EduSaaS.toast("Question removed!");
-      setTimeout(() => this.openAddQuestionModal(testId, "list"), 120);
+      setTimeout(() => this.openAddQuestionModal(testId, "list", null), 120);
     });
   },
 
@@ -1191,69 +1336,151 @@ EduSaaS.registerModule({
   render(el, app) {
     const tests = Object.values(app.data.mcqTests || {}).reverse();
     const attempts = app.data.examAttempts || {};
+    if (!BizExamMod.cbtMonitorTestId && tests[0]) BizExamMod.cbtMonitorTestId = tests[0].id;
 
-    el.innerHTML = `<div class="card">
-      <div class="card-header">
-        <div>
-          <div class="card-title">SSC Style CBT Examination Manager</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">
-            1. Exam Create &amp; Schedule karein &nbsp;→&nbsp; 2. Manual ya JSON se Questions dalein &nbsp;→&nbsp; 3. Exam Publish karein &nbsp;→&nbsp; 4. End hone par Result Publish karein
+    const totalSubs = tests.reduce((acc, t) => acc + Object.keys(attempts[t.id] || {}).length, 0);
+    const liveTests = tests.filter(t => {
+      const b = BizExamMod._getExamScheduleBadge(t);
+      return b.text === "Live Now" || b.text === "Upcoming";
+    }).length;
+    const pubResults = tests.filter(t => t.resultPublished === true).length;
+
+    let mainBody = "";
+    if (BizExamMod.cbtSubTab === "monitor") {
+      const curTest = (app.data.mcqTests || {})[BizExamMod.cbtMonitorTestId];
+      const monMap = (app.data.examMonitoring || {})[BizExamMod.cbtMonitorTestId] || {};
+      const entries = Object.values(monMap);
+
+      mainBody = `
+        <div class="toolbar" style="align-items:center;">
+          <select onchange="BizExamMod.cbtMonitorTestId=this.value;EduSaaS.renderAll()">
+            ${tests.map(t => `<option value="${t.id}" ${t.id === BizExamMod.cbtMonitorTestId ? "selected" : ""}>${app.esc(t.title)} (${app.esc(BizExamMod._getExamScheduleBadge(t).text)})</option>`).join("") || `<option value="">No CBT Exams</option>`}
+          </select>
+          ${curTest ? `
+            <button class="btn btn-success btn-sm" onclick="BizExamMod.confirmControlCbtExam('${curTest.id}','Live')">Resume / Live</button>
+            <button class="btn btn-warning btn-sm" onclick="BizExamMod.confirmControlCbtExam('${curTest.id}','Paused')">Pause Exam</button>
+            <button class="btn btn-danger btn-sm" onclick="BizExamMod.confirmControlCbtExam('${curTest.id}','Ended')">End Now</button>
+            <button class="btn btn-outline btn-sm" onclick="BizExamMod.extendCbtExamTime('${curTest.id}', 10)">+10 Min Extend</button>
+          ` : ""}
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Student</th><th>Live Status</th><th>Tab Switches</th><th>Started</th><th>Last Heartbeat</th></tr></thead>
+          <tbody>${entries.map(m => `<tr>
+            <td><b>${app.esc(m.studentName)}</b></td>
+            <td><span class="badge ${m.status === "Submitted" ? "b-green" : m.status === "Paused" ? "b-yellow" : "b-blue"}">${app.esc(m.status || "Active")}</span></td>
+            <td><span class="badge ${(m.tabSwitches || 0) >= 2 ? "b-red" : "b-gray"}">${m.tabSwitches || 0} Switches</span></td>
+            <td>${m.startedAt ? new Date(m.startedAt).toLocaleTimeString() : "—"}</td>
+            <td>${app.esc(m.lastSeen || "—")}</td>
+          </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Is CBT exam me abhi koi student live nahi hai.</td></tr>`}</tbody>
+        </table></div>
+      `;
+    } else {
+      const qTerm = (BizExamMod.cbtSearch || "").trim().toLowerCase();
+      const filteredTests = tests.filter(t => {
+        const badge = BizExamMod._getExamScheduleBadge(t);
+        if (BizExamMod.cbtFilter === "live" && badge.text !== "Live Now" && badge.text !== "Upcoming") return false;
+        if (BizExamMod.cbtFilter === "draft" && badge.text !== "Draft") return false;
+        if (BizExamMod.cbtFilter === "ended" && badge.text !== "Ended" && badge.text !== "Schedule Ended") return false;
+        if (qTerm && !`${t.title || ""} ${t.batch || ""}`.toLowerCase().includes(qTerm)) return false;
+        return true;
+      });
+
+      mainBody = `
+        <div class="toolbar" style="align-items:center;">
+          <input class="input" style="flex:1;min-width:190px;" placeholder="Exam naam ya batch search karein..." value="${app.esc(BizExamMod.cbtSearch)}" oninput="BizExamMod.cbtSearch=this.value;EduSaaS.renderAll()" />
+          <div class="seg-bar">
+            <button class="seg-pill ${BizExamMod.cbtFilter === "all" ? "active" : ""}" onclick="BizExamMod.cbtFilter='all';EduSaaS.renderAll()">All (${tests.length})</button>
+            <button class="seg-pill ${BizExamMod.cbtFilter === "live" ? "active" : ""}" onclick="BizExamMod.cbtFilter='live';EduSaaS.renderAll()">Live / Upcoming (${liveTests})</button>
+            <button class="seg-pill ${BizExamMod.cbtFilter === "draft" ? "active" : ""}" onclick="BizExamMod.cbtFilter='draft';EduSaaS.renderAll()">Draft</button>
+            <button class="seg-pill ${BizExamMod.cbtFilter === "ended" ? "active" : ""}" onclick="BizExamMod.cbtFilter='ended';EduSaaS.renderAll()">Ended</button>
           </div>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="BizExamMod.openCreateMcqModal()">+ Create CBT Exam</button>
+
+        <div class="table-wrap"><table>
+          <thead>
+            <tr>
+              <th>Exam &amp; Schedule</th>
+              <th>Batch &amp; Marking</th>
+              <th>Questions &amp; Attempts</th>
+              <th>Status &amp; Result</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>${filteredTests.map(t => {
+            const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
+            const pub = t.published !== false && t.status !== "Draft";
+            const resPub = t.resultPublished === true;
+            const subCnt = Object.keys(attempts[t.id] || {}).length;
+            const statusObj = BizExamMod._getExamScheduleBadge(t);
+            return `<tr>
+              <td>
+                <b>${app.esc(t.title)}</b>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+                  ${t.startAt ? `Start: ${app.esc(BizExamMod._formatSchedLabel(t.startAt))}` : "Start: Anytime"}
+                  ${t.endAt ? ` · End: ${app.esc(BizExamMod._formatSchedLabel(t.endAt))}` : ""}
+                </div>
+              </td>
+              <td>
+                <div><b>${app.esc(t.batch || "All Batches")}</b></div>
+                <div style="font-size:11.5px;color:var(--muted);">${t.durationMin || 60} min · +${t.defaultMarks ?? 2} / -${t.negativeMark || 0}</div>
+              </td>
+              <td>
+                <b>${qCnt} Qs</b>
+                <div style="font-size:11.5px;color:var(--muted);">${subCnt} Submitted</div>
+              </td>
+              <td>
+                <span class="badge ${statusObj.cls}">${statusObj.text}</span>
+                <div style="font-size:11px;font-weight:600;margin-top:3px;color:${resPub ? "var(--success)" : "var(--muted)"};">
+                  ${resPub ? "Result Published" : "Result Hidden"}
+                </div>
+              </td>
+              <td>
+                <div class="exam-row-acts">
+                  <button class="btn btn-primary btn-sm" onclick="BizExamMod.openAddQuestionModal('${t.id}','manual')">Questions</button>
+                  <button class="btn ${pub ? "btn-outline" : "btn-success"} btn-sm" onclick="BizExamMod.toggleMcqPublish('${t.id}', ${pub})">${pub ? "Unpublish" : "Publish"}</button>
+                  <select class="exam-more-sel" aria-label="More Exam Actions" onchange="BizExamMod.handleCbtRowAction('${t.id}', this.value, this)">
+                    <option value="">More ▾</option>
+                    <option value="json">JSON Bulk Import</option>
+                    <option value="edit">Edit / Schedule</option>
+                    <option value="result">${resPub ? "Hide Result" : "Publish Result"}</option>
+                    <option value="rank">Rank & Merit (${subCnt})</option>
+                    <option value="monitor">Live Monitor</option>
+                    <option value="paper">Print A4 Paper</option>
+                    <option value="delete">Delete Exam</option>
+                  </select>
+                </div>
+              </td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:26px;">Is filter me koi CBT exam nahi mila.</td></tr>`}</tbody>
+        </table></div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Total CBT Exams</div><div class="kpi-val">${tests.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Live / Scheduled</div><div class="kpi-val" style="color:var(--primary);">${liveTests}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Submissions</div><div class="kpi-val" style="color:var(--success);">${totalSubs}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Published Results</div><div class="kpi-val" style="color:var(--purple);">${pubResults}</div></div>
       </div>
 
-      <div class="table-wrap"><table>
-        <thead>
-          <tr>
-            <th>Exam &amp; Schedule</th>
-            <th>Batch &amp; Marking</th>
-            <th>Questions</th>
-            <th>Exam Status</th>
-            <th>Result</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>${tests.map(t => {
-          const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
-          const pub = t.published !== false;
-          const resPub = t.resultPublished === true;
-          const subCnt = Object.keys(attempts[t.id] || {}).length;
-          const statusObj = BizExamMod._getExamScheduleBadge(t);
-          return `<tr>
-            <td>
-              <b>${app.esc(t.title)}</b>
-              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
-                ${t.startAt ? `Start: ${app.esc(BizExamMod._formatSchedLabel(t.startAt))}` : "Start: Anytime"}
-                ${t.endAt ? ` · End: ${app.esc(BizExamMod._formatSchedLabel(t.endAt))}` : ""}
-              </div>
-            </td>
-            <td>
-              <div><b>${app.esc(t.batch || "All Batches")}</b></div>
-              <div style="font-size:11.5px;color:var(--muted);">${t.durationMin || 60} min · +${t.defaultMarks ?? 2} / -${t.negativeMark || 0}</div>
-            </td>
-            <td>
-              <b>${qCnt} Qs</b>
-              <div style="font-size:11px;color:var(--muted);">${subCnt} Submitted</div>
-            </td>
-            <td><span class="badge ${statusObj.cls}">${statusObj.text}</span></td>
-            <td>
-              <button class="btn ${resPub ? 'btn-success' : 'btn-outline'} btn-sm" onclick="BizExamMod.toggleMcqResultPublish('${t.id}', ${resPub})">
-                ${resPub ? "Result Live" : "Publish Result"}
-              </button>
-            </td>
-            <td style="display:flex;gap:5px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" onclick="BizExamMod.openAddQuestionModal('${t.id}','manual')">+ Questions</button>
-              <button class="btn btn-outline btn-sm" onclick="BizExamMod.openAddQuestionModal('${t.id}','json')">JSON</button>
-              <button class="btn btn-outline btn-sm" onclick="BizExamMod.openCreateMcqModal('${t.id}')">Schedule</button>
-              <button class="btn ${pub ? 'btn-outline' : 'btn-success'} btn-sm" onclick="BizExamMod.toggleMcqPublish('${t.id}', ${pub})">${pub ? "Unpublish" : "Publish Exam"}</button>
-              <button class="btn btn-outline btn-sm" onclick="BizExamMod.openCbtResultsModal('${t.id}')">Rank (${subCnt})</button>
-              <button class="btn btn-danger btn-sm" onclick="BizExamMod.confirmDeleteNode('mcqTests','${t.id}','${app.esc(t.title).replace(/'/g, "")}')">Delete</button>
-            </td>
-          </tr>`;
-        }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px;">Abhi koi CBT exam nahi bana hai. Upar <b>+ Create CBT Exam</b> button par click karke shuru karein.</td></tr>`}</tbody>
-      </table></div>
-    </div>`;
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">SSC Style CBT Examination Manager</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Exam schedule, Question Bank, Live Proctoring aur Result Publish control ek hi jagah
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn ${BizExamMod.cbtSubTab === "exams" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.cbtSubTab='exams';EduSaaS.renderAll()">Exams List</button>
+            <button class="btn ${BizExamMod.cbtSubTab === "monitor" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.cbtSubTab='monitor';EduSaaS.renderAll()">Live Monitor</button>
+            <button class="btn btn-success btn-sm" onclick="BizExamMod.openCreateMcqModal()">+ Create CBT Exam</button>
+          </div>
+        </div>
+        ${mainBody}
+      </div>
+    `;
   }
 });
 
