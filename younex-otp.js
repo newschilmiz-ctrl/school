@@ -60,10 +60,12 @@
   function normalizeConfig(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const f = src.flows && typeof src.flows === "object" ? src.flows : {};
+    const rawSender = String(src.senderName || "You Nex").trim();
+    const safeSender = (!rawSender || rawSender.includes("@")) ? "You Nex" : rawSender;
     return {
       enabled: Boolean(src.enabled),
       scriptUrl: String(src.scriptUrl || "").trim(),
-      senderName: String(src.senderName || "You Nex").trim() || "You Nex",
+      senderName: safeSender,
       flows: {
         instituteSignup: f.instituteSignup !== undefined ? Boolean(f.instituteSignup) : true,
         adminLogin: f.adminLogin !== undefined ? Boolean(f.adminLogin) : false,
@@ -168,11 +170,16 @@
   function resolveAbsoluteUrl(rawUrl) {
     const u = String(rawUrl || "").trim();
     if (!u) return "";
-    if (/^https?:\/\//i.test(u)) return u.slice(0, 500);
-    if (u.startsWith("/") && typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
-      return (window.location.origin + u).slice(0, 500);
+    let abs = "";
+    if (/^https?:\/\//i.test(u)) {
+      abs = u.slice(0, 500);
+    } else if (u.startsWith("/") && typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+      abs = (window.location.origin + u).slice(0, 500);
     }
-    return "";
+    if (!abs) return "";
+    // Do not embed ephemeral preview/local host links inside Gmail emails (triggers spam filter on unknown recipients)
+    if (/^https?:\/\/(?:localhost|127\.0\.0\.1|[^/]+\.run\.app)(?:[:/]|$)/i.test(abs)) return "";
+    return abs;
   }
 
   function resolveInstituteBranding(opts = {}) {
@@ -212,7 +219,7 @@
       if (customDomain) {
         websiteUrl = `https://${customDomain.replace(/^https?:\/\//i, "")}`;
       } else if (tenantId && typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
-        websiteUrl = `${window.location.origin}/institute?t=${encodeURIComponent(tenantId)}`;
+        websiteUrl = resolveAbsoluteUrl(`${window.location.origin}/institute?t=${encodeURIComponent(tenantId)}`);
       }
     }
 
@@ -1155,7 +1162,7 @@
     return [
       "/**",
       " * =========================================================================",
-      " * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.2)",
+      " * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.3)",
       " * =========================================================================",
       " * Features:",
       " *  - Spam-Proof High-Deliverability OTP Email (Zero external links/images so",
@@ -1183,8 +1190,8 @@
       "  return jsonResponse({",
       "    ok: true,",
       "    service: \"You Nex Branded Auto-Email, OTP & Official PDF Mailer\",",
-      "    version: \"5.2\",",
-      "    features: [\"spam_proof_otp\", \"full_fit_brand_html\", \"white_a4_pdf_letterhead\", \"institute_logo\", \"server_batch_notify\", \"quota_guard\", \"otp\", \"attendance\", \"corrections\", \"fees\", \"results\", \"notices\", \"teacher_alerts\", \"test_email\"],",
+      "    version: \"5.3\",",
+      "    features: [\"spam_proof_otp\", \"clean_sender_guard\", \"full_fit_brand_html\", \"white_a4_pdf_letterhead\", \"institute_logo\", \"server_batch_notify\", \"quota_guard\", \"otp\", \"attendance\", \"corrections\", \"fees\", \"results\", \"notices\", \"teacher_alerts\", \"test_email\"],",
       "    status: \"ready\"",
       "  });",
       "}",
@@ -1196,10 +1203,13 @@
       "    var action = String(data.action || \"\").trim().toLowerCase();",
       "",
       "    if (action === \"ping\") {",
+      "      var effEmail = \"\";",
+      "      try { effEmail = normalizeEmail(Session.getEffectiveUser().getEmail() || \"\"); } catch (e2) {}",
       "      return jsonResponse({",
       "        ok: true,",
       "        status: \"ready\",",
-      "        version: \"5.2\",",
+      "        version: \"5.3\",",
+      "        senderEmail: effEmail ? maskEmail(effEmail) : \"\",",
       "        quotaRemaining: safeGetQuota()",
       "      });",
       "    }",
@@ -1245,7 +1255,10 @@
       "}",
       "",
       "function sanitizeSenderName(name) {",
-      "  var cleaned = String(name || \"You Nex\")",
+      "  var raw = String(name || \"You Nex\").trim();",
+      "  // Never put an email address inside RFC 5322 From Display Name (triggers Gmail anti-phishing filter)",
+      "  if (!raw || raw.indexOf(\"@\") !== -1) return \"You Nex\";",
+      "  var cleaned = raw",
       "    .replace(/[\\r\\n<>\",;\\\\]/g, \" \")",
       "    .replace(/\\s+/g, \" \")",
       "    .trim()",
@@ -1256,12 +1269,14 @@
       "function extractInstituteBranding(data) {",
       "  var src = (data && data.institute && typeof data.institute === \"object\") ? data.institute : {};",
       "  var d = (data && data.data && typeof data.data === \"object\") ? data.data : {};",
-      "  var brandFallback = sanitizeShort(data && data.brand ? data.brand : \"You Nex\", 60);",
+      "  var rawBrand = sanitizeShort(data && data.brand ? data.brand : \"You Nex\", 60);",
+      "  var brandFallback = (rawBrand && rawBrand.indexOf(\"@\") === -1) ? rawBrand : \"You Nex\";",
       "  var rawName = sanitizeShort(src.name || (data && data.instituteName) || \"\", 90);",
+      "  if (rawName && rawName.indexOf(\"@\") !== -1) rawName = \"\";",
       "  if (!rawName || rawName.toLowerCase() === \"coaching institute\") {",
       "    rawName = sanitizeShort(src.name || \"\", 90) || rawName || brandFallback;",
       "  }",
-      "  var instName = rawName || brandFallback;",
+      "  var instName = (rawName && rawName.indexOf(\"@\") === -1) ? rawName : brandFallback;",
       "  var logoUrl = sanitizeSafeUrl(src.logoUrl || d.logoUrl || \"\");",
       "  var city = sanitizeShort(src.city || src.address || d.city || \"\", 120);",
       "  var mobile = sanitizeShort(src.mobile || src.helpline || d.helpline || \"\", 32);",
@@ -2404,8 +2419,10 @@
       "",
       "function sanitizeSafeUrl(url) {",
       "  var u = String(url || \"\").trim();",
-      "  if (/^https?:\\/\\/[^\\s<>\"]+$/i.test(u)) return u.slice(0, 500);",
-      "  return \"\";",
+      "  if (!/^https?:\\/\\/[^\\s<>\"]+$/i.test(u)) return \"\";",
+      "  // Skip temporary preview / local host URLs in outbound Gmail emails to avoid phishing filters",
+      "  if (/^https?:\\/\\/(?:localhost|127\\.0\\.0\\.1|[^/]+\\.run\\.app)(?:[:/]|$)/i.test(u)) return \"\";",
+      "  return u.slice(0, 500);",
       "}",
       "",
       "function maskEmail(email) {",

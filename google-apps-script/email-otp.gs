@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.2)
+ * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.3)
  * =========================================================================
  * Features:
  *  - Spam-Proof High-Deliverability OTP Email (Zero external links/images so
@@ -28,8 +28,8 @@ function doGet() {
   return jsonResponse({
     ok: true,
     service: "You Nex Branded Auto-Email, OTP & Official PDF Mailer",
-    version: "5.2",
-    features: ["spam_proof_otp", "full_fit_brand_html", "white_a4_pdf_letterhead", "institute_logo", "server_batch_notify", "quota_guard", "otp", "attendance", "corrections", "fees", "results", "notices", "teacher_alerts", "test_email"],
+    version: "5.3",
+    features: ["spam_proof_otp", "clean_sender_guard", "full_fit_brand_html", "white_a4_pdf_letterhead", "institute_logo", "server_batch_notify", "quota_guard", "otp", "attendance", "corrections", "fees", "results", "notices", "teacher_alerts", "test_email"],
     status: "ready"
   });
 }
@@ -41,10 +41,13 @@ function doPost(e) {
     var action = String(data.action || "").trim().toLowerCase();
 
     if (action === "ping") {
+      var effEmail = "";
+      try { effEmail = normalizeEmail(Session.getEffectiveUser().getEmail() || ""); } catch (e2) {}
       return jsonResponse({
         ok: true,
         status: "ready",
-        version: "5.2",
+        version: "5.3",
+        senderEmail: effEmail ? maskEmail(effEmail) : "",
         quotaRemaining: safeGetQuota()
       });
     }
@@ -90,7 +93,10 @@ function safeGetQuota() {
 }
 
 function sanitizeSenderName(name) {
-  var cleaned = String(name || "You Nex")
+  var raw = String(name || "You Nex").trim();
+  // Never put an email address inside RFC 5322 From Display Name (triggers Gmail anti-phishing filter)
+  if (!raw || raw.indexOf("@") !== -1) return "You Nex";
+  var cleaned = raw
     .replace(/[\r\n<>",;\\]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -101,12 +107,14 @@ function sanitizeSenderName(name) {
 function extractInstituteBranding(data) {
   var src = (data && data.institute && typeof data.institute === "object") ? data.institute : {};
   var d = (data && data.data && typeof data.data === "object") ? data.data : {};
-  var brandFallback = sanitizeShort(data && data.brand ? data.brand : "You Nex", 60);
+  var rawBrand = sanitizeShort(data && data.brand ? data.brand : "You Nex", 60);
+  var brandFallback = (rawBrand && rawBrand.indexOf("@") === -1) ? rawBrand : "You Nex";
   var rawName = sanitizeShort(src.name || (data && data.instituteName) || "", 90);
+  if (rawName && rawName.indexOf("@") !== -1) rawName = "";
   if (!rawName || rawName.toLowerCase() === "coaching institute") {
     rawName = sanitizeShort(src.name || "", 90) || rawName || brandFallback;
   }
-  var instName = rawName || brandFallback;
+  var instName = (rawName && rawName.indexOf("@") === -1) ? rawName : brandFallback;
   var logoUrl = sanitizeSafeUrl(src.logoUrl || d.logoUrl || "");
   var city = sanitizeShort(src.city || src.address || d.city || "", 120);
   var mobile = sanitizeShort(src.mobile || src.helpline || d.helpline || "", 32);
@@ -1249,8 +1257,10 @@ function sanitizeShort(val, maxLen) {
 
 function sanitizeSafeUrl(url) {
   var u = String(url || "").trim();
-  if (/^https?:\/\/[^\s<>"]+$/i.test(u)) return u.slice(0, 500);
-  return "";
+  if (!/^https?:\/\/[^\s<>"]+$/i.test(u)) return "";
+  // Skip temporary preview / local host URLs in outbound Gmail emails to avoid phishing filters
+  if (/^https?:\/\/(?:localhost|127\.0\.0\.1|[^/]+\.run\.app)(?:[:/]|$)/i.test(u)) return "";
+  return u.slice(0, 500);
 }
 
 function maskEmail(email) {

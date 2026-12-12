@@ -1618,7 +1618,11 @@
                 <input class="input" id="setRazorpayKey" placeholder="rzp_live_XXXXXXXXXX or rzp_test_XXXX" />
               </div>
               <div class="form-group">
-                <label>Owner Quick PIN (6 digits)</label>
+                <label>Owner PIN Recovery Email (Forgot PIN OTP ke liye)</label>
+                <input class="input" id="setOwnerRecoveryEmail" type="email" placeholder="aapka-gmail@gmail.com" />
+              </div>
+              <div class="form-group">
+                <label>Owner Quick PIN (4–10 digits)</label>
                 <input class="input" id="setOwnerPin" placeholder="123456" />
               </div>
               <button class="btn btn-primary" onclick="saveSettings()">Save Global Settings</button>
@@ -1668,8 +1672,9 @@
                   <div style="font-size:11px;color:var(--muted);margin-top:4px;">Deploy as Web App (Execute as: Me · Who has access: Anyone) aur URL yahan paste karein.</div>
                 </div>
                 <div class="form-group">
-                  <label>Email Sender / Brand Name</label>
+                  <label>Sender Brand Name (Sirf naam dalein, email nahi — e.g. You Nex)</label>
                   <input class="input" id="otpSenderName" placeholder="You Nex" />
+                  <div style="font-size:11px;color:var(--muted);margin-top:4px;">Yahan apna @gmail.com mat dalein — sirf brand name rakhein (warna Gmail spam filter lag sakta hai).</div>
                 </div>
 
                 <div style="font-weight:700;font-size:12.5px;margin:12px 0 8px;">Active OTP Verification Flows:</div>
@@ -2955,7 +2960,11 @@
             allowedEmails.push(clean);
           }
         };
+        pushEmail(s.ownerRecoveryEmail);
         pushEmail(s.supportEmail);
+        if (s.emailOtp && window.YouNexOtp.isValidEmail(s.emailOtp.senderName)) {
+          pushEmail(s.emailOtp.senderName);
+        }
         Object.values(rolesSnap.val() || {}).forEach(r => pushEmail(r && r.email));
       } catch (e) {
         return showAuthErr("Database se recovery details load nahi ho sakin: " + e.message);
@@ -5118,6 +5127,8 @@
       document.getElementById("setSupportPhone").value = s.supportPhone || "";
       document.getElementById("setSupportEmail").value = s.supportEmail || "";
       document.getElementById("setRazorpayKey").value = s.razorpayKey || "";
+      const recEmailEl = document.getElementById("setOwnerRecoveryEmail");
+      if (recEmailEl) recEmailEl.value = s.ownerRecoveryEmail || "";
       document.getElementById("setOwnerPin").value = s.ownerPin || "123456";
       const prev = document.getElementById("setLogoPreview");
       if (s.logoUrl) { prev.src = s.logoUrl; prev.style.display = "block"; }
@@ -5514,10 +5525,12 @@
     }
 
     function saveSettings() {
+      const recEmailEl = document.getElementById("setOwnerRecoveryEmail");
       const updates = {
         brandName: document.getElementById("setBrandName").value.trim() || "EduSaaS Control",
         supportPhone: document.getElementById("setSupportPhone").value.trim(),
         supportEmail: document.getElementById("setSupportEmail").value.trim(),
+        ownerRecoveryEmail: recEmailEl ? recEmailEl.value.trim().toLowerCase() : "",
         razorpayKey: document.getElementById("setRazorpayKey").value.trim(),
         ownerPin: document.getElementById("setOwnerPin").value.trim() || "123456"
       };
@@ -5530,7 +5543,12 @@
     function saveEmailOtpSettings() {
       const enabled = document.getElementById("otpEnabledToggle").checked;
       const scriptUrl = document.getElementById("otpScriptUrl").value.trim();
-      const senderName = document.getElementById("otpSenderName").value.trim() || "You Nex";
+      let senderName = document.getElementById("otpSenderName").value.trim() || "You Nex";
+      if (senderName.includes("@")) {
+        senderName = "You Nex";
+        document.getElementById("otpSenderName").value = senderName;
+        showToast("Sender Brand Name me email nahi, sirf brand name (You Nex) rakha gaya hai taaki spam filter na lage.");
+      }
       if (scriptUrl && (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl))) {
         return showToast("Valid Google Apps Script URL dalein (https://script.google.com/macros/s/.../exec)");
       }
@@ -5577,8 +5595,9 @@
           testStatus.style.color = isLow ? "#b45309" : "#047857";
           testStatus.textContent =
             `Connected! Apps Script v${ver}` +
+            (data.senderEmail ? ` · Sender: ${data.senderEmail}` : "") +
             (q !== null ? ` · Remaining Today: ${q} emails` : "") +
-            (q === 0 ? " (Gmail daily limit poori ho gayi — 24h me reset hoga)" : (ver !== "5.2" ? " · Tip: Spam-proof OTP & batch delivery ke liye v5.2 code deploy karein." : " · Ready!"));
+            (q === 0 ? " (Gmail daily limit poori ho gayi — 24h me reset hoga)" : (ver !== "5.3" ? " · Tip: Clean sender & spam-proof delivery ke liye v5.3 code deploy karein." : " · Ready!"));
           showToast("Google Apps Script Connected!");
         } else {
           throw new Error("Unexpected response");
