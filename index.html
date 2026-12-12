@@ -1365,7 +1365,10 @@
         "parallax",
         "seal",
         "blueprint",
-        "signature"
+        "signature",
+        "bodyOrbit",
+        "bodyAura",
+        "bodyRibbon"
       ];
 
       const BACKDROP_DEFAULTS = {
@@ -1557,6 +1560,144 @@
         return lockup;
       }
 
+      function buildBodyOrbitLayers(fxLayer, fgOverlay, speedFactor) {
+        const rings = [
+          { id: "ob1", cx: 230, cy: 325, rx: 196, ry: 62, rot: -14, trackCls: "studio-orbit-track", beamCls: "studio-orbit-beam" },
+          { id: "ob2", cx: 230, cy: 360, rx: 184, ry: 54, rot: 16, trackCls: "studio-orbit-track is-dashed", beamCls: "studio-orbit-beam is-alt" },
+          { id: "ob3", cx: 230, cy: 312, rx: 204, ry: 72, rot: -62, trackCls: "studio-orbit-track is-gold", beamCls: "studio-orbit-beam is-gold" }
+        ];
+
+        const makeSvg = (isFront) => {
+          const defs = rings.map(r => {
+            const clipY = isFront ? r.cy : r.cy - r.ry - 40;
+            const clipH = r.ry + 44;
+            return `<clipPath id="clip_${r.id}_${isFront ? "f" : "b"}"><rect x="-30" y="${clipY}" width="520" height="${clipH}" /></clipPath>`;
+          }).join("");
+
+          const body = rings.map(r => {
+            const d = `M ${r.cx - r.rx} ${r.cy} A ${r.rx} ${r.ry} 0 1 0 ${r.cx + r.rx} ${r.cy} A ${r.rx} ${r.ry} 0 1 0 ${r.cx - r.rx} ${r.cy}`;
+            return `
+              <g transform="rotate(${r.rot} ${r.cx} ${r.cy})" clip-path="url(#clip_${r.id}_${isFront ? "f" : "b"})">
+                <path class="${r.trackCls}" d="${d}" />
+                <path class="${r.beamCls}${isFront ? " is-front" : ""}" d="${d}" pathLength="1000" />
+              </g>
+            `;
+          }).join("");
+
+          return `<svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`;
+        };
+
+        const motes = [
+          { left: "11%", bottom: "16%", dur: 5.0, delay: -0.4, gold: false },
+          { left: "17%", bottom: "42%", dur: 6.1, delay: -2.2, gold: true },
+          { left: "13%", bottom: "64%", dur: 5.4, delay: -3.5, gold: false },
+          { left: "23%", bottom: "28%", dur: 6.4, delay: -1.3, gold: false },
+          { left: "86%", bottom: "20%", dur: 5.2, delay: -1.7, gold: true },
+          { left: "81%", bottom: "48%", dur: 6.0, delay: -3.1, gold: false },
+          { left: "88%", bottom: "68%", dur: 5.6, delay: -0.8, gold: false },
+          { left: "76%", bottom: "32%", dur: 6.3, delay: -2.6, gold: true }
+        ].map(m => `<span class="studio-body-mote${m.gold ? " is-gold" : ""}" style="left:${m.left};bottom:${m.bottom};--m-dur:${(m.dur * speedFactor).toFixed(2)}s;--m-delay:${(m.delay * speedFactor).toFixed(2)}s;"></span>`).join("");
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `<div class="studio-orbit-floor"></div>${makeSvg(false)}${motes}`;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = makeSvg(true);
+        }
+      }
+
+      function buildBodyAuraLayers(fxLayer, fgOverlay) {
+        const archOuter = "M 66 530 L 66 254 A 164 164 0 0 1 394 254 L 394 530 Z";
+        const archInner = "M 86 530 L 86 258 A 144 144 0 0 1 374 258 L 374 530";
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <div class="studio-aura-pillar is-left"></div>
+            <div class="studio-aura-pillar is-right"></div>
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <path class="studio-arch-base" d="${archOuter}" />
+              <path class="studio-arch-inner" d="${archInner}" />
+              <path class="studio-arch-comet" d="${archOuter}" pathLength="1300" />
+              <path class="studio-arch-comet is-gold" d="${archOuter}" pathLength="1300" />
+            </svg>
+          `;
+        }
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <span class="studio-aura-bracket tl"></span>
+            <span class="studio-aura-bracket tr"></span>
+            <span class="studio-aura-bracket bl"></span>
+            <span class="studio-aura-bracket br"></span>
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <line x1="66" y1="530" x2="394" y2="530" stroke="rgba(29, 78, 216, 0.45)" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          `;
+        }
+      }
+
+      function buildBodyRibbonLayers(fxLayer, fgOverlay, primaryText, secondaryText, subText, speedFactor, reducedMotion) {
+        const cleanUnit = [primaryText, secondaryText, subText]
+          .map(s => String(s || "").trim())
+          .filter(Boolean)
+          .slice(0, 2)
+          .join("  ·  ") || "YOU NEX  ·  FOUNDER";
+        const ribbonCopy = `${cleanUnit}  ·  ${cleanUnit}  ·  ${cleanUnit}  ·  `;
+        const safeCopy = esc(ribbonCopy.toUpperCase());
+        const durFront = (11 * speedFactor).toFixed(1) + "s";
+        const durBack = (13.5 * speedFactor).toFixed(1) + "s";
+
+        const backAnim = reducedMotion
+          ? ""
+          : `<animate attributeName="startOffset" from="-38%" to="14%" dur="${durBack}" repeatCount="indefinite" />`;
+        const frontAnim = reducedMotion
+          ? ""
+          : `<animate attributeName="startOffset" from="4%" to="-48%" dur="${durFront}" repeatCount="indefinite" />`;
+
+        const diamonds = [
+          { left: "10%", top: "28%", dur: 4.5, delay: -0.3, solid: false },
+          { left: "16%", top: "54%", dur: 5.3, delay: -1.8, solid: true },
+          { left: "12%", top: "74%", dur: 4.9, delay: -2.9, solid: false },
+          { left: "86%", top: "24%", dur: 4.7, delay: -1.1, solid: true },
+          { left: "89%", top: "50%", dur: 5.5, delay: -2.4, solid: false },
+          { left: "82%", top: "72%", dur: 5.1, delay: -0.7, solid: true }
+        ].map(d => `<span class="studio-body-diamond${d.solid ? " is-solid" : ""}" style="left:${d.left};top:${d.top};--d-dur:${(d.dur * speedFactor).toFixed(2)}s;--d-delay:${(d.delay * speedFactor).toFixed(2)}s;"></span>`).join("");
+
+        if (fxLayer) {
+          fxLayer.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <defs>
+                <path id="studioRibbonBackPath" d="M 18 282 Q 230 202, 442 266" />
+              </defs>
+              <ellipse cx="230" cy="316" rx="184" ry="204" fill="none" stroke="rgba(29, 78, 216, 0.16)" stroke-width="1.25" stroke-dasharray="5 7" />
+              <path class="studio-ribbon-band-back" d="M 18 282 Q 230 202, 442 266" />
+              <text class="studio-ribbon-text is-back" dy="4">
+                <textPath href="#studioRibbonBackPath" startOffset="0%">${safeCopy}${backAnim}</textPath>
+              </text>
+            </svg>
+            ${diamonds}
+          `;
+        }
+
+        if (fgOverlay) {
+          fgOverlay.classList.add("is-active-body");
+          fgOverlay.innerHTML = `
+            <svg class="studio-body-svg" viewBox="0 0 460 540" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+              <defs>
+                <path id="studioRibbonFrontPath" d="M 14 362 Q 230 436, 446 346" />
+              </defs>
+              <path class="studio-ribbon-band-front" d="M 14 362 Q 230 436, 446 346" />
+              <path class="studio-ribbon-band-edge" d="M 14 348 Q 230 422, 446 332" />
+              <path class="studio-ribbon-band-edge" d="M 14 376 Q 230 450, 446 360" />
+              <text class="studio-ribbon-text" dy="5">
+                <textPath href="#studioRibbonFrontPath" startOffset="0%">${safeCopy}${frontAnim}</textPath>
+              </text>
+            </svg>
+          `;
+        }
+      }
+
       function attachBackdropParallax(stage) {
         const hero = document.getElementById("founderStudioHero") || stage;
         let rafId = 0;
@@ -1632,11 +1773,13 @@
 
         stopBackdropAnimation();
 
+        const cutoutCol = stage.closest(".studio-cutout-col");
         if (fxLayer) fxLayer.innerHTML = "";
         if (fgOverlay) {
           fgOverlay.innerHTML = "";
-          fgOverlay.classList.remove("is-active-3d");
+          fgOverlay.classList.remove("is-active-3d", "is-active-body");
         }
+        if (cutoutCol) cutoutCol.removeAttribute("data-body-fx");
 
         if (!enabled || !slidesData.length) {
           stage.classList.add("is-hidden");
@@ -1653,10 +1796,11 @@
         stage.style.setProperty("--fx-dur-alt", (7.4 * speedFactor).toFixed(2) + "s");
         stage.style.setProperty("--mq-dur", (21 * speedFactor).toFixed(1) + "s");
         stage.style.setProperty("--mq-dur-slow", (26 * speedFactor).toFixed(1) + "s");
+        if (cutoutCol) cutoutCol.style.setProperty("--fx-dur", (5.2 * speedFactor).toFixed(2) + "s");
 
         const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-        // Style-specific decorative FX layers behind the Founder cutout
+        // Style-specific decorative FX layers behind (and around) the Founder cutout
         if (fxLayer) {
           if (style === "spotlight") {
             const beam = document.createElement("div");
@@ -1688,6 +1832,15 @@
               ring.className = "studio-fx-radar-ring " + cls;
               fxLayer.appendChild(ring);
             });
+          } else if (style === "bodyOrbit") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyOrbit");
+            buildBodyOrbitLayers(fxLayer, fgOverlay, speedFactor);
+          } else if (style === "bodyAura") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyAura");
+            buildBodyAuraLayers(fxLayer, fgOverlay);
+          } else if (style === "bodyRibbon") {
+            if (cutoutCol) cutoutCol.setAttribute("data-body-fx", "bodyRibbon");
+            buildBodyRibbonLayers(fxLayer, fgOverlay, primaryText, secondaryText, subText, speedFactor, reducedMotion);
           }
         }
 

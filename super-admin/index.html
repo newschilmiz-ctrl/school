@@ -571,7 +571,13 @@
     }
     .backdrop-preview-text.style-depth3d { color: #0f172a; }
     .backdrop-preview-text.style-parallax,
-    .backdrop-preview-text.style-blueprint { color: #1e3a8a; }
+    .backdrop-preview-text.style-blueprint,
+    .backdrop-preview-text.style-bodyOrbit,
+    .backdrop-preview-text.style-bodyRibbon { color: #1e3a8a; }
+    .backdrop-preview-text.style-bodyAura {
+      background: linear-gradient(115deg, #1d283a 0%, #1d4ed8 45%, #b4832c 65%, #1d283a 100%);
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    }
     .backdrop-preview-text.style-seal { color: #1d283a; }
     .backdrop-preview-sub {
       font-family: 'Plus Jakarta Sans', sans-serif; font-size: 9.5px; font-weight: 700;
@@ -581,12 +587,19 @@
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
       height: 102px; width: auto; object-fit: contain; z-index: 2; pointer-events: none;
       filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16));
+      transition: filter 0.3s ease;
+    }
+    .backdrop-preview-cutout.is-aura-rim {
+      animation: saPrevRimPulse 3.6s ease-in-out infinite;
     }
     .backdrop-preview-fg {
       position: absolute; inset: 0; z-index: 3; pointer-events: none;
       display: none; align-items: flex-start; justify-content: center; padding: 14px 12px 0;
     }
     .backdrop-preview-fg.is-on { display: flex; }
+    .backdrop-preview-fg-body {
+      position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
+    }
     .backdrop-preview-fg-text {
       font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
       color: transparent; -webkit-text-stroke: 1.2px rgba(29, 78, 216, 0.48);
@@ -647,8 +660,28 @@
       fill: none; stroke: #1d4ed8; stroke-width: 2.5; stroke-linecap: round;
       stroke-dasharray: 180; stroke-dashoffset: 180; animation: saPrevSig 3.2s ease-in-out infinite;
     }
+    .sa-fx-body-svg {
+      position: absolute; left: 50%; bottom: 0; width: 220px; height: 100%;
+      transform: translateX(-50%); overflow: visible; pointer-events: none;
+    }
+    .sa-fx-orbit-beam {
+      fill: none; stroke: #1d4ed8; stroke-width: 2.8; stroke-linecap: round;
+      stroke-dasharray: 140 860; animation: saPrevOrbit 3.6s linear infinite;
+    }
+    .sa-fx-orbit-beam.gold {
+      stroke: #d4a238; stroke-width: 2.2; stroke-dasharray: 110 890;
+      animation: saPrevOrbitRev 4.4s linear infinite;
+    }
+    .sa-fx-arch-comet {
+      fill: none; stroke: #1d4ed8; stroke-width: 2.8; stroke-linecap: round;
+      stroke-dasharray: 170 830; animation: saPrevOrbit 3.8s linear infinite;
+    }
+    .sa-fx-arch-comet.gold {
+      stroke: #d4a238; stroke-width: 2.2; stroke-dasharray: 130 870;
+      animation: saPrevOrbitRev 3.8s linear infinite;
+    }
 
-    /* Visual 11-Template Picker Grid */
+    /* Visual 14-Template Picker Grid */
     .bt-tpl-header {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin: 14px 0 8px; padding-top: 12px; border-top: 1px dashed var(--border);
@@ -682,6 +715,7 @@
       padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #334155;
     }
     .bt-tpl-tag.is-new { background: #dbeafe; color: #1d4ed8; }
+    .bt-tpl-tag.is-body { background: #fef3c7; color: #92400e; }
     .bt-tpl-card.is-active .bt-tpl-tag { background: #1d4ed8; color: #ffffff; }
     .bt-tpl-title { font-size: 12px; font-weight: 800; color: #0f172a; line-height: 1.25; }
     .bt-tpl-desc { font-size: 10.5px; color: var(--muted); line-height: 1.3; }
@@ -695,6 +729,12 @@
     @keyframes saPrevMqR { 0% { transform: translateX(-50%); } 100% { transform: translateX(0); } }
     @keyframes saPrevFloat { 0%,100% { transform: translate(3px, 4px); } 50% { transform: translate(-2px, 0px); } }
     @keyframes saPrevSig { 0% { stroke-dashoffset: 180; opacity: 0.3; } 35%,80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -180; opacity: 0.2; } }
+    @keyframes saPrevOrbit { 0% { stroke-dashoffset: 1000; } 100% { stroke-dashoffset: 0; } }
+    @keyframes saPrevOrbitRev { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 1000; } }
+    @keyframes saPrevRimPulse {
+      0%,100% { filter: drop-shadow(0 8px 12px rgba(15,23,42,0.16)) drop-shadow(0 0 6px rgba(29,78,216,0.18)); }
+      50% { filter: drop-shadow(0 8px 14px rgba(15,23,42,0.2)) drop-shadow(0 0 14px rgba(29,78,216,0.45)); }
+    }
 
     /* ================= YOU NEX LOGO ANIMATION STUDIO ================= */
     .la-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
@@ -1865,14 +1905,14 @@
                 <div>
                   <div class="grid-2" style="margin-bottom:12px;gap:10px;">
                     <div class="form-group" style="margin-bottom:0;">
-                      <label>Animation Template (11 Styles)</label>
+                      <label>Animation Template (14 Styles)</label>
                       <select class="input" id="setBackdropStyle" onchange="selectBackdropTemplate(this.value)">
                         <optgroup label="Classic Studio Styles">
                           <option value="cinematic">Cinematic Ink Depth</option>
                           <option value="cobalt">Royal Cobalt Studio</option>
                           <option value="outline">Editorial Outline</option>
                         </optgroup>
-                        <optgroup label="8 New Premium Animation Templates">
+                        <optgroup label="Premium Backdrop Templates">
                           <option value="spotlight">1. Spotlight Beam Sweep (Gold)</option>
                           <option value="marquee">2. Dual-Row Kinetic Marquee</option>
                           <option value="depth3d">3. 3D Depth Split-Text (Front+Back)</option>
@@ -1881,6 +1921,11 @@
                           <option value="seal">6. Editorial Stamp + Rotating Seal</option>
                           <option value="blueprint">7. Architectural Blueprint + Radar</option>
                           <option value="signature">8. Typewriter + Signature Stroke</option>
+                        </optgroup>
+                        <optgroup label="Full-Body Surround Animations (Charo Taraf)">
+                          <option value="bodyOrbit">9. 3D Orbital Rings (Full Body)</option>
+                          <option value="bodyAura">10. Full-Body Studio Arch &amp; Rim Glow</option>
+                          <option value="bodyRibbon">11. 360° Kinetic Ribbon Orbit (Full Body)</option>
                         </optgroup>
                       </select>
                     </div>
@@ -1908,6 +1953,7 @@
                     <div class="backdrop-preview-fg" id="backdropPreviewFg">
                       <div class="backdrop-preview-fg-text" id="backdropPreviewFgText"></div>
                     </div>
+                    <div class="backdrop-preview-fg-body" id="backdropPreviewFgBody"></div>
                   </div>
                   <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px;">
                     <button type="button" class="btn btn-outline btn-sm" onclick="applyBackdropTemplateLive()">
@@ -1920,11 +1966,11 @@
                 </div>
               </div>
 
-              <!-- Visual Template Picker (3 Classic + 8 New Templates) -->
+              <!-- Visual Template Picker (3 Classic + 8 Backdrop + 3 Full-Body Surround) -->
               <div class="bt-tpl-header">
                 <div>
-                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:13px;color:#0f172a;">Choose Founder Back Animation Template (Click to Preview → Apply Live)</div>
-                  <div style="font-size:11.5px;color:var(--muted);">Jo template yahan se select karke Apply/Save karenge, wahi Homepage par Founder photo ke peeche live chalega.</div>
+                  <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:13px;color:#0f172a;">Choose Founder Back &amp; Full-Body Animation Template (Click to Preview → Apply Live)</div>
+                  <div style="font-size:11.5px;color:var(--muted);">Jo template yahan se select karke Apply/Save karenge, wahi Homepage par Founder photo ke peeche aur charo taraf live chalega.</div>
                 </div>
                 <span class="badge b-info" id="btActiveTplBadge">Active: Cinematic Ink Depth</span>
               </div>
@@ -5140,7 +5186,8 @@
       if (enEl) {
         enEl.checked = Boolean(otp.enabled);
         document.getElementById("otpScriptUrl").value = otp.scriptUrl || "";
-        document.getElementById("otpSenderName").value = otp.senderName || s.brandName || "You Nex";
+        const rawSenderVal = String(otp.senderName || "").trim();
+        document.getElementById("otpSenderName").value = (rawSenderVal && !rawSenderVal.includes("@")) ? rawSenderVal : (s.brandName && !String(s.brandName).includes("@") ? s.brandName : "You Nex");
         document.getElementById("otpFlowSignup").checked = flows.instituteSignup !== undefined ? Boolean(flows.instituteSignup) : true;
         document.getElementById("otpFlowAdmission").checked = flows.onlineAdmission !== undefined ? Boolean(flows.onlineAdmission) : true;
         document.getElementById("otpFlowForgot").checked = flows.forgotPassword !== undefined ? Boolean(flows.forgotPassword) : true;
@@ -5244,14 +5291,17 @@
       { id: "cinematic", title: "Cinematic Ink Depth", desc: "Classic obsidian sheen kinetic text", icon: "movie_filter", badge: "Classic" },
       { id: "cobalt", title: "Royal Cobalt Studio", desc: "Signature cobalt blue gradient reveal", icon: "palette", badge: "Classic" },
       { id: "outline", title: "Editorial Outline", desc: "Clean hollow magazine typography", icon: "title", badge: "Classic" },
-      { id: "spotlight", title: "1. Spotlight Beam Sweep", desc: "Luxury gold sheen + sweeping studio light beam", icon: "wb_iridescent", badge: "New", isNew: true },
-      { id: "marquee", title: "2. Dual Kinetic Marquee", desc: "Top solid + bottom outline opposite scroll", icon: "swap_horiz", badge: "New", isNew: true },
-      { id: "depth3d", title: "3. 3D Depth Split-Text", desc: "Back solid text + front outline over Founder PNG", icon: "layers", badge: "New", isNew: true },
-      { id: "aurora", title: "4. Ambient Aurora Halo", desc: "Breathing cobalt-indigo studio rim-light orbs", icon: "blur_on", badge: "New", isNew: true },
-      { id: "parallax", title: "5. Mouse / Tilt Parallax", desc: "Interactive depth grid + cursor/scroll parallax", icon: "3d_rotation", badge: "New", isNew: true },
-      { id: "seal", title: "6. Stamp + Rotating Seal", desc: "Editorial text + slow-spinning institutional badge", icon: "verified", badge: "New", isNew: true },
-      { id: "blueprint", title: "7. Blueprint + Radar Pulse", desc: "Precision engineering grid + concentric radar rings", icon: "radar", badge: "New", isNew: true },
-      { id: "signature", title: "8. Typewriter + Signature", desc: "Editorial serif name reveal + SVG brush underline", icon: "draw", badge: "New", isNew: true }
+      { id: "spotlight", title: "1. Spotlight Beam Sweep", desc: "Luxury gold sheen + sweeping studio light beam", icon: "wb_iridescent", badge: "Pro", isNew: true },
+      { id: "marquee", title: "2. Dual Kinetic Marquee", desc: "Top solid + bottom outline opposite scroll", icon: "swap_horiz", badge: "Pro", isNew: true },
+      { id: "depth3d", title: "3. 3D Depth Split-Text", desc: "Back solid text + front outline over Founder PNG", icon: "layers", badge: "Pro", isNew: true },
+      { id: "aurora", title: "4. Ambient Aurora Halo", desc: "Breathing cobalt-indigo studio rim-light orbs", icon: "blur_on", badge: "Pro", isNew: true },
+      { id: "parallax", title: "5. Mouse / Tilt Parallax", desc: "Interactive depth grid + cursor/scroll parallax", icon: "3d_rotation", badge: "Pro", isNew: true },
+      { id: "seal", title: "6. Stamp + Rotating Seal", desc: "Editorial text + slow-spinning institutional badge", icon: "verified", badge: "Pro", isNew: true },
+      { id: "blueprint", title: "7. Blueprint + Radar Pulse", desc: "Precision engineering grid + concentric radar rings", icon: "radar", badge: "Pro", isNew: true },
+      { id: "signature", title: "8. Typewriter + Signature", desc: "Editorial serif name reveal + SVG brush underline", icon: "draw", badge: "Pro", isNew: true },
+      { id: "bodyOrbit", title: "9. 3D Orbital Rings", desc: "Glowing 3D rings & light beams wrapping full body (back + front)", icon: "motion_photos_on", badge: "Full Body", isBody: true },
+      { id: "bodyAura", title: "10. Full-Body Arch & Rim Glow", desc: "360° perimeter light sweep + breathing silhouette rim aura", icon: "accessibility_new", badge: "Full Body", isBody: true },
+      { id: "bodyRibbon", title: "11. 360° Kinetic Ribbon Orbit", desc: "Curved wraparound brand ribbon + floating diamonds around body", icon: "360", badge: "Full Body", isBody: true }
     ];
     const VALID_BACKDROP_STYLES = BACKDROP_TEMPLATES.map(t => t.id);
 
@@ -5267,7 +5317,7 @@
       if (!grid) return;
       grid.innerHTML = BACKDROP_TEMPLATES.map(tpl => {
         const activeCls = tpl.id === current ? " is-active" : "";
-        const tagCls = tpl.isNew ? "bt-tpl-tag is-new" : "bt-tpl-tag";
+        const tagCls = tpl.isBody ? "bt-tpl-tag is-body" : tpl.isNew ? "bt-tpl-tag is-new" : "bt-tpl-tag";
         return `
           <button type="button" class="bt-tpl-card${activeCls}" onclick="selectBackdropTemplate('${tpl.id}')">
             <div class="bt-tpl-top">
@@ -5325,6 +5375,8 @@
       const fxEl = document.getElementById("backdropPreviewFx");
       const fgEl = document.getElementById("backdropPreviewFg");
       const fgTextEl = document.getElementById("backdropPreviewFgText");
+      const fgBodyEl = document.getElementById("backdropPreviewFgBody");
+      const prevCutoutEl = document.getElementById("backdropPreviewImg");
       const lblEl = document.getElementById("backdropPreviewSlideLabel");
       if (badge) {
         badge.className = cfg.enabled ? "badge b-active" : "badge b-pending";
@@ -5336,6 +5388,8 @@
 
       if (fxEl) fxEl.innerHTML = "";
       if (fgEl) fgEl.classList.remove("is-on");
+      if (fgBodyEl) fgBodyEl.innerHTML = "";
+      if (prevCutoutEl) prevCutoutEl.classList.remove("is-aura-rim");
 
       if (!cfg.enabled) {
         contentEl.innerHTML = `<div class="backdrop-preview-text" style="font-size:13px;opacity:0.6;margin-top:20px;">Animation is OFF (Hidden on Homepage)</div>`;
@@ -5360,6 +5414,86 @@
         } else if (cfg.style === "seal") {
           const initials = pText.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "YN";
           fxEl.innerHTML = `<div class="sa-fx-seal">${esc(initials)}</div>`;
+        } else if (cfg.style === "bodyOrbit") {
+          const d1 = "M 22 104 A 88 26 0 1 0 198 104 A 88 26 0 1 0 22 104";
+          const d2 = "M 32 116 A 78 22 0 1 0 188 116 A 78 22 0 1 0 32 116";
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <defs>
+                <clipPath id="saObB1"><rect x="-10" y="60" width="240" height="44" /></clipPath>
+                <clipPath id="saObB2"><rect x="-10" y="76" width="240" height="40" /></clipPath>
+              </defs>
+              <ellipse cx="110" cy="148" rx="66" ry="8" fill="rgba(29,78,216,0.12)" stroke="rgba(29,78,216,0.34)" stroke-width="1" />
+              <g transform="rotate(-14 110 104)" clip-path="url(#saObB1)">
+                <path d="${d1}" fill="none" stroke="rgba(29,78,216,0.22)" stroke-width="1.3" />
+                <path class="sa-fx-orbit-beam" d="${d1}" pathLength="1000" />
+              </g>
+              <g transform="rotate(16 110 116)" clip-path="url(#saObB2)">
+                <path d="${d2}" fill="none" stroke="rgba(180,131,44,0.28)" stroke-width="1.2" stroke-dasharray="3 4" />
+                <path class="sa-fx-orbit-beam gold" d="${d2}" pathLength="1000" />
+              </g>
+            </svg>
+          `;
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <defs>
+                  <clipPath id="saObF1"><rect x="-10" y="104" width="240" height="48" /></clipPath>
+                  <clipPath id="saObF2"><rect x="-10" y="116" width="240" height="44" /></clipPath>
+                </defs>
+                <g transform="rotate(-14 110 104)" clip-path="url(#saObF1)">
+                  <path d="${d1}" fill="none" stroke="rgba(29,78,216,0.24)" stroke-width="1.3" />
+                  <path class="sa-fx-orbit-beam" d="${d1}" pathLength="1000" />
+                </g>
+                <g transform="rotate(16 110 116)" clip-path="url(#saObF2)">
+                  <path d="${d2}" fill="none" stroke="rgba(180,131,44,0.28)" stroke-width="1.2" stroke-dasharray="3 4" />
+                  <path class="sa-fx-orbit-beam gold" d="${d2}" pathLength="1000" />
+                </g>
+              </svg>
+            `;
+          }
+        } else if (cfg.style === "bodyAura") {
+          const archD = "M 42 152 L 42 84 A 68 68 0 0 1 178 84 L 178 152 Z";
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <path d="${archD}" fill="rgba(255,255,255,0.28)" stroke="rgba(29,40,58,0.18)" stroke-width="1.2" />
+              <path class="sa-fx-arch-comet" d="${archD}" pathLength="1000" />
+              <path class="sa-fx-arch-comet gold" d="${archD}" pathLength="1000" />
+            </svg>
+          `;
+          if (prevCutoutEl) prevCutoutEl.classList.add("is-aura-rim");
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <path d="M 32 58 L 32 46 L 44 46 M 188 58 L 188 46 L 176 46 M 32 140 L 32 152 L 44 152 M 188 140 L 188 152 L 176 152" fill="none" stroke="rgba(29,78,216,0.58)" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            `;
+          }
+        } else if (cfg.style === "bodyRibbon") {
+          const unit = esc(([pText, sText].filter(Boolean).join(" · ") || "YOU NEX").toUpperCase());
+          const copy = `${unit} · ${unit} · ${unit} · `;
+          fxEl.innerHTML = `
+            <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+              <defs><path id="saRibBack" d="M 14 90 Q 110 62, 206 84" /></defs>
+              <ellipse cx="110" cy="96" rx="78" ry="62" fill="none" stroke="rgba(29,78,216,0.18)" stroke-width="1" stroke-dasharray="3 4" />
+              <path d="M 14 90 Q 110 62, 206 84" fill="none" stroke="rgba(29,40,58,0.14)" stroke-width="13" stroke-linecap="round" />
+              <text fill="rgba(29,78,216,0.62)" font-size="6.5" font-weight="800" letter-spacing="1.2" dy="2.2">
+                <textPath href="#saRibBack" startOffset="0%">${copy}<animate attributeName="startOffset" from="-40%" to="12%" dur="7s" repeatCount="indefinite" /></textPath>
+              </text>
+            </svg>
+          `;
+          if (fgBodyEl) {
+            fgBodyEl.innerHTML = `
+              <svg class="sa-fx-body-svg" viewBox="0 0 220 158">
+                <defs><path id="saRibFront" d="M 12 114 Q 110 142, 208 108" /></defs>
+                <path d="M 12 114 Q 110 142, 208 108" fill="none" stroke="rgba(255,255,255,0.86)" stroke-width="15" stroke-linecap="round" />
+                <path d="M 12 106.5 Q 110 134.5, 208 100.5 M 12 121.5 Q 110 149.5, 208 115.5" fill="none" stroke="rgba(29,78,216,0.42)" stroke-width="1" stroke-linecap="round" />
+                <text fill="#1d283a" font-size="7" font-weight="800" letter-spacing="1.2" dy="2.5">
+                  <textPath href="#saRibFront" startOffset="0%">${copy}<animate attributeName="startOffset" from="4%" to="-48%" dur="6s" repeatCount="indefinite" /></textPath>
+                </text>
+              </svg>
+            `;
+          }
         }
       }
 
@@ -5627,14 +5761,17 @@
       testStatus.style.color = "#1e40af";
       testStatus.textContent = `${targetEmail} par live test email bheja ja raha hai...`;
       try {
+        const rawBrand = (document.getElementById("otpSenderName").value || "").trim();
+        const safeBrand = (rawBrand && !rawBrand.includes("@")) ? rawBrand : "You Nex";
+        const safeOrigin = /^https?:\/\/(?:localhost|127\.0\.0\.1|[^/]+\.run\.app)(?:[:/]|$)/i.test(window.location.origin || "") ? "" : window.location.origin;
         let res = await window.YouNexOtp.sendNotificationEmail({
           email: targetEmail,
           template: "test_email",
           scriptUrlOverride: scriptUrl,
-          instituteName: document.getElementById("otpSenderName").value.trim() || "You Nex",
+          instituteName: safeBrand,
           data: {
             studentName: "Test Recipient",
-            loginUrl: window.location.origin
+            loginUrl: safeOrigin
           }
         });
         // Graceful fallback if deployed script is still v5.0 (without test_email template)
@@ -5643,14 +5780,14 @@
             email: targetEmail,
             template: "general_notice",
             scriptUrlOverride: scriptUrl,
-            instituteName: document.getElementById("otpSenderName").value.trim() || "You Nex",
+            instituteName: safeBrand,
             data: {
               studentName: "Test Recipient",
               title: "Live Email Delivery Test",
               message: "Aapka automated email mailer is inbox par successfully deliver ho raha hai.",
               batch: "System Check",
               date: new Date().toLocaleDateString("en-IN"),
-              loginUrl: window.location.origin
+              loginUrl: safeOrigin
             }
           });
         }

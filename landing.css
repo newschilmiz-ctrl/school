@@ -2012,6 +2012,279 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   animation: studioSigFadeIn 0.7s var(--ease) 0.55s forwards;
 }
 
+/* =========================================================================
+   FULL-BODY SURROUND ANIMATION TEMPLATES (CHARO TARAF — BACK + FRONT 3D)
+   ========================================================================= */
+.studio-bg-stage[data-style="bodyOrbit"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyAura"] .studio-fx-layer,
+.studio-bg-stage[data-style="bodyRibbon"] .studio-fx-layer {
+  overflow: visible;
+}
+
+.studio-fg-overlay.is-active-body {
+  display: block;
+  padding: 0;
+  overflow: visible;
+}
+
+.studio-body-svg {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(116%, 510px);
+  height: 100%;
+  transform: translateX(-50%);
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Subtle contour rim-light on the transparent Founder PNG itself */
+.studio-cutout-col[data-body-fx="bodyOrbit"] .studio-cutout-img {
+  filter: drop-shadow(0 20px 28px rgba(15, 23, 42, 0.18)) drop-shadow(0 0 18px rgba(29, 78, 216, 0.14));
+}
+
+.studio-cutout-col[data-body-fx="bodyAura"] .studio-cutout-img {
+  animation: studioBodyRimPulse var(--fx-dur, 4.6s) ease-in-out infinite;
+}
+
+.studio-cutout-col[data-body-fx="bodyRibbon"] .studio-cutout-img {
+  filter: drop-shadow(0 22px 30px rgba(15, 23, 42, 0.2)) drop-shadow(0 0 14px rgba(37, 99, 235, 0.12));
+}
+
+/* 9) 3D ORBITAL HALO RINGS (FULL BODY WRAP — BACK + FRONT) */
+.studio-bg-stage[data-style="bodyOrbit"] .studio-bg-halo {
+  width: min(96%, 480px);
+  top: 14%;
+  background: radial-gradient(circle, rgba(29, 78, 216, 0.16) 0%, rgba(59, 130, 246, 0.08) 42%, rgba(255, 255, 255, 0) 72%);
+}
+.studio-bg-stage[data-style="bodyOrbit"] .studio-bg-char {
+  background: linear-gradient(120deg, #0f172a 0%, #1d4ed8 46%, #3b82f6 54%, #0f172a 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-bg-stage[data-style="bodyOrbit"] .studio-bg-sub {
+  color: rgba(29, 78, 216, 0.86);
+}
+
+.studio-orbit-track {
+  fill: none;
+  stroke: rgba(29, 78, 216, 0.2);
+  stroke-width: 1.5;
+}
+.studio-orbit-track.is-dashed {
+  stroke: rgba(29, 40, 58, 0.2);
+  stroke-dasharray: 5 7;
+}
+.studio-orbit-track.is-gold {
+  stroke: rgba(180, 131, 44, 0.26);
+}
+
+.studio-orbit-beam {
+  fill: none;
+  stroke: #1d4ed8;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 120 880;
+  animation: studioOrbitTrace var(--fx-dur, 5.2s) linear infinite;
+}
+.studio-orbit-beam.is-alt {
+  stroke: #3b82f6;
+  stroke-width: 2.5;
+  stroke-dasharray: 95 905;
+  animation: studioOrbitTraceRev var(--fx-dur-alt, 6.8s) linear infinite;
+}
+.studio-orbit-beam.is-gold {
+  stroke: #d4a238;
+  stroke-width: 2.4;
+  stroke-dasharray: 85 915;
+  animation: studioOrbitTrace calc(var(--fx-dur, 5.2s) * 1.18) linear infinite;
+}
+.studio-orbit-beam.is-front {
+  filter: drop-shadow(0 0 6px rgba(29, 78, 216, 0.55));
+}
+.studio-orbit-beam.is-gold.is-front {
+  filter: drop-shadow(0 0 6px rgba(212, 162, 56, 0.6));
+}
+
+.studio-orbit-floor {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: min(82%, 340px);
+  height: 34px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1.5px solid rgba(29, 78, 216, 0.28);
+  background: radial-gradient(ellipse at center, rgba(29, 78, 216, 0.14) 0%, rgba(29, 78, 216, 0) 70%);
+  animation: studioFloorPulse var(--fx-dur, 5.2s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.studio-orbit-floor::after {
+  content: "";
+  position: absolute;
+  inset: -8px -18px;
+  border-radius: 50%;
+  border: 1px dashed rgba(29, 40, 58, 0.2);
+}
+
+.studio-body-mote {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #3b82f6 0%, rgba(29, 78, 216, 0.15) 75%);
+  box-shadow: 0 0 10px rgba(37, 99, 235, 0.45);
+  opacity: 0;
+  animation: studioMoteRise var(--m-dur, 5.6s) ease-in-out var(--m-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+.studio-body-mote.is-gold {
+  background: radial-gradient(circle, #eab308 0%, rgba(217, 155, 42, 0.15) 75%);
+  box-shadow: 0 0 10px rgba(217, 155, 42, 0.5);
+}
+
+/* 10) FULL-BODY STUDIO ARCH FRAME & RIM SWEEP */
+.studio-bg-stage[data-style="bodyAura"] .studio-bg-halo {
+  width: min(94%, 440px);
+  top: 16%;
+  background: radial-gradient(ellipse 68% 82% at 50% 54%, rgba(29, 78, 216, 0.17) 0%, rgba(217, 155, 42, 0.08) 44%, transparent 74%);
+}
+.studio-bg-stage[data-style="bodyAura"] .studio-bg-char {
+  background: linear-gradient(115deg, #1d283a 0%, #1d4ed8 42%, #b4832c 54%, #1d283a 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.studio-bg-stage[data-style="bodyAura"] .studio-bg-sub {
+  color: rgba(29, 40, 58, 0.8);
+}
+
+.studio-arch-base {
+  fill: rgba(255, 255, 255, 0.28);
+  stroke: rgba(29, 40, 58, 0.16);
+  stroke-width: 1.4;
+}
+.studio-arch-inner {
+  fill: none;
+  stroke: rgba(29, 78, 216, 0.18);
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+}
+.studio-arch-comet {
+  fill: none;
+  stroke: #1d4ed8;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 165 1135;
+  filter: drop-shadow(0 0 7px rgba(29, 78, 216, 0.45));
+  animation: studioArchSweep var(--fx-dur, 5.2s) linear infinite;
+}
+.studio-arch-comet.is-gold {
+  stroke: #d4a238;
+  stroke-width: 2.5;
+  stroke-dasharray: 130 1170;
+  filter: drop-shadow(0 0 7px rgba(212, 162, 56, 0.5));
+  animation: studioArchSweepRev var(--fx-dur, 5.2s) linear infinite;
+}
+
+.studio-aura-pillar {
+  position: absolute;
+  bottom: 16px;
+  width: 2px;
+  height: 64%;
+  background: linear-gradient(180deg, transparent 0%, rgba(29, 78, 216, 0.42) 48%, rgba(212, 162, 56, 0.35) 75%, transparent 100%);
+  opacity: 0.7;
+  animation: studioPillarBreathe var(--fx-dur, 5.2s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.studio-aura-pillar.is-left { left: 9%; }
+.studio-aura-pillar.is-right { right: 9%; animation-delay: calc(var(--fx-dur, 5.2s) * -0.5); }
+
+.studio-aura-bracket {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-color: rgba(29, 78, 216, 0.48);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.85;
+  animation: studioBracketPulse var(--fx-dur, 5.2s) ease-in-out infinite;
+}
+.studio-aura-bracket.tl { top: 18%; left: 7%; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 4px; }
+.studio-aura-bracket.tr { top: 18%; right: 7%; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 4px; }
+.studio-aura-bracket.bl { bottom: 10px; left: 7%; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 4px; }
+.studio-aura-bracket.br { bottom: 10px; right: 7%; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 4px; }
+
+/* 11) 360° KINETIC RIBBON ORBIT & CONSTELLATION (FULL BODY) */
+.studio-bg-stage[data-style="bodyRibbon"] .studio-bg-halo {
+  width: min(98%, 490px);
+  top: 12%;
+  background:
+    conic-gradient(from 0deg at 50% 56%, rgba(29, 78, 216, 0.08), transparent 28deg, rgba(29, 40, 58, 0.05) 60deg, transparent 96deg, rgba(29, 78, 216, 0.09) 180deg, transparent 220deg, rgba(59, 130, 246, 0.07) 300deg, transparent 360deg);
+  -webkit-mask-image: radial-gradient(circle at 50% 56%, #000 12%, transparent 68%);
+  mask-image: radial-gradient(circle at 50% 56%, #000 12%, transparent 68%);
+  animation: studioRibbonRays calc(var(--fx-dur, 5.2s) * 4.5) linear infinite;
+}
+.studio-bg-stage[data-style="bodyRibbon"] .studio-bg-char {
+  background: linear-gradient(120deg, #0f172a 0%, #1d4ed8 50%, #0f172a 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.studio-ribbon-band-back {
+  fill: none;
+  stroke: rgba(29, 40, 58, 0.14);
+  stroke-width: 26;
+  stroke-linecap: round;
+}
+.studio-ribbon-band-front {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.84);
+  stroke-width: 28;
+  stroke-linecap: round;
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.14));
+}
+.studio-ribbon-band-edge {
+  fill: none;
+  stroke: rgba(29, 78, 216, 0.42);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.studio-ribbon-text {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  fill: #1d283a;
+}
+.studio-ribbon-text.is-back {
+  fill: rgba(29, 78, 216, 0.56);
+  font-size: 12px;
+}
+
+.studio-body-diamond {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid rgba(29, 78, 216, 0.55);
+  background: rgba(255, 255, 255, 0.75);
+  transform: rotate(45deg);
+  animation: studioDiamondFloat var(--d-dur, 4.8s) ease-in-out var(--d-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+.studio-body-diamond.is-solid {
+  width: 7px;
+  height: 7px;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
 .studio-bg-sub {
   margin-bottom: 6px;
   font-family: var(--font-display);
@@ -2138,6 +2411,67 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   30% { stroke-dashoffset: 0; opacity: 0.95; }
   80% { stroke-dashoffset: 0; opacity: 0.95; }
   100% { stroke-dashoffset: -340; opacity: 0.15; }
+}
+
+@keyframes studioOrbitTrace {
+  0% { stroke-dashoffset: 1000; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes studioOrbitTraceRev {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 1000; }
+}
+
+@keyframes studioFloorPulse {
+  0%, 100% { transform: translateX(-50%) scaleX(0.95); opacity: 0.68; }
+  50% { transform: translateX(-50%) scaleX(1.05); opacity: 1; }
+}
+
+@keyframes studioMoteRise {
+  0% { transform: translateY(18px) scale(0.7); opacity: 0; }
+  22% { opacity: 0.88; }
+  78% { opacity: 0.72; }
+  100% { transform: translateY(-48px) scale(1.1); opacity: 0; }
+}
+
+@keyframes studioArchSweep {
+  0% { stroke-dashoffset: 1300; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes studioArchSweepRev {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 1300; }
+}
+
+@keyframes studioBodyRimPulse {
+  0%, 100% {
+    filter: drop-shadow(0 20px 26px rgba(15, 23, 42, 0.16)) drop-shadow(0 0 12px rgba(29, 78, 216, 0.14));
+  }
+  50% {
+    filter: drop-shadow(0 20px 28px rgba(15, 23, 42, 0.2)) drop-shadow(0 0 24px rgba(29, 78, 216, 0.34)) drop-shadow(0 -2px 10px rgba(212, 162, 56, 0.22));
+  }
+}
+
+@keyframes studioPillarBreathe {
+  0%, 100% { transform: scaleY(0.88); opacity: 0.42; }
+  50% { transform: scaleY(1.04); opacity: 0.92; }
+}
+
+@keyframes studioBracketPulse {
+  0%, 100% { opacity: 0.5; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes studioRibbonRays {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes studioDiamondFloat {
+  0%, 100% { transform: translateY(0) rotate(45deg) scale(0.92); opacity: 0.55; }
+  50% { transform: translateY(-12px) rotate(90deg) scale(1.1); opacity: 1; }
 }
 
 .studio-copy-col {
@@ -2454,6 +2788,20 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   .studio-fg-overlay {
     padding-top: 8px;
   }
+  .studio-fg-overlay.is-active-body {
+    padding-top: 0;
+  }
+  .studio-body-svg {
+    width: min(108%, 380px);
+  }
+  .studio-ribbon-text {
+    font-size: 11.5px;
+    letter-spacing: 0.14em;
+  }
+  .studio-aura-bracket {
+    width: 15px;
+    height: 15px;
+  }
   .studio-fg-overlay .studio-bg-char {
     -webkit-text-stroke: 1.15px rgba(29, 78, 216, 0.42);
   }
@@ -2545,8 +2893,19 @@ body.has-studio-hero .header-cta .btn-primary:hover {
   .studio-fx-aurora-orb,
   .studio-fx-seal-ring,
   .studio-fx-radar-ring,
-  .studio-sig-path {
+  .studio-sig-path,
+  .studio-orbit-beam,
+  .studio-orbit-floor,
+  .studio-body-mote,
+  .studio-arch-comet,
+  .studio-aura-pillar,
+  .studio-aura-bracket,
+  .studio-body-diamond,
+  .studio-cutout-col[data-body-fx="bodyAura"] .studio-cutout-img {
     animation: none !important;
+  }
+  .studio-body-mote {
+    opacity: 0.45 !important;
   }
   .studio-sig-brand,
   .studio-sig-char,
