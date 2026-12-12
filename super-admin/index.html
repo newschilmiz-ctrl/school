@@ -1689,13 +1689,20 @@
                     <span class="material-icons-round">save</span> Save Email OTP Config
                   </button>
                   <button class="btn btn-outline" onclick="checkEmailOtpConnection()">
-                    <span class="material-icons-round">wifi_tethering</span> Check URL
+                    <span class="material-icons-round">wifi_tethering</span> Check URL &amp; Quota
                   </button>
                   <button class="btn btn-outline" onclick="testEmailOtpSetup()">
                     <span class="material-icons-round">send</span> Send Test OTP
                   </button>
                   <button class="btn btn-outline" id="syncAuthDirBtn" onclick="syncAllAuthDirectory()">
                     <span class="material-icons-round">sync</span> Sync All Email Logins
+                  </button>
+                </div>
+
+                <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <input id="otpQuickTestEmail" type="email" class="input" placeholder="Kisi bhi email par live delivery test karein (e.g. student@gmail.com)" style="flex:1;min-width:210px;" />
+                  <button class="btn btn-outline btn-sm" id="otpQuickTestBtn" onclick="sendQuickTestEmail()">
+                    <span class="material-icons-round">mark_email_read</span> Send Test Email
                   </button>
                 </div>
               </div>
@@ -5358,23 +5365,93 @@
       testStatus.style.display = "block";
       testStatus.style.background = "#eff6ff";
       testStatus.style.color = "#1e40af";
-      testStatus.textContent = "Checking Google Apps Script connection...";
+      testStatus.textContent = "Checking Google Apps Script connection & remaining Gmail daily quota...";
       try {
-        const res = await fetch(scriptUrl, { method: "GET", mode: "cors", credentials: "omit", redirect: "follow" });
-        const txt = await res.text();
-        const data = JSON.parse(txt);
+        const data = await window.YouNexOtp.ping(scriptUrl);
         if (data && data.ok) {
-          testStatus.style.background = "#ecfdf5";
-          testStatus.style.color = "#047857";
-          testStatus.textContent = "Connected! Google Apps Script Web App ready hai — ab 'Send Test OTP' try karein.";
+          const ver = data.version || "unknown";
+          const q = typeof data.quotaRemaining === "number" ? data.quotaRemaining : null;
+          const isLow = q !== null && q <= 10;
+          testStatus.style.background = isLow ? "#fffbeb" : "#ecfdf5";
+          testStatus.style.color = isLow ? "#b45309" : "#047857";
+          testStatus.textContent =
+            `Connected! Apps Script v${ver} ready` +
+            (q !== null ? ` · Remaining Daily Gmail Quota: ${q} emails` : "") +
+            (q === 0 ? " (Limit poori ho gayi hai — 24h me reset hoga)" : (ver !== "5.1" ? " · Tip: Fast batch delivery ke liye v5.1 code copy karke New Version deploy karein." : " · Batch & PDF Mailer active!"));
           showToast("Google Apps Script Connected!");
         } else {
           throw new Error("Unexpected response");
         }
-      } catch (_) {
+      } catch (err) {
         testStatus.style.background = "#fef2f2";
         testStatus.style.color = "#b91c1c";
-        testStatus.textContent = "Connection fail hua! script.google.com me Deploy -> Manage deployments -> Edit -> 'Execute as: Me' aur 'Who has access: Anyone' set karke New Version deploy karein.";
+        testStatus.textContent = (err && err.message) || "Connection fail hua! script.google.com me Deploy -> Manage deployments -> Edit -> 'Execute as: Me' aur 'Who has access: Anyone' set karke New Version deploy karein.";
+      }
+    }
+
+    async function sendQuickTestEmail() {
+      const scriptUrl = document.getElementById("otpScriptUrl").value.trim();
+      const emailInp = document.getElementById("otpQuickTestEmail");
+      const btn = document.getElementById("otpQuickTestBtn");
+      const testStatus = document.getElementById("otpTestStatus");
+      const targetEmail = (emailInp && emailInp.value || "").trim().toLowerCase();
+      if (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl)) {
+        return showToast("Pehle valid Google Apps Script Web App URL paste karein.");
+      }
+      if (!window.YouNexOtp.isValidEmail(targetEmail)) {
+        return showToast("Test ke liye ek valid Email Address dalein.");
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "Sending..."; }
+      testStatus.style.display = "block";
+      testStatus.style.background = "#eff6ff";
+      testStatus.style.color = "#1e40af";
+      testStatus.textContent = `${targetEmail} par live test email bheja ja raha hai...`;
+      try {
+        let res = await window.YouNexOtp.sendNotificationEmail({
+          email: targetEmail,
+          template: "test_email",
+          scriptUrlOverride: scriptUrl,
+          instituteName: document.getElementById("otpSenderName").value.trim() || "You Nex",
+          data: {
+            studentName: "Test Recipient",
+            loginUrl: window.location.origin
+          }
+        });
+        // Graceful fallback if deployed script is still v5.0 (without test_email template)
+        if (!res.sent && /unknown notification template/i.test(String(res.error || ""))) {
+          res = await window.YouNexOtp.sendNotificationEmail({
+            email: targetEmail,
+            template: "general_notice",
+            scriptUrlOverride: scriptUrl,
+            instituteName: document.getElementById("otpSenderName").value.trim() || "You Nex",
+            data: {
+              studentName: "Test Recipient",
+              title: "Live Email Delivery Test",
+              message: "Aapka automated email mailer is inbox par successfully deliver ho raha hai.",
+              batch: "System Check",
+              date: new Date().toLocaleDateString("en-IN"),
+              loginUrl: window.location.origin
+            }
+          });
+        }
+        if (res && res.sent) {
+          testStatus.style.background = "#ecfdf5";
+          testStatus.style.color = "#047857";
+          const qTxt = typeof res.quotaRemaining === "number" ? ` · Remaining Quota: ${res.quotaRemaining}` : "";
+          testStatus.textContent = `Delivered! ${targetEmail} par test email successfully send ho gaya (Inbox ya Spam/Promotions check karein)${qTxt}.`;
+          showToast("Test Email Sent!");
+        } else {
+          testStatus.style.background = "#fef2f2";
+          testStatus.style.color = "#b91c1c";
+          testStatus.textContent = `Delivery Failed (${targetEmail}): ${(res && res.error) || "Unknown error"}`;
+          showToast("Test Email Failed!");
+        }
+      } catch (err) {
+        testStatus.style.background = "#fef2f2";
+        testStatus.style.color = "#b91c1c";
+        testStatus.textContent = `Error: ${(err && err.message) || "Send failed"}`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">mark_email_read</span> Send Test Email`; }
       }
     }
 

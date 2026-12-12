@@ -452,7 +452,11 @@ window.StudentsMod = {
       });
       if (mRes && mRes.sent) {
         emailToast = ` • Confirmation Email${mRes.pdfAttached ? " + Official PDF" : ""} sent to ${mRes.maskedEmail || email}`;
+      } else {
+        emailToast = ` • Email fail: ${(mRes && mRes.error) || "Delivery error"}`;
       }
+    } else if (!editId && !email) {
+      emailToast = " (Email ID blank tha — Confirmation PDF skip hua)";
     } else if (editId && email && existingStu && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
       const updatedFields = [];
       if (existingStu.name !== name) updatedFields.push("Name");
@@ -476,6 +480,8 @@ window.StudentsMod = {
             changesSummary: `Updated fields: ${updatedFields.join(", ")}`,
             loginUrl: this.buildStudentAppUrl()
           }
+        }).then(r => {
+          if (r && !r.sent) EduSaaS.toast(`Profile update email fail: ${r.error || "Delivery error"}`);
         }).catch(() => {});
       }
     }
@@ -561,8 +567,9 @@ window.StudentsMod = {
     });
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/enquiries/${refNo}/status`).set("Closed");
 
+    let rejMailNote = "";
     if (adm.email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
-      await window.YouNexOtp.sendNotificationEmail({
+      const rRes = await window.YouNexOtp.sendNotificationEmail({
         email: adm.email,
         template: "admission_rejected",
         instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
@@ -574,11 +581,12 @@ window.StudentsMod = {
           trackerUrl: this.buildInstituteTrackerUrl(refNo)
         }
       });
+      rejMailNote = (rRes && rRes.sent) ? " • Email sent!" : ` • Email fail: ${(rRes && rRes.error) || "Error"}`;
     }
 
     EduSaaS.log("ONLINE_ADMISSION_REJECTED", `${refNo} (${adm.name})`);
     EduSaaS.closeModal();
-    EduSaaS.toast(`Application ${refNo} rejected`);
+    EduSaaS.toast(`Application ${refNo} rejected` + rejMailNote);
   },
 
   async approveCorrection(corId) {
@@ -679,6 +687,9 @@ window.StudentsMod = {
         }
       });
       if (cRes && cRes.sent) corMailNote = cRes.pdfAttached ? " • Confirmation PDF emailed!" : " • Email sent!";
+      else corMailNote = ` • Email fail: ${(cRes && cRes.error) || "Delivery error"}`;
+    } else if (!targetEmail) {
+      corMailNote = " (Student ka Email ID save nahi tha)";
     }
 
     EduSaaS.log("CORRECTION_APPROVED", `${corId} (${cor.studentName})`);
@@ -711,9 +722,10 @@ window.StudentsMod = {
       resolvedDate: EduSaaS.today(),
       resolvedAt: Date.now()
     });
+    let corRejNote = "";
     if (cor && cor.email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
       const changedLabels = Object.keys(cor.changes || {}).map(k => this.COR_LABELS[k] || k).join(", ");
-      await window.YouNexOtp.sendNotificationEmail({
+      const crRes = await window.YouNexOtp.sendNotificationEmail({
         email: cor.email,
         template: "correction_rejected",
         instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
@@ -725,11 +737,12 @@ window.StudentsMod = {
           remark,
           trackerUrl: this.buildInstituteTrackerUrl(corId)
         }
-      }).catch(() => {});
+      });
+      corRejNote = (crRes && crRes.sent) ? " • Email sent!" : ` • Email fail: ${(crRes && crRes.error) || "Error"}`;
     }
     EduSaaS.log("CORRECTION_REJECTED", corId);
     EduSaaS.closeModal();
-    EduSaaS.toast(`Correction ${corId} rejected & student notified`);
+    EduSaaS.toast(`Correction ${corId} rejected` + corRejNote);
   },
 
   toggleStatus(id, nextStatus) {
@@ -861,7 +874,8 @@ window.StudentsMod = {
     EduSaaS.closeModal();
     EduSaaS.toast(`${list.length} students promoted to ${toB}!`);
 
-    const toNotify = list.filter(s => s.email);
+    const toNotify = list.filter(s => String(s.email || "").trim());
+    const noEmailCnt = list.length - toNotify.length;
     if (toNotify.length && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
       const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
       const loginUrl = this.buildStudentAppUrl();
@@ -879,7 +893,12 @@ window.StudentsMod = {
           changesSummary: `Promoted from ${fromB} to ${toB}`,
           loginUrl
         }
-      }))).catch(() => {});
+      }))).then(r => {
+        const parts = [`Promotion Emails Sent: ${r.sentCount}/${r.total}`];
+        if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+        if (noEmailCnt) parts.push(`${noEmailCnt} ka Email ID missing`);
+        EduSaaS.toast(parts.join(" · "));
+      }).catch(() => {});
     }
   },
 

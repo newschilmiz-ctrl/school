@@ -1003,7 +1003,15 @@ window.AcadMod = {
             loginUrl
           }
         }));
-      if (items.length) window.YouNexOtp.sendBatchNotifications(items).catch(() => {});
+      if (items.length) {
+        const noEmailCnt = ids.length - items.length;
+        window.YouNexOtp.sendBatchNotifications(items).then(r => {
+          const parts = [`Batch Update Emails Sent: ${r.sentCount}/${r.total}`];
+          if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+          if (noEmailCnt) parts.push(`${noEmailCnt} ka Email missing`);
+          EduSaaS.toast(parts.join(" · "));
+        }).catch(() => {});
+      }
     }
   },
 
@@ -1057,6 +1065,9 @@ window.AcadMod = {
           changesSummary: `Batch transferred from ${stu.batch || "Previous Batch"} to ${targetBatch.name}${targetBatch.timing ? ` (${targetBatch.timing})` : ""}`,
           loginUrl: `${window.location.origin}/student-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`
         }
+      }).then(r => {
+        if (r && r.sent) EduSaaS.toast(`Batch transfer email sent to ${r.maskedEmail || stu.email}`);
+        else if (r && !r.sent) EduSaaS.toast(`Transfer email fail: ${r.error || "Delivery error"}`);
       }).catch(() => {});
     }
   },
@@ -1186,10 +1197,30 @@ window.AcadMod = {
       });
     }
 
+    let teaMailNote = "";
+    if (!editId && email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      const mRes = await window.YouNexOtp.sendNotificationEmail({
+        email,
+        template: "teacher_welcome",
+        instituteName: EduSaaS.tenantMeta?.name || EduSaaS.session?.coachingName || "",
+        data: {
+          studentName: name,
+          subject: subjectsList.join(", "),
+          batch: assignedBatches.join(", "),
+          mobile,
+          tenantId: EduSaaS.session?.tenantId || "",
+          loginUrl: `${window.location.origin}/teacher-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`
+        }
+      });
+      teaMailNote = (mRes && mRes.sent)
+        ? ` • Welcome email sent to ${mRes.maskedEmail || email}`
+        : ` • Email fail: ${(mRes && mRes.error) || "Error"}`;
+    }
+
     EduSaaS.syncCountsToSuperAdmin();
     EduSaaS.log("TEACHER_SAVED", `${name} (${subjectsList.join(", ")})`);
     EduSaaS.closeModal();
-    EduSaaS.toast("Teacher saved & synced for Email Login!");
+    EduSaaS.toast("Teacher saved & synced for Email Login!" + teaMailNote);
   },
 
   confirmDeleteRecord(col, id, label) {

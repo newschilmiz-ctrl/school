@@ -63,10 +63,13 @@ window.ContentOpsMod = {
       if (window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
         const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
         const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(EduSaaS.session?.tenantId || "")}`;
-        const targetStus = Object.values(EduSaaS.data.students || {}).filter(s =>
-          s.status === "Active" && s.email && (d.batch === "All Batches" || !d.batch || s.batch === d.batch)
+        const eligibleStus = Object.values(EduSaaS.data.students || {}).filter(s =>
+          s.status === "Active" && (d.batch === "All Batches" || !d.batch || s.batch === d.batch)
         );
+        const targetStus = eligibleStus.filter(s => String(s.email || "").trim());
+        const noEmailCnt = eligibleStus.length - targetStus.length;
         if (targetStus.length) {
+          EduSaaS.toast(`Notice live publish ho gaya! ${targetStus.length} students ko email bheja ja raha hai...`);
           window.YouNexOtp.sendBatchNotifications(targetStus.map(s => ({
             email: s.email,
             template: "general_notice",
@@ -80,8 +83,17 @@ window.ContentOpsMod = {
               signatory: d.signatory,
               loginUrl
             }
-          }))).catch(() => {});
-          EduSaaS.toast(`Notice live publish ho gaya! Email alerts queued (${targetStus.length} students).`);
+          }))).then(r => {
+            const parts = [`Notice Emails Sent: ${r.sentCount}/${r.total}`];
+            if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+            if (noEmailCnt) parts.push(`${noEmailCnt} students ka Email ID missing`);
+            EduSaaS.toast(parts.join(" · "));
+          }).catch(err => {
+            EduSaaS.toast(`Notice publish hua, par batch email fail: ${(err && err.message) || "Network error"}`);
+          });
+          return;
+        } else if (noEmailCnt > 0) {
+          EduSaaS.toast(`Notice live publish ho gaya! (${noEmailCnt} students ka Email ID save nahi hai)`);
           return;
         }
       }

@@ -8,13 +8,18 @@ window.TeaClassMod = {
   classFilter: "ALL",
 
   sendAttendanceEmail(stu, batch, dateIso, status) {
-    if (!stu || !stu.email) return;
+    if (!stu) return;
+    const cleanEmail = String(stu.email || "").trim();
+    if (!cleanEmail) {
+      TeacherApp.toast(`${stu.name} marked ${status} (Email skip: Student ka Email ID save nahi hai)`);
+      return;
+    }
     if (!window.YouNexOtp || typeof window.YouNexOtp.sendNotificationEmail !== "function") return;
     const stats = this.getStudentAttStats(stu.id);
     const tid = TeacherApp.session?.tenantId || "";
     const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(tid)}`;
     window.YouNexOtp.sendNotificationEmail({
-      email: stu.email,
+      email: cleanEmail,
       template: "attendance_marked",
       instituteName: TeacherApp.tenantMeta?.name || TeacherApp.session?.coachingName || "Coaching Institute",
       data: {
@@ -27,7 +32,12 @@ window.TeaClassMod = {
         overallPct: String(stats.pct),
         loginUrl
       }
-    }).catch(() => {});
+    }).then(r => {
+      if (r && r.sent) TeacherApp.toast(`${stu.name} (${status}) · Email sent to ${r.maskedEmail || cleanEmail}`);
+      else TeacherApp.toast(`${stu.name} marked ${status}, par email fail: ${(r && r.error) || "Delivery error"}`);
+    }).catch(err => {
+      TeacherApp.toast(`${stu.name} marked ${status}, par email fail: ${(err && err.message) || "Network error"}`);
+    });
   },
 
   setAtt(stuId, status) {
@@ -87,12 +97,15 @@ window.TeaClassMod = {
     TeacherApp.db.ref(`${TeacherApp.TENANT_ROOT}/${TeacherApp.session.tenantId}/attendance/${this.attDate}/${batch}`).set(map)
       .then(() => {
         TeacherApp.log("ATTENDANCE_SUBMITTED", `Marked all ${stus.length} Present in ${batch} (${this.attDate})`);
-        const toNotify = stus.filter(s => s.email && prevMap[s.id] !== "Present");
+        const newlyMarked = stus.filter(s => prevMap[s.id] !== "Present");
+        const toNotify = newlyMarked.filter(s => String(s.email || "").trim());
+        const noEmailCnt = newlyMarked.length - toNotify.length;
         if (toNotify.length && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
           const instName = TeacherApp.tenantMeta?.name || TeacherApp.session?.coachingName || "Coaching Institute";
           const tid = TeacherApp.session?.tenantId || "";
           const loginUrl = `${window.location.origin}/student-app/?tenant=${encodeURIComponent(tid)}`;
           const dateLabel = typeof TeacherApp.formatDMY === "function" ? TeacherApp.formatDMY(this.attDate) : this.attDate;
+          TeacherApp.toast(`Batch attendance submitted! ${toNotify.length} students ko email bheja ja raha hai...`);
           window.YouNexOtp.sendBatchNotifications(toNotify.map(s => ({
             email: s.email,
             template: "attendance_marked",
@@ -107,8 +120,16 @@ window.TeaClassMod = {
               overallPct: String(this.getStudentAttStats(s.id).pct),
               loginUrl
             }
-          }))).catch(() => {});
-          TeacherApp.toast(`Batch attendance submitted! Emails queued (${toNotify.length}).`);
+          }))).then(r => {
+            const parts = [`Attendance Emails Sent: ${r.sentCount}/${r.total}`];
+            if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+            if (noEmailCnt) parts.push(`${noEmailCnt} ka Email missing`);
+            TeacherApp.toast(parts.join(" · "));
+          }).catch(err => {
+            TeacherApp.toast(`Attendance submitted, par email fail: ${(err && err.message) || "Network error"}`);
+          });
+        } else if (noEmailCnt > 0) {
+          TeacherApp.toast(`Batch attendance submitted! (${noEmailCnt} students ka Email ID save nahi hai)`);
         } else {
           TeacherApp.toast("Batch attendance submitted!");
         }

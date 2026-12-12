@@ -327,8 +327,16 @@ window.BizExamMod = {
           }
         });
         if (emailItems.length) {
-          window.YouNexOtp.sendBatchNotifications(emailItems).catch(() => {});
-          EduSaaS.toast(`Result Published! Result emails queued (${emailItems.length} students).`);
+          const noEmailCnt = subRows.length - emailItems.length;
+          EduSaaS.toast(`Result Published! ${emailItems.length} students ko scorecard email bheja ja raha hai...`);
+          window.YouNexOtp.sendBatchNotifications(emailItems).then(r => {
+            const parts = [`CBT Result Emails Sent: ${r.sentCount}/${r.total}`];
+            if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+            if (noEmailCnt) parts.push(`${noEmailCnt} ka Email missing`);
+            EduSaaS.toast(parts.join(" · "));
+          }).catch(err => {
+            EduSaaS.toast(`Result published, par email fail: ${(err && err.message) || "Network error"}`);
+          });
         } else {
           EduSaaS.toast("Result Published! Ab students apna Score, Rank aur Answer Key dekh sakte hain.");
         }

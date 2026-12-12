@@ -53,12 +53,19 @@ window.AttFeeMod = {
     }
   },
 
-  sendAttendanceEmail(stu, batch, dateIso, status, markedBy) {
-    if (!stu || !stu.email || !this.shouldEmailAttendance(status)) return;
+  sendAttendanceEmail(stu, batch, dateIso, status, markedBy, opts = {}) {
+    if (!stu || !this.shouldEmailAttendance(status)) return;
+    const cleanEmail = String(stu.email || "").trim();
+    if (!cleanEmail) {
+      if (!opts.silentNoEmail) {
+        EduSaaS.toast(`${stu.name} marked ${status} (Email skip: Student ka Email ID save nahi hai)`);
+      }
+      return;
+    }
     if (!window.YouNexOtp || typeof window.YouNexOtp.sendNotificationEmail !== "function") return;
     const pct = this.getStudentOverallAttPct(stu.id);
     window.YouNexOtp.sendNotificationEmail({
-      email: stu.email,
+      email: cleanEmail,
       template: "attendance_marked",
       instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
       data: {
@@ -71,7 +78,17 @@ window.AttFeeMod = {
         overallPct: String(pct),
         loginUrl: this.buildStudentAppUrl()
       }
-    }).catch(() => {});
+    }).then(res => {
+      if (res && res.sent) {
+        if (!opts.silentSuccess) {
+          EduSaaS.toast(`${stu.name} (${status}) · Email sent to ${res.maskedEmail || cleanEmail}`);
+        }
+      } else {
+        EduSaaS.toast(`${stu.name} marked ${status}, par email fail: ${(res && res.error) || "Delivery error"}`);
+      }
+    }).catch(err => {
+      EduSaaS.toast(`${stu.name} marked ${status}, par email fail: ${(err && err.message) || "Network error"}`);
+    });
   },
 
   /* ---------------- ATTENDANCE (QR + MANUAL + TEACHER) ---------------- */
@@ -163,12 +180,15 @@ window.AttFeeMod = {
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}`).set(map)
       .then(() => {
         EduSaaS.log("ATTENDANCE_ALL_PRESENT", `${batch} (${this.attDate})`);
-        const toNotify = stus.filter(s => s.email && prevMap[s.id] !== "Present");
+        const newlyMarked = stus.filter(s => prevMap[s.id] !== "Present");
+        const toNotify = newlyMarked.filter(s => String(s.email || "").trim());
+        const noEmailCnt = newlyMarked.length - toNotify.length;
         if (toNotify.length && this.shouldEmailAttendance("Present") && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
           const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
           const markedBy = EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin";
           const dmy = EduSaaS.formatDMY(this.attDate);
           const loginUrl = this.buildStudentAppUrl();
+          EduSaaS.toast(`All Present marked! ${toNotify.length} students ko attendance email bheja ja raha hai...`);
           window.YouNexOtp.sendBatchNotifications(toNotify.map(s => ({
             email: s.email,
             template: "attendance_marked",
@@ -183,20 +203,60 @@ window.AttFeeMod = {
               overallPct: String(this.getStudentOverallAttPct(s.id)),
               loginUrl
             }
-          }))).catch(() => {});
-          EduSaaS.toast(`All students marked Present! Attendance emails queued (${toNotify.length}).`);
+          }))).then(r => {
+            const parts = [`Attendance Emails Sent: ${r.sentCount}/${r.total}`];
+            if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+            if (noEmailCnt) parts.push(`${noEmailCnt} students ka Email ID save nahi hai`);
+            EduSaaS.toast(parts.join(" · "));
+          }).catch(err => {
+            EduSaaS.toast(`Attendance marked, par batch email fail: ${(err && err.message) || "Network error"}`);
+          });
+        } else if (noEmailCnt > 0 && this.shouldEmailAttendance("Present")) {
+          EduSaaS.toast(`All Present marked! (${noEmailCnt} students ka Email ID save nahi hai, isliye email skip hua)`);
         } else {
           EduSaaS.toast("All students marked Present!");
         }
       });
   },
 
+  buildTeacherAppUrl() {
+    const tid = EduSaaS.session?.tenantId || "";
+    try {
+      return `${window.location.origin}/teacher-app/?tenant=${encodeURIComponent(tid)}`;
+    } catch (_) {
+      return "";
+    }
+  },
+
   setTeacherAtt(teaId, status) {
     if (!EduSaaS.canWrite()) return;
     const nowTime = new Date().toTimeString().slice(0, 5);
+    const tea = (EduSaaS.data.teachers || {})[teaId];
+    const prevSt = (((EduSaaS.data.teacherAttendance || {})[teaId] || {})[this.attDate] || {}).status;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/teacherAttendance/${teaId}/${this.attDate}`).set({
-      status, checkIn: status === "Present" ? nowTime : "", markedBy: EduSaaS.session.role, date: this.attDate
-    }).then(() => EduSaaS.toast(`Teacher marked ${status}`));
+      status, checkIn: status === "Present" ? nowTime : "", markedBy: EduSaaS.session.staffName || EduSaaS.session.role, date: this.attDate
+    }).then(() => {
+      if (tea && tea.email && prevSt !== status && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+        window.YouNexOtp.sendNotificationEmail({
+          email: tea.email,
+          template: "teacher_attendance",
+          instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+          data: {
+            studentName: tea.name || "Teacher",
+            status,
+            date: EduSaaS.formatDMY(this.attDate),
+            time: status === "Present" ? nowTime : "",
+            markedBy: EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin",
+            loginUrl: this.buildTeacherAppUrl()
+          }
+        }).then(r => {
+          if (r && r.sent) EduSaaS.toast(`Teacher marked ${status} · Email sent to ${r.maskedEmail || tea.email}`);
+          else EduSaaS.toast(`Teacher marked ${status} (Email fail: ${(r && r.error) || "Error"})`);
+        }).catch(() => EduSaaS.toast(`Teacher marked ${status}`));
+      } else {
+        EduSaaS.toast(`Teacher marked ${status}${tea && !tea.email ? " (Email saved nahi hai)" : ""}`);
+      }
+    });
   },
 
   async decideTeacherLeave(leaveId, decision) {
@@ -204,9 +264,10 @@ window.AttFeeMod = {
     const lv = (EduSaaS.data.teacherLeaves || {})[leaveId];
     if (!lv) return;
     const tid = EduSaaS.session.tenantId;
+    const decider = EduSaaS.session.staffName || EduSaaS.session.role;
     const updates = {};
     updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/status`] = decision;
-    updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/decidedBy`] = EduSaaS.session.staffName || EduSaaS.session.role;
+    updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/decidedBy`] = decider;
     updates[`${EduSaaS.TENANT_ROOT}/${tid}/teacherLeaves/${leaveId}/decidedAt`] = EduSaaS.nowStamp();
 
     // If Approved, mark Leave on teacherAttendance for fromDate..toDate (up to 15 days safely)
@@ -223,6 +284,32 @@ window.AttFeeMod = {
     }
     await EduSaaS.db.ref().update(updates);
     EduSaaS.log("TEACHER_LEAVE_" + decision.toUpperCase(), `${lv.teacherName || lv.teacherId} (${lv.fromDate})`);
+
+    const tea = lv.teacherId ? (EduSaaS.data.teachers || {})[lv.teacherId] : null;
+    const targetEmail = (tea && tea.email) || lv.teacherEmail || "";
+    if (targetEmail && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      const dateRange = lv.toDate && lv.toDate !== lv.fromDate
+        ? `${EduSaaS.formatDMY(lv.fromDate)} to ${EduSaaS.formatDMY(lv.toDate)}`
+        : EduSaaS.formatDMY(lv.fromDate);
+      const mRes = await window.YouNexOtp.sendNotificationEmail({
+        email: targetEmail,
+        template: "teacher_leave_decision",
+        instituteName: EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute",
+        data: {
+          studentName: lv.teacherName || tea?.name || "Teacher",
+          status: decision,
+          date: dateRange,
+          subject: lv.type || "Leave",
+          remark: lv.reason || "",
+          markedBy: decider,
+          loginUrl: this.buildTeacherAppUrl()
+        }
+      });
+      if (mRes && mRes.sent) {
+        return EduSaaS.toast(`Leave ${decision}! Email sent to ${mRes.maskedEmail || targetEmail}`);
+      }
+      return EduSaaS.toast(`Leave ${decision}! (Email fail: ${(mRes && mRes.error) || "Error"})`);
+    }
     EduSaaS.toast(`Leave ${decision}!`);
   },
 
@@ -410,7 +497,7 @@ window.AttFeeMod = {
       EduSaaS.toast(appliedCp ? `Fee collected with Coupon ${appliedCp} (−₹${extraDisc})!` : "Fee collected!");
 
       // Auto-email Official Fee Receipt PDF to Student
-      if (s.email && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
+      if (String(s.email || "").trim() && window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
         window.YouNexOtp.sendNotificationEmail({
           email: s.email,
           template: "fee_receipt",
@@ -438,8 +525,14 @@ window.AttFeeMod = {
         }).then(mRes => {
           if (mRes && mRes.sent) {
             EduSaaS.toast(`Fee Receipt${mRes.pdfAttached ? " PDF" : ""} emailed to ${mRes.maskedEmail || s.email}`);
+          } else {
+            EduSaaS.toast(`Fee collected, par Receipt Email fail: ${(mRes && mRes.error) || "Delivery error"}`);
           }
-        }).catch(() => {});
+        }).catch(err => {
+          EduSaaS.toast(`Fee collected, par Receipt Email fail: ${(err && err.message) || "Network error"}`);
+        });
+      } else {
+        EduSaaS.toast("Fee collected! (Receipt Email skip — student ka Email ID save nahi hai)");
       }
     });
   },
@@ -611,7 +704,13 @@ EduSaaS.registerModule({
             const pMob = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
             const absMsg = encodeURIComponent(`Namaste, *${app.tenantMeta.name}* se suchna: Aapka ward *${s.name}* (Roll ${s.admNo}, Batch: ${batch}) aaj (${app.formatDMY(AttFeeMod.attDate)}) class me ABSENT raha. Kripya dhyan dein.`);
             return `<tr>
-              <td><b>${app.esc(s.admNo)}</b></td><td>${app.esc(s.name)}</td>
+              <td><b>${app.esc(s.admNo)}</b></td>
+              <td>
+                <b>${app.esc(s.name)}</b>
+                ${String(s.email || "").trim()
+                  ? `<div style="font-size:11px;color:var(--muted);">${app.esc(s.email)}</div>`
+                  : `<div style="font-size:11px;color:#b45309;font-weight:600;">No Email ID (Edit Student me email dalein)</div>`}
+              </td>
               <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${st}</span></td>
               <td style="white-space:nowrap;">
                 <button class="btn btn-success btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Present')">Present</button>

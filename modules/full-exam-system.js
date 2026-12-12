@@ -2734,10 +2734,18 @@ window.FullExamMod = {
             }
           }));
         if (emailItems.length && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
-          window.YouNexOtp.sendBatchNotifications(emailItems).catch(() => {});
-          EduSaaS.toast(`Result Published for ${merit.length} students! Result emails queued (${emailItems.length}).`);
+          const noEmailCnt = merit.length - emailItems.length;
+          EduSaaS.toast(`Result Published for ${merit.length} students! ${emailItems.length} result emails bheje ja rahe hain...`);
+          window.YouNexOtp.sendBatchNotifications(emailItems).then(r => {
+            const parts = [`Result Emails Sent: ${r.sentCount}/${r.total}`];
+            if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
+            if (noEmailCnt) parts.push(`${noEmailCnt} ka Email missing`);
+            EduSaaS.toast(parts.join(" · "));
+          }).catch(err => {
+            EduSaaS.toast(`Result published, par email fail: ${(err && err.message) || "Network error"}`);
+          });
         } else {
-          EduSaaS.toast(`Result Published for ${merit.length} students!`);
+          EduSaaS.toast(`Result Published for ${merit.length} students!${merit.length ? " (Students ka Email ID save nahi hai)" : ""}`);
         }
       });
     } else {

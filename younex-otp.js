@@ -106,37 +106,63 @@
     return Boolean(cfg.flows && cfg.flows[flowKey]);
   }
 
-  async function postToGas(scriptUrl, payload) {
+  function cleanEmailAddr(email) {
+    return String(email || "").replace(/[\u200B-\u200D\uFEFF\s]+/g, "").trim().toLowerCase();
+  }
+
+  async function postToGas(scriptUrl, payload, retryCount = 1) {
     if (!isValidScriptUrl(scriptUrl)) {
       throw new Error("Valid Google Apps Script Web App URL configured nahi hai.");
     }
-    // Use text/plain + credentials: omit so Google Apps Script accepts POST without CORS preflight or multi-account cookie redirect issues
-    let res;
-    try {
-      res = await fetch(scriptUrl, {
-        method: "POST",
-        mode: "cors",
-        credentials: "omit",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload),
-        redirect: "follow"
-      });
-    } catch (_) {
-      throw new Error(
-        "Google Apps Script se connect nahi ho paya (CORS/Access error). Check karein: 1) script.google.com me Deploy -> Manage deployments -> Edit -> Version: 'New version' aur 'Who has access: Anyone' set ho; 2) Web App URL browser me kholne par {\"ok\":true,\"status\":\"ready\"} dikhna chahiye."
-      );
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retryCount; attempt++) {
+      let res;
+      try {
+        res = await fetch(scriptUrl, {
+          method: "POST",
+          mode: "cors",
+          credentials: "omit",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload),
+          redirect: "follow"
+        });
+      } catch (_) {
+        lastErr = new Error(
+          "Google Apps Script se connect nahi ho paya (Network/CORS error). Check karein: script.google.com me Deploy -> Manage deployments -> 'Who has access: Anyone' set ho."
+        );
+        if (attempt < retryCount) {
+          await new Promise(r => setTimeout(r, 650 * (attempt + 1)));
+          continue;
+        }
+        throw lastErr;
+      }
+
+      const text = await res.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (_) {
+        lastErr = new Error("Google Apps Script ne HTML/Login page return kiya. Deploy settings me 'Execute as: Me' aur 'Who has access: Anyone' set karke New Version deploy karein.");
+        if (attempt < retryCount && res.status >= 500) {
+          await new Promise(r => setTimeout(r, 650 * (attempt + 1)));
+          continue;
+        }
+        throw lastErr;
+      }
+      if (!parsed || !parsed.ok) {
+        const err = new Error((parsed && parsed.error) || "Email request failed.");
+        err.serverPayload = parsed || null;
+        throw err;
+      }
+      return parsed;
     }
-    const text = await res.text();
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch (_) {
-      throw new Error("Google Apps Script ne HTML/Login page return kiya. Deploy settings me 'Execute as: Me' aur 'Who has access: Anyone' set karke New Version deploy karein.");
-    }
-    if (!parsed || !parsed.ok) {
-      throw new Error((parsed && parsed.error) || "OTP request failed.");
-    }
-    return parsed;
+    throw lastErr || new Error("Email request failed.");
+  }
+
+  async function ping(scriptUrlOverride) {
+    const cfg = await getConfig(true);
+    const url = scriptUrlOverride ? String(scriptUrlOverride).trim() : cfg.scriptUrl;
+    return await postToGas(url, { action: "ping" }, 1);
   }
 
   function resolveAbsoluteUrl(rawUrl) {
@@ -242,15 +268,18 @@
 
   async function sendNotificationEmail(options) {
     const opts = options || {};
-    const cleanEmail = String(opts.email || "").trim().toLowerCase();
+    const cleanEmail = cleanEmailAddr(opts.email);
     if (!isValidEmail(cleanEmail)) {
-      return { sent: false, error: "Invalid email" };
+      return { sent: false, error: "Valid recipient email nahi hai" };
     }
     try {
       const cfg = await getConfig(false);
       const url = opts.scriptUrlOverride ? String(opts.scriptUrlOverride).trim() : cfg.scriptUrl;
-      if (!cfg.enabled || !isValidScriptUrl(url)) {
-        return { sent: false, error: "Email service not configured" };
+      if (!cfg.enabled && !opts.scriptUrlOverride) {
+        return { sent: false, error: "Super Admin Settings me Email service disabled hai" };
+      }
+      if (!isValidScriptUrl(url)) {
+        return { sent: false, error: "Valid Google Apps Script URL configured nahi hai" };
       }
       const institute = resolveInstituteBranding(opts);
       const enrichedData = Object.assign({}, opts.data || {});
@@ -268,35 +297,152 @@
         instituteName: institute.name,
         institute,
         data: enrichedData
-      });
+      }, 1);
       return {
         sent: Boolean(res && res.ok),
         pdfAttached: Boolean(res && res.pdfAttached),
-        maskedEmail: res && res.maskedEmail ? res.maskedEmail : maskEmail(cleanEmail)
+        maskedEmail: res && res.maskedEmail ? res.maskedEmail : maskEmail(cleanEmail),
+        quotaRemaining: typeof res?.quotaRemaining === "number" ? res.quotaRemaining : undefined
       };
     } catch (err) {
-      return { sent: false, error: (err && err.message) || "Notification failed" };
+      return {
+        sent: false,
+        quotaRemaining: typeof err?.serverPayload?.quotaRemaining === "number" ? err.serverPayload.quotaRemaining : undefined,
+        error: (err && err.message) || "Notification failed"
+      };
     }
   }
 
   async function sendBatchNotifications(items, opts = {}) {
-    const list = Array.isArray(items) ? items.filter(it => it && isValidEmail(it.email)) : [];
-    if (!list.length) return { sentCount: 0, total: 0, skipped: true };
-    const configured = await isConfigured(false);
-    if (!configured) return { sentCount: 0, total: list.length, skipped: true };
-
-    const maxSend = Math.min(list.length, Number(opts.limit || 40));
-    const delayMs = Math.max(80, Number(opts.delayMs || 160));
-    let sentCount = 0;
-
-    for (let i = 0; i < maxSend; i++) {
-      const r = await sendNotificationEmail(list[i]);
-      if (r && r.sent) sentCount++;
-      if (i + 1 < maxSend) {
-        await new Promise(resolve => setTimeout(resolve, delayMs));
+    const rawList = Array.isArray(items) ? items : [];
+    const validList = [];
+    let skippedNoEmail = 0;
+    rawList.forEach(it => {
+      const cleaned = it ? cleanEmailAddr(it.email) : "";
+      if (it && isValidEmail(cleaned)) {
+        validList.push(Object.assign({}, it, { email: cleaned }));
+      } else {
+        skippedNoEmail++;
       }
+    });
+
+    if (!validList.length) {
+      return { sentCount: 0, failedCount: 0, skippedNoEmail, total: 0, skipped: true, error: skippedNoEmail ? "Kisi bhi student ka valid Email ID save nahi hai" : "" };
     }
-    return { sentCount, total: maxSend, skipped: false };
+
+    const cfg = await getConfig(false);
+    const url = opts.scriptUrlOverride ? String(opts.scriptUrlOverride).trim() : cfg.scriptUrl;
+    if (!cfg.enabled || !isValidScriptUrl(url)) {
+      return { sentCount: 0, failedCount: validList.length, skippedNoEmail, total: validList.length, skipped: true, error: "Email service Super Admin Settings me configured/enabled nahi hai" };
+    }
+
+    const maxSend = Math.min(validList.length, Number(opts.limit || 60));
+    const slice = validList.slice(0, maxSend);
+    const chunkSize = Math.min(20, Math.max(5, Number(opts.chunkSize || 15)));
+    let sentCount = 0;
+    let failedCount = 0;
+    let quotaRemaining;
+    let quotaExhausted = false;
+    let lastError = "";
+    const failedList = [];
+    let useLegacyFallback = false;
+
+    const baseInstitute = resolveInstituteBranding(slice[0] || {});
+    const brandName = String(opts.brand || cfg.senderName || "You Nex").slice(0, 60);
+
+    for (let start = 0; start < slice.length; start += chunkSize) {
+      const chunk = slice.slice(start, start + chunkSize);
+      const preparedChunk = chunk.map(it => {
+        const inst = resolveInstituteBranding(it);
+        const enrichedData = Object.assign({}, it.data || {});
+        if (!enrichedData.city && inst.city) enrichedData.city = inst.city;
+        if (!enrichedData.helpline && inst.mobile) enrichedData.helpline = inst.mobile;
+        if (!enrichedData.tenantId && inst.tenantId) enrichedData.tenantId = inst.tenantId;
+        if (!enrichedData.logoUrl && inst.logoUrl) enrichedData.logoUrl = inst.logoUrl;
+        if (!enrichedData.websiteUrl && inst.websiteUrl) enrichedData.websiteUrl = inst.websiteUrl;
+        return {
+          email: it.email,
+          template: String(it.template || "general_notice"),
+          instituteName: inst.name,
+          institute: inst,
+          data: enrichedData
+        };
+      });
+
+      if (!useLegacyFallback) {
+        try {
+          const res = await postToGas(url, {
+            action: "batch_notify",
+            brand: brandName,
+            instituteName: baseInstitute.name,
+            institute: baseInstitute,
+            items: preparedChunk
+          }, 1);
+          sentCount += Number(res.sentCount || 0);
+          failedCount += Number(res.failedCount || 0);
+          if (typeof res.quotaRemaining === "number") quotaRemaining = res.quotaRemaining;
+          if (Array.isArray(res.failedList)) failedList.push(...res.failedList.slice(0, 10));
+          if (res.quotaExhausted) {
+            quotaExhausted = true;
+            lastError = "Gmail daily email limit (100/day) poori ho gayi hai.";
+            failedCount += Math.max(0, slice.length - (start + chunk.length));
+            break;
+          }
+          continue;
+        } catch (err) {
+          const msg = String(err && err.message ? err.message : "");
+          if (/unsupported action/i.test(msg)) {
+            // Deployed Apps Script is v5.0 — seamlessly fall back to per-recipient notify
+            useLegacyFallback = true;
+          } else {
+            failedCount += chunk.length;
+            lastError = msg || "Batch email request failed";
+            continue;
+          }
+        }
+      }
+
+      // Legacy v5.0 fallback (2 parallel calls at a time with retry)
+      for (let i = 0; i < preparedChunk.length; i += 2) {
+        const pair = preparedChunk.slice(i, i + 2);
+        const results = await Promise.all(pair.map(item => sendNotificationEmail(item)));
+        results.forEach((r, idx) => {
+          if (r && r.sent) {
+            sentCount++;
+          } else {
+            failedCount++;
+            if (r && r.error) lastError = r.error;
+            if (failedList.length < 10) failedList.push({ email: maskEmail(pair[idx].email), error: (r && r.error) || "Failed" });
+          }
+          if (typeof r?.quotaRemaining === "number") quotaRemaining = r.quotaRemaining;
+        });
+        if (quotaRemaining === 0) {
+          quotaExhausted = true;
+          lastError = "Gmail daily email limit (100/day) poori ho gayi hai.";
+          failedCount += Math.max(0, preparedChunk.length - (i + pair.length)) + Math.max(0, slice.length - (start + chunk.length));
+          break;
+        }
+        if (i + 2 < preparedChunk.length) {
+          await new Promise(resolve => setTimeout(resolve, 140));
+        }
+      }
+      if (quotaExhausted) break;
+    }
+
+    if (!lastError && failedList.length && failedList[0].error) {
+      lastError = failedList[0].error;
+    }
+    return {
+      sentCount,
+      failedCount,
+      skippedNoEmail,
+      total: maxSend,
+      skipped: false,
+      quotaRemaining,
+      quotaExhausted,
+      failedList,
+      error: lastError
+    };
   }
 
   function injectStyles() {
@@ -1008,14 +1154,16 @@
     return [
       "/**",
       " * =========================================================================",
-      " * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.0)",
+      " * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.1)",
       " * =========================================================================",
       " * Features:",
       " *  - Clean Edge-to-Edge Full-Fit Brand Email Templates (Stripe / Razorpay style)",
       " *    with Registered Institute Logo, Name, Director, Address, Helpline, Code & Website",
       " *  - Authentic Print-Ready White A4 Official PDF Letterhead (with embedded Base64",
       " *    Institute Logo & Student Passport Photo) for Admission, Fee Receipt & Correction",
-      " *  - Clean Branded 6-Digit Email OTP Verification with SHA-256 hash & rate limits",
+      " *  - Server-Side Reliable Batch Delivery (batch_notify) with Per-Recipient Isolation",
+      " *  - Live Daily Gmail Quota Guard & Smart Sibling-Friendly Rate Limits",
+      " *  - Clean Branded 6-Digit Email OTP Verification with SHA-256 hash",
       " *",
       " * Setup / Upgrade Steps (2 Minutes, 100% Free):",
       " * 1. Go to https://script.google.com and open your You Nex project.",
@@ -1026,18 +1174,19 @@
       " */",
       "",
       "var OTP_TTL_SECONDS = 300;        // 5 minutes expiry",
-      "var RESEND_COOLDOWN_SEC = 45;     // 45 seconds between OTP resends",
+      "var RESEND_COOLDOWN_SEC = 30;     // 30 seconds between OTP resends",
       "var MAX_SENDS_WINDOW_SEC = 900;   // 15 minutes rate-limit window",
-      "var MAX_SENDS_PER_WINDOW = 5;     // Max 5 OTPs per email per 15 min",
-      "var MAX_NOTIFY_PER_WINDOW = 25;   // Max 25 auto-notification emails per recipient per 15 min",
+      "var MAX_SENDS_PER_WINDOW = 10;    // Max 10 OTPs per email per 15 min",
+      "var MAX_NOTIFY_PER_WINDOW = 60;   // Max 60 auto-notification emails per recipient per 15 min (sibling-friendly)",
+      "var MAX_BATCH_PER_CALL = 25;      // Max recipients per server-side batch_notify call",
       "var MAX_VERIFY_ATTEMPTS = 5;      // Lock out OTP challenge after 5 wrong guesses",
       "",
       "function doGet() {",
       "  return jsonResponse({",
       "    ok: true,",
       "    service: \"You Nex Branded Auto-Email, OTP & Official PDF Mailer\",",
-      "    version: \"5.0\",",
-      "    features: [\"full_fit_brand_html\", \"white_a4_pdf_letterhead\", \"institute_logo\", \"otp\", \"attendance\", \"corrections\", \"fees\", \"results\", \"notices\"],",
+      "    version: \"5.1\",",
+      "    features: [\"full_fit_brand_html\", \"white_a4_pdf_letterhead\", \"institute_logo\", \"server_batch_notify\", \"quota_guard\", \"otp\", \"attendance\", \"corrections\", \"fees\", \"results\", \"notices\", \"teacher_alerts\", \"test_email\"],",
       "    status: \"ready\"",
       "  });",
       "}",
@@ -1052,8 +1201,8 @@
       "      return jsonResponse({",
       "        ok: true,",
       "        status: \"ready\",",
-      "        version: \"5.0\",",
-      "        quotaRemaining: MailApp.getRemainingDailyQuota()",
+      "        version: \"5.1\",",
+      "        quotaRemaining: safeGetQuota()",
       "      });",
       "    }",
       "    if (action === \"send\") {",
@@ -1065,10 +1214,30 @@
       "    if (action === \"notify\") {",
       "      return handleNotifyEmail(data);",
       "    }",
+      "    if (action === \"batch_notify\") {",
+      "      return handleBatchNotify(data);",
+      "    }",
       "    return jsonResponse({ ok: false, error: \"Unsupported action.\" });",
       "  } catch (err) {",
       "    return jsonResponse({ ok: false, error: \"Request failed: \" + String(err && err.message ? err.message : err) });",
       "  }",
+      "}",
+      "",
+      "function safeGetQuota() {",
+      "  try {",
+      "    return Number(MailApp.getRemainingDailyQuota());",
+      "  } catch (e) {",
+      "    return -1;",
+      "  }",
+      "}",
+      "",
+      "function sanitizeSenderName(name) {",
+      "  var cleaned = String(name || \"You Nex\")",
+      "    .replace(/[\\r\\n<>\",;\\\\]/g, \" \")",
+      "    .replace(/\\s+/g, \" \")",
+      "    .trim()",
+      "    .slice(0, 72);",
+      "  return cleaned || \"You Nex\";",
       "}",
       "",
       "function extractInstituteBranding(data) {",
@@ -1313,6 +1482,15 @@
       "    return jsonResponse({ ok: false, error: \"Valid email address enter karein.\" });",
       "  }",
       "",
+      "  var quota = safeGetQuota();",
+      "  if (quota === 0) {",
+      "    return jsonResponse({",
+      "      ok: false,",
+      "      quotaRemaining: 0,",
+      "      error: \"Gmail daily email limit (100/day) poori ho gayi hai. 24 ghante me quota reset hoga.\"",
+      "    });",
+      "  }",
+      "",
       "  var purpose = sanitizeShort(data.purpose || \"Verification\", 48);",
       "  var inst = extractInstituteBranding(data);",
       "",
@@ -1320,7 +1498,7 @@
       "  var emailHash = sha256Hex(email);",
       "  var cooldownKey = \"otp_cd_\" + emailHash;",
       "  if (cache.get(cooldownKey)) {",
-      "    return jsonResponse({ ok: false, error: \"Kripya naya OTP bhejne se pehle 45 seconds pratiksha karein.\" });",
+      "    return jsonResponse({ ok: false, error: \"Kripya naya OTP bhejne se pehle \" + RESEND_COOLDOWN_SEC + \" seconds pratiksha karein.\" });",
       "  }",
       "",
       "  var rateKey = \"otp_rl_\" + emailHash;",
@@ -1342,10 +1520,6 @@
       "    attempts: 0,",
       "    expiresAt: Date.now() + (OTP_TTL_SECONDS * 1000)",
       "  };",
-      "",
-      "  cache.put(\"otp_ch_\" + challengeId, JSON.stringify(record), OTP_TTL_SECONDS);",
-      "  cache.put(cooldownKey, \"1\", RESEND_COOLDOWN_SEC);",
-      "  cache.put(rateKey, String(sentCount + 1), MAX_SENDS_WINDOW_SEC);",
       "",
       "  var subject = otp + \" — Verification Code for \" + inst.name;",
       "  var plainBody =",
@@ -1370,20 +1544,28 @@
       "    footerNote: \"If you did not request this code, you can safely ignore this email.\"",
       "  });",
       "",
-      "  MailApp.sendEmail({",
+      "  var mailOpts = {",
       "    to: email,",
       "    subject: subject,",
       "    body: plainBody,",
       "    htmlBody: htmlBody,",
-      "    name: inst.name",
-      "  });",
+      "    name: sanitizeSenderName(inst.name)",
+      "  };",
+      "  if (inst.email) mailOpts.replyTo = inst.email;",
+      "",
+      "  MailApp.sendEmail(mailOpts);",
+      "",
+      "  cache.put(\"otp_ch_\" + challengeId, JSON.stringify(record), OTP_TTL_SECONDS);",
+      "  cache.put(cooldownKey, \"1\", RESEND_COOLDOWN_SEC);",
+      "  cache.put(rateKey, String(sentCount + 1), MAX_SENDS_WINDOW_SEC);",
       "",
       "  return jsonResponse({",
       "    ok: true,",
       "    challengeId: challengeId,",
       "    maskedEmail: maskEmail(email),",
       "    expiresInSec: OTP_TTL_SECONDS,",
-      "    cooldownSec: RESEND_COOLDOWN_SEC",
+      "    cooldownSec: RESEND_COOLDOWN_SEC,",
+      "    quotaRemaining: safeGetQuota()",
       "  });",
       "}",
       "",
@@ -1594,18 +1776,98 @@
       "}",
       "",
       "function handleNotifyEmail(data) {",
+      "  var result = deliverSingleNotification(data);",
+      "  if (!result.ok) {",
+      "    return jsonResponse(result);",
+      "  }",
+      "  return jsonResponse({",
+      "    ok: true,",
+      "    sent: true,",
+      "    pdfAttached: Boolean(result.pdfAttached),",
+      "    template: result.template,",
+      "    maskedEmail: result.maskedEmail,",
+      "    quotaRemaining: safeGetQuota()",
+      "  });",
+      "}",
+      "",
+      "function handleBatchNotify(data) {",
+      "  var rawItems = Array.isArray(data && data.items) ? data.items : [];",
+      "  if (!rawItems.length) {",
+      "    return jsonResponse({ ok: true, sentCount: 0, failedCount: 0, failedList: [], quotaRemaining: safeGetQuota() });",
+      "  }",
+      "  var limit = Math.min(rawItems.length, MAX_BATCH_PER_CALL);",
+      "  var sentCount = 0;",
+      "  var failedCount = 0;",
+      "  var failedList = [];",
+      "  var quotaExhausted = false;",
+      "",
+      "  for (var i = 0; i < limit; i++) {",
+      "    var item = rawItems[i] || {};",
+      "    var merged = {",
+      "      email: item.email,",
+      "      template: item.template || data.template || \"general_notice\",",
+      "      brand: item.brand || data.brand || \"You Nex\",",
+      "      instituteName: item.instituteName || data.instituteName || \"\",",
+      "      institute: item.institute || data.institute || {},",
+      "      data: item.data || {}",
+      "    };",
+      "    try {",
+      "      var res = deliverSingleNotification(merged);",
+      "      if (res && res.ok) {",
+      "        sentCount++;",
+      "      } else {",
+      "        failedCount++;",
+      "        if (res && res.quotaExhausted) {",
+      "          quotaExhausted = true;",
+      "          failedList.push({ email: maskEmail(normalizeEmail(item.email || \"\")), error: res.error || \"Daily quota exhausted\" });",
+      "          // Remaining items cannot be sent today",
+      "          failedCount += (limit - 1 - i);",
+      "          break;",
+      "        }",
+      "        if (failedList.length < 10) {",
+      "          failedList.push({ email: maskEmail(normalizeEmail(item.email || \"\")), error: (res && res.error) || \"Delivery failed\" });",
+      "        }",
+      "      }",
+      "    } catch (itemErr) {",
+      "      failedCount++;",
+      "      if (failedList.length < 10) {",
+      "        failedList.push({ email: maskEmail(normalizeEmail(item.email || \"\")), error: String(itemErr && itemErr.message ? itemErr.message : itemErr) });",
+      "      }",
+      "    }",
+      "  }",
+      "",
+      "  return jsonResponse({",
+      "    ok: true,",
+      "    sentCount: sentCount,",
+      "    failedCount: failedCount,",
+      "    failedList: failedList,",
+      "    quotaExhausted: quotaExhausted,",
+      "    quotaRemaining: safeGetQuota()",
+      "  });",
+      "}",
+      "",
+      "function deliverSingleNotification(data) {",
       "  var email = normalizeEmail(data.email);",
       "  if (!isValidEmail(email)) {",
-      "    return jsonResponse({ ok: false, error: \"Valid recipient email required.\" });",
+      "    return { ok: false, error: \"Valid recipient email required.\" };",
+      "  }",
+      "",
+      "  var quota = safeGetQuota();",
+      "  if (quota === 0) {",
+      "    return {",
+      "      ok: false,",
+      "      quotaExhausted: true,",
+      "      quotaRemaining: 0,",
+      "      error: \"Gmail daily email limit (100/day) poori ho gayi hai. 24 ghante me quota reset hoga.\"",
+      "    };",
       "  }",
       "",
       "  var cache = CacheService.getScriptCache();",
       "  var nRateKey = \"ntf_rl_\" + sha256Hex(email);",
       "  var nCount = Number(cache.get(nRateKey) || 0);",
       "  if (nCount >= MAX_NOTIFY_PER_WINDOW) {",
-      "    return jsonResponse({ ok: false, error: \"Notification rate limit reached for this email.\" });",
+      "    return { ok: false, error: \"Is email par 15 minute me maximum notifications (\" + MAX_NOTIFY_PER_WINDOW + \") bheji ja chuki hain. Thodi der baad try karein.\" };",
       "  }",
-      "  cache.put(nRateKey, String(nCount + 1), MAX_SENDS_WINDOW_SEC);",
       "",
       "  var template = sanitizeShort(data.template || \"admission_submitted\", 40).toLowerCase();",
       "  var inst = extractInstituteBranding(data);",
@@ -1944,8 +2206,67 @@
       "    ctaLabel = \"Open Student Portal\";",
       "    ctaUrl = loginUrl || trackerUrl || inst.websiteUrl;",
       "",
+      "  } else if (template === \"teacher_welcome\") {",
+      "    mailSubject = \"Faculty Account Activated — \" + inst.name;",
+      "    statusLabel = \"TEACHER ACCOUNT READY\";",
+      "    statusColor = \"#15803d\";",
+      "    accentColor = \"#111827\";",
+      "    heroValue = stuName;",
+      "    heroSub = subject || \"Faculty Portal Activated\";",
+      "    intro = \"Welcome to \" + inst.name + \"! Your Teacher App account is now active. Sign in using this registered email via OTP or password.\";",
+      "    if (subject) rows.push([\"Subjects\", subject]);",
+      "    if (batch) rows.push([\"Assigned Batches\", batch]);",
+      "    if (mobile) rows.push([\"Mobile\", mobile]);",
+      "    if (tenantId) rows.push([\"Institute Code\", tenantId]);",
+      "    ctaLabel = \"Open Teacher App\";",
+      "    ctaUrl = loginUrl || inst.websiteUrl;",
+      "",
+      "  } else if (template === \"teacher_attendance\") {",
+      "    var tStUp = String(statusStr || \"Present\").toUpperCase();",
+      "    statusColor = tStUp === \"ABSENT\" ? \"#dc2626\" : (tStUp === \"LEAVE\" ? \"#b45309\" : \"#15803d\");",
+      "    heroColor = statusColor;",
+      "    statusLabel = \"FACULTY ATTENDANCE\";",
+      "    mailSubject = \"Teacher Attendance: \" + statusStr + \" (\" + (dateStr || \"Today\") + \") — \" + inst.name;",
+      "    heroValue = statusStr || \"Present\";",
+      "    heroSub = [dateStr || \"Today\", timeStr ? (\"Check-in \" + timeStr) : \"\"].filter(Boolean).join(\" · \");",
+      "    intro = \"Your faculty attendance at \" + inst.name + \" has been recorded as \" + (statusStr || \"Present\") + \".\";",
+      "    if (dateStr) rows.push([\"Date\", dateStr]);",
+      "    if (timeStr) rows.push([\"Time\", timeStr]);",
+      "    if (markedBy) rows.push([\"Marked By\", markedBy]);",
+      "    ctaLabel = \"Open Teacher App\";",
+      "    ctaUrl = loginUrl || inst.websiteUrl;",
+      "",
+      "  } else if (template === \"teacher_leave_decision\") {",
+      "    var decUp = String(statusStr || \"Approved\").toUpperCase();",
+      "    statusColor = decUp === \"REJECTED\" ? \"#b91c1c\" : \"#15803d\";",
+      "    heroColor = statusColor;",
+      "    statusLabel = \"LEAVE \" + decUp;",
+      "    mailSubject = \"Leave Request \" + (statusStr || \"Updated\") + \" — \" + inst.name;",
+      "    heroValue = statusStr || \"Approved\";",
+      "    heroSub = dateStr || \"Leave application update\";",
+      "    intro = \"Your leave application at \" + inst.name + \" has been \" + String(statusStr || \"updated\").toLowerCase() + \" by Coaching Admin.\";",
+      "    if (dateStr) rows.push([\"Leave Dates\", dateStr]);",
+      "    if (subject) rows.push([\"Leave Type\", subject]);",
+      "    if (remark) rows.push([\"Reason / Note\", remark]);",
+      "    if (markedBy) rows.push([\"Decided By\", markedBy]);",
+      "    ctaLabel = \"Open Teacher App\";",
+      "    ctaUrl = loginUrl || inst.websiteUrl;",
+      "",
+      "  } else if (template === \"test_email\") {",
+      "    mailSubject = \"Live Email Delivery Test — \" + inst.name;",
+      "    statusLabel = \"DELIVERY TEST PASSED\";",
+      "    statusColor = \"#15803d\";",
+      "    accentColor = \"#111827\";",
+      "    heroValue = \"Email Connected\";",
+      "    heroSub = \"Apps Script v5.1 · Live Delivery Verified\";",
+      "    intro = \"This is a live test email confirming that \" + inst.name + \"'s automated email & PDF system is delivering properly to external inboxes.\";",
+      "    rows.push([\"Recipient Email\", email]);",
+      "    rows.push([\"Remaining Daily Quota\", String(safeGetQuota()) + \" emails\"]);",
+      "    ctaLabel = \"Open Institute Portal\";",
+      "    ctaUrl = loginUrl || inst.websiteUrl;",
+      "",
       "  } else {",
-      "    return jsonResponse({ ok: false, error: \"Unknown notification template: \" + template });",
+      "    return { ok: false, error: \"Unknown notification template: \" + template };",
       "  }",
       "",
       "  var pdfAttached = false;",
@@ -2000,21 +2321,25 @@
       "    subject: mailSubject,",
       "    body: plainBody,",
       "    htmlBody: htmlBody,",
-      "    name: inst.name",
+      "    name: sanitizeSenderName(inst.name)",
       "  };",
+      "  if (inst.email) {",
+      "    mailOptions.replyTo = inst.email;",
+      "  }",
       "  if (attachmentBlob) {",
       "    mailOptions.attachments = [attachmentBlob];",
       "  }",
       "",
       "  MailApp.sendEmail(mailOptions);",
+      "  cache.put(nRateKey, String(nCount + 1), MAX_SENDS_WINDOW_SEC);",
       "",
-      "  return jsonResponse({",
+      "  return {",
       "    ok: true,",
       "    sent: true,",
       "    pdfAttached: pdfAttached,",
       "    template: template,",
       "    maskedEmail: maskEmail(email)",
-      "  });",
+      "  };",
       "}",
       "",
       "function generateSixDigitOtp() {",
@@ -2096,6 +2421,7 @@
     getConfig,
     isConfigured,
     isFlowEnabled,
+    ping,
     sendOtp,
     verifyOtp,
     sendNotificationEmail,
