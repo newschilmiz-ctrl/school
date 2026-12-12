@@ -1164,6 +1164,11 @@
                 <span class="material-icons-round" style="font-size:18px;">login</span> Sign In
               </button>
             </div>
+            <div style="text-align:right;margin-top:10px;">
+              <button type="button" onclick="handleForgotFirebasePassword()" style="background:none;border:0;color:var(--primary);font-size:12.5px;font-weight:700;cursor:pointer;padding:2px 0;">
+                Forgot Password?
+              </button>
+            </div>
             <p class="yn-auth-note">
               Firebase Authentication email &amp; password ya "Quick Owner PIN" tab ke through login karein.
             </p>
@@ -1183,6 +1188,11 @@
             <button type="button" class="yn-btn-ink" style="width:100%;margin-top:6px;" onclick="handlePinLogin()">
               <span class="material-icons-round" style="font-size:18px;">lock_open</span> Unlock Super Admin
             </button>
+            <div style="text-align:center;margin-top:12px;">
+              <button type="button" onclick="handleForgotOwnerPin()" style="background:none;border:0;color:var(--primary);font-size:12.5px;font-weight:700;cursor:pointer;padding:4px 6px;display:inline-flex;align-items:center;gap:5px;">
+                <span class="material-icons-round" style="font-size:15px;">lock_reset</span> Forgot Owner PIN? Reset via Email OTP
+              </button>
+            </div>
             <p class="yn-auth-note">
               Login ke baad aap apna Owner Master PIN <b>Settings → Security</b> se kabhi bhi update kar sakte hain.
             </p>
@@ -2888,6 +2898,197 @@
         if (window.YouNexLoader) window.YouNexLoader.failTask();
         showAuthErr("Database connection error: " + e.message);
       }
+    }
+
+    async function handleForgotFirebasePassword() {
+      const email = (document.getElementById("loginEmail").value || "").trim();
+      if (!email || !email.includes("@")) {
+        return showAuthErr("Pehle upar box me apna Super Admin Email enter karein, phir Forgot Password dabayein.");
+      }
+      if (!auth) return showAuthErr("Firebase Auth available nahi hai.");
+      try {
+        await auth.sendPasswordResetEmail(email);
+        const el = document.getElementById("authError");
+        el.style.display = "block";
+        el.style.background = "#ecfdf5";
+        el.style.borderColor = "#a7f3d0";
+        el.style.color = "#047857";
+        el.textContent = `Password reset link ${email} par bhej diya gaya hai. Inbox ya Spam check karein.`;
+      } catch (err) {
+        const el = document.getElementById("authError");
+        el.style.background = "";
+        el.style.borderColor = "";
+        el.style.color = "";
+        showAuthErr(err && err.message ? err.message : "Password reset email nahi bheja ja saka.");
+      }
+    }
+
+    async function handleForgotOwnerPin() {
+      const errBox = document.getElementById("authError");
+      if (errBox) {
+        errBox.style.background = "";
+        errBox.style.borderColor = "";
+        errBox.style.color = "";
+        errBox.style.display = "none";
+      }
+      if (!window.YouNexOtp) {
+        return showAuthErr("Email OTP module load nahi hua. Page reload karein.");
+      }
+      const otpReady = await window.YouNexOtp.isConfigured(true);
+      if (!otpReady) {
+        return showAuthErr("Email OTP abhi configured nahi hai. Firebase Email tab se login karein ya Firebase Console me edusaas_v1/settings/ownerPin update karein.");
+      }
+
+      let allowedEmails = [];
+      let brandName = "You Nex";
+      try {
+        const database = ensureSuperAdminDB();
+        const [setSnap, rolesSnap] = await Promise.all([
+          database.ref(`${DB_ROOT}/settings`).once("value"),
+          database.ref(`${DB_ROOT}/adminRoles`).once("value")
+        ]);
+        const s = setSnap.val() || {};
+        brandName = s.brandName || "You Nex";
+        const pushEmail = (e) => {
+          const clean = String(e || "").trim().toLowerCase();
+          if (window.YouNexOtp.isValidEmail(clean) && !allowedEmails.includes(clean)) {
+            allowedEmails.push(clean);
+          }
+        };
+        pushEmail(s.supportEmail);
+        Object.values(rolesSnap.val() || {}).forEach(r => pushEmail(r && r.email));
+      } catch (e) {
+        return showAuthErr("Database se recovery details load nahi ho sakin: " + e.message);
+      }
+
+      if (!allowedEmails.length) {
+        return showAuthErr("Koi registered recovery email set nahi hai. Firebase Email tab se login karein ya Firebase Console me ownerPin reset karein.");
+      }
+
+      const maskedHint = allowedEmails.map(e => window.YouNexOtp.maskEmail(e)).join(", ");
+      const backdrop = document.createElement("div");
+      backdrop.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;";
+      backdrop.innerHTML = `
+        <div style="width:100%;max-width:430px;background:#ffffff;border-radius:16px;padding:24px;box-shadow:0 24px 60px -12px rgba(15,23,42,0.35);font-family:inherit;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:#1d4ed8;text-transform:uppercase;">SUPER ADMIN RECOVERY</div>
+              <h3 style="margin:3px 0 0;font-size:18px;font-weight:800;color:#0f172a;">Reset Owner Master PIN</h3>
+            </div>
+            <button type="button" id="saPinClose" aria-label="Close" style="background:#f1f5f9;border:0;width:30px;height:30px;border-radius:8px;font-size:18px;cursor:pointer;color:#475569;">&times;</button>
+          </div>
+
+          <div id="saPinStep1">
+            <p style="font-size:13px;color:#475569;line-height:1.55;margin:0 0 14px;">
+              Apna registered Super Admin Support Email dalein (Hint: <b>${esc(maskedHint)}</b>). Hum 6-digit OTP bhejenge jiske baad aap naya PIN set kar sakte hain.
+            </p>
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">Registered Recovery Email *</label>
+            <input id="saPinEmail" type="email" autocomplete="email" placeholder="Registered email enter karein" style="width:100%;padding:11px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:14px;box-sizing:border-box;margin-bottom:12px;" />
+            <button type="button" id="saPinSendBtn" style="width:100%;padding:11px 14px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Send 6-Digit Verification OTP</button>
+          </div>
+
+          <div id="saPinStep2" style="display:none;">
+            <p id="saPinSentInfo" style="font-size:12.5px;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;padding:9px 11px;border-radius:9px;margin:0 0 12px;line-height:1.45;"></p>
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">6-Digit Email OTP *</label>
+            <input id="saPinOtp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="width:100%;padding:11px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:18px;font-weight:800;letter-spacing:6px;text-align:center;box-sizing:border-box;margin-bottom:11px;" />
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">New Owner Master PIN (4–10 digits) *</label>
+            <input id="saPinNew" type="password" inputmode="numeric" maxlength="10" autocomplete="new-password" placeholder="Naya PIN dalein (e.g. 6 digits)" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:14px;box-sizing:border-box;margin-bottom:10px;" />
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Confirm New PIN *</label>
+            <input id="saPinConf" type="password" inputmode="numeric" maxlength="10" autocomplete="new-password" placeholder="Naya PIN dobara dalein" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:10px;font-size:14px;box-sizing:border-box;margin-bottom:12px;" />
+            <button type="button" id="saPinSaveBtn" style="width:100%;padding:11px 14px;border:0;border-radius:10px;background:#0f172a;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Verify OTP &amp; Save New PIN</button>
+          </div>
+
+          <div id="saPinMsg" style="display:none;margin-top:12px;padding:9px 11px;border-radius:9px;font-size:12.5px;font-weight:600;line-height:1.45;"></div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+
+      const closeModal = () => backdrop.remove();
+      backdrop.querySelector("#saPinClose").onclick = closeModal;
+      backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) closeModal(); });
+
+      const step1 = backdrop.querySelector("#saPinStep1");
+      const step2 = backdrop.querySelector("#saPinStep2");
+      const emailInp = backdrop.querySelector("#saPinEmail");
+      const sendBtn = backdrop.querySelector("#saPinSendBtn");
+      const sentInfo = backdrop.querySelector("#saPinSentInfo");
+      const otpInp = backdrop.querySelector("#saPinOtp");
+      const newInp = backdrop.querySelector("#saPinNew");
+      const confInp = backdrop.querySelector("#saPinConf");
+      const saveBtn = backdrop.querySelector("#saPinSaveBtn");
+      const msgEl = backdrop.querySelector("#saPinMsg");
+
+      const setMsg = (txt, isErr) => {
+        msgEl.style.display = txt ? "block" : "none";
+        msgEl.textContent = txt || "";
+        msgEl.style.background = isErr ? "#fef2f2" : "#eff6ff";
+        msgEl.style.color = isErr ? "#b91c1c" : "#1d4ed8";
+        msgEl.style.border = isErr ? "1px solid #fecaca" : "1px solid #bfdbfe";
+      };
+
+      let verifiedEmail = "";
+      let challengeId = "";
+
+      otpInp.addEventListener("input", () => { otpInp.value = otpInp.value.replace(/\D/g, "").slice(0, 6); });
+      newInp.addEventListener("input", () => { newInp.value = newInp.value.replace(/\D/g, "").slice(0, 10); });
+      confInp.addEventListener("input", () => { confInp.value = confInp.value.replace(/\D/g, "").slice(0, 10); });
+
+      sendBtn.onclick = async () => {
+        const em = String(emailInp.value || "").trim().toLowerCase();
+        if (!allowedEmails.includes(em)) {
+          return setMsg(`Yeh email registered recovery email (${maskedHint}) se match nahi karta.`, true);
+        }
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Sending OTP...";
+        setMsg("6-digit verification OTP bheja ja raha hai...", false);
+        try {
+          const res = await window.YouNexOtp.sendOtp(em, "Super Admin PIN Reset", { instituteName: brandName });
+          verifiedEmail = em;
+          challengeId = res.challengeId;
+          step1.style.display = "none";
+          step2.style.display = "block";
+          sentInfo.textContent = `${res.maskedEmail || window.YouNexOtp.maskEmail(em)} par 6-digit OTP bhej diya gaya hai. Inbox ya Spam/All Mail check karein.`;
+          setMsg("", false);
+          otpInp.focus();
+        } catch (err) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send 6-Digit Verification OTP";
+          setMsg((err && err.message) || "OTP send fail ho gaya.", true);
+        }
+      };
+
+      saveBtn.onclick = async () => {
+        const otp = otpInp.value.replace(/\D/g, "");
+        const newPin = newInp.value.replace(/\D/g, "");
+        const confPin = confInp.value.replace(/\D/g, "");
+        if (otp.length !== 6) return setMsg("6-digit OTP enter karein.", true);
+        if (newPin.length < 4 || newPin.length > 10) return setMsg("Naya Owner PIN 4 se 10 digits ka hona chahiye.", true);
+        if (newPin !== confPin) return setMsg("Dono PIN match nahi kar rahe hain.", true);
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Verifying & Updating...";
+        setMsg("OTP verify kiya ja raha hai...", false);
+        try {
+          await window.YouNexOtp.verifyOtp(verifiedEmail, "Super Admin PIN Reset", challengeId, otp);
+          const database = ensureSuperAdminDB();
+          await database.ref(`${DB_ROOT}/settings/ownerPin`).set(newPin);
+          logAudit("OWNER_PIN_RESET", `Owner Master PIN reset via Email OTP (${window.YouNexOtp.maskEmail(verifiedEmail)})`);
+          const pinInput = document.getElementById("ownerPinInput");
+          if (pinInput) pinInput.value = newPin;
+          closeModal();
+          if (typeof showToast === "function") showToast("Owner Master PIN reset ho gaya! Ab Unlock Super Admin dabayein.");
+          const el = document.getElementById("authError");
+          el.style.display = "block";
+          el.style.background = "#ecfdf5";
+          el.style.borderColor = "#a7f3d0";
+          el.style.color = "#047857";
+          el.textContent = "Naya Owner PIN save ho gaya hai! Ab 'Unlock Super Admin' button par click karein.";
+        } catch (err) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Verify OTP & Save New PIN";
+          setMsg((err && err.message) || "OTP verification fail hua.", true);
+        }
+      };
     }
 
     function logoutAdmin() {
