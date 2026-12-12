@@ -1724,8 +1724,8 @@
                     <span class="material-icons-round">download</span> Download .gs File
                   </button>
                 </div>
-                <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">
-                  <b>Security Included:</b> OTP Google server par generate hota hai (browser ko kabhi nahi milta), SHA-256 hash me store hota hai, 5 minute me expire hota hai, aur 5 galat attempts / spam cooldown se protected hai.
+                <div style="font-size:11.5px;color:var(--muted);line-height:1.55;">
+                  <b>100% Free &amp; Zero External Keys:</b> Seedha aapke Google account (Gmail) se OTP aur auto-emails bhejta hai — koi third-party API key ya credit card nahi chahiye (Free Gmail: 100 emails/day, Google Workspace: 1,500 emails/day).
                 </div>
                 <div id="otpTestStatus" style="margin-top:10px;font-size:12px;font-weight:600;display:none;padding:8px 10px;border-radius:8px;"></div>
               </div>
@@ -5375,9 +5375,9 @@
           testStatus.style.background = isLow ? "#fffbeb" : "#ecfdf5";
           testStatus.style.color = isLow ? "#b45309" : "#047857";
           testStatus.textContent =
-            `Connected! Apps Script v${ver} ready` +
-            (q !== null ? ` · Remaining Daily Gmail Quota: ${q} emails` : "") +
-            (q === 0 ? " (Limit poori ho gayi hai — 24h me reset hoga)" : (ver !== "5.1" ? " · Tip: Fast batch delivery ke liye v5.1 code copy karke New Version deploy karein." : " · Batch & PDF Mailer active!"));
+            `Connected! Apps Script v${ver}` +
+            (q !== null ? ` · Remaining Today: ${q} emails` : "") +
+            (q === 0 ? " (Gmail daily limit poori ho gayi — 24h me reset hoga)" : (ver !== "5.2" ? " · Tip: Spam-proof OTP & batch delivery ke liye v5.2 code deploy karein." : " · Ready!"));
           showToast("Google Apps Script Connected!");
         } else {
           throw new Error("Unexpected response");
