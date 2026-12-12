@@ -131,6 +131,42 @@ window.StudentsMod = {
     });
   },
 
+  buildBatchOptionsHtml(courseName, selectedBatch = "") {
+    const allBatches = Object.values(EduSaaS.data.batches || {}).filter(
+      b => (b.status || "Running") !== "Archived" || b.name === selectedBatch
+    );
+    if (!allBatches.length) return `<option value="Morning Batch">Morning Batch</option>`;
+
+    const matching = allBatches.filter(b => b.course === courseName);
+    const others = allBatches.filter(b => b.course !== courseName);
+    const fmt = (b) => {
+      const meta = [b.batchCode, b.timing].filter(Boolean).join(" · ");
+      return `<option value="${EduSaaS.esc(b.name)}" ${selectedBatch === b.name ? "selected" : ""}>${EduSaaS.esc(b.name)}${meta ? ` (${EduSaaS.esc(meta)})` : ""}</option>`;
+    };
+
+    if (matching.length && others.length) {
+      return `<optgroup label="${EduSaaS.esc(courseName)} Batches">${matching.map(fmt).join("")}</optgroup><optgroup label="Other Batches">${others.map(fmt).join("")}</optgroup>`;
+    }
+    return (matching.length ? matching : allBatches).map(fmt).join("");
+  },
+
+  onCourseChangeInModal(courseName) {
+    if (!document.getElementById("smId")?.value) {
+      const feeEl = document.getElementById("smFee");
+      if (feeEl) feeEl.value = this.getCourseFee(courseName);
+    }
+    const batchSel = document.getElementById("smBatch");
+    if (batchSel) {
+      const allBatches = Object.values(EduSaaS.data.batches || {}).filter(b => (b.status || "Running") !== "Archived");
+      const matching = allBatches.filter(b => b.course === courseName);
+      const currentVal = batchSel.value;
+      const keepCurrent = matching.some(b => b.name === currentVal);
+      const nextVal = keepCurrent ? currentVal : (matching[0]?.name || currentVal);
+      batchSel.innerHTML = this.buildBatchOptionsHtml(courseName, nextVal);
+    }
+    this.applyAdmissionCoupon();
+  },
+
   openAddModal(editId = "", prefill = null) {
     if (!EduSaaS.canWrite()) return;
     const s = editId ? (EduSaaS.data.students || {})[editId] : null;
@@ -145,7 +181,12 @@ window.StudentsMod = {
     const branches = Object.values(EduSaaS.data.branches || {});
     const autoRoll = s ? s.admNo : EduSaaS.generateRollNo();
     const defaultCourse = s ? s.course : (prefill?.course || (courses[0] ? courses[0].name : "General"));
-    const defaultBatch = s ? s.batch : (prefill?.batch && batches.some(b => b.name === prefill.batch) ? prefill.batch : (batches[0] ? batches[0].name : "Morning Batch"));
+    const matchingBatches = batches.filter(b => b.course === defaultCourse && (b.status || "Running") !== "Archived");
+    const defaultBatch = s
+      ? s.batch
+      : (prefill?.batch && batches.some(b => b.name === prefill.batch)
+          ? prefill.batch
+          : (matchingBatches[0]?.name || (batches[0] ? batches[0].name : "Morning Batch")));
     const defaultFee = s ? Number(s.totalFee || 0) : this.getCourseFee(defaultCourse);
     const defaultDiscount = s ? Number(s.discount || 0) : Number(prefill?.discount || 0);
     const defaultEmail = s ? (s.email || "") : (prefill?.email || "");
@@ -191,14 +232,14 @@ window.StudentsMod = {
         <div class="form-group"><label>Date of Birth (Birthday Wish)</label><input type="date" class="input" id="smDob" value="${EduSaaS.esc(s ? (s.dob || '') : (prefill?.dob || ''))}" /></div>
         <div class="form-group">
           <label>Course</label>
-          <select id="smCourse" onchange="if(!document.getElementById('smId').value){document.getElementById('smFee').value=StudentsMod.getCourseFee(this.value)}StudentsMod.applyAdmissionCoupon();">
+          <select id="smCourse" onchange="StudentsMod.onCourseChangeInModal(this.value)">
             ${courses.length ? courses.map(c => `<option value="${EduSaaS.esc(c.name)}" ${defaultCourse === c.name ? 'selected' : ''}>${EduSaaS.esc(c.name)} (₹${c.fee || 0})</option>`).join("") : `<option value="${EduSaaS.esc(defaultCourse)}">${EduSaaS.esc(defaultCourse)}</option>`}
           </select>
         </div>
         <div class="form-group">
           <label>Batch</label>
           <select id="smBatch">
-            ${batches.length ? batches.map(b => `<option value="${EduSaaS.esc(b.name)}" ${defaultBatch === b.name ? 'selected' : ''}>${EduSaaS.esc(b.name)}</option>`).join("") : `<option value="Morning Batch">Morning Batch</option>`}
+            ${this.buildBatchOptionsHtml(defaultCourse, defaultBatch)}
           </select>
         </div>
         <div class="form-group"><label>Total Fees (₹)</label><input type="number" class="input" id="smFee" value="${defaultFee}" oninput="StudentsMod.applyAdmissionCoupon()" /></div>

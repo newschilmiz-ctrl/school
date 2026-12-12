@@ -2168,21 +2168,28 @@
       host.innerHTML = filtered.map((c, idx) => {
         const num = String(idx + 1).padStart(2, "0");
         const baseFee = Number(c.fee || 0);
+        const mrp = Number(c.mrp || 0);
+        const mrpOff = mrp > baseFee && baseFee > 0 ? Math.round(((mrp - baseFee) / mrp) * 100) : 0;
         const cpCheck = state.appliedCoupon && baseFee > 0 ? evalInstituteCoupon(state.appliedCoupon, baseFee, c.name) : null;
         const hasDisc = Boolean(cpCheck && cpCheck.valid && cpCheck.discount > 0);
         const feeHtml = baseFee > 0
           ? (hasDisc
-            ? `<div><span class="tabular" style="font-size:13px;color:var(--muted);text-decoration:line-through;margin-right:6px;">₹${baseFee.toLocaleString("en-IN")}</span><span class="program-fee" style="color:#15803d;">₹${cpCheck.finalFee.toLocaleString("en-IN")}</span><div class="tabular" style="font-size:11.5px;font-weight:600;color:#15803d;">Save ₹${cpCheck.discount.toLocaleString("en-IN")} (${esc(state.appliedCoupon.code)})</div></div>`
-            : `<span class="program-fee">₹${baseFee.toLocaleString("en-IN")}</span>`)
-          : `<span class="program-fee">Fee on Enquiry</span>`;
+            ? `<div><span class="tabular" style="font-size:13px;color:var(--muted);text-decoration:line-through;margin-right:6px;">₹${(mrp > baseFee ? mrp : baseFee).toLocaleString("en-IN")}</span><span class="program-fee" style="color:#15803d;">₹${cpCheck.finalFee.toLocaleString("en-IN")}</span><div class="tabular" style="font-size:11.5px;font-weight:600;color:#15803d;">Save ₹${cpCheck.discount.toLocaleString("en-IN")} (${esc(state.appliedCoupon.code)})</div></div>`
+            : (mrp > baseFee
+              ? `<div><span class="tabular" style="font-size:12.5px;color:var(--muted);text-decoration:line-through;margin-right:6px;">₹${mrp.toLocaleString("en-IN")}</span><span class="program-fee">₹${baseFee.toLocaleString("en-IN")}</span><div class="tabular" style="font-size:11.5px;font-weight:600;color:#15803d;">${mrpOff}% OFF${c.feeMode ? ` · ${esc(c.feeMode)}` : ""}</div></div>`
+              : `<div><span class="program-fee">₹${baseFee.toLocaleString("en-IN")}</span>${c.feeMode && c.feeMode !== "One-Time" ? `<div style="font-size:11.5px;color:var(--muted);">${esc(c.feeMode)}</div>` : ""}</div>`))
+          : `<span class="program-fee">${c.feeMode === "Free" ? "Free" : "Fee on Enquiry"}</span>`;
         const safeName = esc(c.name).replace(/'/g, "\\'");
+        const topMeta = [c.category, c.duration || "Regular Batch"].filter(Boolean).join(" · ");
         return `
           <article class="program-card">
+            ${c.coverUrl ? `<div style="margin:-20px -20px 14px;height:132px;overflow:hidden;border-bottom:1px solid var(--rule);background:#0f172a;"><img src="${esc(c.coverUrl)}" referrerpolicy="no-referrer" alt="${esc(c.name)}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.parentElement.style.display='none'" /></div>` : ""}
             <div class="program-top">
               <span class="tabular">${num}.</span>
-              <span>${esc(c.duration || "Regular Batch")}</span>
+              <span>${esc(topMeta)}</span>
             </div>
             <h3 class="program-title">${esc(c.name)}</h3>
+            ${c.description ? `<p style="font-size:13px;color:var(--ink);margin:0 0 6px;line-height:1.45;">${esc(c.description)}</p>` : ""}
             <p class="program-subjects">${esc(c.subjects || "Complete syllabus coverage, printed study material, and scheduled test series.")}</p>
             <div class="program-foot">
               ${feeHtml}
@@ -2227,11 +2234,18 @@
       tbody.innerHTML = filtered.map((b) => {
         const safeCourse = esc(b.course || "").replace(/'/g, "\\'");
         const safeBatch = esc(b.name || "").replace(/'/g, "\\'");
+        const subMeta = [b.batchCode, b.mode].filter(Boolean).join(" · ");
         return `
           <tr>
-            <td class="batch-name-cell">${esc(b.name)}</td>
+            <td class="batch-name-cell">
+              ${esc(b.name)}
+              ${subMeta ? `<div style="font-size:11.5px;font-weight:500;color:var(--muted);margin-top:2px;">${esc(subMeta)}</div>` : ""}
+            </td>
             <td>${esc(b.course || "General")}</td>
-            <td class="tabular" style="font-size:13px;">${esc(b.timing || "Contact Office")}</td>
+            <td class="tabular" style="font-size:13px;">
+              ${esc(b.timing || "Contact Office")}
+              ${b.daysLabel ? `<div style="font-size:11.5px;color:var(--muted);">${esc(b.daysLabel)}</div>` : ""}
+            </td>
             <td>${esc(b.branch || "Main Branch")}</td>
             <td class="num">${Number(b.capacity || 60)} seats</td>
             <td style="text-align:right;">
@@ -2244,15 +2258,16 @@
       mobileList.innerHTML = filtered.map((b) => {
         const safeCourse = esc(b.course || "").replace(/'/g, "\\'");
         const safeBatch = esc(b.name || "").replace(/'/g, "\\'");
+        const extra = [b.course || "General", b.mode, b.branch || "Main Branch"].filter(Boolean).join(" · ");
         return `
           <div class="batch-mobile-card">
             <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
-              <strong style="font-size:15.5px;color:var(--ink);">${esc(b.name)}</strong>
+              <strong style="font-size:15.5px;color:var(--ink);">${esc(b.name)}${b.batchCode ? ` <span style="font-size:12px;color:var(--muted);font-weight:600;">(${esc(b.batchCode)})</span>` : ""}</strong>
               <span class="tabular" style="font-size:12.5px;color:var(--muted);">${Number(b.capacity || 60)} seats</span>
             </div>
-            <div style="font-size:13.5px;color:var(--body);">${esc(b.course || "General")} · ${esc(b.branch || "Main Branch")}</div>
+            <div style="font-size:13.5px;color:var(--body);">${esc(extra)}</div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--rule);">
-              <span class="tabular" style="font-size:13px;color:var(--ink);font-weight:600;">${esc(b.timing || "Contact Office")}</span>
+              <span class="tabular" style="font-size:13px;color:var(--ink);font-weight:600;">${esc(b.timing || "Contact Office")}${b.daysLabel ? ` · ${esc(b.daysLabel)}` : ""}</span>
               <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeCourse}', '${safeBatch}')">Book Seat →</a>
             </div>
           </div>
@@ -2385,8 +2400,8 @@
         deskWa.style.display = "none";
       }
 
-      state.courses = Object.values(tData.courses || {}).filter((c) => (c.status || "Active") !== "Inactive");
-      state.batches = Object.values(tData.batches || {});
+      state.courses = Object.values(tData.courses || {}).filter((c) => (c.status || "Active") === "Active");
+      state.batches = Object.values(tData.batches || {}).filter((b) => (b.status || "Running") !== "Archived");
       state.coupons = tData.coupons || {};
       const activeStudents = Object.values(tData.students || {}).filter((s) => (s.status || "Active") === "Active");
 
@@ -2468,6 +2483,13 @@
       renderInstituteOfferUI();
       const urlCoupon = params.get("coupon");
       if (urlCoupon) applyInstituteCoupon(urlCoupon, true);
+
+      // Deep link support for ?course=...&batch=... shared from Batch Workspace
+      const urlCourse = (params.get("course") || "").trim();
+      const urlBatch = (params.get("batch") || "").trim();
+      if (urlCourse || urlBatch) {
+        selectProgramForAdmission(urlCourse, urlBatch);
+      }
 
       document.getElementById("footerCopyright").textContent = `© ${new Date().getFullYear()} ${instName}. All rights reserved.`;
       if (isWL) {
