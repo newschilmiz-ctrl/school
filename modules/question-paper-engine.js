@@ -1,0 +1,992 @@
+/* =========================================================================
+   SHARED QUESTION PAPER PRINT ENGINE (modules/question-paper-engine.js)
+   Print-Grade A4 Question Paper Templates + Pro Academic Formatters
+   Templates:
+   1. bseb_booklet  — Authentic Bihar Board (BSEB) Booklet (Cover + 2-Col + Rough)
+   2. mixed_board   — Mixed Board Paper (Sec-A Objective + Sec-B Subjective)
+   3. eco_2up       — Paper-Saver Eco 2-Up Half-Page (A4 Landscape + Cut Line)
+   4. eco_3col      — Paper-Saver Eco Ultra-Compact 3-Column (A4 Portrait)
+   5. classic_2col  — Classic Official 2-Column A4 Paper
+   Pro Upgrades:
+   - Smart Auto-Options Layout (4-col / 2-col / 1-col auto-fit)
+   - Safe Math Formula Formatter (Fractions, Superscripts, Subscripts, Symbols)
+   - Embedded Diagram Figures with Graceful Print Fallbacks
+   - 10-Digit Booklet Serial Generator synced with OMR Field #9
+   ========================================================================= */
+window.YouNexPaperEngine = {
+  TEMPLATES: [
+    { id: "bseb_booklet", label: "BSEB Booklet", fullLabel: "Authentic Bihar Board (BSEB) Booklet", desc: "Front Cover + 10-Digit Serial + 2-Col + Rough Page" },
+    { id: "mixed_board", label: "Mixed Board", fullLabel: "Mixed Board Exam (Sec-A Objective + Sec-B Subjective)", desc: "2-Col MCQs + Short/Long Subjective with OR & Marks" },
+    { id: "eco_2up", label: "Eco 2-Up Cut", fullLabel: "Paper-Saver Eco 2-Up Half-Page (Scissor Cut-Line)", desc: "2 Copies Side-by-Side on A4 Landscape (50% Paper Saved)" },
+    { id: "eco_3col", label: "Eco 3-Col", fullLabel: "Paper-Saver Eco Ultra-Compact 3-Column", desc: "High-Density 3-Column A4 Portrait Weekly Test" },
+    { id: "classic_2col", label: "Classic 2-Col", fullLabel: "Classic Official 2-Column A4", desc: "Standard Coaching 2-Column MCQ Sheet" }
+  ],
+
+  MATH_SYMBOLS: [
+    { label: "x²", insert: "^{2}", title: "Square / Superscript" },
+    { label: "xⁿ", insert: "^{n}", title: "Power / Superscript" },
+    { label: "H₂O", insert: "_{2}", title: "Subscript" },
+    { label: "a/b", insert: "\\frac{a}{b}", title: "Vertical Fraction" },
+    { label: "√", insert: "√", title: "Square Root" },
+    { label: "π", insert: "π", title: "Pi" },
+    { label: "θ", insert: "θ", title: "Theta" },
+    { label: "α", insert: "α", title: "Alpha" },
+    { label: "β", insert: "β", title: "Beta" },
+    { label: "Δ", insert: "Δ", title: "Delta" },
+    { label: "±", insert: "±", title: "Plus-Minus" },
+    { label: "×", insert: "×", title: "Multiply" },
+    { label: "÷", insert: "÷", title: "Divide" },
+    { label: "≤", insert: "≤", title: "Less or Equal" },
+    { label: "≥", insert: "≥", title: "Greater or Equal" },
+    { label: "≠", insert: "≠", title: "Not Equal" },
+    { label: "°", insert: "°", title: "Degree" },
+    { label: "→", insert: "→", title: "Reaction Arrow" },
+    { label: "∞", insert: "∞", title: "Infinity" },
+    { label: "∑", insert: "∑", title: "Summation" },
+    { label: "∫", insert: "∫", title: "Integral" }
+  ],
+
+  escHtml(raw) {
+    return String(raw ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  },
+
+  /* Safe Math & Scientific Notation Formatter (XSS-Safe: Escapes First, Then Formats Tokens) */
+  formatMathHtml(raw) {
+    let s = this.escHtml(raw);
+    if (!s) return "";
+
+    // 1. \frac{num}{den} -> stacked print-crisp vertical fraction
+    s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, (_, num, den) => {
+      return `<span class="yn-frac"><span class="yn-fnum">${num}</span><span class="yn-fden">${den}</span></span>`;
+    });
+
+    // 2. \sqrt{expr} -> √ with overline
+    s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_, expr) => {
+      return `<span class="yn-sqrt">√<span class="yn-rad">${expr}</span></span>`;
+    });
+
+    // 3. Explicit braced superscripts & subscripts: ^{2x+1}, _{10}
+    s = s.replace(/\^\{([^{}]+)\}/g, "<sup>$1</sup>");
+    s = s.replace(/_\{([^{}]+)\}/g, "<sub>$1</sub>");
+
+    // 4. Shorthand single-token powers & subscripts: x^2, 10^-3, cm^3, H_2O, H_2SO_4, a_n
+    s = s.replace(/([A-Za-z0-9)\]])\^([+-]?\d+|[A-Za-z])/g, "$1<sup>$2</sup>");
+    s = s.replace(/([A-Za-z0-9)\]])_(\d+|[A-Za-z])/g, "$1<sub>$2</sub>");
+
+    // 5. Preserve intentional line breaks cleanly
+    s = s.replace(/\r?\n/g, "<br/>");
+    return s;
+  },
+
+  stripMathTokens(raw) {
+    return String(raw ?? "")
+      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "$1/$2")
+      .replace(/\\sqrt\{([^{}]+)\}/g, "√$1")
+      .replace(/[\^_]\{([^{}]+)\}/g, "$1")
+      .replace(/[\^_]([+-]?\d+|[A-Za-z])/g, "$1")
+      .trim();
+  },
+
+  /* Smart Auto-Options Column Detector (4-Col / 2-Col / 1-Col) */
+  getOptionLayoutClass(q, smartEnabled = true, isCompact = false) {
+    if (!smartEnabled) return "yn-opts-2";
+    const vals = [q?.A ?? q?.a, q?.B ?? q?.b, q?.C ?? q?.c, q?.D ?? q?.d].map(v => this.stripMathTokens(v || ""));
+    const maxLen = Math.max(...vals.map(v => v.length), 0);
+    const hasNewline = vals.some(v => v.includes("\n"));
+    if (hasNewline) return "yn-opts-1";
+    const fourColCap = isCompact ? 9 : 14;
+    const twoColCap = isCompact ? 22 : 34;
+    if (maxLen > 0 && maxLen <= fourColCap) return "yn-opts-4";
+    if (maxLen <= twoColCap) return "yn-opts-2";
+    return "yn-opts-1";
+  },
+
+  isSafeImageUrl(url) {
+    const u = String(url || "").trim();
+    if (!u) return false;
+    return /^(https?:\/\/|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,|\/)/i.test(u);
+  },
+
+  renderDiagramHtml(url, compact = false) {
+    if (!this.isSafeImageUrl(url)) return "";
+    const maxH = compact ? "68px" : "105px";
+    return `
+      <div class="yn-q-fig">
+        <img src="${this.escHtml(url)}" alt="Question Diagram" referrerpolicy="no-referrer" style="max-height:${maxH};" onerror="this.parentNode.style.display='none'" />
+      </div>
+    `;
+  },
+
+  /* Deterministic 10-Digit Bihar Board Booklet Serial (Matches OMR Field #9) */
+  getBookletSerial(exam, setName, stuMeta = null, cfg = {}) {
+    const prefix = String(cfg.bookletSeriesPrefix || "").replace(/\D/g, "").slice(0, 4);
+    const yr = String((exam?.date || "").slice(2, 4) || new Date().getFullYear().toString().slice(-2)).replace(/\D/g, "").padStart(2, "0");
+    const subDigits = String(cfg.subjectCode || exam?.subjectCode || "101").replace(/\D/g, "").slice(0, 3).padStart(3, "0");
+    const setIdx = Math.max(0, "ABCDEFGHIJ".indexOf(String(setName || "A").toUpperCase()));
+    const stuDigits = stuMeta
+      ? String(stuMeta._serialNum || stuMeta.admNo || "1").replace(/\D/g, "").slice(-4).padStart(4, "0")
+      : String(1001 + setIdx * 100).padStart(4, "0");
+    const base = prefix
+      ? (prefix + String(setIdx) + stuDigits + "00000").slice(0, 10)
+      : `${yr}${subDigits}${setIdx}${stuDigits}`.slice(0, 10);
+    return base.padEnd(10, "0");
+  },
+
+  formatDateText(dateStr) {
+    if (!dateStr) return "";
+    if (window.EduSaaS && typeof window.EduSaaS.formatDMY === "function") {
+      return window.EduSaaS.formatDMY(dateStr);
+    }
+    return String(dateStr);
+  },
+
+  /* Render a Single MCQ Block (Used across all templates) */
+  renderMcqItem(q, qNo, smartCols = true, isCompact = false) {
+    const txt = (q?.q || "").trim();
+    const qHtml = txt ? this.formatMathHtml(txt) : "....................................................................... ?";
+    const optCls = this.getOptionLayoutClass(q, smartCols, isCompact);
+    const figHtml = this.renderDiagramHtml(q?.imageUrl, isCompact);
+    const optA = this.formatMathHtml(q?.A || "Option A");
+    const optB = this.formatMathHtml(q?.B || "Option B");
+    const optC = this.formatMathHtml(q?.C || "Option C");
+    const optD = this.formatMathHtml(q?.D || "Option D");
+
+    return `
+      <div class="yn-qp-q ${isCompact ? "yn-qp-q-compact" : ""}">
+        <div class="yn-qp-qline">
+          <span class="yn-qp-qnum">${qNo}.</span>
+          <span class="yn-qp-qtxt">${qHtml}</span>
+        </div>
+        ${figHtml}
+        <div class="yn-qp-opts ${optCls}">
+          <div><span class="yn-opt-tag">(A)</span> ${optA}</div>
+          <div><span class="yn-opt-tag">(B)</span> ${optB}</div>
+          <div><span class="yn-opt-tag">(C)</span> ${optC}</div>
+          <div><span class="yn-opt-tag">(D)</span> ${optD}</div>
+        </div>
+      </div>
+    `;
+  },
+
+  /* Estimate visual weight of a question so diagrams/long questions never overflow print pages */
+  estimateMcqWeight(q, smartCols = true, isCompact = false) {
+    const plainQ = this.stripMathTokens(q?.q || "");
+    const charsPerLine = isCompact ? 34 : 48;
+    let w = Math.max(1, Math.ceil(plainQ.length / charsPerLine));
+    const optCls = this.getOptionLayoutClass(q, smartCols, isCompact);
+    if (optCls === "yn-opts-4") w += 1.0;
+    else if (optCls === "yn-opts-2") w += 1.9;
+    else w += 3.6;
+    if (this.isSafeImageUrl(q?.imageUrl)) w += isCompact ? 3.2 : 4.2;
+    return w;
+  },
+
+  /* Dynamic Weight-Aware Column Paginator (Prevents Bottom Overflow with Diagrams / Long Qs) */
+  paginateQuestions(questionsList, perColBudget, numCols, smartCols = true, isCompact = false, firstPageBudget = null) {
+    const pages = [];
+    let idx = 0;
+    let pageNum = 1;
+    const total = questionsList.length;
+
+    while (idx < total) {
+      const budget = (pageNum === 1 && firstPageBudget !== null) ? firstPageBudget : perColBudget;
+      const cols = [];
+      for (let c = 0; c < numCols; c++) {
+        const colItems = [];
+        let used = 0;
+        while (idx < total) {
+          const itemWeight = this.estimateMcqWeight(questionsList[idx], smartCols, isCompact);
+          if (colItems.length > 0 && used + itemWeight > budget) break;
+          colItems.push({ q: questionsList[idx], qNo: idx + 1 });
+          used += itemWeight + 0.55;
+          idx++;
+        }
+        cols.push(colItems);
+      }
+      pages.push(cols);
+      pageNum++;
+    }
+    return pages;
+  },
+
+  /* =========================================================================
+     TEMPLATE 1: AUTHENTIC BIHAR BOARD (BSEB) BOOKLET STYLE
+     (Optional Front Cover Page + 2-Col Inside Pages + Optional Rough Work)
+     ========================================================================= */
+  buildBsebBookletHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true) {
+    const inst = window.EduSaaS?.tenantMeta || {};
+    const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
+    const logoUrl = inst.logoUrl || "";
+    const totalQ = questionsList.length;
+    const totalMarks = Number(exam.totalMarks || totalQ || 100);
+    const timeMin = Number(exam.durationMin || 60);
+    const hrs = Math.floor(timeMin / 60);
+    const mins = timeMin % 60;
+    const timeStr = hrs > 0 ? `${hrs} Hr${hrs > 1 ? "s" : ""}${mins > 0 ? ` ${mins} Min` : ""}` : `${timeMin} Minutes`;
+    const subCode = cfg.subjectCode || exam.subjectCode || "101";
+    const shift = cfg.shift || exam.shift || "FIRST";
+    const bookletSerial = this.getBookletSerial(exam, setName, stuMeta, cfg);
+    const serialBoxes = bookletSerial.split("").map(d => `<span>${this.escHtml(d)}</span>`).join("");
+    const includeCover = cfg.includeCoverPage !== false;
+    const includeRough = cfg.includeRoughPage !== false;
+    const smartCols = cfg.smartOptionCols !== false;
+
+    const qPages = this.paginateQuestions(
+      questionsList,
+      46,
+      2,
+      smartCols,
+      false,
+      includeCover ? 46 : 34
+    );
+    const totalPages = (includeCover ? 1 : 0) + qPages.length + (includeRough ? 1 : 0);
+    const chunks = [];
+    let runningPage = 1;
+
+    // --- PAGE 1: AUTHENTIC BSEB BOOKLET FRONT COVER ---
+    if (includeCover) {
+      const hasMore = qPages.length > 0 || includeRough;
+      const breakStyle = (!hasMore && isLastSet) ? "auto" : "always";
+      const breakModern = (!hasMore && isLastSet) ? "auto" : "page";
+      const rollDigits = stuMeta?.admNo ? String(stuMeta.admNo).slice(0, 10).split("") : [];
+      const rollBoxes = Array.from({ length: 8 }).map((_, i) => `<span>${this.escHtml(rollDigits[i] || "")}</span>`).join("");
+
+      chunks.push(`
+        <div class="yn-qp-sheet yn-bseb-cover" style="page-break-after:${breakStyle};break-after:${breakModern};">
+          <div class="yn-bseb-toprow">
+            <div class="yn-bseb-codebox">
+              <div class="yn-bseb-c-lbl">SUBJECT CODE / विषय कोड</div>
+              <div class="yn-bseb-c-val">${this.escHtml(subCode)}</div>
+            </div>
+            <div class="yn-bseb-serial-wrap">
+              <div class="yn-bseb-s-lbl">QUESTION BOOKLET SERIAL NO. (प्रश्न पुस्तिका क्रमांक)</div>
+              <div class="yn-bseb-digit-row">${serialBoxes}</div>
+            </div>
+            <div class="yn-bseb-setcard">
+              <div class="yn-bseb-set-top">SET CODE</div>
+              <div class="yn-bseb-set-big">${this.escHtml(setName)}</div>
+            </div>
+          </div>
+
+          <div class="yn-bseb-brand">
+            ${this.isSafeImageUrl(logoUrl) ? `<img class="yn-bseb-logo" src="${this.escHtml(logoUrl)}" alt="Institute Logo" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ""}
+            <div class="yn-bseb-inst">${this.escHtml(instName)}</div>
+            <div class="yn-bseb-exam">${this.escHtml(cfg.headerText || exam.name || "QUESTION BOOKLET")}</div>
+            <div class="yn-bseb-subband">
+              <span>${this.escHtml(exam.subject || "SUBJECT")}</span>
+              <span>·</span>
+              <span>${this.escHtml(exam.name || "")}</span>
+              ${exam.batch ? `<span>·</span><span>${this.escHtml(exam.batch)}</span>` : ""}
+            </div>
+          </div>
+
+          <div class="yn-bseb-stats">
+            <div><span>Total Printed Pages</span><b>${totalPages}</b></div>
+            <div><span>Total Questions</span><b>${totalQ}</b></div>
+            <div><span>Full Marks</span><b>${totalMarks}</b></div>
+            <div><span>Time Allowed</span><b>${this.escHtml(timeStr)}</b></div>
+            <div><span>Shift / पाली</span><b>${this.escHtml(shift)}</b></div>
+            <div><span>Exam Date</span><b>${this.escHtml(this.formatDateText(exam.date) || "—")}</b></div>
+          </div>
+
+          <div class="yn-bseb-candbox">
+            <div class="yn-bseb-cand-row">
+              <span class="yn-bseb-clbl">Candidate's Roll No. (रोल नंबर):</span>
+              <div class="yn-bseb-digit-row yn-roll-boxes">${rollBoxes}</div>
+            </div>
+            <div class="yn-bseb-cand-row" style="margin-top:8px;">
+              <span class="yn-bseb-clbl">Candidate's Name (परीक्षार्थी का नाम):</span>
+              <span class="yn-bseb-fillline">${stuMeta ? this.escHtml(stuMeta.name) : ""}</span>
+              <span class="yn-bseb-clbl" style="margin-left:14px;">OMR Sr. No.:</span>
+              <span class="yn-bseb-fillline" style="max-width:110px;">${stuMeta ? this.escHtml(stuMeta._serialCode || "") : ""}</span>
+            </div>
+          </div>
+
+          <div class="yn-bseb-instr-box">
+            <div class="yn-bseb-instr-title">परीक्षार्थियों के लिए निर्देश  /  INSTRUCTIONS FOR CANDIDATES</div>
+            <ol class="yn-bseb-instr-list">
+              <li>परीक्षार्थी अपने OMR उत्तर पत्रक के क्रमांक 9 में ऊपर दिया गया 10-अंकीय <b>प्रश्न पुस्तिका क्रमांक (${this.escHtml(bookletSerial)})</b> तथा क्रमांक 10 में <b>सेट कोड (SET-${this.escHtml(setName)})</b> अवश्य भरें।</li>
+              <li>इस प्रश्न पुस्तिका में कुल <b>${totalQ} वस्तुनिष्ठ प्रश्न</b> हैं। प्रत्येक प्रश्न के चार विकल्प (A), (B), (C), (D) दिए गए हैं जिनमें से केवल एक सही है।</li>
+              <li>अपना उत्तर केवल <b>नीले या काले बॉल पेन (Blue/Black Ball Pen)</b> से OMR शीट के गोले को पूर्णतः काला/नीला करके अंकित करें।</li>
+              <li>OMR शीट पर व्हाइटनर (Whitener), ब्लेड, नाखून या किसी तरल पदार्थ का प्रयोग सर्वथा वर्जित है, अन्यथा परिणाम अमान्य होगा।</li>
+              <li>Candidates must write the 10-digit <b>Question Booklet Serial Number</b> and darken the exact <b>Set Code (${this.escHtml(setName)})</b> on the OMR Sheet before answering.</li>
+              ${cfg.instructions ? `<li><b>Special Note:</b> ${this.escHtml(cfg.instructions)}</li>` : ""}
+            </ol>
+          </div>
+
+          <div class="yn-bseb-signrow">
+            <div class="yn-bseb-signslot">
+              <div class="yn-bseb-signline"></div>
+              <div>परीक्षार्थी का हस्ताक्षर (Candidate's Signature)</div>
+            </div>
+            <div class="yn-bseb-signslot">
+              <div class="yn-bseb-signline"></div>
+              <div>वीक्षक का हस्ताक्षर (Invigilator's Signature)</div>
+            </div>
+          </div>
+
+          <div class="yn-bseb-cover-foot">
+            <span>DO NOT OPEN THIS QUESTION BOOKLET UNTIL YOU ARE TOLD TO DO SO</span>
+            <span>Page ${runningPage} of ${totalPages}</span>
+          </div>
+        </div>
+      `);
+      runningPage++;
+    }
+
+    // --- INSIDE 2-COLUMN QUESTION PAGES ---
+    qPages.forEach((cols, pIdx) => {
+      const isLastContentPage = pIdx === qPages.length - 1;
+      const isVeryLast = isLastSet && isLastContentPage && !includeRough;
+      const showCompactHeader = !includeCover && pIdx === 0;
+
+      chunks.push(`
+        <div class="yn-qp-sheet yn-bseb-page" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+          <div class="yn-qp-wm">${this.escHtml(setName)}</div>
+          ${cfg.sideWatermark ? `<div class="yn-qp-vleft">${this.escHtml(cfg.sideWatermark)}</div><div class="yn-qp-vright">${this.escHtml(cfg.sideWatermark)}</div>` : ""}
+
+          ${showCompactHeader ? `
+            <div class="yn-bseb-compact-head">
+              <div class="yn-bseb-c-left">
+                <div class="yn-bseb-c-inst">${this.escHtml(instName)}</div>
+                <div class="yn-bseb-c-sub">${this.escHtml(exam.name)} · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</div>
+                <div class="yn-bseb-c-meta">Booklet No: <b>${this.escHtml(bookletSerial)}</b> · Full Marks: <b>${totalMarks}</b> · Time: <b>${this.escHtml(timeStr)}</b></div>
+              </div>
+              <div class="yn-bseb-setcard yn-setcard-sm">
+                <div class="yn-bseb-set-top">SET</div>
+                <div class="yn-bseb-set-big">${this.escHtml(setName)}</div>
+              </div>
+            </div>
+            ${stuMeta ? `
+              <div class="yn-qp-stubar">
+                <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
+                <span><b>Roll:</b> ${this.escHtml(stuMeta.admNo)}</span>
+                <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
+                <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
+              </div>
+            ` : ""}
+          ` : `
+            <div class="yn-bseb-runhead">
+              <span><b>${this.escHtml(subCode)}</b> · ${this.escHtml(exam.subject)}</span>
+              <span>Booklet No: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+              <span><b>SET CODE: ${this.escHtml(setName)}</b></span>
+            </div>
+          `}
+
+          <div class="yn-qp-body">
+            <div class="yn-qp-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
+            <div class="yn-qp-divider"></div>
+            <div class="yn-qp-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
+          </div>
+
+          <div class="yn-bseb-runfoot">
+            <span>${this.escHtml(cfg.addressText || instName)}</span>
+            <span>Page ${runningPage} of ${totalPages}${!isLastContentPage ? "  ·  P.T.O." : ""}</span>
+          </div>
+        </div>
+      `);
+      runningPage++;
+    });
+
+    // --- FINAL PAGE: ROUGH WORK / रफ़ कार्य ---
+    if (includeRough) {
+      chunks.push(`
+        <div class="yn-qp-sheet yn-bseb-rough" style="page-break-after:${isLastSet ? "auto" : "always"};break-after:${isLastSet ? "auto" : "page"};">
+          <div class="yn-bseb-runhead">
+            <span><b>${this.escHtml(subCode)}</b> · ${this.escHtml(exam.subject)}</span>
+            <span>Booklet No: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+            <span><b>SET CODE: ${this.escHtml(setName)}</b></span>
+          </div>
+          <div class="yn-rough-title">SPACE FOR ROUGH WORK  /  रफ़ कार्य के लिए स्थान</div>
+          <div class="yn-rough-box"></div>
+          <div class="yn-bseb-runfoot">
+            <span>${this.escHtml(instName)} · End of Question Booklet</span>
+            <span>Page ${runningPage} of ${totalPages}</span>
+          </div>
+        </div>
+      `);
+    }
+
+    return chunks.join("");
+  },
+
+  /* =========================================================================
+     TEMPLATE 2: MIXED BOARD EXAM PAPER (SEC-A OBJECTIVE + SEC-B SUBJECTIVE)
+     ========================================================================= */
+  buildMixedBoardHtml(exam, cfg, setName, questionsList, subjectiveList = [], stuMeta = null, isLastSet = true) {
+    const inst = window.EduSaaS?.tenantMeta || {};
+    const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
+    const logoUrl = inst.logoUrl || "";
+    const subCode = cfg.subjectCode || exam.subjectCode || "101";
+    const bookletSerial = this.getBookletSerial(exam, setName, stuMeta, cfg);
+    const totalQ = questionsList.length;
+    const objMarks = Number(exam.objectiveMarks ?? Math.round((exam.totalMarks || 100) / 2));
+    const subjMarks = Number(exam.subjectiveMarks ?? Math.max(0, (exam.totalMarks || 100) - objMarks));
+    const totalMarks = Number(exam.totalMarks || (objMarks + subjMarks));
+    const timeMin = Number(exam.durationMin || 180);
+    const hrs = Math.floor(timeMin / 60);
+    const mins = timeMin % 60;
+    const timeStr = hrs > 0 ? `${hrs} Hr${hrs > 1 ? "s" : ""}${mins > 0 ? ` ${mins} Min` : ""}` : `${timeMin} Min`;
+    const smartCols = cfg.smartOptionCols !== false;
+
+    const shortQs = (subjectiveList || []).filter(q => (q.category || "short") === "short");
+    const longQs = (subjectiveList || []).filter(q => q.category === "long");
+    const subMeta = exam.subjectiveMeta || {};
+    const shortInstr = subMeta.shortInstruction || "लघु उत्तरीय प्रश्न (Short Answer Type Questions) — प्रत्येक प्रश्न के अंक दाहिनी ओर अंकित हैं।";
+    const longInstr = subMeta.longInstruction || "दीर्घ उत्तरीय प्रश्न (Long Answer Type Questions) — विस्तार से उत्तर लिखें।";
+
+    const renderSubjBlock = (list, startNum) => list.map((sq, idx) => {
+      const qNo = startNum + idx;
+      const hasOr = String(sq.orQ || "").trim().length > 0;
+      const figHtml = this.renderDiagramHtml(sq.imageUrl, false);
+      return `
+        <div class="yn-subj-q">
+          <div class="yn-subj-row">
+            <div class="yn-subj-main">
+              <span class="yn-subj-num">${qNo}.</span>
+              <span class="yn-subj-txt">${this.formatMathHtml(sq.q || "")}</span>
+            </div>
+            <div class="yn-subj-marks">[ ${Number(sq.marks || (sq.category === "long" ? 5 : 2))} Marks ]</div>
+          </div>
+          ${figHtml}
+          ${hasOr ? `
+            <div class="yn-subj-or"><span>OR / अथवा</span></div>
+            <div class="yn-subj-row">
+              <div class="yn-subj-main" style="padding-left:20px;">
+                <span class="yn-subj-txt">${this.formatMathHtml(sq.orQ)}</span>
+              </div>
+              <div class="yn-subj-marks"></div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }).join("");
+
+    // Section A flows naturally in CSS multi-page or paginated 2-column blocks, followed by Section B
+    // To keep print pagination rock-solid across browsers, paginate Section-A 2-column pages cleanly, then render Section-B on clean A4 sheet(s).
+    const qPages = questionsList.length
+      ? this.paginateQuestions(questionsList, 44, 2, smartCols, false, 31)
+      : [];
+    const hasSubjective = shortQs.length > 0 || longQs.length > 0;
+    const chunks = [];
+
+    // If no objective Qs exist yet, still render header + subjective
+    if (!qPages.length) {
+      chunks.push(`
+        <div class="yn-qp-sheet yn-mixed-sheet" style="page-break-after:${isLastSet ? "auto" : "always"};break-after:${isLastSet ? "auto" : "page"};">
+          ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
+          ${hasSubjective ? this._buildSubjectiveSectionHtml(shortQs, longQs, shortInstr, longInstr, renderSubjBlock, subjMarks) : `<div style="padding:24px;text-align:center;color:#64748b;font-size:12px;">Add Objective or Subjective questions in Question Paper Studio.</div>`}
+          <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
+        </div>
+      `);
+      return chunks.join("");
+    }
+
+    qPages.forEach((cols, pIdx) => {
+      const isLastObjPage = pIdx === qPages.length - 1;
+      const isVeryLast = isLastSet && isLastObjPage && !hasSubjective;
+      chunks.push(`
+        <div class="yn-qp-sheet yn-mixed-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+          <div class="yn-qp-wm">${this.escHtml(setName)}</div>
+          ${pIdx === 0 ? `
+            ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
+            <div class="yn-sec-banner">
+              <span>SECTION–A  :  OBJECTIVE TYPE QUESTIONS (वस्तुनिष्ठ प्रश्न — OMR BASED)</span>
+              <span>${totalQ} Qs · ${objMarks} Marks</span>
+            </div>
+          ` : `
+            <div class="yn-bseb-runhead">
+              <span><b>SECTION–A (OBJECTIVE)</b> · ${this.escHtml(exam.subject)}</span>
+              <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+              <span><b>SET-${this.escHtml(setName)} · Page ${pIdx + 1}</b></span>
+            </div>
+          `}
+          <div class="yn-qp-body">
+            <div class="yn-qp-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
+            <div class="yn-qp-divider"></div>
+            <div class="yn-qp-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
+          </div>
+          <div class="yn-bseb-runfoot">
+            <span>${this.escHtml(cfg.addressText || instName)}</span>
+            <span>Section–A · Page ${pIdx + 1}${hasSubjective && isLastObjPage ? "  ·  Section–B on Next Page" : ""}</span>
+          </div>
+        </div>
+      `);
+    });
+
+    if (hasSubjective) {
+      chunks.push(`
+        <div class="yn-qp-sheet yn-mixed-subj-sheet" style="page-break-after:${isLastSet ? "auto" : "always"};break-after:${isLastSet ? "auto" : "page"};">
+          <div class="yn-bseb-runhead">
+            <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</span>
+            <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+            <span><b>SET-${this.escHtml(setName)}</b></span>
+          </div>
+          ${this._buildSubjectiveSectionHtml(shortQs, longQs, shortInstr, longInstr, renderSubjBlock, subjMarks)}
+          <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
+        </div>
+      `);
+    }
+
+    return chunks.join("");
+  },
+
+  _buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta) {
+    return `
+      <div class="yn-mixed-head">
+        <div class="yn-bseb-setcard yn-setcard-sm">
+          <div class="yn-bseb-set-top">SET</div>
+          <div class="yn-bseb-set-big">${this.escHtml(setName)}</div>
+        </div>
+        <div class="yn-mixed-center">
+          <div class="yn-mixed-inst">
+            ${this.isSafeImageUrl(logoUrl) ? `<img src="${this.escHtml(logoUrl)}" class="yn-mixed-logo" alt="Logo" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ""}
+            <span>${this.escHtml(instName)}</span>
+          </div>
+          <div class="yn-mixed-title">${this.escHtml(cfg.headerText || exam.name || "BOARD EXAMINATION")}</div>
+          <div class="yn-mixed-sub">${this.escHtml(exam.subject)} (${this.escHtml(subCode)}) · ${this.escHtml(exam.batch || "")} · Booklet: <span class="yn-mono">${this.escHtml(bookletSerial)}</span></div>
+        </div>
+        <div class="yn-qp-meta">
+          <div><span>Full Marks</span><b>: ${totalMarks}</b></div>
+          <div><span>Sec-A / Sec-B</span><b>: ${objMarks} + ${subjMarks}</b></div>
+          <div><span>Time</span><b>: ${this.escHtml(timeStr)}</b></div>
+        </div>
+      </div>
+      ${stuMeta ? `
+        <div class="yn-qp-stubar">
+          <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
+          <span><b>Roll No:</b> ${this.escHtml(stuMeta.admNo)}</span>
+          <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
+          <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
+        </div>
+      ` : ""}
+      ${cfg.instructions ? `<div class="yn-qp-instr"><b>निर्देश : </b>${this.escHtml(cfg.instructions)}</div>` : ""}
+    `;
+  },
+
+  _buildSubjectiveSectionHtml(shortQs, longQs, shortInstr, longInstr, renderSubjBlock, subjMarks) {
+    return `
+      <div class="yn-sec-banner" style="margin-top:4px;">
+        <span>SECTION–B  :  NON-OBJECTIVE / SUBJECTIVE QUESTIONS (विषयनिष्ठ प्रश्न)</span>
+        <span>${shortQs.length + longQs.length} Qs · ${subjMarks} Marks</span>
+      </div>
+      ${shortQs.length ? `
+        <div class="yn-subsec-head">
+          <b>PART I — Short Answer Type Questions (लघु उत्तरीय प्रश्न)</b>
+          <div class="yn-subsec-note">${this.escHtml(shortInstr)}</div>
+        </div>
+        <div class="yn-subj-list">${renderSubjBlock(shortQs, 1)}</div>
+      ` : ""}
+      ${longQs.length ? `
+        <div class="yn-subsec-head" style="margin-top:14px;">
+          <b>PART II — Long Answer Type Questions (दीर्घ उत्तरीय प्रश्न)</b>
+          <div class="yn-subsec-note">${this.escHtml(longInstr)}</div>
+        </div>
+        <div class="yn-subj-list">${renderSubjBlock(longQs, shortQs.length + 1)}</div>
+      ` : ""}
+    `;
+  },
+
+  /* =========================================================================
+     TEMPLATE 3: PAPER-SAVER ECO 2-UP HALF-PAGE (A4 LANDSCAPE + SCISSOR CUT)
+     Saves 50% Photocopy Cost — 2 Copies Side-by-Side per A4 Landscape Sheet
+     ========================================================================= */
+  buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta = null, pageSlice = null, pageLabel = "") {
+    const inst = window.EduSaaS?.tenantMeta || {};
+    const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
+    const totalQ = questionsList.length;
+    const totalMarks = Number(exam.totalMarks || totalQ || 50);
+    const timeMin = Number(exam.durationMin || 45);
+    const smartCols = cfg.smartOptionCols !== false;
+    const items = pageSlice || questionsList.map((q, i) => ({ q, qNo: i + 1 }));
+    const halfIdx = Math.ceil(items.length / 2);
+    const leftCol = items.slice(0, halfIdx);
+    const rightCol = items.slice(halfIdx);
+
+    return `
+      <div class="yn-eco2-half">
+        <div class="yn-eco2-head">
+          <div class="yn-eco2-hleft">
+            <div class="yn-eco2-inst">${this.escHtml(instName)}</div>
+            <div class="yn-eco2-sub">${this.escHtml(exam.name)} · <b>${this.escHtml(exam.subject)}</b></div>
+          </div>
+          <div class="yn-eco2-hright">
+            <span class="yn-eco2-set">SET ${this.escHtml(setName)}</span>
+            <span class="yn-eco2-meta">${totalQ}Q · ${totalMarks}M · ${timeMin}m</span>
+          </div>
+        </div>
+        <div class="yn-eco2-stubar">
+          <span><b>Name:</b> ${stuMeta ? this.escHtml(stuMeta.name) : "______________________"}</span>
+          <span><b>Roll:</b> ${stuMeta ? this.escHtml(stuMeta.admNo) : "________"}</span>
+          <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date) || "________")}</span>
+        </div>
+        <div class="yn-eco2-grid">
+          <div class="yn-eco2-col">${leftCol.map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
+          <div class="yn-qp-divider"></div>
+          <div class="yn-eco2-col">${rightCol.map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
+        </div>
+        <div class="yn-eco2-foot">
+          <span>${this.escHtml(cfg.addressText || "ALL THE BEST")}</span>
+          <span>${this.escHtml(pageLabel || "Eco 2-Up Copy")}</span>
+        </div>
+      </div>
+    `;
+  },
+
+  buildEco2UpHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true, rightPair = null) {
+    const smartCols = cfg.smartOptionCols !== false;
+    // Each A5 half holds 2 compact columns (~36 weight budget per col = ~22-30 short MCQs per half-page)
+    const leftPages = this.paginateQuestions(questionsList, 34, 2, smartCols, true, 30);
+    const rightQs = rightPair ? rightPair.questionsList : questionsList;
+    const rightSet = rightPair ? rightPair.setName : setName;
+    const rightStu = rightPair ? rightPair.stuMeta : stuMeta;
+    const rightPages = this.paginateQuestions(rightQs, 34, 2, smartCols, true, 30);
+    const maxPages = Math.max(leftPages.length, rightPages.length, 1);
+
+    const chunks = [];
+    for (let p = 0; p < maxPages; p++) {
+      const isVeryLast = isLastSet && p === maxPages - 1;
+      const lFlat = leftPages[p] ? [...leftPages[p][0], ...leftPages[p][1]] : [];
+      const rFlat = rightPages[p] ? [...rightPages[p][0], ...rightPages[p][1]] : [];
+      const pLbl = maxPages > 1 ? `Page ${p + 1}/${maxPages}` : "50% Paper-Saver Copy";
+
+      chunks.push(`
+        <div class="yn-eco2-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+          ${lFlat.length
+            ? this.buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta, lFlat, pLbl)
+            : `<div class="yn-eco2-half yn-eco2-empty"></div>`}
+          <div class="yn-cut-line"><span>✂ CUT HERE ✂</span></div>
+          ${rFlat.length
+            ? this.buildEco2UpHalfCard(exam, cfg, rightSet, rightQs, rightStu, rFlat, pLbl)
+            : `<div class="yn-eco2-half yn-eco2-empty"></div>`}
+        </div>
+      `);
+    }
+    return chunks.join("");
+  },
+
+  /* =========================================================================
+     TEMPLATE 4: PAPER-SAVER ECO ULTRA-COMPACT 3-COLUMN (A4 PORTRAIT)
+     ========================================================================= */
+  buildEco3ColHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true) {
+    const inst = window.EduSaaS?.tenantMeta || {};
+    const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
+    const totalQ = questionsList.length;
+    const totalMarks = Number(exam.totalMarks || totalQ || 50);
+    const timeMin = Number(exam.durationMin || 45);
+    const smartCols = cfg.smartOptionCols !== false;
+    const qPages = this.paginateQuestions(questionsList, 54, 3, smartCols, true, 48);
+
+    return qPages.map((cols, pIdx) => {
+      const isVeryLast = isLastSet && pIdx === qPages.length - 1;
+      return `
+        <div class="yn-qp-sheet yn-eco3-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+          <div class="yn-qp-wm" style="font-size:280px;">${this.escHtml(setName)}</div>
+          ${pIdx === 0 ? `
+            <div class="yn-eco3-head">
+              <div>
+                <div class="yn-eco3-inst">${this.escHtml(instName)} — <span style="font-weight:700;">${this.escHtml(cfg.headerText || "WEEKLY TEST")}</span></div>
+                <div class="yn-eco3-meta">${this.escHtml(exam.name)} · <b>${this.escHtml(exam.subject)}</b> · Total Qs: <b>${totalQ}</b> · Marks: <b>${totalMarks}</b> · Time: <b>${timeMin} Min</b></div>
+              </div>
+              <div class="yn-eco3-setbox">SET ${this.escHtml(setName)}</div>
+            </div>
+            <div class="yn-eco2-stubar" style="margin-bottom:5px;">
+              <span><b>Name:</b> ${stuMeta ? this.escHtml(stuMeta.name) : "___________________________"}</span>
+              <span><b>Roll:</b> ${stuMeta ? this.escHtml(stuMeta.admNo) : "___________"}</span>
+              <span><b>OMR Sr:</b> ${stuMeta ? this.escHtml(stuMeta._serialCode || "") : "_______"}</span>
+              <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date) || "________")}</span>
+            </div>
+          ` : `
+            <div class="yn-bseb-runhead" style="margin-bottom:5px;">
+              <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)}</span>
+              <span><b>SET-${this.escHtml(setName)} (Page ${pIdx + 1}/${qPages.length})</b></span>
+            </div>
+          `}
+          <div class="yn-eco3-body">
+            <div class="yn-eco3-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
+            <div class="yn-qp-divider"></div>
+            <div class="yn-eco3-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
+            <div class="yn-qp-divider"></div>
+            <div class="yn-eco3-col">${cols[2].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
+          </div>
+          <div class="yn-bseb-runfoot" style="margin-top:6px;">
+            <span>${this.escHtml(cfg.addressText || "★ ALL THE BEST ★")}</span>
+            <span>Eco 3-Column · Page ${pIdx + 1}/${qPages.length}</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+  },
+
+  /* =========================================================================
+     TEMPLATE 5: CLASSIC OFFICIAL 2-COLUMN A4 (UPGRADED WITH MATH & SMART OPTS)
+     ========================================================================= */
+  buildClassic2ColHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true) {
+    const totalQ = questionsList.length;
+    const totalMarks = Number(exam.totalMarks || totalQ || 100);
+    const timeMin = Number(exam.durationMin || 60);
+    const smartCols = cfg.smartOptionCols !== false;
+    const qPages = this.paginateQuestions(questionsList, 44, 2, smartCols, false, 31);
+
+    return qPages.map((cols, pIdx) => {
+      const isVeryLast = isLastSet && pIdx === qPages.length - 1;
+      return `
+        <div class="yn-qp-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+          <div class="yn-qp-wm">${this.escHtml(setName)}</div>
+          ${cfg.sideWatermark ? `<div class="yn-qp-vleft">${this.escHtml(cfg.sideWatermark)}</div><div class="yn-qp-vright">${this.escHtml(cfg.sideWatermark)}</div>` : ""}
+
+          ${pIdx === 0 ? `
+            <div class="yn-qp-head">
+              <div class="yn-qp-setwrap">
+                <div class="yn-qp-setlbl">SET CODE</div>
+                <div class="yn-qp-setbox">${this.escHtml(setName)}</div>
+              </div>
+              <div class="yn-qp-center">
+                <div class="yn-qp-title">${this.escHtml(cfg.headerText)}</div>
+                <div class="yn-qp-orn"><span></span><i>◆</i><span></span></div>
+                <div class="yn-qp-pill">MULTIPLE CHOICE QUESTIONS (MCQ)</div>
+                <div class="yn-qp-submeta">${this.escHtml(exam.name)} • ${this.escHtml(exam.subject)}</div>
+              </div>
+              <div class="yn-qp-meta">
+                <div><span>Total Questions</span><b>: ${totalQ}</b></div>
+                <div><span>Total Marks</span><b>: ${totalMarks}</b></div>
+                <div><span>Time Allowed</span><b>: ${timeMin} Min</b></div>
+              </div>
+            </div>
+            ${(cfg.runByText || cfg.directorText) ? `
+              <div class="yn-qp-credit">
+                <span>${cfg.runByText ? `Run By: ${this.escHtml(cfg.runByText)}` : ""}</span>
+                <span>${cfg.directorText ? `Director: ${this.escHtml(cfg.directorText)}` : ""}</span>
+              </div>
+            ` : ""}
+            ${stuMeta ? `
+              <div class="yn-qp-stubar">
+                <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
+                <span><b>Roll No:</b> ${this.escHtml(stuMeta.admNo)}</span>
+                <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
+                <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
+              </div>
+            ` : ""}
+            <div class="yn-qp-instr"><b>निर्देश : </b>${this.escHtml(cfg.instructions)}</div>
+          ` : `
+            <div class="yn-qp-minihead">
+              <span>${this.escHtml(exam.name)} — ${this.escHtml(exam.subject)}</span>
+              <b>SET CODE : ${this.escHtml(setName)} (Page ${pIdx + 1})</b>
+            </div>
+          `}
+
+          <div class="yn-qp-body">
+            <div class="yn-qp-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
+            <div class="yn-qp-divider"></div>
+            <div class="yn-qp-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
+          </div>
+          <div class="yn-qp-footer">${this.escHtml(cfg.addressText)}</div>
+        </div>
+      `;
+    }).join("");
+  },
+
+  /* Unified Dispatcher */
+  buildPaperHtml(exam, cfg, setName, questionsList, subjectiveList = [], stuMeta = null, isLastSet = true, rightPair = null) {
+    const tpl = cfg.templateId || (exam.examPattern === "mixed" ? "mixed_board" : "bseb_booklet");
+    if (tpl === "bseb_booklet") return this.buildBsebBookletHtml(exam, cfg, setName, questionsList, stuMeta, isLastSet);
+    if (tpl === "mixed_board") return this.buildMixedBoardHtml(exam, cfg, setName, questionsList, subjectiveList, stuMeta, isLastSet);
+    if (tpl === "eco_2up") return this.buildEco2UpHtml(exam, cfg, setName, questionsList, stuMeta, isLastSet, rightPair);
+    if (tpl === "eco_3col") return this.buildEco3ColHtml(exam, cfg, setName, questionsList, stuMeta, isLastSet);
+    return this.buildClassic2ColHtml(exam, cfg, setName, questionsList, stuMeta, isLastSet);
+  },
+
+  /* Unified Print & Preview Stylesheet (Portrait A4 & Landscape A4 for Eco 2-Up) */
+  getPaperStyles(templateId = "bseb_booklet") {
+    const isLandscape = templateId === "eco_2up";
+    return `
+      <style>
+        @page { size: ${isLandscape ? "A4 landscape" : "A4 portrait"}; margin: ${isLandscape ? "4mm" : "5mm"}; }
+        @media print {
+          body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; background: #fff !important; }
+        }
+        .yn-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+        /* Math Formatting Primitives */
+        .yn-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.05; margin: 0 2px; font-size: 0.88em; }
+        .yn-fnum { border-bottom: 1px solid currentColor; padding: 0 3px 1px; }
+        .yn-fden { padding: 1px 3px 0; }
+        .yn-sqrt { display: inline-flex; align-items: baseline; }
+        .yn-rad { border-top: 1px solid currentColor; padding: 0 2px; margin-left: 1px; }
+        .yn-q-fig { margin: 4px 0 4px 18px; }
+        .yn-q-fig img { display: block; max-width: 92%; height: auto; border: 1px solid #cbd5e1; border-radius: 3px; padding: 2px; background: #fff; }
+
+        /* Base Portrait A4 Sheet */
+        .yn-qp-sheet {
+          position: relative; width: 200mm; min-height: 286mm;
+          margin: 0 auto 10px auto; padding: 8mm 9.5mm 10mm 9.5mm;
+          box-sizing: border-box; border: 1.5px solid #000; background: #fff; color: #000;
+          font-family: 'DM Sans', 'Noto Sans Devanagari', Arial, sans-serif;
+          overflow: hidden; display: flex; flex-direction: column;
+        }
+        @media print { .yn-qp-sheet { margin: 0 auto !important; } }
+        .yn-qp-wm {
+          position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          font-size: 360px; font-weight: 900; color: rgba(0,0,0,0.045); pointer-events: none; user-select: none; z-index: 0;
+        }
+        .yn-qp-vleft, .yn-qp-vright {
+          position: absolute; top: 50%; font-size: 9.5px; font-weight: 700; letter-spacing: 1.8px;
+          color: rgba(0,0,0,0.24); white-space: nowrap; pointer-events: none; z-index: 1;
+        }
+        .yn-qp-vleft { left: 2mm; transform: translate(-42%, -50%) rotate(-90deg); }
+        .yn-qp-vright { right: 2mm; transform: translate(42%, -50%) rotate(90deg); }
+
+        /* Shared Question & Smart Options Grid */
+        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr; gap: 9px; }
+        .yn-qp-divider { background: #000; width: 1px; }
+        .yn-qp-col { display: flex; flex-direction: column; gap: 6px; }
+        .yn-qp-q { font-size: 10.8px; line-height: 1.34; break-inside: avoid; }
+        .yn-qp-q-compact { font-size: 8.7px; line-height: 1.24; }
+        .yn-qp-qline { display: flex; gap: 4px; margin-bottom: 2px; }
+        .yn-qp-qnum { font-weight: 800; min-width: 17px; font-variant-numeric: tabular-nums; }
+        .yn-qp-q-compact .yn-qp-qnum { min-width: 14px; }
+        .yn-qp-qtxt { font-weight: 600; flex: 1; word-break: break-word; }
+        .yn-qp-opts { display: grid; gap: 1.5px 6px; padding-left: 19px; font-size: 10.2px; }
+        .yn-qp-q-compact .yn-qp-opts { padding-left: 14px; font-size: 8.3px; gap: 1px 4px; }
+        .yn-opts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .yn-opts-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .yn-opts-1 { grid-template-columns: 1fr; }
+        .yn-opt-tag { font-weight: 700; }
+
+        /* Classic Header & Meta */
+        .yn-qp-head { position: relative; z-index: 2; display: grid; grid-template-columns: 74px 1fr 164px; gap: 10px; align-items: start; margin-bottom: 6px; }
+        .yn-qp-setlbl { font-size: 10px; font-weight: 800; text-align: center; margin-bottom: 3px; }
+        .yn-qp-setbox { width: 72px; height: 72px; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 900; line-height: 1; }
+        .yn-qp-center { text-align: center; padding-top: 2px; }
+        .yn-qp-title { font-family: Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 900; letter-spacing: .5px; line-height: 1.1; }
+        .yn-qp-orn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 5px auto; max-width: 240px; }
+        .yn-qp-orn span { flex: 1; height: 2px; background: #000; }
+        .yn-qp-orn i { font-style: normal; font-size: 10px; }
+        .yn-qp-pill { display: inline-block; background: #000; color: #fff; font-size: 10.5px; font-weight: 800; padding: 3px 13px; border-radius: 3px; letter-spacing: .4px; }
+        .yn-qp-submeta { font-size: 10.5px; font-weight: 700; margin-top: 4px; color: #1e293b; }
+        .yn-qp-meta { border: 1.2px solid #000; border-radius: 4px; padding: 5px 8px; font-size: 10.5px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+        .yn-qp-meta > div { display: flex; justify-content: space-between; gap: 4px; }
+        .yn-qp-credit { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; margin: 2px 0 5px; }
+        .yn-qp-stubar { position: relative; z-index: 2; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; border: 1px solid #000; background: #f8fafc; border-radius: 3px; padding: 4px 8px; font-size: 10px; margin-bottom: 5px; }
+        .yn-qp-instr { position: relative; z-index: 2; border: 1.2px solid #000; border-radius: 4px; padding: 5px 9px; font-size: 10.5px; line-height: 1.4; margin-bottom: 7px; }
+        .yn-qp-minihead { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.2px solid #000; padding-bottom: 4px; margin-bottom: 7px; font-size: 11px; }
+        .yn-qp-footer { position: relative; z-index: 2; border-top: 1.2px solid #000; margin-top: auto; padding-top: 5px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
+
+        /* 1. AUTHENTIC BSEB BOOKLET COVER & RUNNING BARS */
+        .yn-bseb-cover { border: 2.5px double #000; padding: 10mm 11mm; }
+        .yn-bseb-toprow { display: grid; grid-template-columns: 115px 1fr 78px; gap: 10px; align-items: stretch; margin-bottom: 14px; }
+        .yn-bseb-codebox { border: 1.5px solid #000; text-align: center; display: flex; flex-direction: column; justify-content: center; padding: 5px; }
+        .yn-bseb-c-lbl { font-size: 8.5px; font-weight: 800; letter-spacing: .3px; border-bottom: 1px solid #000; padding-bottom: 3px; margin-bottom: 4px; }
+        .yn-bseb-c-val { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 900; }
+        .yn-bseb-serial-wrap { border: 1.5px solid #000; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .yn-bseb-s-lbl { font-size: 9px; font-weight: 800; margin-bottom: 5px; text-align: center; }
+        .yn-bseb-digit-row { display: inline-flex; gap: 0; }
+        .yn-bseb-digit-row span {
+          width: 21px; height: 24px; border: 1.2px solid #000; border-right: none;
+          display: inline-flex; align-items: center; justify-content: center;
+          font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 900;
+        }
+        .yn-bseb-digit-row span:last-child { border-right: 1.2px solid #000; }
+        .yn-bseb-setcard { border: 2px solid #000; display: flex; flex-direction: column; overflow: hidden; }
+        .yn-bseb-set-top { background: #fff; color: #000; font-size: 9px; font-weight: 900; text-align: center; padding: 2px 4px; border-bottom: 1.5px solid #000; }
+        .yn-bseb-set-big { flex: 1; background: #000; color: #fff; font-size: 38px; font-weight: 900; display: flex; align-items: center; justify-content: center; line-height: 1; }
+        .yn-setcard-sm { width: 58px; min-height: 56px; }
+        .yn-setcard-sm .yn-bseb-set-big { font-size: 30px; }
+        .yn-bseb-brand { text-align: center; border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 14px 8px; margin-bottom: 14px; }
+        .yn-bseb-logo { width: 54px; height: 54px; object-fit: contain; margin: 0 auto 6px; display: block; }
+        .yn-bseb-inst { font-family: Georgia, 'Times New Roman', serif; font-size: 22px; font-weight: 900; text-transform: uppercase; letter-spacing: .4px; }
+        .yn-bseb-exam { font-size: 14px; font-weight: 800; margin-top: 4px; letter-spacing: .5px; text-transform: uppercase; }
+        .yn-bseb-subband { display: inline-flex; gap: 8px; font-size: 12px; font-weight: 700; margin-top: 6px; padding: 4px 12px; border: 1.2px solid #000; background: #f8fafc; }
+        .yn-bseb-stats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1.5px solid #000; margin-bottom: 14px; font-variant-numeric: tabular-nums; }
+        .yn-bseb-stats > div { padding: 7px 10px; border-right: 1px solid #000; border-bottom: 1px solid #000; display: flex; justify-content: space-between; font-size: 11px; }
+        .yn-bseb-stats > div:nth-child(3n) { border-right: none; }
+        .yn-bseb-stats > div:nth-child(n+4) { border-bottom: none; }
+        .yn-bseb-candbox { border: 1.5px solid #000; padding: 10px 12px; margin-bottom: 14px; background: #fafafa; }
+        .yn-bseb-cand-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .yn-bseb-clbl { font-size: 11px; font-weight: 800; }
+        .yn-bseb-fillline { flex: 1; min-width: 110px; border-bottom: 1.2px dotted #000; font-size: 12px; font-weight: 800; padding: 0 4px 2px; min-height: 18px; }
+        .yn-bseb-instr-box { border: 1.5px solid #000; padding: 11px 14px; flex: 1; }
+        .yn-bseb-instr-title { text-align: center; font-size: 12px; font-weight: 900; border-bottom: 1.5px solid #000; padding-bottom: 5px; margin-bottom: 9px; letter-spacing: .4px; }
+        .yn-bseb-instr-list { margin: 0; padding-left: 18px; font-size: 11.2px; line-height: 1.62; }
+        .yn-bseb-instr-list li { margin-bottom: 6px; }
+        .yn-bseb-signrow { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 22px; margin-bottom: 12px; }
+        .yn-bseb-signslot { text-align: center; font-size: 10.5px; font-weight: 700; }
+        .yn-bseb-signline { border-bottom: 1.2px solid #000; height: 26px; margin-bottom: 4px; }
+        .yn-bseb-cover-foot { display: flex; justify-content: space-between; align-items: center; border-top: 2px solid #000; padding-top: 6px; font-size: 10px; font-weight: 900; letter-spacing: .4px; }
+        .yn-bseb-runhead { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 7px; font-size: 10.5px; }
+        .yn-bseb-runfoot { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-top: 1.2px solid #000; margin-top: auto; padding-top: 4px; font-size: 10px; font-weight: 700; }
+        .yn-bseb-compact-head { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 7px; }
+        .yn-bseb-c-inst { font-family: Georgia, serif; font-size: 17px; font-weight: 900; text-transform: uppercase; }
+        .yn-bseb-c-sub { font-size: 11.5px; font-weight: 700; margin-top: 2px; }
+        .yn-bseb-c-meta { font-size: 10.5px; margin-top: 2px; }
+        .yn-rough-title { text-align: center; font-size: 14px; font-weight: 900; letter-spacing: 1px; margin: 8px 0; padding: 6px; border: 1.5px solid #000; background: #f8fafc; }
+        .yn-rough-box { flex: 1; border: 1.2px dashed #64748b; margin-bottom: 10px; }
+
+        /* 2. MIXED BOARD EXAM (SECTION-A OBJECTIVE + SECTION-B SUBJECTIVE) */
+        .yn-mixed-head { position: relative; z-index: 2; display: grid; grid-template-columns: 60px 1fr 165px; gap: 10px; align-items: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px; }
+        .yn-mixed-center { text-align: center; }
+        .yn-mixed-inst { display: inline-flex; align-items: center; gap: 6px; font-family: Georgia, serif; font-size: 18px; font-weight: 900; text-transform: uppercase; }
+        .yn-mixed-logo { width: 28px; height: 28px; object-fit: contain; }
+        .yn-mixed-title { font-size: 12.5px; font-weight: 800; margin-top: 2px; }
+        .yn-mixed-sub { font-size: 10px; font-weight: 600; margin-top: 2px; color: #1e293b; }
+        .yn-sec-banner { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; background: #000; color: #fff; padding: 5px 10px; font-size: 11px; font-weight: 800; letter-spacing: .3px; margin-bottom: 7px; }
+        .yn-subsec-head { border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 8px; font-size: 12px; }
+        .yn-subsec-note { font-size: 10.5px; font-style: italic; margin-top: 2px; color: #1e293b; }
+        .yn-subj-list { display: flex; flex-direction: column; gap: 10px; }
+        .yn-subj-q { font-size: 11.5px; line-height: 1.48; break-inside: avoid; }
+        .yn-subj-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .yn-subj-main { display: flex; gap: 6px; flex: 1; }
+        .yn-subj-num { font-weight: 800; min-width: 20px; font-variant-numeric: tabular-nums; }
+        .yn-subj-txt { font-weight: 600; flex: 1; }
+        .yn-subj-marks { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+        .yn-subj-or { text-align: center; margin: 4px 0; font-size: 10px; font-weight: 900; letter-spacing: .8px; position: relative; }
+        .yn-subj-or span { background: #fff; padding: 0 8px; border: 1px solid #000; }
+
+        /* 3. PAPER-SAVER ECO 2-UP LANDSCAPE (2 HALF-PAGES + SCISSOR CUT-LINE) */
+        .yn-eco2-sheet {
+          width: 289mm; min-height: 200mm; margin: 0 auto 10px auto;
+          display: grid; grid-template-columns: 1fr 16px 1fr; gap: 0;
+          background: #fff; color: #000; box-sizing: border-box;
+          font-family: 'DM Sans', 'Noto Sans Devanagari', Arial, sans-serif;
+        }
+        @media print { .yn-eco2-sheet { margin: 0 auto !important; } }
+        .yn-eco2-half {
+          border: 1.3px solid #000; padding: 5mm 5.5mm; display: flex; flex-direction: column;
+          box-sizing: border-box; min-height: 198mm; overflow: hidden;
+        }
+        .yn-eco2-empty { border: 1px dashed #cbd5e1; }
+        .yn-cut-line {
+          position: relative; display: flex; align-items: center; justify-content: center;
+          border-left: 1.5px dashed #000; margin-left: 7px;
+        }
+        .yn-cut-line span {
+          writing-mode: vertical-rl; transform: rotate(180deg);
+          background: #fff; padding: 6px 0; font-size: 8.5px; font-weight: 800; letter-spacing: 1.2px;
+        }
+        .yn-eco2-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 4px; gap: 6px; }
+        .yn-eco2-inst { font-size: 12px; font-weight: 900; text-transform: uppercase; line-height: 1.1; }
+        .yn-eco2-sub { font-size: 9.5px; margin-top: 1px; }
+        .yn-eco2-hright { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+        .yn-eco2-set { background: #000; color: #fff; font-size: 10px; font-weight: 900; padding: 2px 7px; }
+        .yn-eco2-meta { font-size: 8.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .yn-eco2-stubar { display: flex; justify-content: space-between; gap: 6px; font-size: 8.5px; border: 1px solid #000; padding: 2.5px 6px; margin-bottom: 5px; background: #f8fafc; }
+        .yn-eco2-grid { flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr; gap: 6px; }
+        .yn-eco2-col { display: flex; flex-direction: column; gap: 4.5px; }
+        .yn-eco2-foot { border-top: 1px solid #000; margin-top: auto; padding-top: 3px; display: flex; justify-content: space-between; font-size: 8.5px; font-weight: 700; }
+
+        /* 4. PAPER-SAVER ECO 3-COLUMN PORTRAIT */
+        .yn-eco3-sheet { padding: 6mm 6.5mm; }
+        .yn-eco3-head { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.6px solid #000; padding-bottom: 4px; margin-bottom: 4px; gap: 8px; }
+        .yn-eco3-inst { font-size: 13.5px; font-weight: 900; text-transform: uppercase; }
+        .yn-eco3-meta { font-size: 9.5px; margin-top: 2px; }
+        .yn-eco3-setbox { background: #000; color: #fff; font-size: 13px; font-weight: 900; padding: 4px 10px; white-space: nowrap; }
+        .yn-eco3-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr 1px 1fr; gap: 6px; }
+        .yn-eco3-col { display: flex; flex-direction: column; gap: 4px; }
+      </style>
+    `;
+  }
+};

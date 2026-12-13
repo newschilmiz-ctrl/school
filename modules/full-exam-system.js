@@ -18,6 +18,11 @@ window.FullExamMod = {
   resSearch: "",
   showAddMcqForm: false,
   editingMcqIdx: null,
+  showAddSubjForm: false,
+  editingSubjIdx: null,
+  paperSubTab: "objective", // "objective" | "subjective"
+  activeMathFieldId: "qbQText",
+  paperPreviewState: { setCode: "A", templateId: "bseb_booklet", includeCoverPage: true, includeRoughPage: true },
   scanBubbleFilter: "all", // all | blank
   _bubbleGridScrollTop: 0,
   resultGenderFilter: "ALL",
@@ -230,12 +235,33 @@ window.FullExamMod = {
     const selBatch = existing?.batch || (batches[0] ? batches[0].name : "");
     const initialSubs = this.getSubjectsForBatch(selBatch);
     const defSub = existing?.subject || initialSubs[0] || "";
+    const curPattern = existing?.examPattern || "objective";
+    const curPaperTpl = existing?.paperConfig?.templateId || (curPattern === "mixed" ? "mixed_board" : "bseb_booklet");
+    const curObjMarks = Number(existing?.objectiveMarks ?? (curPattern === "mixed" ? 50 : Number(existing?.totalMarks || 100)));
+    const curSubjMarks = Number(existing?.subjectiveMarks ?? (curPattern === "mixed" ? 50 : 0));
 
     EduSaaS.modal(isEdit ? `Edit Examination — ${existing.name}` : "Create New Examination", `
       <div class="form-grid">
         <div class="form-group full">
           <label>Examination Name *</label>
-          <input class="input" id="feName" value="${EduSaaS.esc(existing?.name || existing?.title || "")}" placeholder="e.g., Monthly OMR Test - Class 12th" />
+          <input class="input" id="feName" value="${EduSaaS.esc(existing?.name || existing?.title || "")}" placeholder="e.g., Monthly OMR Test / Sent-Up Board Exam" />
+        </div>
+        <div class="form-group">
+          <label>Exam Pattern (Objective / Mixed) *</label>
+          <select id="feExamPattern" onchange="FullExamMod.onCreatePatternChange(this.value)">
+            <option value="objective" ${curPattern !== "mixed" ? "selected" : ""}>Objective Only (OMR Based)</option>
+            <option value="mixed" ${curPattern === "mixed" ? "selected" : ""}>Mixed Board Exam (Sec-A Objective + Sec-B Subjective)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Question Paper Template</label>
+          <select id="fePaperTemplate">
+            <option value="bseb_booklet" ${curPaperTpl === "bseb_booklet" ? "selected" : ""}>Authentic Bihar Board (BSEB) Booklet</option>
+            <option value="mixed_board" ${curPaperTpl === "mixed_board" ? "selected" : ""}>Mixed Board (Sec-A Obj + Sec-B Subj)</option>
+            <option value="eco_2up" ${curPaperTpl === "eco_2up" ? "selected" : ""}>Paper-Saver Eco 2-Up Half-Page (Cut-Line)</option>
+            <option value="eco_3col" ${curPaperTpl === "eco_3col" ? "selected" : ""}>Paper-Saver Eco 3-Column Compact</option>
+            <option value="classic_2col" ${curPaperTpl === "classic_2col" ? "selected" : ""}>Classic Official 2-Column A4</option>
+          </select>
         </div>
         <div class="form-group">
           <label>Select Batch *</label>
@@ -260,7 +286,15 @@ window.FullExamMod = {
         </div>
         <div class="form-group">
           <label>Duration (Minutes) *</label>
-          <input type="number" class="input" id="feDur" value="${Number(existing?.durationMin || 60)}" min="5" />
+          <input type="number" class="input" id="feDur" value="${Number(existing?.durationMin || (curPattern === "mixed" ? 180 : 60))}" min="5" />
+        </div>
+        <div id="feObjMarksWrap" class="form-group" style="display:${curPattern === "mixed" ? "block" : "none"};">
+          <label>Section-A Objective Marks</label>
+          <input type="number" class="input" id="feObjMarks" value="${curObjMarks}" min="0" oninput="FullExamMod.syncMixedTotalMarks()" />
+        </div>
+        <div id="feSubjMarksWrap" class="form-group" style="display:${curPattern === "mixed" ? "block" : "none"};">
+          <label>Section-B Subjective Marks</label>
+          <input type="number" class="input" id="feSubjMarks" value="${curSubjMarks}" min="0" oninput="FullExamMod.syncMixedTotalMarks()" />
         </div>
         <div class="form-group">
           <label>Total Marks *</label>
@@ -314,7 +348,38 @@ window.FullExamMod = {
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
         <button class="btn btn-primary" onclick="FullExamMod.saveNewExam('${editExamId}')">${isEdit ? "Save Changes" : "Create & Open Exam →"}</button>
       </div>
-    `);
+    `, "680px");
+  },
+
+  onCreatePatternChange(pattern) {
+    const isMixed = pattern === "mixed";
+    const objWrap = document.getElementById("feObjMarksWrap");
+    const subjWrap = document.getElementById("feSubjMarksWrap");
+    const tplSel = document.getElementById("fePaperTemplate");
+    const durInp = document.getElementById("feDur");
+    const objInp = document.getElementById("feObjMarks");
+    const subjInp = document.getElementById("feSubjMarks");
+    const totInp = document.getElementById("feTotal");
+
+    if (objWrap) objWrap.style.display = isMixed ? "block" : "none";
+    if (subjWrap) subjWrap.style.display = isMixed ? "block" : "none";
+    if (tplSel) tplSel.value = isMixed ? "mixed_board" : "bseb_booklet";
+    if (isMixed) {
+      if (durInp && Number(durInp.value) <= 60) durInp.value = 180;
+      if (objInp && subjInp && Number(subjInp.value) === 0) {
+        const curTot = Number(totInp?.value || 100);
+        objInp.value = Math.round(curTot / 2);
+        subjInp.value = curTot - Math.round(curTot / 2);
+      }
+      this.syncMixedTotalMarks();
+    }
+  },
+
+  syncMixedTotalMarks() {
+    const o = Number(document.getElementById("feObjMarks")?.value || 0);
+    const s = Number(document.getElementById("feSubjMarks")?.value || 0);
+    const totInp = document.getElementById("feTotal");
+    if (totInp && (o + s) > 0) totInp.value = o + s;
   },
 
   onCreateBatchChange(batchName) {
@@ -335,8 +400,16 @@ window.FullExamMod = {
     const subject = document.getElementById("feSubject").value.trim();
     if (!name || !batch || !subject) return EduSaaS.toast("Exam Name, Batch aur Subject zaroori hain");
 
+    const examPattern = document.getElementById("feExamPattern")?.value || "objective";
+    const paperTemplateId = document.getElementById("fePaperTemplate")?.value || (examPattern === "mixed" ? "mixed_board" : "bseb_booklet");
     const autoPub = document.getElementById("feAutoPub").value === "true";
     const totalMarks = Number(document.getElementById("feTotal").value || 100);
+    const objectiveMarks = examPattern === "mixed"
+      ? Number(document.getElementById("feObjMarks")?.value ?? Math.round(totalMarks / 2))
+      : totalMarks;
+    const subjectiveMarks = examPattern === "mixed"
+      ? Number(document.getElementById("feSubjMarks")?.value ?? Math.max(0, totalMarks - objectiveMarks))
+      : 0;
     const passMarks = Number(document.getElementById("fePass").value || 33);
     const dateVal = document.getElementById("feDate").value || EduSaaS.today();
     const durationMin = Number(document.getElementById("feDur").value || 60);
@@ -352,9 +425,12 @@ window.FullExamMod = {
     const tid = EduSaaS.session.tenantId;
 
     if (editExamId) {
+      const prevExam = this.getAllExams().find(x => x.id === editExamId) || {};
+      const nextPaperCfg = { ...(prevExam.paperConfig || {}), templateId: paperTemplateId };
       Promise.all([
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${editExamId}`).update({
           name, title: name, boardTitle, examSubtitle: examSubtitleInput, batch, subject, subjectCode: subCode,
+          examPattern, objectiveMarks, subjectiveMarks, paperConfig: nextPaperCfg,
           date: dateVal, durationMin, totalMarks, passMarks, negativeMark, qCount,
           omrTemplate, omrTheme, autoPublishResult: autoPub
         }),
@@ -379,6 +455,9 @@ window.FullExamMod = {
       title: name,
       boardTitle,
       examSubtitle: examSubtitleInput,
+      examPattern,
+      objectiveMarks,
+      subjectiveMarks,
       omrTemplate,
       omrTheme,
       examCenter: (EduSaaS.tenantMeta && EduSaaS.tenantMeta.city) ? EduSaaS.tenantMeta.city : "Main Coaching Campus",
@@ -399,6 +478,20 @@ window.FullExamMod = {
       seatingPlan: {},
       examAttendance: {},
       masterQuestions: [],
+      subjectiveQuestions: [],
+      subjectiveMeta: {
+        shortInstruction: "किन्हीं 10 प्रश्नों के उत्तर दें। प्रत्येक प्रश्न 2 अंक का है। (Answer any 10 questions. Each carries 2 marks.)",
+        longInstruction: "किन्हीं 3 प्रश्नों के उत्तर दें। प्रत्येक प्रश्न 5 अंक का है। (Answer any 3 questions. Each carries 5 marks.)"
+      },
+      subjectiveScores: {},
+      paperConfig: {
+        templateId: paperTemplateId,
+        includeCoverPage: true,
+        includeRoughPage: true,
+        shuffleOptions: true,
+        smartOptionCols: true,
+        setCount: 4
+      },
       sets: emptyTenSets,
       answerKeys: emptyTenKeys,
       studentPapers: {},
@@ -1143,9 +1236,89 @@ window.FullExamMod = {
     return Array.isArray(raw) ? raw : Object.values(raw || {});
   },
 
+  getSubjectiveQuestions(exam) {
+    if (!exam || !exam.subjectiveQuestions) return [];
+    return Array.isArray(exam.subjectiveQuestions) ? exam.subjectiveQuestions : Object.values(exam.subjectiveQuestions || {});
+  },
+
+  setActiveMathField(fieldId) {
+    this.activeMathFieldId = fieldId;
+  },
+
+  insertMathSymbol(token, fallbackId = "qbQText", previewId = "qbMathPreview") {
+    const el = document.getElementById(this.activeMathFieldId) || document.getElementById(fallbackId);
+    if (!el) return;
+    const start = typeof el.selectionStart === "number" ? el.selectionStart : el.value.length;
+    const end = typeof el.selectionEnd === "number" ? el.selectionEnd : el.value.length;
+    el.value = el.value.slice(0, start) + token + el.value.slice(end);
+    const caret = start + token.length;
+    el.focus();
+    if (typeof el.setSelectionRange === "function") el.setSelectionRange(caret, caret);
+    this.updateMathPreview(el.id, previewId);
+  },
+
+  updateMathPreview(inputId, previewId) {
+    const inp = document.getElementById(inputId);
+    const prev = document.getElementById(previewId);
+    if (!inp || !prev || !window.YouNexPaperEngine) return;
+    const val = inp.value.trim();
+    if (!val) {
+      prev.style.display = "none";
+      prev.innerHTML = "";
+      return;
+    }
+    prev.style.display = "block";
+    prev.innerHTML = `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(val)}`;
+  },
+
+  handleQuestionDiagramUpload(fileInput, urlInputId, previewWrapId) {
+    const file = fileInput?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 580;
+        const scale = img.width > maxW ? (maxW / img.width) : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const dataUrl = c.toDataURL("image/jpeg", 0.84);
+        const urlInp = document.getElementById(urlInputId);
+        if (urlInp) urlInp.value = dataUrl;
+        this.refreshDiagramThumb(urlInputId, previewWrapId);
+        EduSaaS.toast("Diagram attached!");
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    fileInput.value = "";
+  },
+
+  refreshDiagramThumb(urlInputId, previewWrapId) {
+    const url = (document.getElementById(urlInputId)?.value || "").trim();
+    const wrap = document.getElementById(previewWrapId);
+    if (!wrap) return;
+    if (!url || (window.YouNexPaperEngine && !window.YouNexPaperEngine.isSafeImageUrl(url))) {
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.innerHTML = `
+      <div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;">
+        <img src="${EduSaaS.esc(url)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" />
+        <button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('${urlInputId}').value='';FullExamMod.refreshDiagramThumb('${urlInputId}','${previewWrapId}')">Remove</button>
+      </div>
+    `;
+  },
+
   startEditMasterMcq(idx) {
     this.editingMcqIdx = idx;
     this.showAddMcqForm = true;
+    this.paperSubTab = "objective";
     EduSaaS.renderAll();
     setTimeout(() => {
       const box = document.getElementById("feAddMcqFormBox");
@@ -1166,12 +1339,16 @@ window.FullExamMod = {
     const ans = document.getElementById("qbAns").value;
     const marks = Number(document.getElementById("qbMarks").value || 1);
     const exp = (document.getElementById("qbExp")?.value || "").trim();
+    const imageUrl = (document.getElementById("qbImgUrl")?.value || "").trim();
 
     if (!qText || !optA || !optB) return EduSaaS.toast("Question aur kam se kam Option A & B dalein");
 
     const list = [...this.getMasterQuestions(exam)];
     const isEdit = this.editingMcqIdx !== null && list[this.editingMcqIdx];
-    const qObj = { id: isEdit ? (list[this.editingMcqIdx].id || "Q_" + Date.now()) : ("Q_" + Date.now()), q: qText, A: optA, B: optB, C: optC, D: optD, ans, marks, exp };
+    const qObj = {
+      id: isEdit ? (list[this.editingMcqIdx].id || "Q_" + Date.now()) : ("Q_" + Date.now()),
+      q: qText, A: optA, B: optB, C: optC, D: optD, ans, marks, exp, imageUrl
+    };
     if (isEdit) list[this.editingMcqIdx] = qObj;
     else list.push(qObj);
 
@@ -1192,6 +1369,68 @@ window.FullExamMod = {
     if (this.editingMcqIdx === idx) this.editingMcqIdx = null;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/masterQuestions`).set(list)
       .then(() => EduSaaS.toast("Question removed"));
+  },
+
+  startEditSubjQ(idx) {
+    this.editingSubjIdx = idx;
+    this.showAddSubjForm = true;
+    this.paperSubTab = "subjective";
+    EduSaaS.renderAll();
+    setTimeout(() => {
+      const box = document.getElementById("feAddSubjFormBox");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 40);
+  },
+
+  addSubjectiveQuestion() {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+
+    const category = document.getElementById("sqCat")?.value || "short";
+    const qText = (document.getElementById("sqText")?.value || "").trim();
+    const orQ = (document.getElementById("sqOrText")?.value || "").trim();
+    const marks = Number(document.getElementById("sqMarks")?.value || (category === "long" ? 5 : 2));
+    const imageUrl = (document.getElementById("sqImgUrl")?.value || "").trim();
+
+    if (!qText) return EduSaaS.toast("Subjective question text zaroori hai");
+
+    const list = [...this.getSubjectiveQuestions(exam)];
+    const isEdit = this.editingSubjIdx !== null && list[this.editingSubjIdx];
+    const sqObj = {
+      id: isEdit ? (list[this.editingSubjIdx].id || "SQ_" + Date.now()) : ("SQ_" + Date.now()),
+      category, q: qText, orQ, marks, imageUrl
+    };
+    if (isEdit) list[this.editingSubjIdx] = sqObj;
+    else list.push(sqObj);
+
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/subjectiveQuestions`).set(list).then(() => {
+      this.editingSubjIdx = null;
+      if (isEdit) this.showAddSubjForm = false;
+      EduSaaS.toast(isEdit ? "Subjective question updated!" : `Subjective Q.${list.length} added!`);
+    });
+  },
+
+  removeSubjectiveQuestion(idx) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const list = [...this.getSubjectiveQuestions(exam)];
+    list.splice(idx, 1);
+    if (this.editingSubjIdx === idx) this.editingSubjIdx = null;
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/subjectiveQuestions`).set(list)
+      .then(() => EduSaaS.toast("Subjective question removed"));
+  },
+
+  saveSubjectiveInstructions() {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const shortInstruction = (document.getElementById("sqShortInstr")?.value || "").trim();
+    const longInstruction = (document.getElementById("sqLongInstr")?.value || "").trim();
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/subjectiveMeta`).set({
+      shortInstruction, longInstruction
+    }).then(() => EduSaaS.toast("Section-B instructions saved!"));
   },
 
   clearAllMasterQuestions() {
@@ -1283,7 +1522,8 @@ window.FullExamMod = {
           D: optD,
           ans: letters[ansIdx] || "A",
           marks: Number(obj.marks || 1) || 1,
-          exp: String(obj.exp ?? obj.explanation ?? obj.solution ?? "").trim()
+          exp: String(obj.exp ?? obj.explanation ?? obj.solution ?? "").trim(),
+          imageUrl: String(obj.imageUrl ?? obj.image ?? obj.diagram ?? "").trim()
         });
       });
 
@@ -1434,15 +1674,37 @@ window.FullExamMod = {
   getPaperConfig(exam) {
     const cfg = (exam && exam.paperConfig) || {};
     const inst = EduSaaS.tenantMeta || {};
+    const defaultTpl = exam?.examPattern === "mixed" ? "mixed_board" : "bseb_booklet";
     return {
-      headerText: cfg.headerText || "QUESTION PAPER",
+      templateId: cfg.templateId || defaultTpl,
+      headerText: cfg.headerText || (exam?.examPattern === "mixed" ? "ANNUAL / SENT-UP BOARD EXAMINATION" : "QUESTION BOOKLET"),
       runByText: cfg.runByText !== undefined ? cfg.runByText : (inst.name || ""),
       directorText: cfg.directorText !== undefined ? cfg.directorText : (inst.owner || ""),
       addressText: cfg.addressText || "★  ALL THE BEST  ★",
       sideWatermark: cfg.sideWatermark !== undefined ? cfg.sideWatermark : String(inst.name || "OFFICIAL EXAM").toUpperCase(),
       instructions: cfg.instructions || "प्रत्येक प्रश्न 1 अंक का है। सही विकल्प (A / B / C / D) चुनें और अपना उत्तर OMR शीट पर अंकित करें।",
-      setCount: Number(cfg.setCount || 4) === 10 ? 10 : 4
+      setCount: Number(cfg.setCount || 4) === 10 ? 10 : 4,
+      includeCoverPage: cfg.includeCoverPage !== false,
+      includeRoughPage: cfg.includeRoughPage !== false,
+      shuffleOptions: cfg.shuffleOptions !== false,
+      smartOptionCols: cfg.smartOptionCols !== false,
+      subjectCode: cfg.subjectCode || exam?.subjectCode || "101",
+      shift: cfg.shift || exam?.shift || "FIRST",
+      bookletSeriesPrefix: cfg.bookletSeriesPrefix || ""
     };
+  },
+
+  quickUpdatePaperCfg(key, val) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const nextCfg = { ...this.getPaperConfig(exam), [key]: val };
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/paperConfig`).set(nextCfg).then(() => {
+      if (key === "templateId" && val === "mixed_board") {
+        EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/examPattern`).set("mixed");
+      }
+      EduSaaS.toast("Paper template preference updated!");
+    });
   },
 
   openPaperSettingsModal() {
@@ -1454,20 +1716,41 @@ window.FullExamMod = {
     EduSaaS.modal("Question Paper Template Settings", `
       <div class="form-grid">
         <div class="form-group full">
+          <label>Question Paper Template</label>
+          <select id="psTemplate">
+            <option value="bseb_booklet" ${cfg.templateId === "bseb_booklet" ? "selected" : ""}>Authentic Bihar Board (BSEB) Booklet (Cover + 2-Col + Rough)</option>
+            <option value="mixed_board" ${cfg.templateId === "mixed_board" ? "selected" : ""}>Mixed Board Exam (Sec-A Objective + Sec-B Subjective)</option>
+            <option value="eco_2up" ${cfg.templateId === "eco_2up" ? "selected" : ""}>Paper-Saver Eco 2-Up Half-Page (A4 Landscape + Scissor Cut)</option>
+            <option value="eco_3col" ${cfg.templateId === "eco_3col" ? "selected" : ""}>Paper-Saver Eco Ultra-Compact 3-Column (A4 Portrait)</option>
+            <option value="classic_2col" ${cfg.templateId === "classic_2col" ? "selected" : ""}>Classic Official 2-Column A4</option>
+          </select>
+        </div>
+        <div class="form-group full">
           <label>Main Paper Heading (Top Center)</label>
-          <input class="input" id="psHeader" value="${EduSaaS.esc(cfg.headerText)}" placeholder="QUESTION PAPER" />
+          <input class="input" id="psHeader" value="${EduSaaS.esc(cfg.headerText)}" placeholder="QUESTION BOOKLET / SENT-UP EXAM" />
         </div>
         <div class="form-group">
-          <label>Run By (Left Sub-Header)</label>
+          <label>Institute / Run By</label>
           <input class="input" id="psRunBy" value="${EduSaaS.esc(cfg.runByText)}" placeholder="e.g. Sankalp Coaching Classes" />
         </div>
         <div class="form-group">
-          <label>Director (Right Sub-Header)</label>
-          <input class="input" id="psDirector" value="${EduSaaS.esc(cfg.directorText)}" placeholder="e.g. Sumit Sharma" />
+          <label>Director (Classic Template)</label>
+          <input class="input" id="psDirector" value="${EduSaaS.esc(cfg.directorText)}" placeholder="e.g. Director Name" />
         </div>
         <div class="form-group">
-          <label>Left/Right Vertical Watermark</label>
-          <input class="input" id="psSideWm" value="${EduSaaS.esc(cfg.sideWatermark)}" placeholder="e.g. MADE BY INSTITUTE NAME" />
+          <label>Subject Code (BSEB Cover)</label>
+          <input class="input" id="psSubCode" value="${EduSaaS.esc(cfg.subjectCode)}" placeholder="e.g. 117 / 320" />
+        </div>
+        <div class="form-group">
+          <label>Shift / पाली</label>
+          <select id="psShift">
+            <option value="FIRST" ${cfg.shift === "FIRST" ? "selected" : ""}>FIRST (प्रथम पाली)</option>
+            <option value="SECOND" ${cfg.shift === "SECOND" ? "selected" : ""}>SECOND (द्वितीय पाली)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>10-Digit Booklet Prefix (Optional)</label>
+          <input class="input" id="psSerialPrefix" maxlength="4" value="${EduSaaS.esc(cfg.bookletSeriesPrefix)}" placeholder="e.g. 2610 (auto if blank)" />
         </div>
         <div class="form-group">
           <label>Number of Shuffled Sets</label>
@@ -1476,9 +1759,27 @@ window.FullExamMod = {
             <option value="10" ${cfg.setCount === 10 ? "selected" : ""}>10 Sets (SET A to J)</option>
           </select>
         </div>
-        <div class="form-group full">
+        <div class="form-group">
+          <label>Left/Right Vertical Watermark</label>
+          <input class="input" id="psSideWm" value="${EduSaaS.esc(cfg.sideWatermark)}" placeholder="e.g. INSTITUTE NAME" />
+        </div>
+        <div class="form-group">
           <label>Bottom Footer / Address</label>
           <input class="input" id="psAddress" value="${EduSaaS.esc(cfg.addressText)}" placeholder="★  ALL THE BEST  ★" />
+        </div>
+        <div class="form-group full" style="display:flex;gap:14px;flex-wrap:wrap;padding:8px 10px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
+            <input type="checkbox" id="psCover" ${cfg.includeCoverPage ? "checked" : ""} /> BSEB Front Cover Page
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
+            <input type="checkbox" id="psRough" ${cfg.includeRoughPage ? "checked" : ""} /> End Rough Work Page
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
+            <input type="checkbox" id="psShuffleOpts" ${cfg.shuffleOptions ? "checked" : ""} /> Anti-Cheating Option Shuffling (A–D)
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
+            <input type="checkbox" id="psSmartCols" ${cfg.smartOptionCols ? "checked" : ""} /> Smart Auto-Options Layout (4/2/1 Col)
+          </label>
         </div>
         <div class="form-group full">
           <label>Instructions Box Text (Hindi / English)</label>
@@ -1489,21 +1790,30 @@ window.FullExamMod = {
         <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
         <button type="button" class="btn btn-primary" onclick="FullExamMod.savePaperSettings()">Save Paper Settings</button>
       </div>
-    `, "580px");
+    `, "640px");
   },
 
   savePaperSettings() {
     if (!EduSaaS.canWrite()) return;
     const exam = this.getActiveExam();
     if (!exam) return;
+    const templateId = document.getElementById("psTemplate")?.value || "bseb_booklet";
     const paperConfig = {
-      headerText: (document.getElementById("psHeader")?.value || "QUESTION PAPER").trim(),
+      templateId,
+      headerText: (document.getElementById("psHeader")?.value || "QUESTION BOOKLET").trim(),
       runByText: (document.getElementById("psRunBy")?.value || "").trim(),
       directorText: (document.getElementById("psDirector")?.value || "").trim(),
+      subjectCode: (document.getElementById("psSubCode")?.value || "101").trim(),
+      shift: document.getElementById("psShift")?.value || "FIRST",
+      bookletSeriesPrefix: (document.getElementById("psSerialPrefix")?.value || "").replace(/\D/g, "").slice(0, 4),
       sideWatermark: (document.getElementById("psSideWm")?.value || "").trim(),
       addressText: (document.getElementById("psAddress")?.value || "★  ALL THE BEST  ★").trim(),
       instructions: (document.getElementById("psInstr")?.value || "").trim(),
-      setCount: Number(document.getElementById("psSetCount")?.value || 4) === 10 ? 10 : 4
+      setCount: Number(document.getElementById("psSetCount")?.value || 4) === 10 ? 10 : 4,
+      includeCoverPage: Boolean(document.getElementById("psCover")?.checked),
+      includeRoughPage: Boolean(document.getElementById("psRough")?.checked),
+      shuffleOptions: Boolean(document.getElementById("psShuffleOpts")?.checked),
+      smartOptionCols: Boolean(document.getElementById("psSmartCols")?.checked)
     };
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/paperConfig`).set(paperConfig).then(() => {
       EduSaaS.closeModal();
@@ -1511,7 +1821,27 @@ window.FullExamMod = {
     });
   },
 
-  /* 1-CLICK: Auto-Generate Set-Wise Papers for ALL N Active Students + Auto-Save Answer Keys */
+  /* Anti-Cheating Option Shuffler (Shuffles A/B/C/D and remaps exact correct letter) */
+  shuffleQuestionOptions(q) {
+    const letters = ["A", "B", "C", "D"];
+    const curAns = String(q?.ans || "A").toUpperCase();
+    const pairs = letters.map(lt => ({ lt, text: q?.[lt] ?? "", isCorrect: lt === curAns }));
+    for (let i = pairs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
+    }
+    const next = { ...q };
+    let nextAns = "A";
+    pairs.forEach((p, idx) => {
+      const targetLt = letters[idx];
+      next[targetLt] = p.text;
+      if (p.isCorrect) nextAns = targetLt;
+    });
+    next.ans = nextAns;
+    return next;
+  },
+
+  /* 1-CLICK: Auto-Generate Set-Wise Papers (Question + Optional Option Shuffle) & Save Backend OMR Keys */
   autoGenerateAllStudentPapers() {
     if (!EduSaaS.canWrite()) return;
     const exam = this.getActiveExam();
@@ -1538,7 +1868,10 @@ window.FullExamMod = {
     const sets = {};
     const answerKeys = {};
     setLetters.forEach(sc => {
-      const qArr = sc === "A" ? [...masterQs] : shuffle(masterQs);
+      let qArr = sc === "A" ? masterQs.map(q => ({ ...q })) : shuffle(masterQs).map(q => ({ ...q }));
+      if (cfg.shuffleOptions && sc !== "A") {
+        qArr = qArr.map(q => this.shuffleQuestionOptions(q));
+      }
       sets[sc] = qArr;
       const kMap = {};
       qArr.forEach((q, idx) => { kMap[idx + 1] = q.ans || "A"; });
@@ -1568,258 +1901,123 @@ window.FullExamMod = {
       studentPapers,
       papersGeneratedAt: EduSaaS.nowStamp()
     }).then(() => {
-      EduSaaS.log("PAPERS_AUTO_GENERATED", `${exam.name}: ${split.all.length} student papers + ${setLetters.length} set answer keys saved`);
-      EduSaaS.toast(`Done! SET A–${setLetters[setLetters.length - 1]} (${setLetters.length} Sets) & Answer Keys auto-save ho gaye!`);
+      const modeNote = cfg.shuffleOptions ? " (Questions + Options Shuffled)" : " (Questions Shuffled)";
+      EduSaaS.log("PAPERS_AUTO_GENERATED", `${exam.name}: ${split.all.length} student papers + ${setLetters.length} set keys${modeNote}`);
+      EduSaaS.toast(`Done! SET A–${setLetters[setLetters.length - 1]}${modeNote} & OMR Answer Keys auto-saved!`);
     });
   },
 
-  /* ---------------- NEW OFFICIAL 2-COLUMN A4 QUESTION PAPER TEMPLATE ---------------- */
-  buildOfficialPaperPageHtml(exam, setName, questionsList, stuMeta = null, isLastSet = true) {
-    const cfg = this.getPaperConfig(exam);
-    const totalQ = questionsList.length;
-    const totalMarks = Number(exam.totalMarks || totalQ || 100);
-    const timeMin = Number(exam.durationMin || 60);
-    const pages = [];
-    let drawn = 0;
-    let pageIdx = 1;
-
-    while (drawn < totalQ) {
-      const perPage = pageIdx === 1 ? 24 : 26;
-      const half = perPage / 2;
-      const slice = questionsList.slice(drawn, drawn + perPage);
-      const leftQs = slice.slice(0, half);
-      const rightQs = slice.slice(half);
-      const isVeryLast = isLastSet && (drawn + perPage >= totalQ);
-
-      const renderCol = (qsArr, startOffset) => qsArr.map((q, idx) => {
-        const qNo = drawn + startOffset + idx + 1;
-        const txt = (q.q || "").trim() || "....................................................................... ?";
-        return `
-          <div class="yn-qp-q">
-            <div class="yn-qp-qline"><span class="yn-qp-qnum">${qNo}.</span><span class="yn-qp-qtxt">${EduSaaS.esc(txt)}</span></div>
-            <div class="yn-qp-opts">
-              <div>(a) ${EduSaaS.esc(q.A || "Option A")}</div>
-              <div>(b) ${EduSaaS.esc(q.B || "Option B")}</div>
-              <div>(c) ${EduSaaS.esc(q.C || "Option C")}</div>
-              <div>(d) ${EduSaaS.esc(q.D || "Option D")}</div>
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      pages.push(`
-        <div class="yn-qp-sheet" style="page-break-after:${isVeryLast ? 'auto' : 'always'};break-after:${isVeryLast ? 'auto' : 'page'};">
-          <div class="yn-qp-wm">${EduSaaS.esc(setName)}</div>
-          ${cfg.sideWatermark ? `<div class="yn-qp-vleft">${EduSaaS.esc(cfg.sideWatermark)}</div><div class="yn-qp-vright">${EduSaaS.esc(cfg.sideWatermark)}</div>` : ""}
-
-          ${pageIdx === 1 ? `
-            <div class="yn-qp-head">
-              <div class="yn-qp-setwrap">
-                <div class="yn-qp-setlbl">SET CODE</div>
-                <div class="yn-qp-setbox">${EduSaaS.esc(setName)}</div>
-              </div>
-              <div class="yn-qp-center">
-                <div class="yn-qp-title">${EduSaaS.esc(cfg.headerText)}</div>
-                <div class="yn-qp-orn"><span></span><i>◆</i><span></span></div>
-                <div class="yn-qp-pill">MULTIPLE CHOICE QUESTIONS (MCQ)</div>
-                <div class="yn-qp-submeta">${EduSaaS.esc(exam.name)} • ${EduSaaS.esc(exam.subject)}</div>
-              </div>
-              <div class="yn-qp-meta">
-                <div><span>Total Questions</span><b>: ${totalQ}</b></div>
-                <div><span>Total Marks</span><b>: ${totalMarks}</b></div>
-                <div><span>Time Allowed</span><b>: ${timeMin} Min</b></div>
-              </div>
-            </div>
-
-            ${(cfg.runByText || cfg.directorText) ? `
-              <div class="yn-qp-credit">
-                <span>${cfg.runByText ? `Run By: ${EduSaaS.esc(cfg.runByText)}` : ""}</span>
-                <span>${cfg.directorText ? `Director: ${EduSaaS.esc(cfg.directorText)}` : ""}</span>
-              </div>
-            ` : ""}
-
-            ${stuMeta ? `
-              <div class="yn-qp-stubar">
-                <span><b>Name:</b> ${EduSaaS.esc(stuMeta.name)}</span>
-                <span><b>Roll No:</b> ${EduSaaS.esc(stuMeta.admNo)}</span>
-                <span><b>OMR Sr:</b> ${EduSaaS.esc(stuMeta._serialCode || "")}</span>
-                <span><b>Date:</b> ${EduSaaS.formatDMY(exam.date)}</span>
-              </div>
-            ` : ""}
-
-            <div class="yn-qp-instr">
-              <b>निर्देश : </b>${EduSaaS.esc(cfg.instructions)}
-            </div>
-          ` : `
-            <div class="yn-qp-minihead">
-              <span>${EduSaaS.esc(exam.name)} — ${EduSaaS.esc(exam.subject)}</span>
-              <b>SET CODE : ${EduSaaS.esc(setName)} (Page ${pageIdx})</b>
-            </div>
-          `}
-
-          <div class="yn-qp-body">
-            <div class="yn-qp-col">${renderCol(leftQs, 0)}</div>
-            <div class="yn-qp-divider"></div>
-            <div class="yn-qp-col">${renderCol(rightQs, half)}</div>
-          </div>
-
-          <div class="yn-qp-footer">${EduSaaS.esc(cfg.addressText)}</div>
-        </div>
-      `);
-
-      drawn += perPage;
-      pageIdx++;
+  /* ---------------- UNIFIED QUESTION PAPER RENDER DISPATCHER ---------------- */
+  buildOfficialPaperPageHtml(exam, setName, questionsList, stuMeta = null, isLastSet = true, overrideCfg = null, rightPair = null) {
+    const cfg = overrideCfg ? { ...this.getPaperConfig(exam), ...overrideCfg } : this.getPaperConfig(exam);
+    const subjQs = this.getSubjectiveQuestions(exam);
+    if (window.YouNexPaperEngine) {
+      return window.YouNexPaperEngine.buildPaperHtml(exam, cfg, setName, questionsList, subjQs, stuMeta, isLastSet, rightPair);
     }
-    return pages.join("");
+    return `<div style="padding:20px;font-family:sans-serif;">Question Paper Engine loading... please refresh.</div>`;
   },
 
-  getOfficialPaperStyles() {
-    return `
-      <style>
-        @page { size: A4 portrait; margin: 5mm; }
-        .yn-qp-sheet {
-          position: relative;
-          width: 200mm;
-          min-height: 286mm;
-          margin: 0 auto;
-          padding: 8mm 10mm 14mm 10mm;
-          box-sizing: border-box;
-          border: 1.5px solid #000;
-          background: #fff;
-          color: #000;
-          font-family: 'Noto Sans Devanagari', Inter, Arial, sans-serif;
-          overflow: hidden;
-          display: flex;
-          flex-direction: column;
-        }
-        .yn-qp-wm {
-          position: absolute;
-          inset: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 380px;
-          font-weight: 900;
-          color: rgba(0,0,0,0.06);
-          pointer-events: none;
-          user-select: none;
-          z-index: 0;
-        }
-        .yn-qp-vleft, .yn-qp-vright {
-          position: absolute;
-          top: 50%;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 2px;
-          color: rgba(0,0,0,0.28);
-          white-space: nowrap;
-          pointer-events: none;
-          z-index: 1;
-        }
-        .yn-qp-vleft { left: 2mm; transform: translate(-42%, -50%) rotate(-90deg); }
-        .yn-qp-vright { right: 2mm; transform: translate(42%, -50%) rotate(90deg); }
-        .yn-qp-head {
-          position: relative; z-index: 2;
-          display: grid; grid-template-columns: 74px 1fr 164px; gap: 10px; align-items: start;
-          margin-bottom: 6px;
-        }
-        .yn-qp-setlbl { font-size: 10px; font-weight: 800; text-align: center; margin-bottom: 3px; letter-spacing: .5px; }
-        .yn-qp-setbox {
-          width: 72px; height: 72px; background: #000; color: #fff;
-          display: flex; align-items: center; justify-content: center;
-          font-size: 50px; font-weight: 900; line-height: 1;
-        }
-        .yn-qp-center { text-align: center; padding-top: 2px; }
-        .yn-qp-title { font-family: Georgia, 'Times New Roman', serif; font-size: 25px; font-weight: 900; letter-spacing: .6px; line-height: 1.1; }
-        .yn-qp-orn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 5px auto; max-width: 260px; }
-        .yn-qp-orn span { flex: 1; height: 2px; background: #000; }
-        .yn-qp-orn i { font-style: normal; font-size: 11px; line-height: 1; }
-        .yn-qp-pill {
-          display: inline-block; background: #000; color: #fff;
-          font-size: 11px; font-weight: 800; letter-spacing: .5px;
-          padding: 4px 14px; border-radius: 16px;
-        }
-        .yn-qp-submeta { font-size: 10.5px; font-weight: 700; margin-top: 4px; color: #1e293b; }
-        .yn-qp-meta {
-          border: 1.2px solid #000; border-radius: 5px; padding: 6px 8px;
-          font-size: 11px; line-height: 1.65;
-        }
-        .yn-qp-meta > div { display: flex; justify-content: space-between; gap: 4px; }
-        .yn-qp-credit {
-          position: relative; z-index: 2;
-          display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 800;
-          margin: 2px 0 5px;
-        }
-        .yn-qp-stubar {
-          position: relative; z-index: 2;
-          display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
-          border: 1px solid #000; background: #f8fafc; border-radius: 4px;
-          padding: 4px 8px; font-size: 10.5px; margin-bottom: 5px;
-        }
-        .yn-qp-instr {
-          position: relative; z-index: 2;
-          border: 1.2px solid #000; border-radius: 5px; padding: 6px 10px;
-          font-size: 11px; line-height: 1.45; margin-bottom: 8px;
-        }
-        .yn-qp-minihead {
-          position: relative; z-index: 2;
-          display: flex; justify-content: space-between; align-items: center;
-          border-bottom: 1.2px solid #000; padding-bottom: 5px; margin-bottom: 8px;
-          font-size: 11.5px;
-        }
-        .yn-qp-body {
-          position: relative; z-index: 2;
-          flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr; gap: 10px;
-        }
-        .yn-qp-divider { background: #000; width: 1px; }
-        .yn-qp-col { display: flex; flex-direction: column; gap: 7px; }
-        .yn-qp-q { font-size: 11px; line-height: 1.32; break-inside: avoid; }
-        .yn-qp-qline { display: flex; gap: 5px; margin-bottom: 2px; }
-        .yn-qp-qnum { font-weight: 800; min-width: 18px; }
-        .yn-qp-qtxt { font-weight: 600; flex: 1; word-break: break-word; }
-        .yn-qp-opts {
-          display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px;
-          padding-left: 20px; font-size: 10.5px;
-        }
-        .yn-qp-footer {
-          position: relative; z-index: 2;
-          border-top: 1.2px solid #000; margin-top: auto; padding-top: 6px;
-          text-align: center; font-size: 13px; font-weight: 800; letter-spacing: .8px;
-        }
-      </style>
-    `;
+  getOfficialPaperStyles(templateId = "bseb_booklet") {
+    if (window.YouNexPaperEngine) return window.YouNexPaperEngine.getPaperStyles(templateId);
+    return `<style>@page { size: A4 portrait; margin: 5mm; }</style>`;
   },
 
   previewOfficialPaper() {
     const exam = this.getActiveExam();
     if (!exam) return;
     const masterQs = this.getMasterQuestions(exam);
-    if (!masterQs.length) return EduSaaS.toast("Pehle kam se kam 1 question add karein!");
-    const qsA = this.getSetQuestions(exam, "A").length ? this.getSetQuestions(exam, "A") : masterQs;
-    const html = this.getOfficialPaperStyles() + this.buildOfficialPaperPageHtml(exam, "A", qsA.slice(0, 24), null, true);
+    const subjQs = this.getSubjectiveQuestions(exam);
+    if (!masterQs.length && !subjQs.length) return EduSaaS.toast("Pehle kam se kam 1 question add karein!");
+    const cfg = this.getPaperConfig(exam);
 
-    EduSaaS.modal("Official Question Paper Template — Live Preview (SET A, Page 1)", `
-      <div style="overflow:auto;max-height:70vh;background:#e2e8f0;padding:12px;border-radius:8px;">
-        <div style="transform-origin:top left;">${html}</div>
+    this.paperPreviewState = {
+      setCode: "A",
+      templateId: cfg.templateId,
+      includeCoverPage: cfg.includeCoverPage,
+      includeRoughPage: cfg.includeRoughPage
+    };
+
+    const setChoices = cfg.setCount === 10
+      ? ["A","B","C","D","E","F","G","H","I","J"]
+      : ["A","B","C","D"];
+
+    EduSaaS.modal("Live Question Paper Preview", `
+      <div id="fePaperPreviewControls" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <select id="ppTplSel" class="input" style="width:auto;padding:5px 8px;font-size:12px;" onchange="FullExamMod.updatePaperPreviewState('templateId',this.value)">
+            <option value="bseb_booklet" ${cfg.templateId === "bseb_booklet" ? "selected" : ""}>BSEB Booklet</option>
+            <option value="mixed_board" ${cfg.templateId === "mixed_board" ? "selected" : ""}>Mixed Board (Obj + Subj)</option>
+            <option value="eco_2up" ${cfg.templateId === "eco_2up" ? "selected" : ""}>Eco 2-Up Half-Page (✂)</option>
+            <option value="eco_3col" ${cfg.templateId === "eco_3col" ? "selected" : ""}>Eco 3-Column Compact</option>
+            <option value="classic_2col" ${cfg.templateId === "classic_2col" ? "selected" : ""}>Classic 2-Column</option>
+          </select>
+          <select id="ppSetSel" class="input" style="width:auto;padding:5px 8px;font-size:12px;" onchange="FullExamMod.updatePaperPreviewState('setCode',this.value)">
+            ${setChoices.map(sc => `<option value="${sc}">SET-${sc}</option>`).join("")}
+          </select>
+        </div>
+        <div id="ppBsebToggles" style="display:${cfg.templateId === "bseb_booklet" ? "flex" : "none"};gap:10px;align-items:center;font-size:12px;">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;margin:0;">
+            <input type="checkbox" ${cfg.includeCoverPage ? "checked" : ""} onchange="FullExamMod.updatePaperPreviewState('includeCoverPage',this.checked)" /> Cover Page
+          </label>
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;margin:0;">
+            <input type="checkbox" ${cfg.includeRoughPage ? "checked" : ""} onchange="FullExamMod.updatePaperPreviewState('includeRoughPage',this.checked)" /> Rough Page
+          </label>
+        </div>
       </div>
+      <div id="fePaperPreviewStage" style="overflow:auto;max-height:66vh;background:#e2e8f0;padding:12px;border-radius:8px;"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap;">
-        <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">Edit Template Settings</button>
+        <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">Template Settings</button>
+        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE')">Print SET-${this.paperPreviewState.setCode}</button>
         <button class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('ALL')">Print / Save All Sets PDF</button>
       </div>
-    `, "860px");
+    `, "920px");
+
+    setTimeout(() => this._renderPaperPreviewStage(), 30);
+  },
+
+  updatePaperPreviewState(key, val) {
+    this.paperPreviewState[key] = val;
+    if (key === "templateId") {
+      const bsebT = document.getElementById("ppBsebToggles");
+      if (bsebT) bsebT.style.display = val === "bseb_booklet" ? "flex" : "none";
+      this.quickUpdatePaperCfg("templateId", val);
+    } else if (key === "includeCoverPage" || key === "includeRoughPage") {
+      this.quickUpdatePaperCfg(key, val);
+    }
+    this._renderPaperPreviewStage();
+  },
+
+  _renderPaperPreviewStage() {
+    const stage = document.getElementById("fePaperPreviewStage");
+    const exam = this.getActiveExam();
+    if (!stage || !exam) return;
+    const st = this.paperPreviewState;
+    const masterQs = this.getMasterQuestions(exam);
+    const qs = this.getSetQuestions(exam, st.setCode).length ? this.getSetQuestions(exam, st.setCode) : masterQs;
+    const overrideCfg = {
+      templateId: st.templateId,
+      includeCoverPage: st.includeCoverPage,
+      includeRoughPage: st.includeRoughPage
+    };
+    const isLand = st.templateId === "eco_2up";
+    const scaleCss = isLand ? "transform:scale(0.76);transform-origin:top left;width:131%;" : "";
+    const html = this.getOfficialPaperStyles(st.templateId) +
+      this.buildOfficialPaperPageHtml(exam, st.setCode, qs, null, true, overrideCfg);
+    stage.innerHTML = `<div style="${scaleCss}">${html}</div>`;
   },
 
   downloadOfficialSetsPdf(mode = "ALL") {
     const exam = this.getActiveExam();
     if (!exam) return;
     const masterQs = this.getMasterQuestions(exam);
-    if (!masterQs.length) return EduSaaS.toast("Pehle questions add karein ya JSON import karein!");
+    const subjQs = this.getSubjectiveQuestions(exam);
+    if (!masterQs.length && !subjQs.length) return EduSaaS.toast("Pehle questions add karein ya JSON import karein!");
 
     const cfg = this.getPaperConfig(exam);
     const allSetCodes = cfg.setCount === 10
       ? ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
       : ["A", "B", "C", "D"];
-    const targetSets = mode === "SINGLE" ? ["A"] : allSetCodes;
+    const targetSets = mode === "SINGLE" ? [this.paperPreviewState?.setCode || "A"] : allSetCodes;
 
     const shuffle = (arr) => {
       const copy = [...arr];
@@ -1832,14 +2030,17 @@ window.FullExamMod = {
 
     const htmlChunks = targetSets.map((sc, idx) => {
       let qs = this.getSetQuestions(exam, sc);
-      if (!qs.length) qs = sc === "A" ? [...masterQs] : shuffle(masterQs);
+      if (!qs.length) {
+        qs = sc === "A" ? [...masterQs] : shuffle(masterQs);
+        if (cfg.shuffleOptions && sc !== "A") qs = qs.map(q => this.shuffleQuestionOptions(q));
+      }
       return this.buildOfficialPaperPageHtml(exam, sc, qs, null, idx === targetSets.length - 1);
     });
 
-    EduSaaS.printA4(this.getOfficialPaperStyles() + htmlChunks.join(""), `${exam.subject}_QuestionPapers`);
+    EduSaaS.printA4(this.getOfficialPaperStyles(cfg.templateId) + htmlChunks.join(""), `${exam.subject}_QuestionPapers`);
   },
 
-  /* Download / Print All N Personalized Student Question Papers (Official 2-Column A4 Template) */
+  /* Download / Print All N Personalized Student Question Papers (Pairs 2 Students Side-by-Side in Eco 2-Up!) */
   downloadAllStudentPapersPdf(genderMode = "ALL") {
     const exam = this.getActiveExam();
     if (!exam) return;
@@ -1848,16 +2049,39 @@ window.FullExamMod = {
     if (!targets.length) return EduSaaS.toast("Koi student paper nahi mila.");
 
     const masterQs = this.getMasterQuestions(exam);
+    const subjQs = this.getSubjectiveQuestions(exam);
     const hasSets = exam.sets && exam.sets.A && Object.keys(exam.sets.A).length > 0;
-    if (!hasSets && !masterQs.length) return EduSaaS.toast('Pehle questions add karein aur "Auto-Generate Papers & Save Keys" dabayein!');
+    if (!hasSets && !masterQs.length && !subjQs.length) return EduSaaS.toast('Pehle questions add karein aur "Generate Sets & Save Keys" dabayein!');
 
-    const pagesHtml = targets.map((stu, idx) => {
-      const setCode = stu._autoSet || "A";
-      const qs = this.getSetQuestions(exam, setCode).length ? this.getSetQuestions(exam, setCode) : masterQs;
-      return this.buildOfficialPaperPageHtml(exam, setCode, qs, stu, idx === targets.length - 1);
-    }).join("");
+    const cfg = this.getPaperConfig(exam);
+    const getQsForStu = (stu) => {
+      const sc = stu._autoSet || "A";
+      const list = this.getSetQuestions(exam, sc);
+      return { setCode: sc, qs: list.length ? list : masterQs };
+    };
 
-    EduSaaS.printA4(this.getOfficialPaperStyles() + pagesHtml, `${exam.name}_StudentPapers_${genderMode}`);
+    let pagesHtml = "";
+    if (cfg.templateId === "eco_2up") {
+      // Pair Student 1 (Left) + Student 2 (Right) on the same A4 Landscape page to cut paper cost by 50%!
+      const chunks = [];
+      for (let i = 0; i < targets.length; i += 2) {
+        const s1 = targets[i];
+        const s2 = targets[i + 1] || null;
+        const d1 = getQsForStu(s1);
+        const d2 = s2 ? getQsForStu(s2) : null;
+        const isLast = i + 2 >= targets.length;
+        const rightPair = s2 ? { setName: d2.setCode, questionsList: d2.qs, stuMeta: s2 } : null;
+        chunks.push(this.buildOfficialPaperPageHtml(exam, d1.setCode, d1.qs, s1, isLast, null, rightPair));
+      }
+      pagesHtml = chunks.join("");
+    } else {
+      pagesHtml = targets.map((stu, idx) => {
+        const d = getQsForStu(stu);
+        return this.buildOfficialPaperPageHtml(exam, d.setCode, d.qs, stu, idx === targets.length - 1);
+      }).join("");
+    }
+
+    EduSaaS.printA4(this.getOfficialPaperStyles(cfg.templateId) + pagesHtml, `${exam.name}_StudentPapers_${genderMode}`);
   },
 
   /* Download All Set Answer Keys (A–D or A–J) in One Clean A4 PDF */
@@ -2868,13 +3092,43 @@ window.FullExamMod = {
   },
 
   /* =========================================================================
-     TAB 4: RESULT PUBLISH CONTROL & MERIT LIST
+     TAB 4: RESULT PUBLISH CONTROL & MERIT LIST (OBJECTIVE + MIXED SUBJECTIVE)
      ========================================================================= */
+  saveSubjectiveScore(stuId, rawVal) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam || !stuId) return;
+    const maxSubj = Number(exam.subjectiveMarks ?? Math.max(0, Number(exam.totalMarks || 100) - Number(exam.objectiveMarks || 0)));
+    const trimmed = String(rawVal ?? "").trim();
+    const tid = EduSaaS.session.tenantId;
+
+    if (trimmed === "") {
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/subjectiveScores/${stuId}`).remove();
+      return;
+    }
+
+    const num = Number(trimmed);
+    if (Number.isNaN(num) || num < 0) return EduSaaS.toast("Valid subjective marks dalein (0 ya zyada)");
+    const clamped = maxSubj > 0 ? Math.min(maxSubj, Math.round(num * 100) / 100) : Math.round(num * 100) / 100;
+
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/subjectiveScores/${stuId}`).set(clamped).then(() => {
+      if (exam.resultPublished) {
+        const attempts = (EduSaaS.data.examAttempts || {})[exam.id] || {};
+        const att = attempts[stuId];
+        const objScore = att && att.score !== undefined ? Number(att.score) : 0;
+        EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${exam.id}/${stuId}`).set(Math.round((objScore + clamped) * 100) / 100);
+      }
+      EduSaaS.toast(`Subjective marks saved: ${clamped}${maxSubj ? "/" + maxSubj : ""}`);
+    });
+  },
+
   buildMeritList(exam) {
     if (!exam) return [];
     const split = this.getEligibleStudentsSplit(exam);
     const attempts = (EduSaaS.data.examAttempts || {})[exam.id] || {};
     const pubRes = (EduSaaS.data.results || {})[exam.id] || {};
+    const subjMap = exam.subjectiveScores || {};
+    const isMixed = exam.examPattern === "mixed";
     const maxM = Number(exam.totalMarks || 100);
     const passM = Number(exam.passMarks || 33);
 
@@ -2882,10 +3136,19 @@ window.FullExamMod = {
     split.all.forEach(stu => {
       const att = attempts[stu.id];
       const pubVal = pubRes[stu.id];
-      if (!att && pubVal === undefined) return;
-      const score = att && att.score !== undefined ? Number(att.score) : Number(pubVal || 0);
+      const hasSubj = isMixed && subjMap[stu.id] !== undefined && subjMap[stu.id] !== null && subjMap[stu.id] !== "";
+      if (!att && pubVal === undefined && !hasSubj) return;
+
+      const objScore = att && att.score !== undefined ? Number(att.score) : (isMixed ? 0 : Number(pubVal || 0));
+      const subjScore = hasSubj ? Number(subjMap[stu.id]) : 0;
+      const score = isMixed
+        ? Math.round((objScore + subjScore) * 100) / 100
+        : (att && att.score !== undefined ? Number(att.score) : Number(pubVal || 0));
       const pct = maxM ? Math.round((score / maxM) * 100) : 0;
-      rows.push({ stu, score, maxM, pct, passed: score >= passM, set: att?.set || stu._autoSet || "A" });
+      rows.push({
+        stu, score, objScore, subjScore, hasSubj, isMixed,
+        maxM, pct, passed: score >= passM, set: att?.set || stu._autoSet || "A"
+      });
     });
 
     rows.sort((a, b) => b.score - a.score);
@@ -2902,7 +3165,7 @@ window.FullExamMod = {
     const merit = this.buildMeritList(exam);
 
     if (publishNow) {
-      if (!merit.length) return EduSaaS.toast("Pehle OMR Scanner tab me kam se kam 1 student ka score save karein");
+      if (!merit.length) return EduSaaS.toast("Pehle OMR Scanner ya Subjective Marks me kam se kam 1 student ka score save karein");
       const scoreMap = {};
       merit.forEach(r => { scoreMap[r.stu.id] = r.score; });
 
@@ -2950,7 +3213,6 @@ window.FullExamMod = {
         }
       });
     } else {
-      // CRITICAL FIX: Also remove published results/{exam.id} so Student App immediately hides unpublished marks!
       Promise.all([
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${exam.id}`).remove(),
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}`).update({ resultPublished: false }),
@@ -2967,22 +3229,24 @@ window.FullExamMod = {
     if (this.resultGenderFilter === "FEMALE") merit = merit.filter(r => r.stu._genderLabel === "Female");
     if (!merit.length) return EduSaaS.toast("Merit List khali hai.");
 
+    const isMixed = exam.examPattern === "mixed";
     const m = EduSaaS.tenantMeta;
     EduSaaS.printA4(`
       <style>@page { size: A4 portrait; margin: 12mm; }</style>
-      <div style="font-family:Inter,'Noto Sans Devanagari',sans-serif;color:#0f172a;">
+      <div style="font-family:'DM Sans','Noto Sans Devanagari',sans-serif;color:#0f172a;">
         <h2 style="text-align:center;margin:0;text-transform:uppercase;">${EduSaaS.esc(m.name)}</h2>
         <div style="text-align:center;font-size:13px;font-weight:700;color:#1a56db;margin:4px 0 12px;">
           MERIT LIST (${this.resultGenderFilter}) — ${EduSaaS.esc(exam.name)} (${EduSaaS.esc(exam.subject)})
         </div>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;">
           <thead><tr style="background:#0f172a;color:#fff;">
             <th style="border:1px solid #cbd5e1;padding:6px;">Rank</th>
             <th style="border:1px solid #cbd5e1;padding:6px;">OMR Sr.</th>
             <th style="border:1px solid #cbd5e1;padding:6px;">Roll No</th>
             <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Student Name</th>
             <th style="border:1px solid #cbd5e1;padding:6px;">Set</th>
-            <th style="border:1px solid #cbd5e1;padding:6px;">Score</th>
+            ${isMixed ? `<th style="border:1px solid #cbd5e1;padding:6px;">Obj (OMR)</th><th style="border:1px solid #cbd5e1;padding:6px;">Subjective</th>` : ""}
+            <th style="border:1px solid #cbd5e1;padding:6px;">Total</th>
             <th style="border:1px solid #cbd5e1;padding:6px;">Status</th>
           </tr></thead>
           <tbody>${merit.map(r => `<tr>
@@ -2991,6 +3255,7 @@ window.FullExamMod = {
             <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${EduSaaS.esc(r.stu.admNo)}</td>
             <td style="border:1px solid #cbd5e1;padding:6px;"><b>${EduSaaS.esc(r.stu.name)}</b></td>
             <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">SET-${EduSaaS.esc(r.set)}</td>
+            ${isMixed ? `<td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${r.objScore}</td><td style="border:1px solid #cbd5e1;padding:6px;text-align:center;">${r.subjScore}</td>` : ""}
             <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;"><b>${r.score}/${r.maxM}</b> (${r.pct}%)</td>
             <td style="border:1px solid #cbd5e1;padding:6px;text-align:center;font-weight:700;color:${r.passed ? '#059669' : '#dc2626'};">${r.passed ? 'PASS' : 'FAIL'}</td>
           </tr>`).join("")}</tbody>
@@ -3005,11 +3270,15 @@ window.FullExamMod = {
     const row = this.buildMeritList(exam).find(r => r.stu.id === stuId);
     if (!row) return;
     const s = row.stu, m = EduSaaS.tenantMeta;
+    const isMixed = Boolean(row.isMixed);
+    const objMax = Number(exam.objectiveMarks ?? Math.round(row.maxM / 2));
+    const subjMax = Number(exam.subjectiveMarks ?? Math.max(0, row.maxM - objMax));
+
     EduSaaS.printA4(`
       <style>@page { size: A4 portrait; margin: 14mm; }</style>
-      <div style="border:2px solid #0f172a;padding:24px;font-family:Inter,'Noto Sans Devanagari',sans-serif;">
+      <div style="border:2px solid #0f172a;padding:24px;font-family:'DM Sans','Noto Sans Devanagari',sans-serif;">
         <h1 style="text-align:center;font-size:21px;margin:0;text-transform:uppercase;">${EduSaaS.esc(m.name)}</h1>
-        <p style="text-align:center;font-size:12px;color:#475569;margin-bottom:16px;">Official OMR Examination Scorecard</p>
+        <p style="text-align:center;font-size:12px;color:#475569;margin-bottom:16px;">${isMixed ? "Official Board Pattern Examination Scorecard" : "Official OMR Examination Scorecard"}</p>
         <div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.8;margin-bottom:16px;">
           <div>
             <div><b>Student:</b> ${EduSaaS.esc(s.name)}</div>
@@ -3022,16 +3291,30 @@ window.FullExamMod = {
             <div id="feSingleMsQr" style="margin-top:6px;display:inline-block;"></div>
           </div>
         </div>
-        <table style="width:100%;border-collapse:collapse;">
+        <table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;">
           <tr style="background:#f1f5f9;">
-            <th style="border:1px solid #cbd5e1;padding:9px;text-align:left;">Subject</th>
-            <th style="border:1px solid #cbd5e1;padding:9px;">Max</th>
+            <th style="border:1px solid #cbd5e1;padding:9px;text-align:left;">Component / Subject</th>
+            <th style="border:1px solid #cbd5e1;padding:9px;">Max Marks</th>
             <th style="border:1px solid #cbd5e1;padding:9px;">Obtained</th>
             <th style="border:1px solid #cbd5e1;padding:9px;">Status</th>
           </tr>
-          <tr>
-            <td style="border:1px solid #cbd5e1;padding:11px;"><b>${EduSaaS.esc(exam.subject)}</b></td>
-            <td style="border:1px solid #cbd5e1;padding:11px;text-align:center;">${row.maxM}</td>
+          ${isMixed ? `
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:9px;">Section-A: Objective (OMR) — <b>${EduSaaS.esc(exam.subject)}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:center;">${objMax}</td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:center;"><b>${row.objScore}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:center;color:#475569;">OMR Checked</td>
+            </tr>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:9px;">Section-B: Subjective (Short &amp; Long) — <b>${EduSaaS.esc(exam.subject)}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:center;">${subjMax}</td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:center;"><b>${row.subjScore}</b></td>
+              <td style="border:1px solid #cbd5e1;padding:9px;text-align:center;color:#475569;">Evaluated</td>
+            </tr>
+          ` : ""}
+          <tr style="${isMixed ? "background:#f8fafc;" : ""}">
+            <td style="border:1px solid #cbd5e1;padding:11px;"><b>${isMixed ? "GRAND TOTAL" : EduSaaS.esc(exam.subject)}</b></td>
+            <td style="border:1px solid #cbd5e1;padding:11px;text-align:center;"><b>${row.maxM}</b></td>
             <td style="border:1px solid #cbd5e1;padding:11px;text-align:center;font-size:16px;"><b>${row.score} (${row.pct}%)</b></td>
             <td style="border:1px solid #cbd5e1;padding:11px;text-align:center;color:${row.passed ? '#059669' : '#dc2626'};"><b>${row.passed ? 'PASS' : 'FAIL'}</b></td>
           </tr>
@@ -3052,8 +3335,9 @@ window.FullExamMod = {
     const row = this.buildMeritList(exam).find(r => r.stu.id === stuId);
     if (!row) return;
     const s = row.stu;
+    const splitLine = row.isMixed ? `\nBreakdown: Obj ${row.objScore} + Subj ${row.subjScore}` : "";
     const msg = encodeURIComponent(
-      `*${EduSaaS.tenantMeta.name} — Exam Result*\nExam: ${exam.name} (${exam.subject})\nStudent: ${s.name} (Roll: ${s.admNo})\nMarks: *${row.score}/${row.maxM}* (${row.pct}%)\nRank: *#${row.rank}* | Status: *${row.passed ? 'PASS' : 'FAIL'}*`
+      `*${EduSaaS.tenantMeta.name} — Exam Result*\nExam: ${exam.name} (${exam.subject})\nStudent: ${s.name} (Roll: ${s.admNo})${splitLine}\nTotal Marks: *${row.score}/${row.maxM}* (${row.pct}%)\nRank: *#${row.rank}* | Status: *${row.passed ? 'PASS' : 'FAIL'}*`
     );
     const phone = String(s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
     window.YouNexDB.safeOpenExternal(`https://wa.me/${phone ? "91" + phone : ""}?text=${msg}`);
@@ -3150,6 +3434,8 @@ EduSaaS.registerModule({
     const unmarkedCount = split.all.length - presentStus.length - absentStus.length;
 
     const paperCfg = FullExamMod.getPaperConfig(exam);
+    const subjQs = FullExamMod.getSubjectiveQuestions(exam);
+    const isMixedExam = exam.examPattern === "mixed" || paperCfg.templateId === "mixed_board";
     const setRangeLabel = paperCfg.setCount === 10 ? "A–J" : "A–D";
     const savedSetList = Object.keys(exam.answerKeys || {}).sort();
     const effectiveSetOptions = (paperCfg.setCount === 10 || savedSetList.length > 4)
@@ -3160,7 +3446,7 @@ EduSaaS.registerModule({
     const steps = [
       { id: "seating", num: 1, label: "Admit & Seating", meta: `${seatedCount}`, done: seatedCount > 0 },
       { id: "omr", num: 2, label: "OMR Sheets", meta: `${split.all.length}`, done: split.all.length > 0 },
-      { id: "paper", num: 3, label: "Question Paper", meta: `${masterQs.length}Q`, done: savedKeysCount > 0 },
+      { id: "paper", num: 3, label: "Question Paper", meta: isMixedExam ? `${masterQs.length}+${subjQs.length}Q` : `${masterQs.length}Q`, done: savedKeysCount > 0 || subjQs.length > 0 },
       { id: "merge", num: 4, label: "Print Pack", meta: "PDF", done: seatedCount > 0 && split.all.length > 0 },
       { id: "attendance", num: 5, label: "Attendance", meta: `${presentStus.length}/${split.all.length}`, done: presentStus.length + absentStus.length > 0 },
       { id: "scanner", num: 6, label: "OMR Scanner", meta: `${merit.length}`, done: merit.length > 0 },
@@ -3173,6 +3459,16 @@ EduSaaS.registerModule({
 
     const editMasterQ = FullExamMod.editingMcqIdx !== null ? masterQs[FullExamMod.editingMcqIdx] : null;
     const showFormNow = FullExamMod.showAddMcqForm || masterQs.length === 0;
+    const editSubjQ = FullExamMod.editingSubjIdx !== null ? subjQs[FullExamMod.editingSubjIdx] : null;
+    const showSubjFormNow = FullExamMod.showAddSubjForm || subjQs.length === 0;
+    const mathSyms = window.YouNexPaperEngine?.MATH_SYMBOLS || [];
+    const renderMathBar = (fallbackId, previewId) => `
+      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;background:#fff;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;">
+        <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:4px;">Math Bar:</span>
+        ${mathSyms.map(m => `<button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:12px;min-width:26px;" title="${app.esc(m.title)}" onmousedown="event.preventDefault()" onclick="FullExamMod.insertMathSymbol('${m.insert.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}','${fallbackId}','${previewId}')">${app.esc(m.label)}</button>`).join("")}
+      </div>
+    `;
+    const activeTplMeta = (window.YouNexPaperEngine?.TEMPLATES || []).find(t => t.id === paperCfg.templateId) || { label: "BSEB Booklet" };
 
     el.innerHTML = `
       <!-- Workspace Header + Visual Stepper -->
@@ -3310,17 +3606,16 @@ EduSaaS.registerModule({
         </div>
 
       ` : FullExamMod.workspaceTab === "paper" ? `
-        <!-- ===== STEP 3: QUESTION PAPER STUDIO (CLEAN & COLLAPSIBLE) ===== -->
+        <!-- ===== STEP 3: NEXT-GEN QUESTION PAPER STUDIO ===== -->
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Question Paper Studio (${masterQs.length} Questions)</div>
-              <div style="font-size:12px;color:var(--muted);">Official 2-Column A4 Template · ${paperCfg.setCount} Sets (${setRangeLabel}) · Answer Keys: ${savedKeysCount}Q</div>
+              <div class="card-title">Question Paper Studio (${masterQs.length} Objective${isMixedExam ? ` · ${subjQs.length} Subjective` : ""})</div>
+              <div style="font-size:12px;color:var(--muted);">
+                ${app.esc(activeTplMeta.label)} · ${paperCfg.setCount} Sets (${setRangeLabel}) · Answer Keys: ${savedKeysCount}Q · ${paperCfg.shuffleOptions ? "Option Shuffle On" : "Question Shuffle Only"}
+              </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddMcqForm=!FullExamMod.showAddMcqForm;FullExamMod.editingMcqIdx=null;EduSaaS.renderAll()">
-                ${showFormNow && masterQs.length ? "Hide Form" : "+ Add Manual MCQ"}
-              </button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.openJsonImportModal()">Import JSON</button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">Settings</button>
               <button class="btn btn-primary btn-sm" onclick="FullExamMod.autoGenerateAllStudentPapers()">
@@ -3329,65 +3624,205 @@ EduSaaS.registerModule({
             </div>
           </div>
 
+          <!-- Template Switcher & Pro Upgrades Bar -->
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
+            <div class="seg-bar" style="flex-wrap:wrap;">
+              ${(window.YouNexPaperEngine?.TEMPLATES || []).map(t => `
+                <button type="button" class="seg-pill ${paperCfg.templateId === t.id ? "active" : ""}" style="white-space:nowrap;" title="${app.esc(t.desc)}" onclick="FullExamMod.quickUpdatePaperCfg('templateId','${t.id}')">${app.esc(t.label)}</button>
+              `).join("")}
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;">
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin:0;white-space:nowrap;">
+                <input type="checkbox" ${paperCfg.shuffleOptions ? "checked" : ""} onchange="FullExamMod.quickUpdatePaperCfg('shuffleOptions',this.checked)" /> Shuffle Options (A–D)
+              </label>
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin:0;white-space:nowrap;">
+                <input type="checkbox" ${paperCfg.smartOptionCols ? "checked" : ""} onchange="FullExamMod.quickUpdatePaperCfg('smartOptionCols',this.checked)" /> Smart Auto-Options
+              </label>
+            </div>
+          </div>
+
           <!-- Compact Print & Export Strip -->
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
             <div style="font-size:12px;color:var(--text);">
               <b>${app.esc(paperCfg.headerText)}</b>
               ${generatedPaperCount > 0 ? ` · <span style="color:var(--success);font-weight:700;">${generatedPaperCount} Student Papers &amp; Keys Saved</span>` : ` · <span style="color:var(--muted);">Questions add karke Generate Sets dabayein</span>`}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${masterQs.length ? '' : 'disabled'}>Preview</button>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL')" ${masterQs.length ? '' : 'disabled'}>All Sets (${setRangeLabel}) PDF</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>Live Preview</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>All Sets (${setRangeLabel}) PDF</button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf()" ${savedKeysCount ? '' : 'disabled'}>Answer Keys</button>
-              ${generatedPaperCount > 0 ? `<button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL')">Student Papers (${split.all.length})</button>` : ""}
+              ${generatedPaperCount > 0 ? `<button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL')">Student Papers (${split.all.length}${paperCfg.templateId === 'eco_2up' ? ' · 2-Up' : ''})</button>` : ""}
             </div>
           </div>
 
-          ${showFormNow ? `
-            <div id="feAddMcqFormBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-                <div style="font-size:13px;font-weight:800;">${editMasterQ ? `Edit Question #${FullExamMod.editingMcqIdx + 1}` : `Add Question #${masterQs.length + 1}`}</div>
-                ${editMasterQ ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.editingMcqIdx=null;FullExamMod.showAddMcqForm=false;EduSaaS.renderAll()">Cancel Edit</button>` : ""}
+          ${isMixedExam ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <div class="seg-bar">
+                <button type="button" class="seg-pill ${FullExamMod.paperSubTab !== "subjective" ? "active" : ""}" onclick="FullExamMod.paperSubTab='objective';EduSaaS.renderAll()">Section-A: Objective MCQs (${masterQs.length})</button>
+                <button type="button" class="seg-pill ${FullExamMod.paperSubTab === "subjective" ? "active" : ""}" onclick="FullExamMod.paperSubTab='subjective';EduSaaS.renderAll()">Section-B: Subjective Qs (${subjQs.length})</button>
               </div>
-              <div class="form-grid">
-                <div class="form-group full"><label>Question Text *</label><textarea id="qbQText" rows="2" placeholder="Prashn likhein...">${app.esc(editMasterQ?.q || "")}</textarea></div>
-                <div class="form-group"><label>Option (A) *</label><input class="input" id="qbOptA" value="${app.esc(editMasterQ?.A || "")}" /></div>
-                <div class="form-group"><label>Option (B) *</label><input class="input" id="qbOptB" value="${app.esc(editMasterQ?.B || "")}" /></div>
-                <div class="form-group"><label>Option (C)</label><input class="input" id="qbOptC" value="${app.esc(editMasterQ?.C || "")}" /></div>
-                <div class="form-group"><label>Option (D)</label><input class="input" id="qbOptD" value="${app.esc(editMasterQ?.D || "")}" /></div>
-                <div class="form-group"><label>Correct Answer</label>
-                  <select id="qbAns">
-                    ${["A", "B", "C", "D"].map(o => `<option value="${o}" ${(editMasterQ?.ans || "A") === o ? "selected" : ""}>${o}</option>`).join("")}
-                  </select>
-                </div>
-                <div class="form-group"><label>Marks</label><input type="number" class="input" id="qbMarks" value="${editMasterQ?.marks || 1}" /></div>
-                <div class="form-group full"><label>Solution / Explanation (Optional)</label><input class="input" id="qbExp" value="${app.esc(editMasterQ?.exp || "")}" placeholder="Short explanation / formula" /></div>
+              <div style="font-size:12px;color:var(--muted);">
+                Marks Split: <b>Obj ${Number(exam.objectiveMarks || 50)}</b> + <b>Subj ${Number(exam.subjectiveMarks || 50)}</b> = <b>${Number(exam.totalMarks || 100)}</b>
               </div>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.addMasterMcq()">${editMasterQ ? `Update Q.${FullExamMod.editingMcqIdx + 1}` : "+ Add MCQ Question"}</button>
             </div>
           ` : ""}
 
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <div style="font-size:12.5px;font-weight:700;color:var(--muted);">Master Question Bank (${masterQs.length})</div>
-            ${masterQs.length > 0 ? `<button class="btn btn-danger btn-sm" onclick="FullExamMod.clearAllMasterQuestions()">Clear All</button>` : ""}
-          </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>#</th><th>Question &amp; Options</th><th>Key</th><th>Actions</th></tr></thead>
-            <tbody>${masterQs.map((q, i) => `<tr>
-              <td><b>${i + 1}</b></td>
-              <td style="white-space:normal;min-width:240px;">
-                <b>${app.esc(q.q)}</b>
-                <div style="font-size:11px;color:var(--muted);">(A) ${app.esc(q.A)} | (B) ${app.esc(q.B)} | (C) ${app.esc(q.C || '')} | (D) ${app.esc(q.D || '')}</div>
-              </td>
-              <td><span class="badge b-active">${app.esc(q.ans)}</span></td>
-              <td>
-                <div style="display:flex;gap:4px;">
-                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.startEditMasterMcq(${i})">Edit</button>
-                  <button class="btn btn-danger btn-sm" onclick="FullExamMod.removeMasterMcq(${i})">✕</button>
+          ${(!isMixedExam || FullExamMod.paperSubTab !== "subjective") ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+              <div style="font-size:12.5px;font-weight:700;color:var(--muted);">Section-A Objective Question Bank (${masterQs.length})</div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddMcqForm=!FullExamMod.showAddMcqForm;FullExamMod.editingMcqIdx=null;EduSaaS.renderAll()">
+                  ${showFormNow && masterQs.length ? "Hide Form" : "+ Add Manual MCQ"}
+                </button>
+                ${masterQs.length > 0 ? `<button class="btn btn-danger btn-sm" onclick="FullExamMod.clearAllMasterQuestions()">Clear All</button>` : ""}
+              </div>
+            </div>
+
+            ${showFormNow ? `
+              <div id="feAddMcqFormBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                  <div style="font-size:13px;font-weight:800;">${editMasterQ ? `Edit Question #${FullExamMod.editingMcqIdx + 1}` : `Add Objective Question #${masterQs.length + 1}`}</div>
+                  ${editMasterQ ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.editingMcqIdx=null;FullExamMod.showAddMcqForm=false;EduSaaS.renderAll()">Cancel Edit</button>` : ""}
                 </div>
-              </td>
-            </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">Manual form se MCQ add karein ya <b>Import JSON</b> use karein.</td></tr>`}</tbody>
-          </table></div>
+                ${renderMathBar("qbQText", "qbMathPreview")}
+                <div class="form-grid">
+                  <div class="form-group full">
+                    <label>Question Text * <span style="font-weight:400;color:var(--muted);">(Supports x^2, H_2O, \\frac{a}{b}, symbols)</span></label>
+                    <textarea id="qbQText" rows="2" placeholder="Prashn likhein..." onfocus="FullExamMod.setActiveMathField('qbQText')" oninput="FullExamMod.updateMathPreview('qbQText','qbMathPreview')">${app.esc(editMasterQ?.q || "")}</textarea>
+                    <div id="qbMathPreview" style="display:${editMasterQ?.q ? "block" : "none"};margin-top:5px;padding:6px 9px;background:#fff;border:1px solid var(--border);border-radius:6px;font-size:12.5px;">${editMasterQ?.q && window.YouNexPaperEngine ? `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(editMasterQ.q)}` : ""}</div>
+                  </div>
+                  <div class="form-group"><label>Option (A) *</label><input class="input" id="qbOptA" value="${app.esc(editMasterQ?.A || "")}" onfocus="FullExamMod.setActiveMathField('qbOptA')" /></div>
+                  <div class="form-group"><label>Option (B) *</label><input class="input" id="qbOptB" value="${app.esc(editMasterQ?.B || "")}" onfocus="FullExamMod.setActiveMathField('qbOptB')" /></div>
+                  <div class="form-group"><label>Option (C)</label><input class="input" id="qbOptC" value="${app.esc(editMasterQ?.C || "")}" onfocus="FullExamMod.setActiveMathField('qbOptC')" /></div>
+                  <div class="form-group"><label>Option (D)</label><input class="input" id="qbOptD" value="${app.esc(editMasterQ?.D || "")}" onfocus="FullExamMod.setActiveMathField('qbOptD')" /></div>
+                  <div class="form-group"><label>Correct Answer</label>
+                    <select id="qbAns">
+                      ${["A", "B", "C", "D"].map(o => `<option value="${o}" ${(editMasterQ?.ans || "A") === o ? "selected" : ""}>${o}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div class="form-group"><label>Marks</label><input type="number" class="input" id="qbMarks" value="${editMasterQ?.marks || 1}" /></div>
+                  <div class="form-group full">
+                    <label>Diagram / Figure Image (Optional — Upload ya URL)</label>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <input class="input" style="flex:1;min-width:180px;" id="qbImgUrl" value="${app.esc(editMasterQ?.imageUrl || "")}" placeholder="Paste image URL or upload diagram..." oninput="FullExamMod.refreshDiagramThumb('qbImgUrl','qbImgPrev')" />
+                      <label class="btn btn-outline btn-sm" style="cursor:pointer;white-space:nowrap;">
+                        Upload Diagram
+                        <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleQuestionDiagramUpload(this,'qbImgUrl','qbImgPrev')" />
+                      </label>
+                    </div>
+                    <div id="qbImgPrev">${editMasterQ?.imageUrl ? `<div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;"><img src="${app.esc(editMasterQ.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" /><button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('qbImgUrl').value='';FullExamMod.refreshDiagramThumb('qbImgUrl','qbImgPrev')">Remove</button></div>` : ""}</div>
+                  </div>
+                  <div class="form-group full"><label>Solution / Explanation (Optional)</label><input class="input" id="qbExp" value="${app.esc(editMasterQ?.exp || "")}" placeholder="Short explanation / formula" onfocus="FullExamMod.setActiveMathField('qbExp')" /></div>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="FullExamMod.addMasterMcq()">${editMasterQ ? `Update Q.${FullExamMod.editingMcqIdx + 1}` : "+ Add MCQ Question"}</button>
+              </div>
+            ` : ""}
+
+            <div class="table-wrap"><table>
+              <thead><tr><th>#</th><th>Question &amp; Options</th><th>Key</th><th>Actions</th></tr></thead>
+              <tbody>${masterQs.map((q, i) => `<tr>
+                <td><b>${i + 1}</b></td>
+                <td style="white-space:normal;min-width:240px;">
+                  <div><b>${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(q.q) : app.esc(q.q)}</b></div>
+                  ${q.imageUrl ? `<div style="margin:4px 0;"><img src="${app.esc(q.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="max-height:46px;border:1px solid var(--border);border-radius:4px;" /></div>` : ""}
+                  <div style="font-size:11px;color:var(--muted);">(A) ${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(q.A) : app.esc(q.A)} · (B) ${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(q.B) : app.esc(q.B)} · (C) ${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(q.C || '') : app.esc(q.C || '')} · (D) ${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(q.D || '') : app.esc(q.D || '')}</div>
+                </td>
+                <td><span class="badge b-active">${app.esc(q.ans)}</span></td>
+                <td>
+                  <div style="display:flex;gap:4px;">
+                    <button class="btn btn-outline btn-sm" onclick="FullExamMod.startEditMasterMcq(${i})">Edit</button>
+                    <button class="btn btn-danger btn-sm" onclick="FullExamMod.removeMasterMcq(${i})">✕</button>
+                  </div>
+                </td>
+              </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">Manual form se MCQ add karein ya <b>Import JSON</b> use karein.</td></tr>`}</tbody>
+            </table></div>
+          ` : `
+            <!-- SECTION-B SUBJECTIVE QUESTIONS MANAGER (MIXED BOARD EXAM) -->
+            <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+              <div style="font-size:12px;font-weight:800;margin-bottom:6px;">Section-B Attempt Instructions (Printed on Paper)</div>
+              <div class="form-grid" style="margin-bottom:6px;">
+                <div class="form-group">
+                  <label>Short Answer Instruction (लघु उत्तरीय)</label>
+                  <input class="input" id="sqShortInstr" value="${app.esc(exam.subjectiveMeta?.shortInstruction || "किन्हीं 10 प्रश्नों के उत्तर दें। प्रत्येक प्रश्न 2 अंक का है।")}" />
+                </div>
+                <div class="form-group">
+                  <label>Long Answer Instruction (दीर्घ उत्तरीय)</label>
+                  <input class="input" id="sqLongInstr" value="${app.esc(exam.subjectiveMeta?.longInstruction || "किन्हीं 3 प्रश्नों के उत्तर दें। प्रत्येक प्रश्न 5 अंक का है।")}" />
+                </div>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.saveSubjectiveInstructions()">Save Section Instructions</button>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <div style="font-size:12.5px;font-weight:700;color:var(--muted);">Section-B Subjective Bank (${subjQs.length} Qs)</div>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddSubjForm=!FullExamMod.showAddSubjForm;FullExamMod.editingSubjIdx=null;EduSaaS.renderAll()">
+                ${showSubjFormNow && subjQs.length ? "Hide Form" : "+ Add Subjective Question"}
+              </button>
+            </div>
+
+            ${showSubjFormNow ? `
+              <div id="feAddSubjFormBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <div style="font-size:13px;font-weight:800;">${editSubjQ ? `Edit Subjective Q.${FullExamMod.editingSubjIdx + 1}` : `Add Subjective Question #${subjQs.length + 1}`}</div>
+                  ${editSubjQ ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.editingSubjIdx=null;FullExamMod.showAddSubjForm=false;EduSaaS.renderAll()">Cancel Edit</button>` : ""}
+                </div>
+                ${renderMathBar("sqText", "sqMathPreview")}
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label>Question Type *</label>
+                    <select id="sqCat" onchange="const m=document.getElementById('sqMarks');if(m)m.value=this.value==='long'?5:2;">
+                      <option value="short" ${(editSubjQ?.category || "short") === "short" ? "selected" : ""}>Short Answer (लघु उत्तरीय — 2 Marks)</option>
+                      <option value="long" ${editSubjQ?.category === "long" ? "selected" : ""}>Long Answer (दीर्घ उत्तरीय — 5 Marks)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Marks *</label>
+                    <input type="number" class="input" id="sqMarks" value="${Number(editSubjQ?.marks || 2)}" min="1" />
+                  </div>
+                  <div class="form-group full">
+                    <label>Question Text *</label>
+                    <textarea id="sqText" rows="2" placeholder="Subjective prashn likhein..." onfocus="FullExamMod.setActiveMathField('sqText')" oninput="FullExamMod.updateMathPreview('sqText','sqMathPreview')">${app.esc(editSubjQ?.q || "")}</textarea>
+                    <div id="sqMathPreview" style="display:${editSubjQ?.q ? "block" : "none"};margin-top:5px;padding:6px 9px;background:#fff;border:1px solid var(--border);border-radius:6px;font-size:12.5px;">${editSubjQ?.q && window.YouNexPaperEngine ? `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(editSubjQ.q)}` : ""}</div>
+                  </div>
+                  <div class="form-group full">
+                    <label>Optional OR / अथवा Alternative Question</label>
+                    <textarea id="sqOrText" rows="2" placeholder="Agar OR / अथवा me dusra prashn dena ho to yahan likhein..." onfocus="FullExamMod.setActiveMathField('sqOrText')">${app.esc(editSubjQ?.orQ || "")}</textarea>
+                  </div>
+                  <div class="form-group full">
+                    <label>Diagram / Figure Image (Optional)</label>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <input class="input" style="flex:1;min-width:180px;" id="sqImgUrl" value="${app.esc(editSubjQ?.imageUrl || "")}" placeholder="Paste image URL or upload diagram..." oninput="FullExamMod.refreshDiagramThumb('sqImgUrl','sqImgPrev')" />
+                      <label class="btn btn-outline btn-sm" style="cursor:pointer;white-space:nowrap;">
+                        Upload Diagram
+                        <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleQuestionDiagramUpload(this,'sqImgUrl','sqImgPrev')" />
+                      </label>
+                    </div>
+                    <div id="sqImgPrev">${editSubjQ?.imageUrl ? `<div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;"><img src="${app.esc(editSubjQ.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" /><button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('sqImgUrl').value='';FullExamMod.refreshDiagramThumb('sqImgUrl','sqImgPrev')">Remove</button></div>` : ""}</div>
+                  </div>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="FullExamMod.addSubjectiveQuestion()">${editSubjQ ? `Update Subjective Q.${FullExamMod.editingSubjIdx + 1}` : "+ Add Subjective Question"}</button>
+              </div>
+            ` : ""}
+
+            <div class="table-wrap"><table>
+              <thead><tr><th>#</th><th>Type</th><th>Question &amp; OR Option</th><th>Marks</th><th>Actions</th></tr></thead>
+              <tbody>${subjQs.map((sq, i) => `<tr>
+                <td><b>${i + 1}</b></td>
+                <td>${sq.category === "long" ? "Long" : "Short"}</td>
+                <td style="white-space:normal;min-width:240px;">
+                  <div><b>${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(sq.q) : app.esc(sq.q)}</b></div>
+                  ${sq.orQ ? `<div style="font-size:11.5px;color:var(--muted);margin-top:3px;"><b>OR / अथवा:</b> ${window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(sq.orQ) : app.esc(sq.orQ)}</div>` : ""}
+                </td>
+                <td><b>${Number(sq.marks || 2)}M</b></td>
+                <td>
+                  <div style="display:flex;gap:4px;">
+                    <button class="btn btn-outline btn-sm" onclick="FullExamMod.startEditSubjQ(${i})">Edit</button>
+                    <button class="btn btn-danger btn-sm" onclick="FullExamMod.removeSubjectiveQuestion(${i})">✕</button>
+                  </div>
+                </td>
+              </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">Short (2M) aur Long (5M) Subjective questions upar form se add karein.</td></tr>`}</tbody>
+            </table></div>
+          `}
         </div>
 
       ` : FullExamMod.workspaceTab === "merge" ? `
@@ -3710,12 +4145,29 @@ EduSaaS.registerModule({
           </div>
 
           <div class="table-wrap"><table>
-            <thead><tr><th>Rank</th><th>OMR Sr.</th><th>Student</th><th>Set</th><th>Score</th><th>Status</th><th>Action</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>OMR Sr.</th>
+                <th>Student</th>
+                <th>Set</th>
+                ${exam.examPattern === "mixed" ? `<th>OMR (Obj)</th><th>Subj (/${Number(exam.subjectiveMarks || 50)})</th>` : ""}
+                <th>Total</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
             <tbody>${filteredMerit.map(r => `<tr>
               <td><b style="color:var(--primary);">#${r.rank}</b></td>
               <td><b>${app.esc(r.stu._serialCode)}</b></td>
               <td><b>${app.esc(r.stu.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(r.stu.admNo)}</div></td>
               <td>${app.esc(r.set)}</td>
+              ${exam.examPattern === "mixed" ? `
+                <td><b>${r.objScore}</b></td>
+                <td>
+                  <input type="number" step="0.5" min="0" max="${Number(exam.subjectiveMarks || 100)}" class="input" style="width:74px;padding:4px 6px;font-size:12px;" value="${r.hasSubj ? r.subjScore : ""}" placeholder="0" onchange="FullExamMod.saveSubjectiveScore('${r.stu.id}',this.value)" />
+                </td>
+              ` : ""}
               <td><b>${r.score}/${r.maxM}</b> (${r.pct}%)</td>
               <td><span class="badge ${r.passed ? 'b-active' : 'b-due'}">${r.passed ? 'PASS' : 'FAIL'}</span></td>
               <td>
@@ -3724,8 +4176,25 @@ EduSaaS.registerModule({
                   <button class="btn btn-success btn-sm" onclick="FullExamMod.shareResultWhatsApp('${r.stu.id}')">WA</button>
                 </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Koi matching score nahi mila.</td></tr>`}</tbody>
+            </tr>`).join("") || `<tr><td colspan="${exam.examPattern === "mixed" ? 9 : 7}" style="text-align:center;color:var(--muted);padding:18px;">Koi matching score nahi mila.</td></tr>`}</tbody>
           </table></div>
+
+          ${exam.examPattern === "mixed" && split.all.length > merit.length ? `
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+              <div style="font-size:13px;font-weight:800;margin-bottom:6px;">Pending Subjective Marks Entry (${split.all.length - merit.length} Students not scanned yet)</div>
+              <div class="table-wrap"><table>
+                <thead><tr><th>OMR Sr.</th><th>Student</th><th>Roll No</th><th>Enter Subjective Marks (/${Number(exam.subjectiveMarks || 50)})</th></tr></thead>
+                <tbody>${split.all.filter(s => !merit.some(m => m.stu.id === s.id)).map(s => `<tr>
+                  <td><b>${app.esc(s._serialCode)}</b></td>
+                  <td><b>${app.esc(s.name)}</b></td>
+                  <td>${app.esc(s.admNo)}</td>
+                  <td>
+                    <input type="number" step="0.5" min="0" max="${Number(exam.subjectiveMarks || 100)}" class="input" style="width:96px;padding:4px 6px;font-size:12px;" placeholder="Enter marks" onchange="FullExamMod.saveSubjectiveScore('${s.id}',this.value)" />
+                  </td>
+                </tr>`).join("")}</tbody>
+              </table></div>
+            </div>
+          ` : ""}
 
           ${absentStus.length ? `
             <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
