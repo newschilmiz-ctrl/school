@@ -155,7 +155,7 @@ window.FullExamMod = {
 
     const male = [];
     const female = [];
-    const useTenSets = Number(exam.paperConfig?.setCount || 10) === 10 || Object.keys(exam.answerKeys || {}).some(k => ["E","F","G","H","I","J"].includes(k));
+    const useTenSets = Number(exam.paperConfig?.setCount || 4) === 10 || Object.keys(exam.answerKeys || {}).some(k => ["E","F","G","H","I","J"].includes(k));
     const setLetters = useTenSets
       ? ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
       : ["A", "B", "C", "D"];
@@ -1245,23 +1245,56 @@ window.FullExamMod = {
   /* =========================================================================
      TAB 2: AUTO SET-WISE QUESTION PAPER ENGINE (1 PAPER PER STUDENT + BACKEND KEYS)
      ========================================================================= */
+  _toOrderedList(raw) {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw.filter(Boolean);
+    if (typeof raw !== "object") return [];
+    return Object.entries(raw)
+      .sort(([a], [b]) => {
+        const na = Number(a), nb = Number(b);
+        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+        return String(a).localeCompare(String(b), undefined, { numeric: true });
+      })
+      .map(([, v]) => v)
+      .filter(Boolean);
+  },
+
+  _cleanQPrefix(str) {
+    if (window.YouNexPaperEngine && typeof window.YouNexPaperEngine.cleanQuestionPrefix === "function") {
+      return window.YouNexPaperEngine.cleanQuestionPrefix(str);
+    }
+    return String(str || "").trim();
+  },
+
+  _computeSetsSignature(exam, masterQs, cfg) {
+    let h = 2166136261;
+    for (let i = 0; i < masterQs.length; i++) {
+      const s = `${masterQs[i]?.id || i}:${masterQs[i]?.ans || ""}:${(masterQs[i]?.q || "").slice(0, 24)}|`;
+      for (let j = 0; j < s.length; j++) {
+        h ^= s.charCodeAt(j);
+        h = Math.imul(h, 16777619);
+      }
+    }
+    return `${masterQs.length}|${cfg.setCount}|${cfg.shuffleQuestions ? 1 : 0}|${cfg.shuffleOptions ? 1 : 0}|${(h >>> 0).toString(36)}`;
+  },
+
   getMasterQuestions(exam) {
     if (!exam) return [];
     const raw = exam.masterQuestions && Object.keys(exam.masterQuestions).length
       ? exam.masterQuestions
       : (exam.sets && exam.sets.A ? exam.sets.A : []);
-    return Array.isArray(raw) ? raw : Object.values(raw || {});
+    return this._toOrderedList(raw);
   },
 
   getSetQuestions(exam, setCode) {
     if (!exam) return [];
     const raw = (exam.sets && exam.sets[setCode]) ? exam.sets[setCode] : [];
-    return Array.isArray(raw) ? raw : Object.values(raw || {});
+    return this._toOrderedList(raw);
   },
 
   getSubjectiveQuestions(exam) {
     if (!exam || !exam.subjectiveQuestions) return [];
-    return Array.isArray(exam.subjectiveQuestions) ? exam.subjectiveQuestions : Object.values(exam.subjectiveQuestions || {});
+    return this._toOrderedList(exam.subjectiveQuestions);
   },
 
   setActiveMathField(fieldId) {
@@ -1354,7 +1387,7 @@ window.FullExamMod = {
     const exam = this.getActiveExam();
     if (!exam) return;
 
-    const qText = document.getElementById("qbQText").value.trim();
+    const qText = this._cleanQPrefix(document.getElementById("qbQText").value);
     const optA = document.getElementById("qbOptA").value.trim();
     const optB = document.getElementById("qbOptB").value.trim();
     const optC = document.getElementById("qbOptC").value.trim();
@@ -1381,6 +1414,20 @@ window.FullExamMod = {
       if (isEdit) this.showAddMcqForm = false;
       EduSaaS.toast(isEdit ? `Q.${editedNum} updated!` : `Q.${list.length} added to Master Bank!`);
     });
+  },
+
+  moveMasterMcq(idx, delta) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const list = [...this.getMasterQuestions(exam)];
+    const target = idx + delta;
+    if (target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    if (this.editingMcqIdx === idx) this.editingMcqIdx = target;
+    else if (this.editingMcqIdx === target) this.editingMcqIdx = idx;
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/masterQuestions`).set(list)
+      .then(() => EduSaaS.toast(`Moved Q.${idx + 1} → Q.${target + 1}`));
   },
 
   removeMasterMcq(idx) {
@@ -1411,8 +1458,8 @@ window.FullExamMod = {
     if (!exam) return;
 
     const category = document.getElementById("sqCat")?.value || "short";
-    const qText = (document.getElementById("sqText")?.value || "").trim();
-    const orQ = (document.getElementById("sqOrText")?.value || "").trim();
+    const qText = this._cleanQPrefix(document.getElementById("sqText")?.value || "");
+    const orQ = this._cleanQPrefix(document.getElementById("sqOrText")?.value || "");
     const marks = Number(document.getElementById("sqMarks")?.value || (category === "long" ? 5 : 2));
     const imageUrl = (document.getElementById("sqImgUrl")?.value || "").trim();
 
@@ -1432,6 +1479,20 @@ window.FullExamMod = {
       if (isEdit) this.showAddSubjForm = false;
       EduSaaS.toast(isEdit ? "Subjective question updated!" : `Subjective Q.${list.length} added!`);
     });
+  },
+
+  moveSubjectiveQuestion(idx, delta) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const list = [...this.getSubjectiveQuestions(exam)];
+    const target = idx + delta;
+    if (target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    if (this.editingSubjIdx === idx) this.editingSubjIdx = target;
+    else if (this.editingSubjIdx === target) this.editingSubjIdx = idx;
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/subjectiveQuestions`).set(list)
+      .then(() => EduSaaS.toast(`Moved Subjective Q.${idx + 1} → Q.${target + 1}`));
   },
 
   removeSubjectiveQuestion(idx) {
@@ -1479,12 +1540,13 @@ window.FullExamMod = {
     if (!exam) return;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}`).update({
       masterQuestions: [],
-      sets: { A: [], B: [], C: [], D: [] },
-      answerKeys: { A: {}, B: {}, C: {}, D: {} },
-      studentPapers: {}
+      sets: {},
+      answerKeys: {},
+      studentPapers: {},
+      setsSignature: ""
     }).then(() => {
       EduSaaS.closeModal();
-      EduSaaS.toast("All questions cleared!");
+      EduSaaS.toast("All questions & sets cleared!");
     });
   },
 
@@ -1496,8 +1558,20 @@ window.FullExamMod = {
     trimmed = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     try {
       const parsed = JSON.parse(trimmed);
-      const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : (parsed && typeof parsed === "object" ? [parsed] : []));
-      if (!arr.length) return { ok: false, list: [], error: "No question objects found in JSON." };
+      const rawArr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : (parsed && typeof parsed === "object" ? [parsed] : []));
+      if (!rawArr.length) return { ok: false, list: [], error: "No question objects found in JSON." };
+
+      // Preserve strict 1 -> N sequence if every imported object provides an explicit numeric serial/question number
+      const getExplicitNo = (o) => {
+        if (!o || typeof o !== "object") return NaN;
+        const v = o.qNo ?? o.q_no ?? o.questionNo ?? o.questionNumber ?? o.number ?? o.sr ?? o.serial ?? o.no;
+        if (v === undefined || v === null || v === "") return NaN;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : NaN;
+      };
+      const arr = rawArr.every(o => Number.isFinite(getExplicitNo(o)))
+        ? [...rawArr].sort((a, b) => getExplicitNo(a) - getExplicitNo(b))
+        : rawArr;
 
       const letters = ["A", "B", "C", "D"];
       const out = [];
@@ -1505,7 +1579,7 @@ window.FullExamMod = {
 
       arr.forEach((obj, i) => {
         if (!obj || typeof obj !== "object") return;
-        const qText = String(obj.text ?? obj.question ?? obj.q ?? obj.title ?? "").trim();
+        const qText = this._cleanQPrefix(obj.text ?? obj.question ?? obj.q ?? obj.title ?? "");
         let optA = "", optB = "", optC = "", optD = "";
         if (Array.isArray(obj.options)) {
           optA = String(obj.options[0] ?? "").trim();
@@ -1709,6 +1783,7 @@ window.FullExamMod = {
       setCount: Number(cfg.setCount || 4) === 10 ? 10 : 4,
       includeCoverPage: cfg.includeCoverPage !== false,
       includeRoughPage: cfg.includeRoughPage !== false,
+      shuffleQuestions: cfg.shuffleQuestions === true,
       shuffleOptions: cfg.shuffleOptions !== false,
       smartOptionCols: cfg.smartOptionCols !== false,
       subjectCode: cfg.subjectCode || exam?.subjectCode || "101",
@@ -1798,6 +1873,9 @@ window.FullExamMod = {
             <input type="checkbox" id="psRough" ${cfg.includeRoughPage ? "checked" : ""} /> End Rough Work Page
           </label>
           <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
+            <input type="checkbox" id="psShuffleQs" ${cfg.shuffleQuestions ? "checked" : ""} /> Shuffle Questions in Sets B–J (OFF = Strict 1→N Sequence)
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
             <input type="checkbox" id="psShuffleOpts" ${cfg.shuffleOptions ? "checked" : ""} /> Anti-Cheating Option Shuffling (A–D)
           </label>
           <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-size:12px;">
@@ -1835,6 +1913,7 @@ window.FullExamMod = {
       setCount: Number(document.getElementById("psSetCount")?.value || 4) === 10 ? 10 : 4,
       includeCoverPage: Boolean(document.getElementById("psCover")?.checked),
       includeRoughPage: Boolean(document.getElementById("psRough")?.checked),
+      shuffleQuestions: Boolean(document.getElementById("psShuffleQs")?.checked),
       shuffleOptions: Boolean(document.getElementById("psShuffleOpts")?.checked),
       smartOptionCols: Boolean(document.getElementById("psSmartCols")?.checked)
     };
@@ -1844,19 +1923,29 @@ window.FullExamMod = {
     });
   },
 
-  /* Anti-Cheating Option Shuffler (Shuffles A/B/C/D and remaps exact correct letter) */
+  /* Smart Anti-Cheating Option Shuffler (Skips anchored options like 'All of the above' / 'इनमें से सभी' and blank C/D slots) */
   shuffleQuestionOptions(q) {
     const letters = ["A", "B", "C", "D"];
     const curAns = String(q?.ans || "A").toUpperCase();
-    const pairs = letters.map(lt => ({ lt, text: q?.[lt] ?? "", isCorrect: lt === curAns }));
+    const anchoredRe = /\b(all\s+of\s+(the\s+)?above|all\s+of\s+these|none\s+of\s+(the\s+)?above|none\s+of\s+these|both\s*\(?[a-d]\)?\s*(and|&)\s*\(?[a-d]\)?|either\s*\(?[a-d]\)?\s*or\s*\(?[a-d]\)?)\b|उपरोक्त\s*सभी|उपर्युक्त\s*सभी|इनमें\s*से\s*(सभी|कोई\s*नहीं)|ये\s*सभी|दोनों\s*\(?[a-dअ-द]\)?|\(?[a-d]\)?\s*(और|एवं|तथा)\s*\(?[a-d]\)?\s*दोनों/i;
+
+    const allPairs = letters.map(lt => ({ lt, text: String(q?.[lt] ?? "").trim(), isCorrect: lt === curAns }));
+    const populated = allPairs.filter(p => p.text.length > 0);
+    // Keep original option order if fewer than 3 options (e.g. True/False) or if any option refers to other options by position
+    if (populated.length < 3 || populated.some(p => anchoredRe.test(p.text))) {
+      return { ...q };
+    }
+
+    const activeLetters = letters.slice(0, populated.length);
+    const pairs = activeLetters.map(lt => ({ lt, text: q?.[lt] ?? "", isCorrect: lt === curAns }));
     for (let i = pairs.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
     }
     const next = { ...q };
-    let nextAns = "A";
+    let nextAns = curAns;
     pairs.forEach((p, idx) => {
-      const targetLt = letters[idx];
+      const targetLt = activeLetters[idx];
       next[targetLt] = p.text;
       if (p.isCorrect) nextAns = targetLt;
     });
@@ -1864,14 +1953,17 @@ window.FullExamMod = {
     return next;
   },
 
-  /* 1-CLICK: Auto-Generate Set-Wise Papers (Question + Optional Option Shuffle) & Save Backend OMR Keys */
-  autoGenerateAllStudentPapers() {
-    if (!EduSaaS.canWrite()) return;
+  /* 1-CLICK: Auto-Generate Set-Wise Papers (Strict 1->N Sequence by default or Optional Q-Shuffle + Safe Option Shuffle) & Save Backend OMR Keys */
+  autoGenerateAllStudentPapers(silent = false) {
+    if (!EduSaaS.canWrite()) return Promise.resolve(null);
     const exam = this.getActiveExam();
-    if (!exam) return;
+    if (!exam) return Promise.resolve(null);
 
     const masterQs = this.getMasterQuestions(exam);
-    if (!masterQs.length) return EduSaaS.toast("Pehle kam se kam 1 MCQ Question add karein ya JSON import karein!");
+    if (!masterQs.length) {
+      if (!silent) EduSaaS.toast("Pehle kam se kam 1 MCQ Question add karein ya JSON import karein!");
+      return Promise.resolve(null);
+    }
 
     const split = this.getEligibleStudentsSplit(exam);
     const cfg = this.getPaperConfig(exam);
@@ -1891,7 +1983,9 @@ window.FullExamMod = {
     const sets = {};
     const answerKeys = {};
     setLetters.forEach(sc => {
-      let qArr = sc === "A" ? masterQs.map(q => ({ ...q })) : shuffle(masterQs).map(q => ({ ...q }));
+      let qArr = (sc === "A" || !cfg.shuffleQuestions)
+        ? masterQs.map(q => ({ ...q }))
+        : shuffle(masterQs).map(q => ({ ...q }));
       if (cfg.shuffleOptions && sc !== "A") {
         qArr = qArr.map(q => this.shuffleQuestionOptions(q));
       }
@@ -1917,16 +2011,23 @@ window.FullExamMod = {
       };
     });
 
+    const setsSignature = this._computeSetsSignature(exam, masterQs, cfg);
     const tid = EduSaaS.session.tenantId;
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}`).update({
+    return EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}`).update({
       sets,
       answerKeys,
       studentPapers,
+      setsSignature,
       papersGeneratedAt: EduSaaS.nowStamp()
     }).then(() => {
-      const modeNote = cfg.shuffleOptions ? " (Questions + Options Shuffled)" : " (Questions Shuffled)";
+      const modeNote = cfg.shuffleQuestions
+        ? (cfg.shuffleOptions ? " (Questions + Options Shuffled)" : " (Questions Shuffled)")
+        : (cfg.shuffleOptions ? " (1→N Sequence + Options Shuffled)" : " (Strict 1→N Sequence)");
       EduSaaS.log("PAPERS_AUTO_GENERATED", `${exam.name}: ${split.all.length} student papers + ${setLetters.length} set keys${modeNote}`);
-      EduSaaS.toast(`Done! SET A–${setLetters[setLetters.length - 1]}${modeNote} & OMR Answer Keys auto-saved!`);
+      if (!silent) {
+        EduSaaS.toast(`Done! SET A–${setLetters[setLetters.length - 1]}${modeNote} & OMR Answer Keys auto-saved!`);
+      }
+      return { sets, answerKeys, studentPapers, setsSignature };
     });
   },
 
@@ -1990,9 +2091,9 @@ window.FullExamMod = {
       <div id="fePaperPreviewStage" style="overflow:auto;max-height:66vh;background:#e2e8f0;padding:12px;border-radius:8px;"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap;">
         <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">Template Settings</button>
-        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE','print')">Direct Print</button>
-        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE','pdf')">Download SET-${this.paperPreviewState.setCode} HD PDF</button>
-        <button class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('ALL','pdf')">Download All Sets HD PDF</button>
+        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE','print',true)">Direct Print</button>
+        <button id="ppSingleDlBtn" class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE','pdf',true)">Download SET-${this.paperPreviewState.setCode} HD PDF</button>
+        <button class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('ALL','pdf',true)">Download All Sets HD PDF</button>
       </div>
     `, "920px");
 
@@ -2007,6 +2108,9 @@ window.FullExamMod = {
       this.quickUpdatePaperCfg("templateId", val);
     } else if (key === "includeCoverPage" || key === "includeRoughPage") {
       this.quickUpdatePaperCfg(key, val);
+    } else if (key === "setCode") {
+      const dlBtn = document.getElementById("ppSingleDlBtn");
+      if (dlBtn) dlBtn.textContent = `Download SET-${val} HD PDF`;
     }
     this._renderPaperPreviewStage();
   },
@@ -2030,35 +2134,44 @@ window.FullExamMod = {
     stage.innerHTML = `<div style="${scaleCss}">${html}</div>`;
   },
 
-  async downloadOfficialSetsPdf(mode = "ALL", outputMode = "pdf") {
+  async downloadOfficialSetsPdf(mode = "ALL", outputMode = "pdf", usePreviewOverrides = false) {
     const exam = this.getActiveExam();
     if (!exam) return;
     const masterQs = this.getMasterQuestions(exam);
     const subjQs = this.getSubjectiveQuestions(exam);
     if (!masterQs.length && !subjQs.length) return EduSaaS.toast("Pehle questions add karein ya JSON import karein!");
 
-    const cfg = this.getPaperConfig(exam);
+    const previewOverrides = (usePreviewOverrides && this.paperPreviewState) ? {
+      templateId: this.paperPreviewState.templateId,
+      includeCoverPage: this.paperPreviewState.includeCoverPage,
+      includeRoughPage: this.paperPreviewState.includeRoughPage
+    } : null;
+    const cfg = previewOverrides ? { ...this.getPaperConfig(exam), ...previewOverrides } : this.getPaperConfig(exam);
+
     const allSetCodes = cfg.setCount === 10
       ? ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
       : ["A", "B", "C", "D"];
     const targetSets = mode === "SINGLE" ? [this.paperPreviewState?.setCode || "A"] : allSetCodes;
 
-    const shuffle = (arr) => {
-      const copy = [...arr];
-      for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
+    // Auto-persist official sets & OMR Answer Keys before printing if any target set is missing or stale
+    let freshSets = null;
+    const expectedSig = this._computeSetsSignature(exam, masterQs, cfg);
+    const needsSync = masterQs.length > 0 && (
+      targetSets.some(sc => this.getSetQuestions(exam, sc).length !== masterQs.length) ||
+      (exam.setsSignature && exam.setsSignature !== expectedSig)
+    );
+    if (needsSync && EduSaaS.canWrite()) {
+      const generated = await this.autoGenerateAllStudentPapers(true);
+      if (generated && generated.sets) {
+        freshSets = generated.sets;
+        EduSaaS.toast(`Sets & OMR Answer Keys auto-synced (${allSetCodes[0]}–${allSetCodes[allSetCodes.length - 1]})!`);
       }
-      return copy;
-    };
+    }
 
     const htmlChunks = targetSets.map((sc, idx) => {
-      let qs = this.getSetQuestions(exam, sc);
-      if (!qs.length) {
-        qs = sc === "A" ? [...masterQs] : shuffle(masterQs);
-        if (cfg.shuffleOptions && sc !== "A") qs = qs.map(q => this.shuffleQuestionOptions(q));
-      }
-      return this.buildOfficialPaperPageHtml(exam, sc, qs, null, idx === targetSets.length - 1);
+      let qs = (freshSets && freshSets[sc]) ? freshSets[sc] : this.getSetQuestions(exam, sc);
+      if (!qs.length) qs = [...masterQs];
+      return this.buildOfficialPaperPageHtml(exam, sc, qs, null, idx === targetSets.length - 1, previewOverrides);
     });
 
     const styleHtml = this.getOfficialPaperStyles(cfg.templateId);
@@ -3716,6 +3829,12 @@ EduSaaS.registerModule({
     const isMixedExam = exam.examPattern === "mixed" || paperCfg.templateId === "mixed_board";
     const setRangeLabel = paperCfg.setCount === 10 ? "A–J" : "A–D";
     const savedSetList = Object.keys(exam.answerKeys || {}).sort();
+    const expectedSetsSig = FullExamMod._computeSetsSignature(exam, masterQs, paperCfg);
+    const setsOutOfSync = masterQs.length > 0 && (
+      savedKeysCount !== masterQs.length ||
+      savedSetList.length !== paperCfg.setCount ||
+      (exam.setsSignature && exam.setsSignature !== expectedSetsSig)
+    );
     const effectiveSetOptions = (paperCfg.setCount === 10 || savedSetList.length > 4)
       ? ["A","B","C","D","E","F","G","H","I","J"]
       : ["A","B","C","D"];
@@ -3890,7 +4009,7 @@ EduSaaS.registerModule({
             <div>
               <div class="card-title">Question Paper Studio (${masterQs.length} Objective${isMixedExam ? ` · ${subjQs.length} Subjective` : ""})</div>
               <div style="font-size:12px;color:var(--muted);">
-                ${app.esc(activeTplMeta.label)} · ${paperCfg.setCount} Sets (${setRangeLabel}) · Answer Keys: ${savedKeysCount}Q · ${paperCfg.shuffleOptions ? "Option Shuffle On" : "Question Shuffle Only"}
+                ${app.esc(activeTplMeta.label)} · ${paperCfg.setCount} Sets (${setRangeLabel}) · Answer Keys: ${savedKeysCount}Q · ${paperCfg.shuffleQuestions ? "Q-Shuffle On (Sets B–J)" : "Strict 1→N Sequence"}${paperCfg.shuffleOptions ? " + Safe Option Shuffle" : ""}
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -3902,6 +4021,15 @@ EduSaaS.registerModule({
             </div>
           </div>
 
+          ${setsOutOfSync ? `
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;margin-bottom:10px;font-size:12px;color:#92400e;">
+              <div>
+                <b>Sets &amp; OMR Answer Keys Sync Zaroori Hai:</b> Master bank (${masterQs.length}Q) ya paper settings badal gaye hain (${savedKeysCount}Q / ${savedSetList.length} sets saved). Print karne se pehle sync karein.
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.autoGenerateAllStudentPapers()">Sync Sets &amp; Keys Now</button>
+            </div>
+          ` : ""}
+
           <!-- Template Switcher & Pro Upgrades Bar -->
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
             <div class="seg-bar" style="flex-wrap:wrap;">
@@ -3910,6 +4038,9 @@ EduSaaS.registerModule({
               `).join("")}
             </div>
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;">
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin:0;white-space:nowrap;" title="OFF = Sabhi Sets me questions 1 se N strict sequence me rahenge">
+                <input type="checkbox" ${paperCfg.shuffleQuestions ? "checked" : ""} onchange="FullExamMod.quickUpdatePaperCfg('shuffleQuestions',this.checked)" /> Shuffle Qs (Sets B–J)
+              </label>
               <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin:0;white-space:nowrap;">
                 <input type="checkbox" ${paperCfg.shuffleOptions ? "checked" : ""} onchange="FullExamMod.quickUpdatePaperCfg('shuffleOptions',this.checked)" /> Shuffle Options (A–D)
               </label>
@@ -4008,6 +4139,8 @@ EduSaaS.registerModule({
                 <td><span class="badge b-active">${app.esc(q.ans)}</span></td>
                 <td>
                   <div style="display:flex;gap:4px;">
+                    <button class="btn btn-outline btn-sm" style="padding:3px 7px;" title="Move Up" ${i === 0 ? "disabled" : ""} onclick="FullExamMod.moveMasterMcq(${i},-1)">↑</button>
+                    <button class="btn btn-outline btn-sm" style="padding:3px 7px;" title="Move Down" ${i === masterQs.length - 1 ? "disabled" : ""} onclick="FullExamMod.moveMasterMcq(${i},1)">↓</button>
                     <button class="btn btn-outline btn-sm" onclick="FullExamMod.startEditMasterMcq(${i})">Edit</button>
                     <button class="btn btn-danger btn-sm" onclick="FullExamMod.removeMasterMcq(${i})">✕</button>
                   </div>
@@ -4094,6 +4227,8 @@ EduSaaS.registerModule({
                 <td><b>${Number(sq.marks || 2)}M</b></td>
                 <td>
                   <div style="display:flex;gap:4px;">
+                    <button class="btn btn-outline btn-sm" style="padding:3px 7px;" title="Move Up" ${i === 0 ? "disabled" : ""} onclick="FullExamMod.moveSubjectiveQuestion(${i},-1)">↑</button>
+                    <button class="btn btn-outline btn-sm" style="padding:3px 7px;" title="Move Down" ${i === subjQs.length - 1 ? "disabled" : ""} onclick="FullExamMod.moveSubjectiveQuestion(${i},1)">↓</button>
                     <button class="btn btn-outline btn-sm" onclick="FullExamMod.startEditSubjQ(${i})">Edit</button>
                     <button class="btn btn-danger btn-sm" onclick="FullExamMod.removeSubjectiveQuestion(${i})">✕</button>
                   </div>

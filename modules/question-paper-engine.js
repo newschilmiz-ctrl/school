@@ -145,16 +145,30 @@ window.YouNexPaperEngine = {
     return String(dateStr);
   },
 
+  /* Strip accidental leading numbers like "1. ", "Q.12 ", "15) ", "प्र. 4." so 1..N sequence never duplicates */
+  cleanQuestionPrefix(raw) {
+    return String(raw ?? "")
+      .trim()
+      .replace(/^(?:(?:Q|Ques|Question|Prashn|प्र\.?|प्रश्न)\s*\.?\s*#?\s*\d{1,3}\s*[\.\)\:\-–—]?\s+|\d{1,3}\s*[\.\)\:\-–—]\s+)/i, "")
+      .trim();
+  },
+
   /* Render a Single MCQ Block (Used across all templates) */
   renderMcqItem(q, qNo, smartCols = true, isCompact = false) {
-    const txt = (q?.q || "").trim();
+    const txt = this.cleanQuestionPrefix(q?.q || "");
     const qHtml = txt ? this.formatMathHtml(txt) : "....................................................................... ?";
     const optCls = this.getOptionLayoutClass(q, smartCols, isCompact);
     const figHtml = this.renderDiagramHtml(q?.imageUrl, isCompact);
-    const optA = this.formatMathHtml(q?.A || "Option A");
-    const optB = this.formatMathHtml(q?.B || "Option B");
-    const optC = this.formatMathHtml(q?.C || "Option C");
-    const optD = this.formatMathHtml(q?.D || "Option D");
+
+    const rawOpts = [
+      { tag: "(A)", val: String(q?.A ?? q?.a ?? "").trim() },
+      { tag: "(B)", val: String(q?.B ?? q?.b ?? "").trim() },
+      { tag: "(C)", val: String(q?.C ?? q?.c ?? "").trim() },
+      { tag: "(D)", val: String(q?.D ?? q?.d ?? "").trim() }
+    ];
+    // Never print fake literal "Option C" / "Option D" if blank (supports 2-option True/False cleanly!)
+    const activeOpts = rawOpts.filter((o, idx) => idx < 2 || o.val.length > 0);
+    const effectiveOptCls = activeOpts.length === 2 ? "yn-opts-2" : optCls;
 
     return `
       <div class="yn-qp-q ${isCompact ? "yn-qp-q-compact" : ""}">
@@ -163,26 +177,34 @@ window.YouNexPaperEngine = {
           <span class="yn-qp-qtxt">${qHtml}</span>
         </div>
         ${figHtml}
-        <div class="yn-qp-opts ${optCls}">
-          <div><span class="yn-opt-tag">(A)</span> ${optA}</div>
-          <div><span class="yn-opt-tag">(B)</span> ${optB}</div>
-          <div><span class="yn-opt-tag">(C)</span> ${optC}</div>
-          <div><span class="yn-opt-tag">(D)</span> ${optD}</div>
+        <div class="yn-qp-opts ${effectiveOptCls}">
+          ${activeOpts.map(o => `<div><span class="yn-opt-tag">${o.tag}</span> ${this.formatMathHtml(o.val || "—")}</div>`).join("")}
         </div>
       </div>
     `;
   },
 
-  /* Estimate visual weight of a question so diagrams/long questions never overflow print pages */
+  /* Estimate visual weight of a question (Hindi Devanagari + Math \frac height-aware so pages never overflow!) */
   estimateMcqWeight(q, smartCols = true, isCompact = false) {
-    const plainQ = this.stripMathTokens(q?.q || "");
-    const charsPerLine = isCompact ? 34 : 48;
+    const rawQ = this.cleanQuestionPrefix(q?.q || "");
+    const plainQ = this.stripMathTokens(rawQ);
+    const allText = `${rawQ} ${q?.A || ""} ${q?.B || ""} ${q?.C || ""} ${q?.D || ""}`;
+    const hasDevanagari = /[\u0900-\u097F]/.test(allText);
+    const fracCount = (allText.match(/\\frac\{/g) || []).length;
+
+    const charsPerLine = isCompact ? (hasDevanagari ? 28 : 34) : (hasDevanagari ? 40 : 48);
     let w = Math.max(1, Math.ceil(plainQ.length / charsPerLine));
     const optCls = this.getOptionLayoutClass(q, smartCols, isCompact);
-    if (optCls === "yn-opts-4") w += 1.0;
-    else if (optCls === "yn-opts-2") w += 1.9;
-    else w += 3.6;
-    if (this.isSafeImageUrl(q?.imageUrl)) w += isCompact ? 3.2 : 4.2;
+    if (optCls === "yn-opts-4") w += 1.05;
+    else if (optCls === "yn-opts-2") w += 2.05;
+    else {
+      // Account for long wrapped options in 1-col mode
+      const optLens = [q?.A, q?.B, q?.C, q?.D].filter(Boolean).map(v => Math.max(1, Math.ceil(this.stripMathTokens(v).length / (charsPerLine - 4))));
+      w += Math.max(3.6, optLens.reduce((a, b) => a + b, 0));
+    }
+    if (hasDevanagari) w *= 1.14;
+    if (fracCount > 0) w += Math.min(2.4, fracCount * 0.75);
+    if (this.isSafeImageUrl(q?.imageUrl)) w += isCompact ? 3.5 : 4.6;
     return w;
   },
 
@@ -238,11 +260,11 @@ window.YouNexPaperEngine = {
 
     const qPages = this.paginateQuestions(
       questionsList,
-      46,
+      43,
       2,
       smartCols,
       false,
-      includeCover ? 46 : 34
+      includeCover ? 43 : 32
     );
     const totalPages = (includeCover ? 1 : 0) + qPages.length + (includeRough ? 1 : 0);
     const chunks = [];
@@ -440,16 +462,17 @@ window.YouNexPaperEngine = {
     const shortInstr = subMeta.shortInstruction || "लघु उत्तरीय प्रश्न (Short Answer Type Questions) — प्रत्येक प्रश्न के अंक दाहिनी ओर अंकित हैं।";
     const longInstr = subMeta.longInstruction || "दीर्घ उत्तरीय प्रश्न (Long Answer Type Questions) — विस्तार से उत्तर लिखें।";
 
-    const renderSubjBlock = (list, startNum) => list.map((sq, idx) => {
-      const qNo = startNum + idx;
-      const hasOr = String(sq.orQ || "").trim().length > 0;
+    const renderSubjItem = (sq, qNo) => {
+      const cleanMain = this.cleanQuestionPrefix(sq.q || "");
+      const cleanOr = this.cleanQuestionPrefix(sq.orQ || "");
+      const hasOr = cleanOr.length > 0;
       const figHtml = this.renderDiagramHtml(sq.imageUrl, false);
       return `
         <div class="yn-subj-q">
           <div class="yn-subj-row">
             <div class="yn-subj-main">
               <span class="yn-subj-num">${qNo}.</span>
-              <span class="yn-subj-txt">${this.formatMathHtml(sq.q || "")}</span>
+              <span class="yn-subj-txt">${this.formatMathHtml(cleanMain)}</span>
             </div>
             <div class="yn-subj-marks">[ ${Number(sq.marks || (sq.category === "long" ? 5 : 2))} Marks ]</div>
           </div>
@@ -458,32 +481,112 @@ window.YouNexPaperEngine = {
             <div class="yn-subj-or"><span>OR / अथवा</span></div>
             <div class="yn-subj-row">
               <div class="yn-subj-main" style="padding-left:20px;">
-                <span class="yn-subj-txt">${this.formatMathHtml(sq.orQ)}</span>
+                <span class="yn-subj-txt">${this.formatMathHtml(cleanOr)}</span>
               </div>
               <div class="yn-subj-marks"></div>
             </div>
           ` : ""}
         </div>
       `;
-    }).join("");
+    };
 
-    // Section A flows naturally in CSS multi-page or paginated 2-column blocks, followed by Section B
-    // To keep print pagination rock-solid across browsers, paginate Section-A 2-column pages cleanly, then render Section-B on clean A4 sheet(s).
+    // Weight-Aware Multi-Page Paginator for Section-B Subjective (Zero Cut-Off even with 20+ Qs, ORs & Diagrams!)
+    const estimateSubjWeight = (sq) => {
+      const mainPlain = this.stripMathTokens(this.cleanQuestionPrefix(sq.q || ""));
+      const orPlain = this.stripMathTokens(this.cleanQuestionPrefix(sq.orQ || ""));
+      const hasDev = /[\u0900-\u097F]/.test(mainPlain + orPlain);
+      const cpl = hasDev ? 68 : 82;
+      let w = Math.max(1.4, Math.ceil(mainPlain.length / cpl) * (hasDev ? 1.2 : 1.0)) + 0.9;
+      if (orPlain) w += Math.max(1.2, Math.ceil(orPlain.length / cpl) * (hasDev ? 1.2 : 1.0)) + 1.5;
+      if (this.isSafeImageUrl(sq.imageUrl)) w += 5.5;
+      return w;
+    };
+
+    const paginateSubjective = (sList, lList, firstBudget = 36, nextBudget = 41) => {
+      const flow = [];
+      if (sList.length) {
+        flow.push({ type: "part", title: "PART I — Short Answer Type Questions (लघु उत्तरीय प्रश्न)", note: shortInstr, weight: 3.2 });
+        sList.forEach((sq, idx) => flow.push({ type: "q", sq, qNo: idx + 1, weight: estimateSubjWeight(sq) }));
+      }
+      if (lList.length) {
+        flow.push({ type: "part", title: "PART II — Long Answer Type Questions (दीर्घ उत्तरीय प्रश्न)", note: longInstr, weight: 3.6 });
+        lList.forEach((sq, idx) => flow.push({ type: "q", sq, qNo: sList.length + idx + 1, weight: estimateSubjWeight(sq) }));
+      }
+      const pages = [];
+      let cur = [];
+      let used = 0;
+      let budget = firstBudget;
+      flow.forEach((entry, i) => {
+        // Avoid orphaned part header at very bottom of page
+        const extraNeed = entry.type === "part" && flow[i + 1] ? (entry.weight + flow[i + 1].weight) : entry.weight;
+        if (cur.length > 0 && used + extraNeed > budget) {
+          pages.push(cur);
+          cur = [];
+          used = 0;
+          budget = nextBudget;
+        }
+        cur.push(entry);
+        used += entry.weight;
+      });
+      if (cur.length) pages.push(cur);
+      return pages;
+    };
+
+    const renderSubjFlowPage = (entries, isFirstSubjPage) => {
+      let html = isFirstSubjPage ? `
+        <div class="yn-sec-banner" style="margin-top:4px;">
+          <span>SECTION–B  :  NON-OBJECTIVE / SUBJECTIVE QUESTIONS (विषयनिष्ठ प्रश्न)</span>
+          <span>${shortQs.length + longQs.length} Qs · ${subjMarks} Marks</span>
+        </div>
+      ` : "";
+      html += `<div class="yn-subj-list">`;
+      entries.forEach((e, idx) => {
+        if (e.type === "part") {
+          html += `
+            <div class="yn-subsec-head" style="${idx > 0 ? "margin-top:10px;" : ""}">
+              <b>${this.escHtml(e.title)}</b>
+              <div class="yn-subsec-note">${this.escHtml(e.note)}</div>
+            </div>
+          `;
+        } else {
+          html += renderSubjItem(e.sq, e.qNo);
+        }
+      });
+      html += `</div>`;
+      return html;
+    };
+
     const qPages = questionsList.length
-      ? this.paginateQuestions(questionsList, 44, 2, smartCols, false, 31)
+      ? this.paginateQuestions(questionsList, 42, 2, smartCols, false, 30)
       : [];
     const hasSubjective = shortQs.length > 0 || longQs.length > 0;
     const chunks = [];
 
-    // If no objective Qs exist yet, still render header + subjective
+    // Pure Subjective (no objective questions yet): still paginates cleanly across multiple A4 sheets!
     if (!qPages.length) {
-      chunks.push(`
-        <div class="yn-qp-sheet yn-mixed-sheet" style="page-break-after:${isLastSet ? "auto" : "always"};break-after:${isLastSet ? "auto" : "page"};">
-          ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
-          ${hasSubjective ? this._buildSubjectiveSectionHtml(shortQs, longQs, shortInstr, longInstr, renderSubjBlock, subjMarks) : `<div style="padding:24px;text-align:center;color:#64748b;font-size:12px;">Add Objective or Subjective questions in Question Paper Studio.</div>`}
-          <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
-        </div>
-      `);
+      if (!hasSubjective) {
+        chunks.push(`
+          <div class="yn-qp-sheet yn-mixed-sheet" style="page-break-after:${isLastSet ? "auto" : "always"};break-after:${isLastSet ? "auto" : "page"};">
+            ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
+            <div style="padding:24px;text-align:center;color:#64748b;font-size:12px;">Add Objective or Subjective questions in Question Paper Studio.</div>
+            <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
+          </div>
+        `);
+        return chunks.join("");
+      }
+      const subjPages = paginateSubjective(shortQs, longQs, 28, 41);
+      subjPages.forEach((entries, spIdx) => {
+        const isVeryLast = isLastSet && spIdx === subjPages.length - 1;
+        chunks.push(`
+          <div class="yn-qp-sheet yn-mixed-subj-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+            ${spIdx === 0
+              ? this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)
+              : `<div class="yn-bseb-runhead"><span><b>SECTION–B (SUBJECTIVE)</b> · ${this.escHtml(exam.subject)}</span><span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span><span><b>SET-${this.escHtml(setName)} · Page ${spIdx + 1}</b></span></div>`}
+            ${renderSubjFlowPage(entries, spIdx === 0)}
+            <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
+          </div>
+        `);
+      });
       return chunks.join("");
     }
 
@@ -520,17 +623,25 @@ window.YouNexPaperEngine = {
     });
 
     if (hasSubjective) {
-      chunks.push(`
-        <div class="yn-qp-sheet yn-mixed-subj-sheet" style="page-break-after:${isLastSet ? "auto" : "always"};break-after:${isLastSet ? "auto" : "page"};">
-          <div class="yn-bseb-runhead">
-            <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</span>
-            <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
-            <span><b>SET-${this.escHtml(setName)}</b></span>
+      const subjPages = paginateSubjective(shortQs, longQs, 36, 41);
+      subjPages.forEach((entries, spIdx) => {
+        const isVeryLast = isLastSet && spIdx === subjPages.length - 1;
+        const pageNo = qPages.length + spIdx + 1;
+        chunks.push(`
+          <div class="yn-qp-sheet yn-mixed-subj-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
+            <div class="yn-bseb-runhead">
+              <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</span>
+              <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+              <span><b>SET-${this.escHtml(setName)} · Page ${pageNo}</b></span>
+            </div>
+            ${renderSubjFlowPage(entries, spIdx === 0)}
+            <div class="yn-bseb-runfoot">
+              <span>${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</span>
+              <span>Section–B · Page ${spIdx + 1}/${subjPages.length}</span>
+            </div>
           </div>
-          ${this._buildSubjectiveSectionHtml(shortQs, longQs, shortInstr, longInstr, renderSubjBlock, subjMarks)}
-          <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
-        </div>
-      `);
+        `);
+      });
     }
 
     return chunks.join("");
@@ -569,44 +680,30 @@ window.YouNexPaperEngine = {
     `;
   },
 
-  _buildSubjectiveSectionHtml(shortQs, longQs, shortInstr, longInstr, renderSubjBlock, subjMarks) {
-    return `
-      <div class="yn-sec-banner" style="margin-top:4px;">
-        <span>SECTION–B  :  NON-OBJECTIVE / SUBJECTIVE QUESTIONS (विषयनिष्ठ प्रश्न)</span>
-        <span>${shortQs.length + longQs.length} Qs · ${subjMarks} Marks</span>
-      </div>
-      ${shortQs.length ? `
-        <div class="yn-subsec-head">
-          <b>PART I — Short Answer Type Questions (लघु उत्तरीय प्रश्न)</b>
-          <div class="yn-subsec-note">${this.escHtml(shortInstr)}</div>
-        </div>
-        <div class="yn-subj-list">${renderSubjBlock(shortQs, 1)}</div>
-      ` : ""}
-      ${longQs.length ? `
-        <div class="yn-subsec-head" style="margin-top:14px;">
-          <b>PART II — Long Answer Type Questions (दीर्घ उत्तरीय प्रश्न)</b>
-          <div class="yn-subsec-note">${this.escHtml(longInstr)}</div>
-        </div>
-        <div class="yn-subj-list">${renderSubjBlock(longQs, shortQs.length + 1)}</div>
-      ` : ""}
-    `;
-  },
-
   /* =========================================================================
      TEMPLATE 3: PAPER-SAVER ECO 2-UP HALF-PAGE (A4 LANDSCAPE + SCISSOR CUT)
      Saves 50% Photocopy Cost — 2 Copies Side-by-Side per A4 Landscape Sheet
      ========================================================================= */
-  buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta = null, pageSlice = null, pageLabel = "") {
+  buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta = null, pageCols = null, pageLabel = "") {
     const inst = window.EduSaaS?.tenantMeta || {};
     const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
     const totalQ = questionsList.length;
     const totalMarks = Number(exam.totalMarks || totalQ || 50);
     const timeMin = Number(exam.durationMin || 45);
     const smartCols = cfg.smartOptionCols !== false;
-    const items = pageSlice || questionsList.map((q, i) => ({ q, qNo: i + 1 }));
-    const halfIdx = Math.ceil(items.length / 2);
-    const leftCol = items.slice(0, halfIdx);
-    const rightCol = items.slice(halfIdx);
+
+    // Preserve exact weight-balanced [leftCol, rightCol] from paginateQuestions so long/diagram Qs never overflow!
+    let leftCol = [];
+    let rightCol = [];
+    if (Array.isArray(pageCols) && pageCols.length === 2 && Array.isArray(pageCols[0])) {
+      leftCol = pageCols[0];
+      rightCol = pageCols[1];
+    } else {
+      const items = pageCols || questionsList.map((q, i) => ({ q, qNo: i + 1 }));
+      const halfIdx = Math.ceil(items.length / 2);
+      leftCol = items.slice(0, halfIdx);
+      rightCol = items.slice(halfIdx);
+    }
 
     return `
       <div class="yn-eco2-half">
@@ -640,29 +737,30 @@ window.YouNexPaperEngine = {
 
   buildEco2UpHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true, rightPair = null) {
     const smartCols = cfg.smartOptionCols !== false;
-    // Each A5 half holds 2 compact columns (~36 weight budget per col = ~22-30 short MCQs per half-page)
-    const leftPages = this.paginateQuestions(questionsList, 34, 2, smartCols, true, 30);
+    const leftPages = this.paginateQuestions(questionsList, 31, 2, smartCols, true, 28);
     const rightQs = rightPair ? rightPair.questionsList : questionsList;
     const rightSet = rightPair ? rightPair.setName : setName;
     const rightStu = rightPair ? rightPair.stuMeta : stuMeta;
-    const rightPages = this.paginateQuestions(rightQs, 34, 2, smartCols, true, 30);
+    const rightPages = this.paginateQuestions(rightQs, 31, 2, smartCols, true, 28);
     const maxPages = Math.max(leftPages.length, rightPages.length, 1);
 
     const chunks = [];
     for (let p = 0; p < maxPages; p++) {
       const isVeryLast = isLastSet && p === maxPages - 1;
-      const lFlat = leftPages[p] ? [...leftPages[p][0], ...leftPages[p][1]] : [];
-      const rFlat = rightPages[p] ? [...rightPages[p][0], ...rightPages[p][1]] : [];
+      const lCols = leftPages[p] || null;
+      const rCols = rightPages[p] || null;
+      const hasLeft = lCols && (lCols[0].length > 0 || lCols[1].length > 0);
+      const hasRight = rCols && (rCols[0].length > 0 || rCols[1].length > 0);
       const pLbl = maxPages > 1 ? `Page ${p + 1}/${maxPages}` : "50% Paper-Saver Copy";
 
       chunks.push(`
         <div class="yn-eco2-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
-          ${lFlat.length
-            ? this.buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta, lFlat, pLbl)
+          ${hasLeft
+            ? this.buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta, lCols, pLbl)
             : `<div class="yn-eco2-half yn-eco2-empty"></div>`}
           <div class="yn-cut-line"><span>✂ CUT HERE ✂</span></div>
-          ${rFlat.length
-            ? this.buildEco2UpHalfCard(exam, cfg, rightSet, rightQs, rightStu, rFlat, pLbl)
+          ${hasRight
+            ? this.buildEco2UpHalfCard(exam, cfg, rightSet, rightQs, rightStu, rCols, pLbl)
             : `<div class="yn-eco2-half yn-eco2-empty"></div>`}
         </div>
       `);
@@ -731,7 +829,7 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 100);
     const timeMin = Number(exam.durationMin || 60);
     const smartCols = cfg.smartOptionCols !== false;
-    const qPages = this.paginateQuestions(questionsList, 44, 2, smartCols, false, 31);
+    const qPages = this.paginateQuestions(questionsList, 42, 2, smartCols, false, 30);
 
     return qPages.map((cols, pIdx) => {
       const isVeryLast = isLastSet && pIdx === qPages.length - 1;
