@@ -273,7 +273,7 @@
 <body>
   <script src="/younex-loader.js" data-label="Initializing You Nex..."></script>
 
-  <!-- ================= TOP BAR (3-ZONE CONTRACT) ================= -->
+  <!-- ================= TOP BAR (STRICT 3-ZONE BRAND CONTRACT) ================= -->
   <header class="site-header">
     <div class="container header-inner">
       <a href="#top" class="brand-link" aria-label="You Nex Home">
@@ -288,16 +288,15 @@
 
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="#leadership" id="navLeadershipLink" style="display:none;">Leadership</a>
-        <a href="#features">Features</a>
+        <a href="#features">Platform</a>
         <a href="#portals">Portals</a>
-        <a href="#plans">Plans</a>
+        <a href="#plans">Pricing</a>
         <a href="#contact">Contact</a>
       </nav>
 
       <div class="header-cta">
         <span data-pwa-install-slot data-pwa-variant="outline"></span>
-        <a href="/portal?demo=1" class="btn btn-outline header-demo-btn" style="white-space:nowrap;">Live Demo</a>
-        <a href="/portal" class="btn btn-primary">Coaching Login</a>
+        <a href="/portal" class="btn btn-brand-nav">Coaching Login</a>
         <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu" aria-expanded="false">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <line x1="3" y1="6" x2="17" y2="6"></line>
@@ -311,19 +310,19 @@
     <div class="mobile-drawer" id="mobileDrawer">
       <div class="mobile-drawer-links">
         <a href="#leadership" id="mobileLeadershipLink" style="display:none;" onclick="YouNexLanding.toggleMenu(false)">Leadership</a>
-        <a href="#features" onclick="YouNexLanding.toggleMenu(false)">Features</a>
+        <a href="#features" onclick="YouNexLanding.toggleMenu(false)">Platform</a>
         <a href="#portals" onclick="YouNexLanding.toggleMenu(false)">Portals</a>
-        <a href="#plans" onclick="YouNexLanding.toggleMenu(false)">Plans</a>
+        <a href="#plans" onclick="YouNexLanding.toggleMenu(false)">Pricing</a>
         <a href="#contact" onclick="YouNexLanding.toggleMenu(false)">Contact</a>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <a href="/portal?demo=1" class="btn btn-outline" style="width:100%;">Live Demo</a>
-        <a href="/portal" class="btn btn-primary" style="width:100%;">Coaching Login</a>
+      <div class="mobile-drawer-actions">
+        <a href="/portal?demo=1" class="btn btn-outline">Live Demo</a>
+        <a href="/portal" class="btn btn-primary">Coaching Login</a>
       </div>
     </div>
   </header>
 
-  <!-- ================= HERO SECTION ================= -->
+  <!-- ================= MAIN BRAND SHOWCASE ================= -->
   <main id="top">
     <!-- FLAGSHIP STUDIO CUTOUT HERO (SHOWN AUTOMATICALLY WHEN FOUNDER / CO-FOUNDER PNG IS UPLOADED) -->
     <section class="hero-studio" id="founderStudioHero" style="display:none;" aria-labelledby="studioHeroTitle">
@@ -353,13 +352,16 @@
               Helping Indian coaching institutes automate admissions, fees, QR attendance, and A4 OMR exams.
             </p>
             <div class="studio-actions">
-              <a href="/portal?demo=1" class="btn-studio">Try Live Demo (No Signup) <span aria-hidden="true">→</span></a>
-              <a href="#plans" class="btn-link">Explore SaaS Plans →</a>
+              <a href="/portal?demo=1" class="btn-studio">Try Live Demo <span aria-hidden="true">→</span></a>
+              <a href="#plans" class="btn-link">Explore Plans →</a>
             </div>
             <div class="studio-trust-row" aria-label="You Nex Suite">
               <span>Admin ERP</span>
+              <span class="trust-sep" aria-hidden="true">/</span>
               <span>A4 OMR Studio</span>
+              <span class="trust-sep" aria-hidden="true">/</span>
               <span>Teacher App</span>
+              <span class="trust-sep" aria-hidden="true">/</span>
               <span>Student App</span>
             </div>
           </div>
@@ -374,16 +376,16 @@
       </div>
     </section>
 
-    <!-- DEFAULT HERO / LIVE WORKSPACE PREVIEW BAND -->
+    <!-- EXECUTIVE HERO / INTERACTIVE WORKSPACE BAND -->
     <section class="hero" id="defaultHero">
       <div class="container">
         <div class="preview-band-header" id="previewBandHeader" style="display:none;">
           <div>
-            <div class="kicker"><span>Interactive Platform Preview</span><span aria-hidden="true">·</span><span>Real-Time Multi-Tenant Cloud</span></div>
-            <h2 class="section-title">Explore the live You Nex workspace before onboarding.</h2>
+            <div class="kicker"><span>Interactive Workspace</span><span aria-hidden="true">·</span><span>Real-Time Multi-Tenant Cloud</span></div>
+            <h2 class="section-title">Experience the You Nex operating system live.</h2>
           </div>
           <p class="section-desc">
-            Switch between the Coaching Admin ERP, A4 OMR Exam Studio, and Bilingual Student App right here.
+            Switch between the Coaching Admin ERP, A4 OMR Exam Studio, and Bilingual Student App directly below.
           </p>
         </div>
 
@@ -392,28 +394,26 @@
             <div class="kicker">
               <span>You Nex</span>
               <span aria-hidden="true">·</span>
-              <span>Learn · Practice · Grow</span>
-              <span aria-hidden="true">·</span>
-              <span>Multi-Tenant Coaching ERP</span>
+              <span>Coaching Infrastructure for India</span>
             </div>
-            <h1 class="hero-title">Run admissions, fees, attendance, and OMR exams in one system.</h1>
+            <h1 class="hero-title">The operating system for serious coaching institutes.</h1>
             <p class="hero-desc">
-              Built for Class 9th–12th boards and competitive coaching institutes. Give your office, teachers, and students dedicated portals synced in real time—without spreadsheets or paper registers.
+              Unify admissions, fee ledgers, QR gate attendance, A4 OMR exams, and Hindi–English student portals in one real-time cloud platform built for Class 9–12 and competitive academies.
             </p>
             <div class="hero-actions">
-              <a href="/portal?demo=1" class="btn btn-accent">Try Live Demo (No Signup)</a>
-              <a href="#plans" class="btn-link">View SaaS Plans →</a>
+              <a href="/portal?demo=1" class="btn btn-brand-hero">Try Live Demo <span aria-hidden="true">→</span></a>
+              <a href="#plans" class="btn-link">View Plans &amp; Pricing →</a>
             </div>
             <div class="hero-meta-line">
               <span>Serial Roll Numbers (1, 2, 3...)</span>
               <span aria-hidden="true">·</span>
-              <span>Hindi &amp; English Student App</span>
+              <span>Bilingual Student App</span>
               <span aria-hidden="true">·</span>
-              <span>A4 OMR, Receipts &amp; ID Cards</span>
+              <span>A4 OMR, Receipts &amp; ID Studio</span>
             </div>
           </div>
 
-          <!-- Interactive Workspace Preview -->
+          <!-- Interactive Workspace Preview (Executive Obsidian Frame) -->
           <div class="preview-shell" aria-label="Interactive You Nex Platform Preview">
             <div class="preview-topbar">
               <div class="segmented" role="tablist" aria-label="Portal preview switch">
@@ -421,7 +421,7 @@
                 <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preview="omr" onclick="YouNexLanding.setPreview('omr')">OMR &amp; CBT</button>
                 <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preview="student" onclick="YouNexLanding.setPreview('student')">Student App</button>
               </div>
-              <span class="preview-tenant-meta tabular">TEN-7060 · Live Sync</span>
+              <span class="preview-tenant-meta tabular">TEN-7060 · Cloud Sync</span>
             </div>
 
             <div class="preview-canvas">
@@ -564,10 +564,10 @@
           </div>
         </div>
 
-        <!-- 4-Column Full-Width Proof Strip -->
+        <!-- 4-Column Architectural Proof Strip -->
         <div class="proof-strip">
           <div class="proof-item">
-            <span class="proof-val tabular">4</span>
+            <span class="proof-val tabular">04</span>
             <span class="proof-label">Dedicated portals: Admin, Teacher, Student &amp; Control</span>
           </div>
           <div class="proof-item">
@@ -580,7 +580,63 @@
           </div>
           <div class="proof-item">
             <span class="proof-val tabular">₹299/mo</span>
-            <span class="proof-label">Starting subscription for growing coaching batches</span>
+            <span class="proof-label">Transparent starting plan for growing batches</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BRAND STANDARD EDITORIAL SHOWCASE ================= -->
+    <section class="section section-brand-story" id="brand-standard">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="kicker"><span>The You Nex Standard</span><span aria-hidden="true">·</span><span>Enterprise Coaching Architecture</span></div>
+            <h2 class="section-title">Engineered like a flagship brand. Built for daily classroom speed.</h2>
+          </div>
+          <p class="section-desc">
+            Replace disconnected registers, manual fee notebooks, and third-party printing agencies with one authoritative digital campus under your own institute name.
+          </p>
+        </div>
+
+        <div class="brand-story-grid">
+          <figure class="brand-media-frame">
+            <img
+              src="/src/assets/images/younex_brand_campus_1797104188519.jpg"
+              alt="Modern You Nex partner coaching campus and executive technology studio"
+              class="brand-media-img"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              onerror="this.style.display='none';this.parentElement.classList.add('is-fallback');"
+            />
+            <figcaption class="brand-media-caption">
+              <span class="brand-caption-title">Multi-Tenant Cloud Campus</span>
+              <span class="brand-caption-meta">Isolated Institute Workspace · Custom Branding · Real-Time Sync</span>
+            </figcaption>
+          </figure>
+
+          <div class="brand-pillars">
+            <div class="brand-pillar-item">
+              <span class="pillar-num tabular">01.</span>
+              <div>
+                <h3 class="pillar-title">Dedicated Tenant Isolation</h3>
+                <p class="pillar-desc">Every institute runs on its own structured cloud database, serial roll sequence, logo identity, and staff role hierarchy.</p>
+              </div>
+            </div>
+            <div class="brand-pillar-item">
+              <span class="pillar-num tabular">02.</span>
+              <div>
+                <h3 class="pillar-title">Print-to-Cloud Precision</h3>
+                <p class="pillar-desc">Generate A4 OMR exam sheets, CR80 portrait ID cards, fee receipts, and official notices straight from live student records.</p>
+              </div>
+            </div>
+            <div class="brand-pillar-item">
+              <span class="pillar-num tabular">03.</span>
+              <div>
+                <h3 class="pillar-title">Zero-Install Browser &amp; PWA Speed</h3>
+                <p class="pillar-desc">Directors, faculty, and bilingual Hindi–English students sign in immediately from any mobile or desktop browser.</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -591,7 +647,7 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <div class="kicker"><span>Platform Capabilities</span></div>
+            <div class="kicker"><span>Platform Capabilities</span><span aria-hidden="true">·</span><span>Connected Workflows</span></div>
             <h2 class="section-title">Everything a modern coaching institute runs every day.</h2>
           </div>
           <p class="section-desc">
@@ -629,18 +685,24 @@
             </ul>
           </article>
 
-          <article class="bento-card bento-narrow">
-            <div>
+          <article class="bento-card bento-narrow bento-card-visual">
+            <div class="bento-visual-wrap">
+              <img
+                src="/src/assets/images/younex_omr_editorial_1797104188896.jpg"
+                alt="A4 OMR exam sheets, institutional student ID cards, and digital tablet on an architectural desk"
+                class="bento-visual-img"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none';this.parentElement.classList.add('is-fallback');"
+              />
+            </div>
+            <div class="bento-visual-body">
               <div class="bento-meta"><span>03. A4 Print Studio</span><span aria-hidden="true">·</span><span>Ready-to-Print Layouts</span></div>
               <h3 class="bento-title">Batch ID cards, desk slips, notices, and topper certificates.</h3>
               <p class="bento-text">
-                Eliminate graphic design fees. Print crisp A4 sheets of QR-coded student ID cards, exam seat slips, coaching notices, and 1-click completion certificates with your own institute logo.
+                Print crisp A4 sheets of QR-coded student ID cards, exam seat slips, coaching notices, and 1-click completion certificates with your institute logo.
               </p>
             </div>
-            <ul class="bento-points">
-              <li>Custom institute branding</li>
-              <li>QR-verified certificates</li>
-            </ul>
           </article>
 
           <article class="bento-card bento-wide">
@@ -722,9 +784,9 @@
               <li>A4 ID card, receipt &amp; OMR print studio</li>
               <li>Role-based access for staff</li>
             </ul>
-            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-              <a href="/portal" class="portal-cta">Open Coaching Admin →</a>
-              <a href="/portal?demo=1" style="font-size:13px;font-weight:700;color:#38bdf8;text-decoration:none;">Try Live Demo</a>
+            <div class="portal-action-row">
+              <a href="/portal" class="portal-cta"><span>Open Coaching Admin</span><span aria-hidden="true">→</span></a>
+              <a href="/portal?demo=1" class="portal-demo-link">Try Live Demo</a>
             </div>
           </article>
 
@@ -740,9 +802,9 @@
               <li>Homework, notes &amp; doubt desk</li>
               <li>Exam marks &amp; question paper tools</li>
             </ul>
-            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-              <a href="/teacher-app/" class="portal-cta">Open Teacher App →</a>
-              <a href="/teacher-app/?demo=1" style="font-size:13px;font-weight:700;color:#38bdf8;text-decoration:none;">Try Live Demo</a>
+            <div class="portal-action-row">
+              <a href="/teacher-app/" class="portal-cta"><span>Open Teacher App</span><span aria-hidden="true">→</span></a>
+              <a href="/teacher-app/?demo=1" class="portal-demo-link">Try Live Demo</a>
             </div>
           </article>
 
@@ -758,21 +820,21 @@
               <li>SSC CBT exams &amp; verified marksheets</li>
               <li>Fee history &amp; WhatsApp progress card</li>
             </ul>
-            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-              <a href="/student-app/" class="portal-cta">Open Student App →</a>
-              <a href="/student-app/?demo=1" style="font-size:13px;font-weight:700;color:#38bdf8;text-decoration:none;">Try SSC CBT Demo</a>
+            <div class="portal-action-row">
+              <a href="/student-app/" class="portal-cta"><span>Open Student App</span><span aria-hidden="true">→</span></a>
+              <a href="/student-app/?demo=1" class="portal-demo-link">Try SSC CBT Demo</a>
             </div>
           </article>
         </div>
 
-        <div style="margin-top:24px;padding:18px 22px;border:1px solid rgba(255,255,255,0.12);border-radius:12px;background:rgba(255,255,255,0.03);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div class="whitelabel-banner">
           <div>
-            <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#38bdf8;margin-bottom:4px;">Public Growth Portals · White-Label Ready</div>
-            <div style="font-size:15px;font-weight:700;color:#f8fafc;">Every coaching also gets a White-Label Institute Website &amp; Zero-Login Public Result / Admit Card Portal.</div>
+            <div class="whitelabel-kicker">Public Growth Portals · White-Label Ready</div>
+            <div class="whitelabel-title">Every coaching also gets a White-Label Institute Website &amp; Zero-Login Public Result / Admit Card Portal.</div>
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <a href="/institute?demo=1" style="display:inline-flex;align-items:center;padding:9px 14px;border-radius:8px;background:#1d4ed8;color:#fff;font-size:13px;font-weight:700;text-decoration:none;">Preview Institute Website →</a>
-            <a href="/results?demo=1" style="display:inline-flex;align-items:center;padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);color:#e2e8f0;font-size:13px;font-weight:700;text-decoration:none;">Preview Result &amp; Admit Portal →</a>
+          <div class="whitelabel-actions">
+            <a href="/institute?demo=1" class="btn btn-accent">Preview Institute Website →</a>
+            <a href="/results?demo=1" class="btn btn-dark-outline">Preview Result Portal →</a>
           </div>
         </div>
       </div>
@@ -796,18 +858,18 @@
         </div>
 
         <!-- Live Offer Banner (Auto-shown when Super Admin enables a public offer coupon) -->
-        <div id="liveOfferBanner" style="display:none;margin-bottom:18px;padding:14px 18px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;"></div>
+        <div id="liveOfferBanner" class="live-offer-banner" style="display:none;"></div>
 
         <!-- Coupon Code Bar -->
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px;padding:14px 18px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
+        <div class="coupon-bar">
           <div>
-            <div style="font-size:14px;font-weight:700;color:#0f172a;">Have an Offer / Founding Institute Coupon Code?</div>
-            <div id="couponFeedback" style="font-size:13px;color:#64748b;margin-top:2px;">Enter your promo code to see instant discounted pricing across eligible plans.</div>
+            <div class="coupon-bar-title">Have an Offer or Founding Institute Coupon Code?</div>
+            <div id="couponFeedback" class="coupon-bar-sub">Enter your promo code to see instant discounted pricing across eligible plans.</div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <input type="text" id="landingCouponInput" placeholder="e.g. FOUNDER50" aria-label="Coupon code" style="height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:13.5px;font-weight:700;text-transform:uppercase;width:180px;color:#0f172a;background:#fff;" onkeydown="if(event.key==='Enter'){event.preventDefault();YouNexLanding.applyCoupon();}" />
-            <button type="button" class="btn btn-primary" id="applyCouponBtn" style="min-height:40px;padding:8px 16px;" onclick="YouNexLanding.applyCoupon()">Apply</button>
-            <button type="button" class="btn btn-outline" id="removeCouponBtn" style="display:none;min-height:40px;padding:8px 14px;" onclick="YouNexLanding.clearCoupon()">Remove</button>
+          <div class="coupon-bar-controls">
+            <input type="text" id="landingCouponInput" class="coupon-input" placeholder="e.g. FOUNDER50" aria-label="Coupon code" onkeydown="if(event.key==='Enter'){event.preventDefault();YouNexLanding.applyCoupon();}" />
+            <button type="button" class="btn btn-primary coupon-btn" id="applyCouponBtn" onclick="YouNexLanding.applyCoupon()">Apply</button>
+            <button type="button" class="btn btn-outline coupon-btn" id="removeCouponBtn" style="display:none;" onclick="YouNexLanding.clearCoupon()">Remove</button>
           </div>
         </div>
 
@@ -836,9 +898,9 @@
       <div class="container">
         <div class="contact-grid">
           <div>
-            <div class="kicker"><span>Institute Onboarding</span></div>
+            <div class="kicker"><span>Institute Onboarding</span><span aria-hidden="true">·</span><span>Dedicated Setup Desk</span></div>
             <h2 class="section-title">Launch your coaching portal in under 15 minutes.</h2>
-            <p class="section-desc" style="margin-top:14px;">
+            <p class="section-desc contact-lead-copy">
               Share your institute details and preferred plan. Our onboarding team creates your dedicated Tenant ID, applies your coaching logo, and activates your Admin, Teacher, and Student portals.
             </p>
 
@@ -882,8 +944,8 @@
           </div>
 
           <div class="form-card">
-            <h3 style="font-family:var(--font-display);font-size:20px;font-weight:700;margin-bottom:6px;">Request Coaching Setup or Demo</h3>
-            <p style="font-size:14px;color:var(--muted);margin-bottom:22px;">Your request goes directly to our You Nex onboarding desk.</p>
+            <h3 class="form-card-title">Request Coaching Setup or Demo</h3>
+            <p class="form-card-sub">Your request goes directly to our You Nex onboarding desk.</p>
 
             <form id="onboardingForm" novalidate>
               <div class="form-grid">
@@ -935,9 +997,9 @@
                 </div>
               </div>
 
-              <div id="formCouponSummary" style="display:none;margin-top:14px;padding:11px 14px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:8px;font-size:13.5px;color:#166534;font-weight:600;"></div>
+              <div id="formCouponSummary" class="form-coupon-summary" style="display:none;"></div>
 
-              <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
+              <div class="form-submit-row">
                 <button type="submit" class="btn btn-accent" id="submitLeadBtn">Submit Onboarding Request</button>
                 <a href="#" id="directWaBtn" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Chat on WhatsApp</a>
               </div>
@@ -950,31 +1012,44 @@
     </section>
   </main>
 
-  <!-- ================= QUIET FOOTER ================= -->
+  <!-- ================= FLAGSHIP CORPORATE FOOTER ================= -->
   <footer class="site-footer">
     <div class="container">
+      <div class="footer-cta-band">
+        <div>
+          <div class="footer-cta-kicker">You Nex Cloud Platform</div>
+          <h2 class="footer-cta-title">Ready to run your institute like a category leader?</h2>
+        </div>
+        <div class="footer-cta-actions">
+          <a href="/portal?demo=1" class="btn btn-footer-primary">Launch Live Demo →</a>
+          <a href="#contact" class="btn btn-dark-outline">Schedule Setup</a>
+        </div>
+      </div>
+
       <div class="footer-top">
         <div class="footer-brand">
-          <img
-            src="/public/assets/aistudio/You.Nex.png"
-            alt="You Nex — Learn, Practice, Grow"
-            class="footer-logo"
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/You.Nex.png';}else{this.onerror=null;this.src='/younex-logo.svg';}"
-          />
-          <p class="footer-note">Learn · Practice · Grow — Cloud ERP, OMR examination suite, and mobile learning portals for coaching institutes.</p>
+          <div class="footer-logo-plate">
+            <img
+              src="/public/assets/aistudio/You.Nex.png"
+              alt="You Nex — Learn, Practice, Grow"
+              class="footer-logo"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/You.Nex.png';}else{this.onerror=null;this.src='/younex-logo.svg';}"
+            />
+          </div>
+          <p class="footer-note">Learn · Practice · Grow — Cloud ERP, A4 OMR examination studio, and bilingual learning portals built for Indian coaching institutes.</p>
         </div>
 
         <div class="footer-cols">
           <div class="footer-col">
             <h4>Platform</h4>
             <ul>
-              <li><a href="#features">SaaS Features</a></li>
+              <li><a href="#brand-standard">The You Nex Standard</a></li>
+              <li><a href="#features">SaaS Capabilities</a></li>
               <li><a href="#portals">Role Portals</a></li>
               <li><a href="#plans">Plans &amp; Pricing</a></li>
               <li><a href="#faq">Common Questions</a></li>
-              <li><a href="#contact">Request Demo</a></li>
             </ul>
           </div>
           <div class="footer-col">
@@ -999,7 +1074,7 @@
 
       <div class="footer-bottom">
         <span>© 2026 You Nex. All rights reserved.</span>
-        <span>Multi-Tenant Coaching SaaS</span>
+        <span>Multi-Tenant Coaching Infrastructure · India</span>
       </div>
     </div>
   </footer>
