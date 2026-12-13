@@ -50,6 +50,8 @@ window.FullExamMod = {
     warpedDataUrl: "",
     lastResult: null,
     alignInfo: null,
+    flaggedQuestions: {},
+    consensusInfo: null,
     scanning: false
   },
 
@@ -532,7 +534,8 @@ window.FullExamMod = {
       img: null, fileName: "", corners: null, draggingIdx: -1, threshold: 0.36,
       detectedSet: "A", detectedAnswers: {}, selectedStuId: "",
       qrVerified: false, qrRawText: "", qrCropUrl: "",
-      warpedDataUrl: "", lastResult: null, scanning: false
+      warpedDataUrl: "", lastResult: null, alignInfo: null,
+      flaggedQuestions: {}, consensusInfo: null, scanning: false
     };
   },
 
@@ -2590,14 +2593,17 @@ window.FullExamMod = {
         timingTrackRatio: det.timingTrackRatio,
         timingVerified: det.timingVerified,
         confidence: det.confidence,
+        autoRotatedDeg: det.autoRotatedDeg || 0,
+        quality: det.quality || null,
         method: det.method,
-        lockedTimingBars: 0
+        lockedTimingBars: 0,
+        gridLockedCols: 0
       };
       return det.corners;
     }
 
     // Minimal safe fallback if scanner engine script not loaded
-    this.scanState.alignInfo = { locked: false, lockedCount: 0, confidence: 30, method: "Fallback Margins", lockedTimingBars: 0 };
+    this.scanState.alignInfo = { locked: false, lockedCount: 0, confidence: 30, method: "Fallback Margins", lockedTimingBars: 0, gridLockedCols: 0 };
     return [
       { x: img.width * 0.06, y: img.height * 0.045 },
       { x: img.width * 0.94, y: img.height * 0.045 },
@@ -2610,6 +2616,132 @@ window.FullExamMod = {
     if (!this.scanState.img) return;
     this.scanState.corners = this.autoDetectFourCorners(this.scanState.img);
     await this.runOpticalOmrScan(null);
+  },
+
+  /* =========================================================================
+     LIVE CAMERA OMR SCANNER LAUNCHER & 3-FRAME CONSENSUS EVALUATOR
+     ========================================================================= */
+  async openLiveOmrScanner(continuousMode = false) {
+    const exam = this.getActiveExam();
+    if (!exam) return EduSaaS.toast("Pehle koi Exam open karein.");
+    if (!window.YouNexLiveOmr) return EduSaaS.toast("Live Camera module load nahi hua — page refresh karein.");
+    await this.ensureJsQR();
+
+    window.YouNexLiveOmr.open({
+      examName: `${exam.name || "Exam"} (${exam.subject || ""})`,
+      continuousMode: !!continuousMode,
+      onCapture: async ({ frames, continuous }) => {
+        return await this.processLiveOmrCapture(frames, continuous);
+      },
+      onClose: () => {
+        EduSaaS.renderAll();
+        if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 50);
+      }
+    });
+  },
+
+  async processLiveOmrCapture(frames, continuous = false) {
+    const exam = this.getActiveExam();
+    if (!exam || !frames || !frames.length) return null;
+
+    const primary = frames[frames.length - 1];
+    const det = primary.det || (window.YouNexOmrScanner ? window.YouNexOmrScanner.detectFourCorners({ width: primary.width, height: primary.height, data: primary.rgba }) : null);
+
+    // Load primary frame canvas as Image so manual corner adjust & re-scan keep working seamlessly
+    const img = await new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(primary.canvas);
+      im.src = primary.canvas.toDataURL("image/jpeg", 0.94);
+    });
+
+    this.scanState.img = img;
+    this.scanState.fileName = `LiveScan_${new Date().toTimeString().slice(0, 8).replace(/:/g, "")}.jpg`;
+    this.scanState.corners = det ? det.corners : [
+      { x: primary.width * 0.06, y: primary.height * 0.045 },
+      { x: primary.width * 0.94, y: primary.height * 0.045 },
+      { x: primary.width * 0.94, y: primary.height * 0.955 },
+      { x: primary.width * 0.06, y: primary.height * 0.955 }
+    ];
+    this.scanState.qrVerified = false;
+    this.scanState.qrRawText = "";
+    this.scanState.qrCropUrl = "";
+    this.scanState.selectedStuId = "";
+    this.scanState.alignInfo = det ? {
+      locked: det.locked,
+      lockedCount: det.lockedCount,
+      timingTrackRatio: det.timingTrackRatio,
+      timingVerified: det.timingVerified,
+      confidence: det.confidence,
+      autoRotatedDeg: det.autoRotatedDeg || 0,
+      quality: det.quality || null,
+      method: det.method,
+      lockedTimingBars: 0,
+      gridLockedCols: 0
+    } : null;
+
+    // Run Full Optical Scan with Multi-Frame Temporal Consensus (passes all 3 captured frames!)
+    await this.runOpticalOmrScan(null, frames);
+
+    const res = this.scanState.lastResult || { set: "A", correct: 0, wrong: 0, unattempted: 0, finalScore: 0, reviewCount: 0, framesUsed: frames.length, consensusPct: 100 };
+    const stuId = this.scanState.selectedStuId || "";
+    const stuObj = stuId ? (EduSaaS.data.students || {})[stuId] : null;
+    let autoSaved = false;
+
+    if (continuous) {
+      // Auto-save immediately if QR verified & 0 flagged review questions; otherwise add to queue for 1-click check
+      if (this.scanState.qrVerified && stuId && (res.reviewCount || 0) === 0 && EduSaaS.canWrite()) {
+        try {
+          const tid = EduSaaS.session.tenantId;
+          const tasks = [
+            EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${exam.id}/${stuId}`).set({
+              studentId: stuId,
+              submitted: true, set: res.set, correct: res.correct, wrong: res.wrong,
+              unattempted: res.unattempted, score: res.finalScore,
+              totalMarks: Number(exam.totalMarks || 100),
+              qrVerified: true, answers: { ...(this.scanState.detectedAnswers || {}) },
+              evaluatedAt: EduSaaS.nowStamp()
+            }),
+            EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/examAttendance/${stuId}`).set("Present")
+          ];
+          if (exam.resultPublished || exam.autoPublishResult) {
+            tasks.push(EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${exam.id}/${stuId}`).set(res.finalScore));
+          }
+          await Promise.all(tasks);
+          autoSaved = true;
+        } catch (_) {}
+      }
+
+      this.bulkQueue.unshift({
+        fileName: this.scanState.fileName,
+        stuId,
+        stuName: stuObj ? stuObj.name : "Unmatched (Select Manually)",
+        rollNo: stuObj ? stuObj.admNo : "—",
+        qrVerified: this.scanState.qrVerified,
+        set: res.set,
+        correct: res.correct,
+        wrong: res.wrong,
+        unattempted: res.unattempted,
+        score: res.finalScore,
+        answers: { ...(this.scanState.detectedAnswers || {}) },
+        saved: autoSaved
+      });
+      EduSaaS.renderAll();
+    }
+
+    return {
+      studentName: stuObj ? `${stuObj.name} (Roll ${stuObj.admNo})` : "Unmatched Sheet",
+      qrVerified: this.scanState.qrVerified,
+      set: res.set,
+      correct: res.correct,
+      wrong: res.wrong,
+      finalScore: res.finalScore,
+      totalMarks: Number(exam.totalMarks || 100),
+      reviewCount: res.reviewCount || 0,
+      framesUsed: res.framesUsed || frames.length,
+      consensusPct: res.consensusPct || 100,
+      saved: autoSaved
+    };
   },
 
   computeHomography(dstPts, srcPts) {
@@ -2637,8 +2769,8 @@ window.FullExamMod = {
     return [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 1];
   },
 
-  /* MAIN SCAN PIPELINE: Warp -> Multi-Pass QR Student Match -> Bubble Read -> Score */
-  async runOpticalOmrScan(rawFile = null) {
+  /* MAIN SCAN PIPELINE: Warp -> Multi-Pass QR Student Match -> 1-to-3 Frame Consensus Bubble Read -> Score */
+  async runOpticalOmrScan(rawFile = null, multiFrames = null) {
     const exam = this.getActiveExam();
     const img = this.scanState.img;
     const srcPts = this.scanState.corners;
@@ -2792,15 +2924,19 @@ window.FullExamMod = {
       warpCtx.strokeRect(spec.qrBox.x - 6, spec.qrBox.y - 6, spec.qrBox.size + 12, spec.qrBox.size + 12);
     }
 
-    // ===== STEP B: TIMING-TRACK CURL-CORRECTED, ROW-RELATIVE BUBBLE CLASSIFIER =====
+    // ===== STEP B: SHADOW-FLATTENED, TIMING-TRACK & GRID-LOCKED BUBBLE CLASSIFIER (+ 3-FRAME CONSENSUS) =====
     const thresh = Number(this.scanState.threshold || 0.36);
     let finalSet = "A";
     let evalQuestions = [];
     let evalSetBubbles = [];
     let lockedTimingBars = 0;
+    let gridLockedCols = 0;
+    let reviewCount = 0;
+    let framesUsed = 1;
+    let consensusPct = 100;
 
     if (window.YouNexOmrScanner && typeof window.YouNexOmrScanner.evaluateSheetBubbles === "function") {
-      const ev = window.YouNexOmrScanner.evaluateSheetBubbles({
+      const primaryEv = window.YouNexOmrScanner.evaluateSheetBubbles({
         spec,
         sampleBuf,
         grayBuf,
@@ -2809,25 +2945,54 @@ window.FullExamMod = {
         threshold: thresh,
         qrAssignedSet
       });
+
+      let ev = primaryEv;
+      if (Array.isArray(multiFrames) && multiFrames.length > 1 && typeof window.YouNexOmrScanner.mergeFrameConsensus === "function") {
+        const evalList = [];
+        for (let fi = 0; fi < multiFrames.length - 1; fi++) {
+          const fr = multiFrames[fi];
+          if (!fr || !fr.rgba || !fr.det || !fr.det.corners) continue;
+          const wb = window.YouNexOmrScanner.warpSheetBilinear(fr.rgba, fr.width, fr.height, spec.corners, fr.det.corners, W, Ht);
+          const fSample = (activeTemplate === "bseb_pro" && wb.detectedPinkInk) ? wb.redBuf : (wb.inkBuf || wb.grayBuf);
+          evalList.push(window.YouNexOmrScanner.evaluateSheetBubbles({
+            spec,
+            sampleBuf: fSample,
+            grayBuf: wb.grayBuf,
+            W,
+            H: Ht,
+            threshold: thresh,
+            qrAssignedSet
+          }));
+        }
+        evalList.push(primaryEv);
+        ev = window.YouNexOmrScanner.mergeFrameConsensus(evalList) || primaryEv;
+      }
+
       finalSet = ev.finalSet;
       evalQuestions = ev.questions;
       evalSetBubbles = ev.setBubbles;
       lockedTimingBars = ev.lockedTimingBars || 0;
+      gridLockedCols = ev.gridLockedCols || 0;
+      reviewCount = ev.reviewCount || 0;
+      framesUsed = ev.framesUsed || 1;
+      consensusPct = ev.consensusPct != null ? ev.consensusPct : 100;
     } else {
       finalSet = qrAssignedSet || "A";
       evalSetBubbles = spec.setBubbles;
-      evalQuestions = spec.questions.map(q => ({ qNum: q.qNum, chosen: "", options: q.options.map(o => ({ lt: o.letter, cx: o.cx, cy: o.cy, r: o.r })) }));
+      evalQuestions = spec.questions.map(q => ({ qNum: q.qNum, chosen: "", confidence: "HIGH", options: q.options.map(o => ({ lt: o.letter, cx: o.cx, cy: o.cy, r: o.r })) }));
     }
 
     if (this.scanState.alignInfo) {
       this.scanState.alignInfo.lockedTimingBars = lockedTimingBars;
+      this.scanState.alignInfo.gridLockedCols = gridLockedCols;
       if (lockedTimingBars >= 40) {
         this.scanState.alignInfo.timingVerified = true;
-        this.scanState.alignInfo.confidence = Math.max(this.scanState.alignInfo.confidence || 80, 96);
+        this.scanState.alignInfo.confidence = Math.max(this.scanState.alignInfo.confidence || 80, framesUsed >= 3 ? 99 : 97);
       }
     }
 
     this.scanState.detectedSet = finalSet;
+    this.scanState.consensusInfo = { framesUsed, consensusPct, reviewCount };
 
     const detSb = evalSetBubbles.find(s => s.letter === finalSet);
     if (detSb) {
@@ -2841,11 +3006,16 @@ window.FullExamMod = {
     // Compare evaluated bubbles with backend Saved Answer Key & draw exact visual overlays
     const keyMap = ((exam.answerKeys || {})[finalSet]) || {};
     const detectedAnswers = {};
+    const flaggedQuestions = {};
     let detectedCount = 0, correct = 0, wrong = 0, unattempted = 0, multiCount = 0;
 
     evalQuestions.forEach(qr => {
       const qNum = qr.qNum;
       const chosen = qr.chosen;
+
+      if (qr.confidence === "REVIEW") {
+        flaggedQuestions[qNum] = qr.reviewReason || "Verify mark";
+      }
 
       if (chosen === "MULTI") {
         multiCount++;
@@ -2859,7 +3029,6 @@ window.FullExamMod = {
       const keyObj = qr.options.find(s => s.lt === key);
 
       if (chosen === "MULTI") {
-        // Highlight all dark double-marked bubbles in amber/orange
         qr.options.filter(o => o.score >= thresh).forEach(mo => {
           warpCtx.save();
           warpCtx.strokeStyle = "#f59e0b";
@@ -2870,6 +3039,19 @@ window.FullExamMod = {
           warpCtx.stroke();
           warpCtx.restore();
         });
+      } else if (qr.confidence === "REVIEW" && !chosen) {
+        // Highlight faint/borderline uncounted mark with amber dashed ring so teacher notices immediately
+        const topOpt = [...qr.options].sort((a, b) => b.score - a.score)[0];
+        if (topOpt) {
+          warpCtx.save();
+          warpCtx.strokeStyle = "#f59e0b";
+          warpCtx.lineWidth = 2.6;
+          warpCtx.setLineDash([3, 3]);
+          warpCtx.beginPath();
+          warpCtx.arc(topOpt.cx, topOpt.cy, topOpt.r + 2.5, 0, Math.PI * 2);
+          warpCtx.stroke();
+          warpCtx.restore();
+        }
       }
 
       if (key) {
@@ -2900,11 +3082,17 @@ window.FullExamMod = {
 
     this.scanState.scanning = false;
     this.scanState.detectedAnswers = detectedAnswers;
+    this.scanState.flaggedQuestions = flaggedQuestions;
     this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.90);
-    this.scanState.lastResult = { set: finalSet, detectedCount, correct, wrong, unattempted, multiCount, totalKeyQs, finalScore, lockedTimingBars };
+    this.scanState.lastResult = {
+      set: finalSet, detectedCount, correct, wrong, unattempted, multiCount,
+      reviewCount: Object.keys(flaggedQuestions).length,
+      framesUsed, consensusPct,
+      totalKeyQs, finalScore, lockedTimingBars, gridLockedCols
+    };
 
     const lockTxt = this.scanState.alignInfo?.locked
-      ? `4/4 Corners${lockedTimingBars >= 40 ? ` + ${lockedTimingBars} Timing Bars` : ""} Locked`
+      ? `4/4 Corners${lockedTimingBars >= 40 ? ` + ${lockedTimingBars} Timing Bars` : ""}${framesUsed > 1 ? ` · ${framesUsed}-Frame ${consensusPct}%` : ""}`
       : "Check Corners in Adjust";
 
     EduSaaS.toast(this.scanState.qrVerified
@@ -2997,6 +3185,9 @@ window.FullExamMod = {
     const gridEl = document.getElementById("omrManualBubbleGrid");
     if (gridEl) this._bubbleGridScrollTop = gridEl.scrollTop;
     this.scanState.detectedAnswers[qNum] = this.scanState.detectedAnswers[qNum] === opt ? "" : opt;
+    if (this.scanState.flaggedQuestions && this.scanState.flaggedQuestions[qNum]) {
+      delete this.scanState.flaggedQuestions[qNum];
+    }
     this.recalculateScannedScore();
   },
 
@@ -4041,22 +4232,24 @@ EduSaaS.registerModule({
         })()}
 
       ` : FullExamMod.workspaceTab === "scanner" ? `
-        <!-- ===== STEP 6: SINGLE & BULK QR-VERIFIED OMR SCANNER ===== -->
+        <!-- ===== STEP 6: LIVE CAMERA + SINGLE + BULK QR-VERIFIED OMR SCANNER ===== -->
         <div class="card">
           <div class="card-header">
-            <div class="card-title">OMR Scanner (Single + Bulk Multi-Sheet Queue)</div>
+            <div class="card-title">OMR Scanner (Live Camera · 3-Frame Lock · Bulk)</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" style="background:#059669;border-color:#059669;" onclick="FullExamMod.openLiveOmrScanner(false)">
+                <span class="material-icons-round">videocam</span> Live Camera Scan
+              </button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.openLiveOmrScanner(true)">
+                <span class="material-icons-round">burst_mode</span> Live Rapid Batch
+              </button>
               <label class="btn btn-success btn-sm" style="cursor:pointer;">
-                <span class="material-icons-round">library_add</span> Bulk Upload (Multiple OMRs)
+                <span class="material-icons-round">library_add</span> Bulk Upload
                 <input type="file" accept="image/*" multiple style="display:none;" onchange="FullExamMod.handleBulkOmrFiles(this)" />
               </label>
-              <label class="btn btn-primary btn-sm" style="cursor:pointer;">
-                <span class="material-icons-round">upload_file</span> Single OMR
-                <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
-              </label>
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                <span class="material-icons-round">photo_camera</span> Camera
-                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
+                <span class="material-icons-round">upload_file</span> Upload Photo
+                <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
             </div>
           </div>
@@ -4065,7 +4258,7 @@ EduSaaS.registerModule({
             <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;margin-bottom:14px;">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                 <div style="font-weight:800;font-size:13px;color:#1e3a8a;">
-                  Bulk OMR Queue (${FullExamMod.bulkQueue.length} sheets scanned${FullExamMod.bulkRunning ? ' — Scanning...' : ''})
+                  Bulk / Live Batch Queue (${FullExamMod.bulkQueue.length} sheets scanned${FullExamMod.bulkRunning ? ' — Scanning...' : ''})
                 </div>
                 <div style="display:flex;gap:6px;">
                   <button class="btn btn-primary btn-sm" onclick="FullExamMod.saveAllBulkScores()" ${FullExamMod.bulkRunning ? 'disabled' : ''}>Save All Matched Scores</button>
@@ -4093,12 +4286,19 @@ EduSaaS.registerModule({
           ` : ""}
 
           ${!st.img ? `
-            <label style="display:block;background:#f8fafc;border:2px dashed #93c5fd;border-radius:12px;padding:30px 16px;text-align:center;cursor:pointer;">
-              <span class="material-icons-round" style="font-size:40px;color:var(--primary);">qr_code_scanner</span>
-              <div style="font-size:15px;font-weight:800;margin-top:6px;">OMR Sheet Image Upload Karein</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:4px;">System QR Code se Student apne-aap find karega aur SET + Bubbles check karke score nikalega</div>
-              <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
-            </label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+              <div onclick="FullExamMod.openLiveOmrScanner(false)" style="background:linear-gradient(135deg,#064e3b,#047857);color:#fff;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;box-shadow:0 8px 20px rgba(5,150,105,0.22);">
+                <span class="material-icons-round" style="font-size:40px;color:#6ee7b7;">videocam</span>
+                <div style="font-size:15px;font-weight:800;margin-top:6px;">Start Live Camera OMR Scan</div>
+                <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Real-time 4-corner auto-lock + 3-Frame Consensus Verification + Flashlight + Rapid Batch Mode</div>
+              </div>
+              <label style="display:block;background:#f8fafc;border:2px dashed #93c5fd;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;">
+                <span class="material-icons-round" style="font-size:40px;color:var(--primary);">qr_code_scanner</span>
+                <div style="font-size:15px;font-weight:800;margin-top:6px;">OMR Photo Upload Karein</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">Gallery ya Camera photo se auto 4-corner + shadow-flat + QR student match &amp; instant score</div>
+                <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
+              </label>
+            </div>
             <div style="text-align:center;margin-top:10px;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadSampleFilledPng()">Download Filled Test OMR PNG</button>
             </div>
@@ -4121,8 +4321,13 @@ EduSaaS.registerModule({
                   ${st.alignInfo ? `
                     <div style="font-size:11px;font-weight:700;margin-top:4px;color:${st.alignInfo.locked ? '#047857' : '#b45309'};">
                       ${st.alignInfo.locked
-                        ? `✓ Aligned: 4/4 Corners${st.alignInfo.lockedTimingBars >= 40 ? ` · ${st.alignInfo.lockedTimingBars}/88 Timing Bars (Curl-Corrected)` : ''}`
+                        ? `✓ Aligned: 4/4 Corners${st.alignInfo.lockedTimingBars >= 40 ? ` · ${st.alignInfo.lockedTimingBars}/88 Timing Bars` : ''}${st.alignInfo.gridLockedCols >= 3 ? ` · ${st.alignInfo.gridLockedCols}/6 Grid Lock` : ''}${st.consensusInfo && st.consensusInfo.framesUsed > 1 ? ` · ${st.consensusInfo.framesUsed}-Frame Verified (${st.consensusInfo.consensusPct}%)` : ''}`
                         : `⚠ Approximate Corners — Drag 4 Green Dots in Adjust for 100% accuracy`}
+                    </div>
+                  ` : ""}
+                  ${st.alignInfo && st.alignInfo.quality && !st.alignInfo.quality.ok ? `
+                    <div style="font-size:11px;font-weight:700;margin-top:2px;color:#d97706;">
+                      ⚠ Photo Quality Tip: ${app.esc(st.alignInfo.quality.hint || "Hold camera steady in clear light")}
                     </div>
                   ` : ""}
                 </div>
@@ -4142,6 +4347,13 @@ EduSaaS.registerModule({
               ` : ""}
             </div>
 
+            ${Object.keys(st.flaggedQuestions || {}).length > 0 ? `
+              <div class="banner warn" style="margin-bottom:10px;">
+                <span><b>${Object.keys(st.flaggedQuestions).length} borderline / double-marked question(s)</b> detect hui hain (Q.${Object.keys(st.flaggedQuestions).slice(0, 8).join(", Q.")}) — 100% surety ke liye quick check karein.</span>
+                <button class="btn btn-primary btn-sm" onclick="FullExamMod.showAdvancedAdjust=true;FullExamMod.scanBubbleFilter='flagged';EduSaaS.renderAll()">Verify Flagged →</button>
+              </div>
+            ` : ""}
+
             ${st.lastResult && st.lastResult.totalKeyQs === 0 ? `
               <div class="banner warn">
                 <span>Answer Key save nahi hai — Step 3 me <b>Generate Sets &amp; Save Keys</b> dabayein.</span>
@@ -4153,8 +4365,11 @@ EduSaaS.registerModule({
               <button class="btn btn-primary" style="flex:1;" onclick="FullExamMod.saveEvaluatedOmrScore()">
                 <span class="material-icons-round">save</span> Save Score
               </button>
-              <label class="btn btn-success" style="cursor:pointer;">
-                <span class="material-icons-round">upload_file</span> Next OMR
+              <button class="btn btn-success" onclick="FullExamMod.openLiveOmrScanner(false)">
+                <span class="material-icons-round">videocam</span> Live Next
+              </button>
+              <label class="btn btn-outline" style="cursor:pointer;">
+                <span class="material-icons-round">upload_file</span> Upload Next
                 <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAdvancedAdjust=!FullExamMod.showAdvancedAdjust;EduSaaS.renderAll()">
@@ -4189,17 +4404,23 @@ EduSaaS.registerModule({
                       <input type="range" min="0.20" max="0.60" step="0.02" value="${st.threshold}" onchange="FullExamMod.scanState.threshold=Number(this.value);FullExamMod.runOpticalOmrScan(null)" />
                       <div class="seg-bar" style="margin-left:auto;">
                         <button class="seg-pill ${FullExamMod.scanBubbleFilter === 'all' ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="FullExamMod.scanBubbleFilter='all';EduSaaS.renderAll()">All</button>
-                        <button class="seg-pill ${FullExamMod.scanBubbleFilter === 'blank' ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="FullExamMod.scanBubbleFilter='blank';EduSaaS.renderAll()">Blank Only</button>
+                        <button class="seg-pill ${FullExamMod.scanBubbleFilter === 'flagged' ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="FullExamMod.scanBubbleFilter='flagged';EduSaaS.renderAll()">Flagged (${Object.keys(st.flaggedQuestions || {}).length})</button>
+                        <button class="seg-pill ${FullExamMod.scanBubbleFilter === 'blank' ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" onclick="FullExamMod.scanBubbleFilter='blank';EduSaaS.renderAll()">Blank</button>
                       </div>
                     </div>
-                    <div id="omrManualBubbleGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px;max-height:290px;overflow-y:auto;">
+                    <div id="omrManualBubbleGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:5px;max-height:290px;overflow-y:auto;">
                       ${Array.from({ length: Object.keys(((exam.answerKeys || {})[st.detectedSet]) || {}).length || Number(exam.qCount || 100) }).map((_, i) => {
                         const qNum = i + 1;
                         const marked = st.detectedAnswers[qNum] || "";
+                        const flagReason = (st.flaggedQuestions || {})[qNum] || "";
                         if (FullExamMod.scanBubbleFilter === "blank" && marked) return "";
+                        if (FullExamMod.scanBubbleFilter === "flagged" && !flagReason) return "";
                         const key = (((exam.answerKeys || {})[st.detectedSet]) || {})[qNum] || "";
-                        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:11px;">
-                          <b>Q.${qNum}</b>
+                        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border:1px solid ${flagReason ? '#f59e0b' : 'var(--border)'};background:${flagReason ? '#fffbeb' : 'transparent'};border-radius:6px;font-size:11px;">
+                          <div>
+                            <b>Q.${qNum}</b>
+                            ${flagReason ? `<div style="font-size:9.5px;color:#b45309;font-weight:700;">${app.esc(flagReason)}</div>` : ""}
+                          </div>
                           <div style="display:flex;gap:2px;">
                             ${["A","B","C","D"].map(opt => `<button class="btn btn-sm ${marked === opt ? (opt === key ? 'btn-success' : 'btn-danger') : 'btn-outline'}" style="padding:2px 6px;font-size:11px;" onclick="FullExamMod.toggleManualScanBubble(${qNum},'${opt}')">${opt}</button>`).join("")}
                           </div>
