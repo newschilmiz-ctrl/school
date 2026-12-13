@@ -199,12 +199,14 @@ window.EduSaaS = {
     </div>`;
   },
 
-  printA4(html, docTitle = "") {
+  async printA4(html, docTitle = "") {
     const area = document.getElementById("printArea");
     if (!area) return;
+    const rawHtml = String(html || "");
     const footer = this.getPrintBrandFooter();
-    const hasFooter = /Powered by\s*(<[^>]+>)?\s*You Nex/i.test(String(html || ""));
-    area.innerHTML = footer && !hasFooter ? (String(html || "") + footer) : html;
+    const hasFooter = /Powered by\s*(<[^>]+>)?\s*You Nex/i.test(rawHtml);
+    const isFullBleedA4 = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet/i.test(rawHtml);
+    area.innerHTML = footer && !hasFooter && !isFullBleedA4 ? (rawHtml + footer) : rawHtml;
     const prevTitle = document.title;
     if (docTitle) {
       document.title = String(docTitle).replace(/[^\w\s\-().]/g, "").trim() || prevTitle;
@@ -214,10 +216,31 @@ window.EduSaaS = {
       window.removeEventListener("afterprint", restore);
     };
     window.addEventListener("afterprint", restore);
+
+    // Wait for Google Fonts (Hindi Devanagari + Display) & all HD images to decode cleanly
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1200))]);
+      }
+      const imgs = Array.from(area.querySelectorAll("img"));
+      if (imgs.length) {
+        await Promise.race([
+          Promise.all(imgs.map(img => new Promise(res => {
+            if (img.complete && img.naturalWidth > 0) {
+              return typeof img.decode === "function" ? img.decode().then(res).catch(res) : res();
+            }
+            img.addEventListener("load", res, { once: true });
+            img.addEventListener("error", res, { once: true });
+          }))),
+          new Promise(r => setTimeout(r, 2000))
+        ]);
+      }
+    } catch (_) {}
+
     setTimeout(() => {
       window.print();
       setTimeout(restore, 1500);
-    }, 280);
+    }, 120);
   },
 
   compressImage(file, maxDim = 480, targetKB = 35) {

@@ -125,6 +125,7 @@ window.OmrExamMod = {
     const chosenTpl = opts?.templateType || "bseb_pro";
     if (chosenTpl === "bseb_pro" && window.YouNexOmrEngine) {
       return window.YouNexOmrEngine.renderBsebProOmr(canvas, {
+        scale: Number(opts.scale || 3.0),
         numQuestions: opts.numQuestions || opts.qCount || 100,
         student: opts.student || null,
         isBlank: Boolean(opts.isBlank || !opts.student),
@@ -152,12 +153,14 @@ window.OmrExamMod = {
 
     const W = this.SHEET_WIDTH;   // 1000
     const H = this.SHEET_HEIGHT;  // 1414 (Exact A4 1:1.414 Aspect Ratio)
-    const scale = 2.4;            // 2400 x 3394 High-DPI Print Resolution
+    const scale = Number(opts.scale || 3.0); // 3000 x 4242 (~360 DPI A4 Print Grade)
     canvas.width = Math.round(W * scale);
     canvas.height = Math.round(H * scale);
 
     const ctx = canvas.getContext("2d");
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.scale(scale, scale);
 
     const {
@@ -707,8 +710,9 @@ window.OmrExamMod = {
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
-          <button class="btn btn-outline" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','blank')">Print Blank A4</button>
-          <button class="btn btn-primary" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','batch')">Print Batch A4 OMR</button>
+          <button class="btn btn-outline" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','blank','pdf')">Blank HD PDF</button>
+          <button class="btn btn-outline" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','batch','print')">Direct Print</button>
+          <button class="btn btn-primary" onclick="EduSaaS.closeModal();OmrExamMod.printOmrSheets('${examId}','batch','pdf')">Download Batch HD PDF</button>
         </div>
       </div>
     `, "700px");
@@ -794,15 +798,12 @@ window.OmrExamMod = {
     }
   },
 
-  /* --- Aspect-Locked Full-Fit A4 Print Engine (Zero Oval Distortion, Zero Blank Page) --- */
-  async printOmrSheets(examId, mode = "batch") {
+  /* --- Aspect-Locked 360-DPI Direct HD PDF & A4 Print Engine --- */
+  async printOmrSheets(examId, mode = "batch", outputMode = "pdf") {
     const exam = (EduSaaS.data.omrExams || {})[examId];
     if (!exam) return;
 
-    EduSaaS.toast("Preparing Aspect-Locked A4 OMR Sheets...");
-    const offscreen = document.createElement("canvas");
     let items = [];
-
     if (mode === "answer_key") {
       const keyMap = (exam.answerKeys || {})[this.activeSet] || {};
       items.push({
@@ -836,63 +837,73 @@ window.OmrExamMod = {
     const tpl = exam.templateType || "bseb_pro";
     const theme = exam.omrTheme || "bseb_pink";
 
-    const pages = [];
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      await this.renderOmrToCanvas(offscreen, {
-        numQuestions: exam.qCount,
-        student: it.stu,
-        isBlank: it.isBlank,
-        theme,
-        title: exam.title || instName,
-        examSubtitle: exam.examSubtitle || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक",
-        examName: exam.name,
-        batch: exam.batch,
-        subject: exam.subject,
-        subjectCode: exam.subjectCode,
-        shift: exam.shift,
-        examDate: exam.examDate,
-        totalMarks: exam.totalMarks,
-        templateType: tpl,
-        logoUrl: EduSaaS.tenantMeta?.logoUrl || "",
-        logoOpacity: exam.logoOpacity ?? 0.2,
-        logoSize: 100,
-        logoPosition: exam.logoPosition || "Left",
-        footerCredit: exam.footerCredit || `${instName.toUpperCase()}  •  OFFICIAL OMR ANSWER SHEET`,
-        serialCode: it.serialCode,
-        examId: exam.id,
-        filledSet: it.filledSet,
-        filledAnswers: it.filledAnswers,
-        qrPayload: it.stu
-          ? `OMR:${exam.id}|STU:${it.stu.id}|ROLL:${it.stu.admNo}${tpl === "bseb_pro" ? "|B2" : ""}`
-          : `OMR:${exam.id}|BLANK${tpl === "bseb_pro" ? "|B2" : ""}`
-      });
-      const dataUrl = offscreen.toDataURL("image/png");
-      const isLast = i === items.length - 1;
-      if (window.YouNexOmrEngine) {
-        pages.push(window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast));
-      } else {
-        pages.push(`
-          <div class="omr-full-a4-sheet" style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">
-            <img src="${dataUrl}" style="width:210mm;height:297mm;max-width:100%;max-height:100%;display:block;object-fit:contain;" />
-          </div>
-        `);
+    const buildRenderOpts = (it, scale) => ({
+      scale,
+      numQuestions: exam.qCount,
+      student: it.stu,
+      isBlank: it.isBlank,
+      theme,
+      title: exam.title || instName,
+      examSubtitle: exam.examSubtitle || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक",
+      examName: exam.name,
+      batch: exam.batch,
+      subject: exam.subject,
+      subjectCode: exam.subjectCode,
+      shift: exam.shift,
+      examDate: exam.examDate,
+      totalMarks: exam.totalMarks,
+      templateType: tpl,
+      logoUrl: EduSaaS.tenantMeta?.logoUrl || "",
+      logoOpacity: exam.logoOpacity ?? 0.2,
+      logoSize: 100,
+      logoPosition: exam.logoPosition || "Left",
+      footerCredit: exam.footerCredit || `${instName.toUpperCase()}  •  OFFICIAL OMR ANSWER SHEET`,
+      serialCode: it.serialCode,
+      examId: exam.id,
+      filledSet: it.filledSet,
+      filledAnswers: it.filledAnswers,
+      qrPayload: it.stu
+        ? `OMR:${exam.id}|STU:${it.stu.id}|ROLL:${it.stu.admNo}${tpl === "bseb_pro" ? "|B2" : ""}`
+        : `OMR:${exam.id}|BLANK${tpl === "bseb_pro" ? "|B2" : ""}`
+    });
+
+    const runDirectPrint = async () => {
+      EduSaaS.toast("Preparing 360-DPI A4 OMR Print...");
+      const offscreen = document.createElement("canvas");
+      const pages = [];
+      for (let i = 0; i < items.length; i++) {
+        await this.renderOmrToCanvas(offscreen, buildRenderOpts(items[i], 3.0));
+        const dataUrl = offscreen.toDataURL("image/png");
+        const isLast = i === items.length - 1;
+        pages.push(
+          window.YouNexOmrEngine
+            ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast)
+            : `<div class="omr-full-a4-sheet" style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;max-width:100%;max-height:100%;display:block;object-fit:contain;" /></div>`
+        );
       }
+      const fullFitPrintCss = window.YouNexOmrEngine
+        ? window.YouNexOmrEngine.getA4PrintStyleTag()
+        : `<style>@page { size: A4 portrait; margin: 0mm !important; } @media print { html, body, #printArea { width: 210mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }</style>`;
+      await EduSaaS.printA4(fullFitPrintCss + pages.join(""), `${exam.name}_OMR_${mode}`);
+    };
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isReady()) {
+      const modeTag = mode === "answer_key" ? `AnswerKey_SET-${this.activeSet}` : mode === "blank" ? "Blank_A4" : `Batch_${items.length}Students`;
+      await window.YouNexPdfEngine.downloadCanvasesAsA4Pdf({
+        count: items.length,
+        filename: `${exam.name}_OMR_${modeTag}_HD.pdf`,
+        orientation: "portrait",
+        marginMm: 0,
+        loaderLabel: `Generating High-Quality OMR PDF (${items.length} sheet${items.length > 1 ? "s" : ""})...`,
+        renderItem: async (canvas, idx, scale) => {
+          await this.renderOmrToCanvas(canvas, buildRenderOpts(items[idx], scale));
+        },
+        fallbackPrintHtml: runDirectPrint
+      });
+      return;
     }
 
-    const fullFitPrintCss = window.YouNexOmrEngine
-      ? window.YouNexOmrEngine.getA4PrintStyleTag()
-      : `
-        <style>
-          @page { size: A4 portrait; margin: 0mm !important; }
-          @media print {
-            html, body { width: 210mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            #printArea { position: static !important; width: 210mm !important; margin: 0 !important; padding: 0 !important; }
-          }
-        </style>
-      `;
-
-    EduSaaS.printA4(fullFitPrintCss + pages.join(""));
+    await runDirectPrint();
   },
 
   /* --- Answer Key & OMR Evaluation Helpers --- */
@@ -1020,8 +1031,8 @@ EduSaaS.registerModule({
                 <div style="display:flex;gap:4px;flex-wrap:wrap;">
                   <button class="btn btn-outline btn-sm" onclick="OmrExamMod.previewOmrSheet('${ex.id}','student')">Preview</button>
                   <button class="btn btn-outline btn-sm" onclick="OmrExamMod.previewOmrSheet('${ex.id}','blank')">Blank Preview</button>
-                  <button class="btn btn-primary btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','batch')">Batch A4</button>
-                  <button class="btn btn-outline btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','blank')">Blank A4</button>
+                  <button class="btn btn-primary btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','batch','pdf')">Batch HD PDF</button>
+                  <button class="btn btn-outline btn-sm" onclick="OmrExamMod.printOmrSheets('${ex.id}','blank','pdf')">Blank HD PDF</button>
                 </div>
               </td>
             </tr>`;
@@ -1035,8 +1046,8 @@ EduSaaS.registerModule({
             <select onchange="OmrExamMod.activeSet=this.value;EduSaaS.renderAll()">
               ${allSets.map(s => `<option value="${s}" ${OmrExamMod.activeSet === s ? 'selected' : ''}>Set-${s}</option>`).join("")}
             </select>
-            <button class="btn btn-success btn-sm" onclick="OmrExamMod.printOmrSheets('${curExam.id}','answer_key')">
-              <span class="material-icons-round">print</span> Print Filled Answer Key OMR (SET-${OmrExamMod.activeSet})
+            <button class="btn btn-success btn-sm" onclick="OmrExamMod.printOmrSheets('${curExam.id}','answer_key','pdf')">
+              <span class="material-icons-round">picture_as_pdf</span> Download Filled Key OMR PDF (SET-${OmrExamMod.activeSet})
             </button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;max-height:380px;overflow-y:auto;">

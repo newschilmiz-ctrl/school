@@ -397,34 +397,79 @@ window.BizExamMod = {
     });
   },
 
-  printCbtQuestionPaper(testId) {
+  async printCbtQuestionPaper(testId, outputMode = "pdf") {
     const t = (EduSaaS.data.mcqTests || {})[testId];
     if (!t) return;
     const m = EduSaaS.tenantMeta || {};
     const qs = Array.isArray(t.questions) ? t.questions : Object.values(t.questions || {});
-    if (!qs.length) return EduSaaS.toast("Print karne ke liye pehle questions add karein.");
-    EduSaaS.printA4(`
-      <div style="border:2px solid #0f172a;padding:24px;font-family:'DM Sans','Noto Sans Devanagari',sans-serif;">
-        <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
-          <h1 style="margin:0;font-size:21px;text-transform:uppercase;">${EduSaaS.esc(m.name || "Institute")}</h1>
-          <div style="font-size:14px;font-weight:700;margin-top:4px;">${EduSaaS.esc(t.title)}</div>
-          <div style="font-size:12px;color:#475569;margin-top:2px;">Batch: ${EduSaaS.esc(t.batch || "All Batches")} | Duration: ${t.durationMin || 60} Min | Marking: +${t.defaultMarks ?? 2} / -${t.negativeMark || 0}</div>
-        </div>
-        ${qs.map((q, i) => `
-          <div style="margin-bottom:12px;font-size:13px;page-break-inside:avoid;">
-            <div><b>Q${i + 1}.</b> ${EduSaaS.esc(q.q)} <span style="float:right;font-size:11px;color:#64748b;">[${EduSaaS.esc(q.section || "General")} · ${q.marks || t.defaultMarks || 2}M]</span></div>
-            ${q.type === "mcq" || !q.type ? `
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px;padding-left:18px;font-size:12px;">
-                <div>(A) ${EduSaaS.esc(q.A || "")}</div>
-                <div>(B) ${EduSaaS.esc(q.B || "")}</div>
-                ${q.C ? `<div>(C) ${EduSaaS.esc(q.C)}</div>` : ""}
-                ${q.D ? `<div>(D) ${EduSaaS.esc(q.D)}</div>` : ""}
-              </div>
-            ` : `<div style="margin-top:6px;border-bottom:1px dashed #94a3b8;height:28px;"></div>`}
+    if (!qs.length) return EduSaaS.toast("Download karne ke liye pehle questions add karein.");
+
+    const fmt = (txt) => window.YouNexPaperEngine ? window.YouNexPaperEngine.formatMathHtml(txt) : EduSaaS.esc(txt);
+    const perPage = 12;
+    const totalPages = Math.max(1, Math.ceil(qs.length / perPage));
+    const sheets = [];
+
+    for (let p = 0; p < totalPages; p++) {
+      const slice = qs.slice(p * perPage, (p + 1) * perPage);
+      const isLast = p === totalPages - 1;
+      sheets.push(`
+        <div class="yn-pdf-sheet" style="width:200mm;min-height:286mm;margin:0 auto;padding:10mm;box-sizing:border-box;border:1.8px solid #0f172a;background:#fff;color:#0f172a;font-family:'DM Sans','Noto Sans Devanagari',Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};display:flex;flex-direction:column;">
+          ${p === 0 ? `
+            <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
+              <h1 style="margin:0;font-size:20px;text-transform:uppercase;">${EduSaaS.esc(m.name || "Institute")}</h1>
+              <div style="font-size:13.5px;font-weight:800;margin-top:3px;">${EduSaaS.esc(t.title)}</div>
+              <div style="font-size:11.5px;color:#334155;margin-top:2px;">Batch: ${EduSaaS.esc(t.batch || "All Batches")} | Duration: ${t.durationMin || 60} Min | Marking: +${t.defaultMarks ?? 2} / -${t.negativeMark || 0} | Total Qs: ${qs.length}</div>
+            </div>
+          ` : `
+            <div style="display:flex;justify-content:space-between;border-bottom:1.2px solid #0f172a;padding-bottom:4px;margin-bottom:10px;font-size:11px;font-weight:700;">
+              <span>${EduSaaS.esc(m.name || "Institute")} · ${EduSaaS.esc(t.title)}</span>
+              <span>Page ${p + 1}/${totalPages}</span>
+            </div>
+          `}
+          <div style="flex:1;">
+            ${slice.map((q, idx) => {
+              const qNum = p * perPage + idx + 1;
+              return `
+                <div style="margin-bottom:10px;font-size:12px;line-height:1.4;break-inside:avoid;">
+                  <div><b>Q${qNum}.</b> ${fmt(q.q)} <span style="float:right;font-size:10.5px;color:#475569;font-weight:700;">[${EduSaaS.esc(q.section || "General")} · ${q.marks || t.defaultMarks || 2}M]</span></div>
+                  ${q.type === "mcq" || !q.type ? `
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:4px;padding-left:18px;font-size:11.5px;">
+                      <div><b>(A)</b> ${fmt(q.A || "")}</div>
+                      <div><b>(B)</b> ${fmt(q.B || "")}</div>
+                      ${q.C ? `<div><b>(C)</b> ${fmt(q.C)}</div>` : ""}
+                      ${q.D ? `<div><b>(D)</b> ${fmt(q.D)}</div>` : ""}
+                    </div>
+                  ` : `<div style="margin-top:6px;border-bottom:1px dashed #94a3b8;height:26px;"></div>`}
+                </div>
+              `;
+            }).join("")}
           </div>
-        `).join("")}
-      </div>
-    `);
+          <div style="margin-top:auto;padding-top:6px;border-top:1px solid #cbd5e1;display:flex;justify-content:space-between;font-size:10px;color:#475569;font-weight:600;">
+            <span>${EduSaaS.esc(m.name || "Institute")} · Official Question Paper</span>
+            <span>Page ${p + 1} of ${totalPages}</span>
+          </div>
+        </div>
+      `);
+    }
+
+    const styleHtml = `<style>@page { size: A4 portrait; margin: 5mm; } .yn-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.05;margin:0 2px;font-size:.88em;} .yn-fnum{border-bottom:1px solid currentColor;padding:0 3px 1px;} .yn-fden{padding:1px 3px 0;} .yn-sqrt{display:inline-flex;align-items:baseline;} .yn-rad{border-top:1px solid currentColor;padding:0 2px;margin-left:1px;}</style>`;
+    const bodyHtml = sheets.join("");
+    const fileTitle = `${t.title || "CBT_Test"}_QuestionPaper_HD`;
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      await window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
+        styleHtml,
+        bodyHtml,
+        filename: `${fileTitle}.pdf`,
+        orientation: "portrait",
+        sheetSelector: ".yn-pdf-sheet",
+        marginMm: 4,
+        loaderLabel: "Generating 300-DPI Question Paper PDF..."
+      });
+      return;
+    }
+
+    await EduSaaS.printA4(styleHtml + bodyHtml, fileTitle);
   },
 
   handleCbtRowAction(testId, action, selectEl) {

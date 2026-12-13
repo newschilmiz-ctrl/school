@@ -262,8 +262,8 @@ window.YouNexOmrEngine = {
       try {
         new QRCode(holder, {
           text: String(text),
-          width: Math.max(320, Math.round(sizePx * 3.5)),
-          height: Math.max(320, Math.round(sizePx * 3.5)),
+          width: Math.max(480, Math.round(sizePx * 4.5)),
+          height: Math.max(480, Math.round(sizePx * 4.5)),
           colorDark: "#000000",
           colorLight: "#FFFFFF",
           correctLevel: QRCode.CorrectLevel.H
@@ -290,14 +290,22 @@ window.YouNexOmrEngine = {
      MAIN RENDERER: AUTHENTIC BIHAR BOARD (BSEB) WHITE-LABEL A4 OMR SHEET
      ========================================================================= */
   async renderBsebProOmr(canvas, opts = {}) {
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 900))]);
+      }
+    } catch (_) {}
+
     const W = this.SHEET_WIDTH;
     const H = this.SHEET_HEIGHT;
-    const scale = Number(opts.scale || 2.4); // 2400 x 3394 (~300 DPI A4 Print)
+    const scale = Number(opts.scale || 3.0); // 3000 x 4242 (~360 DPI A4 Print Grade)
     canvas.width = Math.round(W * scale);
     canvas.height = Math.round(H * scale);
 
     const ctx = canvas.getContext("2d");
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.scale(scale, scale);
 
     const theme = this.getTheme(opts.theme || opts.omrTheme || "bseb_pink");

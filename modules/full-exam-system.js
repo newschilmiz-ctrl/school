@@ -814,7 +814,7 @@ window.FullExamMod = {
       const serialCode = stu?._serialCode || options.serialCode || (isBlank ? "BLANK" : "M-001");
       const assignedSet = stu?._autoSet || options.assignedSet || "A";
       return window.YouNexOmrEngine.renderBsebProOmr(canvas, {
-        scale: options.scale || 2.4,
+        scale: options.scale || 3.0,
         theme: themeId,
         numQuestions: exam?.qCount || 100,
         student: isBlank ? null : stu,
@@ -843,12 +843,14 @@ window.FullExamMod = {
 
     const W = this.SHEET_WIDTH;
     const H = this.SHEET_HEIGHT;
-    const scale = options.scale || 2.2;
+    const scale = options.scale || 3.0;
     canvas.width = Math.round(W * scale);
     canvas.height = Math.round(H * scale);
 
     const ctx = canvas.getContext("2d");
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.scale(scale, scale);
 
     const filledSet = options.filledSet || "";
@@ -1099,8 +1101,9 @@ window.FullExamMod = {
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
-          ${!isBlankMode ? `<button class="btn btn-success" onclick="FullExamMod.downloadSampleFilledPng('${stu.id}')">Download Filled PNG (Test)</button>` : ""}
-          <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printOmrGroup('${isBlankMode ? "blank" : "single"}','${isBlankMode ? "" : stu.id}')">Print Full A4</button>
+          ${!isBlankMode ? `<button class="btn btn-success" onclick="FullExamMod.downloadSampleFilledPng('${stu.id}')">Download Filled PNG (HD)</button>` : ""}
+          <button class="btn btn-outline" onclick="EduSaaS.closeModal();FullExamMod.printOmrGroup('${isBlankMode ? "blank" : "single"}','${isBlankMode ? "" : stu.id}','print')">Direct Print</button>
+          <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printOmrGroup('${isBlankMode ? "blank" : "single"}','${isBlankMode ? "" : stu.id}','pdf')">Download HD PDF</button>
         </div>
       </div>
     `, "650px");
@@ -1160,7 +1163,7 @@ window.FullExamMod = {
 
     const c = document.createElement("canvas");
     await this.renderExactOmrCanvas(c, exam, stu, {
-      scale: 1.6,
+      scale: 3.0,
       omrTemplate: exam.omrTemplate || "bseb_pro",
       omrTheme: exam.omrTheme || "bseb_pink",
       filledSet: setCode,
@@ -1168,27 +1171,18 @@ window.FullExamMod = {
     });
     const a = document.createElement("a");
     a.href = c.toDataURL("image/png");
-    a.download = `OMR_${stu._serialCode}_${stu.admNo}_SET-${setCode}.png`;
+    a.download = `OMR_${stu._serialCode}_${stu.admNo}_SET-${setCode}_HD.png`;
     a.click();
-    EduSaaS.toast(`Test OMR PNG downloaded (${stu.name}) — ab Scanner tab me upload karein!`);
+    EduSaaS.toast(`HD Test OMR PNG downloaded (${stu.name}) — ab Scanner tab me upload karein!`);
   },
 
-  async printOmrGroup(groupType = "all", singleStuId = "") {
+  async printOmrGroup(groupType = "all", singleStuId = "", outputMode = "pdf") {
     const exam = this.getActiveExam();
     if (!exam) return;
 
-    const offscreen = document.createElement("canvas");
-    const pages = [];
-
+    let items = [];
     if (groupType === "blank") {
-      EduSaaS.toast("Generating Blank A4 OMR Sheet...");
-      await this.renderExactOmrCanvas(offscreen, exam, null, { isBlank: true });
-      const dataUrl = offscreen.toDataURL("image/png");
-      pages.push(
-        window.YouNexOmrEngine
-          ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, true)
-          : `<div style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
-      );
+      items = [{ stu: null, isBlank: true }];
     } else {
       const split = this.getEligibleStudentsSplit(exam);
       let targets = [];
@@ -1197,26 +1191,51 @@ window.FullExamMod = {
       else if (groupType === "single") targets = split.all.filter(s => s.id === singleStuId);
       else targets = split.all;
 
-      if (!targets.length) return EduSaaS.toast("Print karne ke liye koi active student nahi mila.");
-      EduSaaS.toast(`Generating ${targets.length} Full-Fit A4 OMR Sheets...`);
+      if (!targets.length) return EduSaaS.toast("Download karne ke liye koi active student nahi mila.");
+      items = targets.map(stu => ({ stu, isBlank: false }));
+    }
 
-      for (let i = 0; i < targets.length; i++) {
-        await this.renderExactOmrCanvas(offscreen, exam, targets[i]);
+    const runDirectPrint = async () => {
+      EduSaaS.toast(`Preparing ${items.length} High-Quality A4 OMR Sheet${items.length > 1 ? "s" : ""}...`);
+      const offscreen = document.createElement("canvas");
+      const pages = [];
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        await this.renderExactOmrCanvas(offscreen, exam, it.stu, { isBlank: it.isBlank, scale: 3.0 });
         const dataUrl = offscreen.toDataURL("image/png");
-        const isLast = i === targets.length - 1;
+        const isLast = i === items.length - 1;
         pages.push(
           window.YouNexOmrEngine
             ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast)
-            : `<div style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
+            : `<div class="omr-a4-page" style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
         );
       }
+      const styleTag = window.YouNexOmrEngine
+        ? window.YouNexOmrEngine.getA4PrintStyleTag()
+        : `<style>@page{size:A4 portrait;margin:0mm!important;}@media print{html,body,#printArea{width:210mm!important;margin:0!important;padding:0!important;background:#fff!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}}</style>`;
+      await EduSaaS.printA4(styleTag + pages.join(""), `${exam.name}_OMR_${groupType}`);
+    };
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isReady()) {
+      const tag = groupType === "single" && items[0]?.stu
+        ? `${items[0].stu._serialCode || items[0].stu.admNo}_${items[0].stu.name}`
+        : `${groupType.toUpperCase()}_${items.length}Sheets`;
+      await window.YouNexPdfEngine.downloadCanvasesAsA4Pdf({
+        count: items.length,
+        filename: `${exam.name}_OMR_${tag}_HD.pdf`,
+        orientation: "portrait",
+        marginMm: 0,
+        loaderLabel: `Generating 360-DPI OMR PDF (${items.length} sheet${items.length > 1 ? "s" : ""})...`,
+        renderItem: async (canvas, idx, scale) => {
+          const it = items[idx];
+          await this.renderExactOmrCanvas(canvas, exam, it.stu, { isBlank: it.isBlank, scale });
+        },
+        fallbackPrintHtml: runDirectPrint
+      });
+      return;
     }
 
-    const styleTag = window.YouNexOmrEngine
-      ? window.YouNexOmrEngine.getA4PrintStyleTag()
-      : `<style>@page{size:A4 portrait;margin:0mm!important;}@media print{html,body,#printArea{width:210mm!important;margin:0!important;padding:0!important;background:#fff!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}}</style>`;
-
-    EduSaaS.printA4(styleTag + pages.join(""));
+    await runDirectPrint();
   },
 
   /* =========================================================================
@@ -1967,8 +1986,9 @@ window.FullExamMod = {
       <div id="fePaperPreviewStage" style="overflow:auto;max-height:66vh;background:#e2e8f0;padding:12px;border-radius:8px;"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap;">
         <button class="btn btn-outline btn-sm" onclick="FullExamMod.openPaperSettingsModal()">Template Settings</button>
-        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE')">Print SET-${this.paperPreviewState.setCode}</button>
-        <button class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('ALL')">Print / Save All Sets PDF</button>
+        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE','print')">Direct Print</button>
+        <button class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('SINGLE','pdf')">Download SET-${this.paperPreviewState.setCode} HD PDF</button>
+        <button class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();FullExamMod.downloadOfficialSetsPdf('ALL','pdf')">Download All Sets HD PDF</button>
       </div>
     `, "920px");
 
@@ -2006,7 +2026,7 @@ window.FullExamMod = {
     stage.innerHTML = `<div style="${scaleCss}">${html}</div>`;
   },
 
-  downloadOfficialSetsPdf(mode = "ALL") {
+  async downloadOfficialSetsPdf(mode = "ALL", outputMode = "pdf") {
     const exam = this.getActiveExam();
     if (!exam) return;
     const masterQs = this.getMasterQuestions(exam);
@@ -2037,11 +2057,29 @@ window.FullExamMod = {
       return this.buildOfficialPaperPageHtml(exam, sc, qs, null, idx === targetSets.length - 1);
     });
 
-    EduSaaS.printA4(this.getOfficialPaperStyles(cfg.templateId) + htmlChunks.join(""), `${exam.subject}_QuestionPapers`);
+    const styleHtml = this.getOfficialPaperStyles(cfg.templateId);
+    const bodyHtml = htmlChunks.join("");
+    const orientation = cfg.templateId === "eco_2up" ? "landscape" : "portrait";
+    const setTag = mode === "SINGLE" ? `SET-${targetSets[0]}` : `Sets_${targetSets[0]}-${targetSets[targetSets.length - 1]}`;
+    const fileTitle = `${exam.subject}_${exam.name}_${setTag}_HD`;
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      await window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
+        styleHtml,
+        bodyHtml,
+        filename: `${fileTitle}.pdf`,
+        orientation,
+        marginMm: orientation === "landscape" ? 3 : 4,
+        loaderLabel: `Generating 300-DPI Question Paper PDF (${setTag})...`
+      });
+      return;
+    }
+
+    await EduSaaS.printA4(styleHtml + bodyHtml, fileTitle);
   },
 
   /* Download / Print All N Personalized Student Question Papers (Pairs 2 Students Side-by-Side in Eco 2-Up!) */
-  downloadAllStudentPapersPdf(genderMode = "ALL") {
+  async downloadAllStudentPapersPdf(genderMode = "ALL", outputMode = "pdf") {
     const exam = this.getActiveExam();
     if (!exam) return;
     const split = this.getEligibleStudentsSplit(exam);
@@ -2062,7 +2100,6 @@ window.FullExamMod = {
 
     let pagesHtml = "";
     if (cfg.templateId === "eco_2up") {
-      // Pair Student 1 (Left) + Student 2 (Right) on the same A4 Landscape page to cut paper cost by 50%!
       const chunks = [];
       for (let i = 0; i < targets.length; i += 2) {
         const s1 = targets[i];
@@ -2081,45 +2118,91 @@ window.FullExamMod = {
       }).join("");
     }
 
-    EduSaaS.printA4(this.getOfficialPaperStyles(cfg.templateId) + pagesHtml, `${exam.name}_StudentPapers_${genderMode}`);
+    const styleHtml = this.getOfficialPaperStyles(cfg.templateId);
+    const orientation = cfg.templateId === "eco_2up" ? "landscape" : "portrait";
+    const fileTitle = `${exam.name}_StudentPapers_${genderMode}_HD`;
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      await window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
+        styleHtml,
+        bodyHtml: pagesHtml,
+        filename: `${fileTitle}.pdf`,
+        orientation,
+        marginMm: orientation === "landscape" ? 3 : 4,
+        loaderLabel: `Generating 300-DPI Student Papers PDF (${targets.length} students)...`
+      });
+      return;
+    }
+
+    await EduSaaS.printA4(styleHtml + pagesHtml, fileTitle);
   },
 
-  /* Download All Set Answer Keys (A–D or A–J) in One Clean A4 PDF */
-  downloadAllAnswerKeysPdf() {
+  /* Download All Set Answer Keys (A–D or A–J) in Clean Paginated HD A4 PDF */
+  async downloadAllAnswerKeysPdf(outputMode = "pdf") {
     const exam = this.getActiveExam();
     if (!exam) return;
     const keys = exam.answerKeys || {};
     const setCodes = Object.keys(keys).filter(k => keys[k] && Object.keys(keys[k]).length > 0).sort();
-    if (!setCodes.length) return EduSaaS.toast('Pehle "Auto-Generate Papers & Save Keys" button dabayein!');
+    if (!setCodes.length) return EduSaaS.toast('Pehle "Generate Sets & Save Keys" button dabayein!');
     const countA = Object.keys(keys[setCodes[0]] || {}).length;
 
     const m = EduSaaS.tenantMeta;
-    const rows = Array.from({ length: countA }).map((_, i) => {
-      const n = i + 1;
-      return `<tr>
-        <td style="border:1px solid #cbd5e1;padding:5px;text-align:center;"><b>Q.${n}</b></td>
-        ${setCodes.map(sc => `<td style="border:1px solid #cbd5e1;padding:5px;text-align:center;"><b>${keys[sc]?.[n] || "—"}</b></td>`).join("")}
-      </tr>`;
-    }).join("");
+    const rowsPerPage = 40;
+    const totalPages = Math.max(1, Math.ceil(countA / rowsPerPage));
+    const sheetsHtml = [];
 
-    EduSaaS.printA4(`
-      <style>@page { size: A4 portrait; margin: 12mm; }</style>
-      <div style="font-family:Inter,'Noto Sans Devanagari',sans-serif;color:#0f172a;">
-        <h2 style="text-align:center;margin:0;text-transform:uppercase;">${EduSaaS.esc(m.name)}</h2>
-        <div style="text-align:center;font-size:13px;font-weight:700;color:#1a56db;margin:4px 0 12px;">
-          OFFICIAL ANSWER KEYS (${setCodes.map(s => "SET-" + s).join(", ")}) — ${EduSaaS.esc(exam.name)} (${EduSaaS.esc(exam.subject)})
+    for (let p = 0; p < totalPages; p++) {
+      const start = p * rowsPerPage + 1;
+      const end = Math.min(countA, (p + 1) * rowsPerPage);
+      const isLast = p === totalPages - 1;
+      const rows = [];
+      for (let n = start; n <= end; n++) {
+        rows.push(`<tr>
+          <td style="border:1px solid #cbd5e1;padding:4.5px;text-align:center;"><b>Q.${n}</b></td>
+          ${setCodes.map(sc => `<td style="border:1px solid #cbd5e1;padding:4.5px;text-align:center;"><b>${keys[sc]?.[n] || "—"}</b></td>`).join("")}
+        </tr>`);
+      }
+      sheetsHtml.push(`
+        <div class="yn-pdf-sheet" style="width:200mm;min-height:286mm;margin:0 auto;padding:10mm;box-sizing:border-box;background:#fff;color:#0f172a;font-family:'DM Sans','Noto Sans Devanagari',Arial,sans-serif;border:1.2px solid #0f172a;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};display:flex;flex-direction:column;">
+          <h2 style="text-align:center;margin:0;text-transform:uppercase;font-size:18px;">${EduSaaS.esc(m.name)}</h2>
+          <div style="text-align:center;font-size:12px;font-weight:700;color:#1a56db;margin:4px 0 10px;">
+            OFFICIAL ANSWER KEYS (${setCodes.map(s => "SET-" + s).join(", ")}) — ${EduSaaS.esc(exam.name)} (${EduSaaS.esc(exam.subject)}) • Page ${p + 1}/${totalPages}
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <thead>
+              <tr style="background:#0f172a;color:#fff;">
+                <th style="border:1px solid #334155;padding:5.5px;">Q.No</th>
+                ${setCodes.map(sc => `<th style="border:1px solid #334155;padding:5.5px;">SET-${sc}</th>`).join("")}
+              </tr>
+            </thead>
+            <tbody>${rows.join("")}</tbody>
+          </table>
+          <div style="margin-top:auto;padding-top:8px;border-top:1px solid #cbd5e1;display:flex;justify-content:space-between;font-size:10px;color:#475569;">
+            <span>${EduSaaS.esc(m.name)} · Confidential Answer Key</span>
+            <span>Q.${start}–Q.${end} of ${countA}</span>
+          </div>
         </div>
-        <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
-          <thead>
-            <tr style="background:#0f172a;color:#fff;">
-              <th style="border:1px solid #cbd5e1;padding:6px;">Q.No</th>
-              ${setCodes.map(sc => `<th style="border:1px solid #cbd5e1;padding:6px;">SET-${sc}</th>`).join("")}
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    `, `${exam.subject}_AnswerKeys`);
+      `);
+    }
+
+    const styleHtml = `<style>@page { size: A4 portrait; margin: 5mm; }</style>`;
+    const bodyHtml = sheetsHtml.join("");
+    const fileTitle = `${exam.subject}_${exam.name}_AnswerKeys_HD`;
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      await window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
+        styleHtml,
+        bodyHtml,
+        filename: `${fileTitle}.pdf`,
+        orientation: "portrait",
+        sheetSelector: ".yn-pdf-sheet",
+        marginMm: 4,
+        loaderLabel: "Generating High-Quality Answer Keys PDF..."
+      });
+      return;
+    }
+
+    await EduSaaS.printA4(styleHtml + bodyHtml, fileTitle);
   },
 
   /* =========================================================================
@@ -2146,7 +2229,7 @@ window.FullExamMod = {
       const roomTitle = roomNames[rIdx] || `Room ${rIdx + 1}`;
       const isLast = !breakLast && rIdx === rooms.length - 1;
       return `
-        <div style="width:210mm;min-height:290mm;padding:12mm;box-sizing:border-box;font-family:Inter,'Noto Sans Devanagari',sans-serif;color:#0f172a;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">
+        <div class="yn-pdf-sheet" style="width:210mm;min-height:290mm;padding:12mm;box-sizing:border-box;font-family:Inter,'Noto Sans Devanagari',sans-serif;color:#0f172a;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">
           <div style="text-align:center;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px;">
             <h2 style="margin:0;font-size:19px;text-transform:uppercase;">${EduSaaS.esc(m.name)}</h2>
             <div style="font-size:14px;font-weight:800;margin-top:3px;">SEATING ARRANGEMENT PLAN — ${EduSaaS.esc(exam.name)}</div>
@@ -2210,7 +2293,7 @@ window.FullExamMod = {
             : `<div style="border:1px solid #000;background:#fff;"></div>`);
         }
         pages.push(`
-          <div style="width:210mm;height:296mm;padding:8mm 7mm;box-sizing:border-box;background:#fff;color:#000;font-family:Inter,Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};display:flex;flex-direction:column;">
+          <div class="yn-pdf-sheet" style="width:210mm;height:296mm;padding:8mm 7mm;box-sizing:border-box;background:#fff;color:#000;font-family:Inter,Arial,sans-serif;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};display:flex;flex-direction:column;">
             <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;margin-bottom:3mm;color:#334155;">
               <span>DESK CUTTING SLIPS (CUT &amp; PASTE ON BENCH) — ${EduSaaS.esc(exam.name)} (${EduSaaS.esc(genderLabel)})</span>
               <span>Page ${p + 1}/${totalPages}</span>
@@ -2249,7 +2332,7 @@ window.FullExamMod = {
       }).join("");
 
       pages.push(`
-        <div style="width:210mm;height:296mm;padding:8mm 7mm;box-sizing:border-box;background:#fff;color:#000;font-family:Inter,'Noto Sans Devanagari',sans-serif;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};display:flex;flex-direction:column;">
+        <div class="yn-pdf-sheet" style="width:210mm;height:296mm;padding:8mm 7mm;box-sizing:border-box;background:#fff;color:#000;font-family:Inter,'Noto Sans Devanagari',sans-serif;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};display:flex;flex-direction:column;">
           <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;margin-bottom:3mm;color:#334155;">
             <span>DESK STICKERS (CUT ALONG DASHED LINES) — ${EduSaaS.esc(exam.name)} (${EduSaaS.esc(genderLabel)})</span>
             <span>Page ${p + 1}/${totalPages}</span>
@@ -2287,56 +2370,69 @@ window.FullExamMod = {
     EduSaaS.printA4(html, `${exam.name}_DeskCuttingSlips_${genderMode}`);
   },
 
-  async printFullMergedHallPack(genderMode = "ALL") {
+  async printFullMergedHallPack(genderMode = "ALL", outputMode = "pdf") {
     const exam = this.getActiveExam();
     if (!exam) return;
     const targets = this.getTargetsByGender(exam, genderMode);
     if (!targets.length) return EduSaaS.toast(`Merge Pack ke liye koi ${genderMode} student nahi mila.`);
 
-    if (window.YouNexLoader) {
-      window.YouNexLoader.startTask(`Building Merged Pack (${targets.length} OMR + Seating + Slips)...`, { initialPct: 12 });
-    }
-    EduSaaS.toast(`Generating Merged Pack (${targets.length} students)...`);
+    const seatingHtml = this.buildSeatingChartPagesHtml(exam, targets, genderMode, true);
+    const cuttingHtml = this.buildCuttingDeskSlipsPagesHtml(exam, targets, genderMode, true);
 
-    try {
-      const seatingHtml = this.buildSeatingChartPagesHtml(exam, targets, genderMode, true);
-      const cuttingHtml = this.buildCuttingDeskSlipsPagesHtml(exam, targets, genderMode, true);
-
-      const offscreen = document.createElement("canvas");
-      const omrPages = [];
-      for (let i = 0; i < targets.length; i++) {
-        if (window.YouNexLoader && i % 3 === 0) {
-          const pct = Math.min(92, Math.round(15 + ((i + 1) / targets.length) * 77));
-          window.YouNexLoader.updateTask(pct, `Rendering OMR ${i + 1} / ${targets.length}...`);
-        }
-        await this.renderExactOmrCanvas(offscreen, exam, targets[i]);
-        const dataUrl = offscreen.toDataURL("image/png");
-        const isLast = i === targets.length - 1;
-        omrPages.push(
-          window.YouNexOmrEngine
-            ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast)
-            : `<div style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
-        );
+    const runDirectPrint = async () => {
+      if (window.YouNexLoader) {
+        window.YouNexLoader.startTask(`Building Merged Pack (${targets.length} OMR + Seating + Slips)...`, { initialPct: 12 });
       }
-
-      if (window.YouNexLoader) window.YouNexLoader.endTask("Merged Pack Ready");
-
-      EduSaaS.printA4(`
-        <style>
-          @page { size: A4 portrait; margin: 0mm !important; }
-          @media print {
-            html, body { width:210mm !important; margin:0 !important; padding:0 !important; background:#fff !important; }
-            #printArea { position:static !important; width:210mm !important; margin:0 !important; padding:0 !important; }
+      try {
+        const offscreen = document.createElement("canvas");
+        const omrPages = [];
+        for (let i = 0; i < targets.length; i++) {
+          if (window.YouNexLoader && i % 3 === 0) {
+            const pct = Math.min(92, Math.round(15 + ((i + 1) / targets.length) * 77));
+            window.YouNexLoader.updateTask(pct, `Rendering OMR ${i + 1} / ${targets.length}...`);
           }
-        </style>
-        ${seatingHtml}
-        ${cuttingHtml}
-        ${omrPages.join("")}
-      `, `${exam.name}_MergedPack_${genderMode}`);
-    } catch (err) {
-      if (window.YouNexLoader) window.YouNexLoader.failTask();
-      EduSaaS.toast("Merge Pack Error: " + (err.message || "Retry"));
+          await this.renderExactOmrCanvas(offscreen, exam, targets[i], { scale: 3.0 });
+          const dataUrl = offscreen.toDataURL("image/png");
+          const isLast = i === targets.length - 1;
+          omrPages.push(
+            window.YouNexOmrEngine
+              ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast)
+              : `<div class="omr-a4-page" style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
+          );
+        }
+        if (window.YouNexLoader) window.YouNexLoader.endTask("Merged Pack Ready");
+        await EduSaaS.printA4(`
+          <style>
+            @page { size: A4 portrait; margin: 0mm !important; }
+            @media print {
+              html, body, #printArea { width:210mm !important; margin:0 !important; padding:0 !important; background:#fff !important; }
+            }
+          </style>
+          ${seatingHtml}
+          ${cuttingHtml}
+          ${omrPages.join("")}
+        `, `${exam.name}_MergedPack_${genderMode}`);
+      } catch (err) {
+        if (window.YouNexLoader) window.YouNexLoader.failTask();
+        EduSaaS.toast("Merge Pack Error: " + (err.message || "Retry"));
+      }
+    };
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      await window.YouNexPdfEngine.downloadMergedHallPackPdf({
+        htmlPrefix: seatingHtml + cuttingHtml,
+        htmlSelector: ".yn-pdf-sheet",
+        omrCount: targets.length,
+        filename: `${exam.name}_CompleteHallPack_${genderMode}_HD.pdf`,
+        renderOmrItem: async (canvas, idx, scale) => {
+          await this.renderExactOmrCanvas(canvas, exam, targets[idx], { scale });
+        },
+        fallbackPrint: runDirectPrint
+      });
+      return;
     }
+
+    await runDirectPrint();
   },
 
   /* =========================================================================
@@ -3546,10 +3642,10 @@ EduSaaS.registerModule({
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewSingleOmr('__BLANK__')">Blank Preview</button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('blank')">Print Blank A4</button>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.printOmrGroup('male')">Print Male (${split.male.length})</button>
-              <button class="btn btn-success btn-sm" onclick="FullExamMod.printOmrGroup('female')">Print Female (${split.female.length})</button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('all')">Print All (${split.all.length})</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('blank','','pdf')">Blank HD PDF</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.printOmrGroup('male','','pdf')">Male HD PDF (${split.male.length})</button>
+              <button class="btn btn-success btn-sm" onclick="FullExamMod.printOmrGroup('female','','pdf')">Female HD PDF (${split.female.length})</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('all','','pdf')">All HD PDF (${split.all.length})</button>
             </div>
           </div>
           <div class="toolbar" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -3649,9 +3745,9 @@ EduSaaS.registerModule({
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>Live Preview</button>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>All Sets (${setRangeLabel}) PDF</button>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf()" ${savedKeysCount ? '' : 'disabled'}>Answer Keys</button>
-              ${generatedPaperCount > 0 ? `<button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL')">Student Papers (${split.all.length}${paperCfg.templateId === 'eco_2up' ? ' · 2-Up' : ''})</button>` : ""}
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL','pdf')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>All Sets (${setRangeLabel}) HD PDF</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf('pdf')" ${savedKeysCount ? '' : 'disabled'}>Answer Keys PDF</button>
+              ${generatedPaperCount > 0 ? `<button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL','pdf')">Student Papers HD PDF (${split.all.length}${paperCfg.templateId === 'eco_2up' ? ' · 2-Up' : ''})</button>` : ""}
             </div>
           </div>
 
@@ -3855,9 +3951,9 @@ EduSaaS.registerModule({
             <div style="font-size:14px;font-weight:800;margin-bottom:4px;">1. Pre-Printed OMR Bundle</div>
             <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Auto QR + Roll No + Serial + Set pre-printed A4 OMR sheets</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('male')" ${split.male.length ? '' : 'disabled'}>Male (${split.male.length})</button>
-              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('female')" ${split.female.length ? '' : 'disabled'}>Female (${split.female.length})</button>
-              <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('all')" ${split.all.length ? '' : 'disabled'}>All (${split.all.length})</button>
+              <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('male','','pdf')" ${split.male.length ? '' : 'disabled'}>Male HD PDF (${split.male.length})</button>
+              <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('female','','pdf')" ${split.female.length ? '' : 'disabled'}>Female HD PDF (${split.female.length})</button>
+              <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printOmrGroup('all','','pdf')" ${split.all.length ? '' : 'disabled'}>All HD PDF (${split.all.length})</button>
             </div>
           </div>
 
