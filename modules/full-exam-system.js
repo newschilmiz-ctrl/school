@@ -49,6 +49,7 @@ window.FullExamMod = {
     qrCropUrl: "",
     warpedDataUrl: "",
     lastResult: null,
+    alignInfo: null,
     scanning: false
   },
 
@@ -2449,6 +2450,7 @@ window.FullExamMod = {
     this.scanState.qrCropUrl = "";
     this.scanState.selectedStuId = "";
     this.scanState.lastResult = null;
+    this.scanState.alignInfo = null;
     this.scanState.warpedDataUrl = "";
     EduSaaS.renderAll();
 
@@ -2460,9 +2462,12 @@ window.FullExamMod = {
       const img = new Image();
       img.onload = async () => {
         try {
-          if (window.YouNexLoader) window.YouNexLoader.updateTask(58, "Evaluating OMR Bubbles...");
+          if (window.YouNexLoader) window.YouNexLoader.updateTask(58, "Locking 4 Corners & Timing Track...");
           this.scanState.img = img;
           this.scanState.corners = this.autoDetectFourCorners(img);
+          if (this.scanState.alignInfo && !this.scanState.alignInfo.locked) {
+            this.showAdvancedAdjust = true;
+          }
           await this.runOpticalOmrScan(file);
           if (window.YouNexLoader) window.YouNexLoader.endTask("OMR Evaluated");
         } catch (err) {
@@ -2575,77 +2580,36 @@ window.FullExamMod = {
     return matched ? { student: matched, qrSet: qrSet || matched._autoSet || "", qrTemplate } : (qrTemplate ? { student: null, qrSet, qrTemplate } : null);
   },
 
-  /* Fast Integral-Image 4-Corner Black Square Detector */
+  /* Industrial-Grade Adaptive Connected-Component 4-Corner Fiducial + Timing-Track Detector */
   autoDetectFourCorners(img) {
-    const maxS = 540;
-    const ratio = Math.min(maxS / img.width, maxS / img.height, 1);
-    const sw = Math.round(img.width * ratio);
-    const sh = Math.round(img.height * ratio);
-
-    const c = document.createElement("canvas");
-    c.width = sw; c.height = sh;
-    const ctx = c.getContext("2d");
-    ctx.drawImage(img, 0, 0, sw, sh);
-    const data = ctx.getImageData(0, 0, sw, sh).data;
-
-    const gray = new Uint8Array(sw * sh);
-    let sum = 0;
-    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-      const g = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
-      gray[p] = g; sum += g;
+    if (window.YouNexOmrScanner && typeof window.YouNexOmrScanner.detectFourCorners === "function") {
+      const det = window.YouNexOmrScanner.detectFourCorners(img);
+      this.scanState.alignInfo = {
+        locked: det.locked,
+        lockedCount: det.lockedCount,
+        timingTrackRatio: det.timingTrackRatio,
+        timingVerified: det.timingVerified,
+        confidence: det.confidence,
+        method: det.method,
+        lockedTimingBars: 0
+      };
+      return det.corners;
     }
-    const thresh = Math.max(60, Math.min(135, (sum / gray.length) * 0.52));
-    const win = Math.max(10, Math.round(sw * 0.036));
 
-    const findQuad = (x0, y0, x1, y1, defX, defY) => {
-      let bestScore = -1e9, bestX = defX, bestY = defY;
-      for (let y = y0; y <= y1 - win; y += 2) {
-        for (let x = x0; x <= x1 - win; x += 2) {
-          let dark = 0, tot = 0;
-          for (let dy = 0; dy < win; dy += 2) {
-            const rOff = (y + dy) * sw;
-            for (let dx = 0; dx < win; dx += 2) {
-              tot++;
-              if (gray[rOff + x + dx] < thresh) dark++;
-            }
-          }
-          const ir = dark / Math.max(1, tot);
-          if (ir < 0.72) continue;
-
-          const pad = Math.max(4, Math.round(win * 0.35));
-          let lr = 0, lt = 0;
-          [[x - pad, y + win / 2], [x + win + pad, y + win / 2], [x + win / 2, y - pad], [x + win / 2, y + win + pad]].forEach(([rx, ry]) => {
-            const px = Math.round(rx), py = Math.round(ry);
-            if (px >= 0 && px < sw && py >= 0 && py < sh) {
-              lt++;
-              if (gray[py * sw + px] > thresh + 35) lr++;
-            }
-          });
-          const sc = ir * 100 + (lt ? (lr / lt) * 60 : 0);
-          if (sc > bestScore) { bestScore = sc; bestX = x + win / 2; bestY = y + win / 2; }
-        }
-      }
-      if (bestScore > 0) {
-        const rad = Math.round(win * 0.75);
-        let sxS = 0, syS = 0, cnt = 0;
-        for (let y = Math.max(0, Math.round(bestY - rad)); y <= Math.min(sh - 1, Math.round(bestY + rad)); y++) {
-          const rOff = y * sw;
-          for (let x = Math.max(0, Math.round(bestX - rad)); x <= Math.min(sw - 1, Math.round(bestX + rad)); x++) {
-            if (gray[rOff + x] < thresh) { sxS += x; syS += y; cnt++; }
-          }
-        }
-        if (cnt > 20) { bestX = sxS / cnt; bestY = syS / cnt; }
-      }
-      return { x: bestX / ratio, y: bestY / ratio };
-    };
-
-    const qW = Math.round(sw * 0.28), qH = Math.round(sh * 0.20);
+    // Minimal safe fallback if scanner engine script not loaded
+    this.scanState.alignInfo = { locked: false, lockedCount: 0, confidence: 30, method: "Fallback Margins", lockedTimingBars: 0 };
     return [
-      findQuad(2, 2, qW, qH, sw * 0.05, sh * 0.035),
-      findQuad(sw - qW, 2, sw - 2, qH, sw * 0.95, sh * 0.035),
-      findQuad(sw - qW, sh - qH, sw - 2, sh - 2, sw * 0.95, sh * 0.965),
-      findQuad(2, sh - qH, qW, sh - 2, sw * 0.05, sh * 0.965)
+      { x: img.width * 0.06, y: img.height * 0.045 },
+      { x: img.width * 0.94, y: img.height * 0.045 },
+      { x: img.width * 0.94, y: img.height * 0.955 },
+      { x: img.width * 0.06, y: img.height * 0.955 }
     ];
+  },
+
+  async reAutoDetectCorners() {
+    if (!this.scanState.img) return;
+    this.scanState.corners = this.autoDetectFourCorners(this.scanState.img);
+    await this.runOpticalOmrScan(null);
   },
 
   computeHomography(dstPts, srcPts) {
@@ -2705,14 +2669,25 @@ window.FullExamMod = {
         };
 
     const warpForSpec = (targetSpec) => {
-      const Hm = this.computeHomography(targetSpec.corners, srcPts);
       const wC = document.createElement("canvas");
       wC.width = W; wC.height = Ht;
       const wCtx = wC.getContext("2d");
+
+      if (window.YouNexOmrScanner && typeof window.YouNexOmrScanner.warpSheetBilinear === "function") {
+        const wb = window.YouNexOmrScanner.warpSheetBilinear(srcData, img.width, img.height, targetSpec.corners, srcPts, W, Ht);
+        const outImg = wCtx.createImageData(W, Ht);
+        outImg.data.set(wb.outRGBA);
+        wCtx.putImageData(outImg, 0, 0);
+        const detectedPinkInk = (exam.omrTheme === "bseb_pink" && wb.detectedPinkInk) || wb.detectedPinkInk;
+        return { warpC: wC, warpCtx: wCtx, grayBuf: wb.grayBuf, redBuf: wb.redBuf, inkBuf: wb.inkBuf, detectedPinkInk };
+      }
+
+      const Hm = this.computeHomography(targetSpec.corners, srcPts);
       const outImg = wCtx.createImageData(W, Ht);
       const out = outImg.data;
       const gBuf = new Uint8Array(W * Ht);
-      const rBuf = new Uint8Array(W * Ht); // Red-channel drop-out buffer (pink ink fades white, dark pen stays pitch black)
+      const rBuf = new Uint8Array(W * Ht);
+      const iBuf = new Uint8Array(W * Ht);
       let pinkPixels = 0, sampleCnt = 0;
 
       for (let y = 0; y < Ht; y++) {
@@ -2725,22 +2700,23 @@ window.FullExamMod = {
             const sIdx = (sy * img.width + sx) * 4;
             const r = srcData[sIdx], g = srcData[sIdx + 1], bl = srcData[sIdx + 2];
             out[oIdx] = r; out[oIdx + 1] = g; out[oIdx + 2] = bl; out[oIdx + 3] = 255;
-            gBuf[y * W + x] = (r * 77 + g * 150 + bl * 29) >> 8;
+            const gv = (r * 77 + g * 150 + bl * 29) >> 8;
+            gBuf[y * W + x] = gv;
             rBuf[y * W + x] = (r * 218 + g * 38) >> 8;
+            iBuf[y * W + x] = Math.min(gv, (r * 165 + g * 91) >> 8);
             if ((x & 15) === 0 && (y & 15) === 0) {
               sampleCnt++;
               if (r - g > 24 && r > 140) pinkPixels++;
             }
           } else {
             out[oIdx] = 255; out[oIdx + 1] = 255; out[oIdx + 2] = 255; out[oIdx + 3] = 255;
-            gBuf[y * W + x] = 255;
-            rBuf[y * W + x] = 255;
+            gBuf[y * W + x] = 255; rBuf[y * W + x] = 255; iBuf[y * W + x] = 255;
           }
         }
       }
       wCtx.putImageData(outImg, 0, 0);
-      const detectedPinkInk = (exam.omrTheme === "bseb_pink") || (sampleCnt > 0 && (pinkPixels / sampleCnt) > 0.012);
-      return { warpC: wC, warpCtx: wCtx, grayBuf: gBuf, redBuf: rBuf, detectedPinkInk };
+      const detectedPinkInk = sampleCnt > 0 && (pinkPixels / sampleCnt) > 0.014;
+      return { warpC: wC, warpCtx: wCtx, grayBuf: gBuf, redBuf: rBuf, inkBuf: iBuf, detectedPinkInk };
     };
 
     let warped = warpForSpec(spec);
@@ -2756,7 +2732,6 @@ window.FullExamMod = {
       if (p2.text) { qrDecoded = p2.text; this.scanState.qrCropUrl = p2.cropUrl; }
     }
 
-    // Cross-check alternate template QR zone in case an older legacy sheet is scanned on a BSEB Pro exam
     if (!qrDecoded && window.YouNexOmrEngine) {
       const altTpl = activeTemplate === "bseb_pro" ? "legacy" : "bseb_pro";
       const altSpec = window.YouNexOmrEngine.getLayoutSpec(altTpl, maxQ);
@@ -2764,13 +2739,11 @@ window.FullExamMod = {
       if (pAlt.text) { qrDecoded = pAlt.text; this.scanState.qrCropUrl = pAlt.cropUrl; }
     }
 
-    // Layer 3: Upper-Right Quadrant of Original Raw Photo
     if (!qrDecoded) {
-      const p3 = this.decodeQrFromCanvasRegion(srcC, Math.round(img.width * 0.58), Math.round(img.height * 0.08), Math.round(img.width * 0.40), Math.round(img.height * 0.28), 1.4);
+      const p3 = this.decodeQrFromCanvasRegion(srcC, Math.round(img.width * 0.56), Math.round(img.height * 0.06), Math.round(img.width * 0.42), Math.round(img.height * 0.30), 1.6);
       if (p3.text) qrDecoded = p3.text;
     }
 
-    // Layer 4: Browser Native BarcodeDetector API
     if (!qrDecoded && typeof window.BarcodeDetector !== "undefined") {
       try {
         const bd = new window.BarcodeDetector({ formats: ["qr_code"] });
@@ -2779,7 +2752,6 @@ window.FullExamMod = {
       } catch (_) {}
     }
 
-    // Layer 5: Html5Qrcode fallback on raw file
     if (!qrDecoded && rawFile && typeof Html5Qrcode !== "undefined") {
       try {
         let d = document.getElementById("omrHiddenQrFileDiv");
@@ -2804,8 +2776,15 @@ window.FullExamMod = {
       }
     }
 
-    const { warpC, warpCtx, grayBuf, redBuf, detectedPinkInk } = warped;
-    const sampleBuf = (activeTemplate === "bseb_pro" && detectedPinkInk) ? redBuf : grayBuf;
+    const { warpC, warpCtx, grayBuf, redBuf, inkBuf, detectedPinkInk } = warped;
+    const sampleBuf = (activeTemplate === "bseb_pro" && detectedPinkInk) ? redBuf : (inkBuf || grayBuf);
+
+    // Draw subtle corner-lock confirmation brackets on the 4 fiducial squares
+    warpCtx.strokeStyle = "#10b981";
+    warpCtx.lineWidth = 3;
+    spec.corners.forEach(pt => {
+      warpCtx.strokeRect(pt.x - 21, pt.y - 21, 42, 42);
+    });
 
     if (this.scanState.qrVerified && spec.qrBox) {
       warpCtx.strokeStyle = "#10b981";
@@ -2813,96 +2792,104 @@ window.FullExamMod = {
       warpCtx.strokeRect(spec.qrBox.x - 6, spec.qrBox.y - 6, spec.qrBox.size + 12, spec.qrBox.size + 12);
     }
 
-    // ===== STEP B: ADAPTIVE BUBBLE DARKNESS SAMPLER (PINK DROP-OUT AWARE) =====
-    const sampleBubbleDarkness = (cx, cy, radius) => {
-      const innerR = Math.max(4, radius - 2.1);
-      let bgSum = 0, bgCnt = 0;
-      for (let dy = -radius - 6; dy <= radius + 6; dy += 3) {
-        for (let dx = -radius - 6; dx <= radius + 6; dx += 3) {
-          const d = Math.hypot(dx, dy);
-          if (d >= radius + 2 && d <= radius + 6) {
-            const px = Math.round(cx + dx), py = Math.round(cy + dy);
-            if (px >= 0 && px < W && py >= 0 && py < Ht) { bgSum += sampleBuf[py * W + px]; bgCnt++; }
-          }
-        }
-      }
-      const localBg = bgCnt ? (bgSum / bgCnt) : 235;
-      const darkCut = Math.min(185, localBg * 0.72);
+    // ===== STEP B: TIMING-TRACK CURL-CORRECTED, ROW-RELATIVE BUBBLE CLASSIFIER =====
+    const thresh = Number(this.scanState.threshold || 0.36);
+    let finalSet = "A";
+    let evalQuestions = [];
+    let evalSetBubbles = [];
+    let lockedTimingBars = 0;
 
-      let darkPx = 0, totalPx = 0;
-      for (let dy = -innerR; dy <= innerR; dy++) {
-        for (let dx = -innerR; dx <= innerR; dx++) {
-          if (dx * dx + dy * dy <= innerR * innerR) {
-            const px = Math.round(cx + dx), py = Math.round(cy + dy);
-            if (px >= 0 && px < W && py >= 0 && py < Ht) {
-              totalPx++;
-              if (sampleBuf[py * W + px] < darkCut) darkPx++;
-            }
-          }
-        }
-      }
-      return totalPx ? (darkPx / totalPx) : 0;
-    };
-
-    // Detect Set Bubble (A–J) via unified spec.setBubbles (fallback to QR assigned Set)
-    const setLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
-    let bestSet = "", bestSetDark = 0.28;
-    spec.setBubbles.forEach(sb => {
-      const d = sampleBubbleDarkness(sb.cx, sb.cy, sb.r);
-      if (d > bestSetDark) { bestSetDark = d; bestSet = sb.letter; }
-    });
-    const finalSet = setLetters.includes(bestSet) ? bestSet : (setLetters.includes(qrAssignedSet) ? qrAssignedSet : "A");
-    this.scanState.detectedSet = finalSet;
-
-    const detSb = spec.setBubbles.find(s => s.letter === finalSet);
-    if (detSb) {
-      warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 4;
-      warpCtx.beginPath(); warpCtx.arc(detSb.cx, detSb.cy, detSb.r + 3, 0, Math.PI * 2); warpCtx.stroke();
+    if (window.YouNexOmrScanner && typeof window.YouNexOmrScanner.evaluateSheetBubbles === "function") {
+      const ev = window.YouNexOmrScanner.evaluateSheetBubbles({
+        spec,
+        sampleBuf,
+        grayBuf,
+        W,
+        H: Ht,
+        threshold: thresh,
+        qrAssignedSet
+      });
+      finalSet = ev.finalSet;
+      evalQuestions = ev.questions;
+      evalSetBubbles = ev.setBubbles;
+      lockedTimingBars = ev.lockedTimingBars || 0;
+    } else {
+      finalSet = qrAssignedSet || "A";
+      evalSetBubbles = spec.setBubbles;
+      evalQuestions = spec.questions.map(q => ({ qNum: q.qNum, chosen: "", options: q.options.map(o => ({ lt: o.letter, cx: o.cx, cy: o.cy, r: o.r })) }));
     }
 
-    // Read 1..maxQ Bubbles via unified spec.questions & Compare with Backend Saved Answer Key
+    if (this.scanState.alignInfo) {
+      this.scanState.alignInfo.lockedTimingBars = lockedTimingBars;
+      if (lockedTimingBars >= 40) {
+        this.scanState.alignInfo.timingVerified = true;
+        this.scanState.alignInfo.confidence = Math.max(this.scanState.alignInfo.confidence || 80, 96);
+      }
+    }
+
+    this.scanState.detectedSet = finalSet;
+
+    const detSb = evalSetBubbles.find(s => s.letter === finalSet);
+    if (detSb) {
+      warpCtx.strokeStyle = "#2563eb";
+      warpCtx.lineWidth = 4;
+      warpCtx.beginPath();
+      warpCtx.arc(detSb.cx, detSb.cy, detSb.r + 3, 0, Math.PI * 2);
+      warpCtx.stroke();
+    }
+
+    // Compare evaluated bubbles with backend Saved Answer Key & draw exact visual overlays
     const keyMap = ((exam.answerKeys || {})[finalSet]) || {};
     const detectedAnswers = {};
-    const thresh = Number(this.scanState.threshold || 0.36);
+    let detectedCount = 0, correct = 0, wrong = 0, unattempted = 0, multiCount = 0;
 
-    let detectedCount = 0, correct = 0, wrong = 0, unattempted = 0;
+    evalQuestions.forEach(qr => {
+      const qNum = qr.qNum;
+      const chosen = qr.chosen;
 
-    spec.questions.forEach(q => {
-      const qNum = q.qNum;
-      const scores = q.options.map(opt => ({
-        lt: opt.letter, cx: opt.cx, cy: opt.cy, r: opt.r, dark: sampleBubbleDarkness(opt.cx, opt.cy, opt.r)
-      }));
-
-      const filled = scores.filter(s => s.dark >= thresh).sort((a, b) => b.dark - a.dark);
-      let chosen = "";
-      if (filled.length === 1) chosen = filled[0].lt;
-      else if (filled.length > 1 && (filled[0].dark - filled[1].dark > 0.16)) chosen = filled[0].lt;
-      else if (filled.length > 1) chosen = "MULTI";
-
-      if (chosen && chosen !== "MULTI") {
+      if (chosen === "MULTI") {
+        multiCount++;
+      } else if (chosen) {
         detectedAnswers[qNum] = chosen;
         detectedCount++;
       }
 
       const key = keyMap[qNum] || "";
-      const chosenObj = scores.find(s => s.lt === chosen);
-      const keyObj = scores.find(s => s.lt === key);
+      const chosenObj = qr.options.find(s => s.lt === chosen);
+      const keyObj = qr.options.find(s => s.lt === key);
+
+      if (chosen === "MULTI") {
+        // Highlight all dark double-marked bubbles in amber/orange
+        qr.options.filter(o => o.score >= thresh).forEach(mo => {
+          warpCtx.save();
+          warpCtx.strokeStyle = "#f59e0b";
+          warpCtx.lineWidth = 3.2;
+          warpCtx.setLineDash([4, 2]);
+          warpCtx.beginPath();
+          warpCtx.arc(mo.cx, mo.cy, mo.r + 2.5, 0, Math.PI * 2);
+          warpCtx.stroke();
+          warpCtx.restore();
+        });
+      }
 
       if (key) {
         if (!chosen) {
           unattempted++;
-          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
+          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.4; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
         } else if (chosen === key) {
           correct++;
           if (keyObj) { warpCtx.strokeStyle = "#10b981"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 2.2, 0, Math.PI * 2); warpCtx.stroke(); }
         } else {
           wrong++;
           if (chosenObj) { warpCtx.strokeStyle = "#dc2626"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, chosenObj.cy, chosenObj.r + 2.2, 0, Math.PI * 2); warpCtx.stroke(); }
-          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
+          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.4; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
         }
       } else if (chosenObj) {
-        warpCtx.strokeStyle = "#7c3aed"; warpCtx.lineWidth = 3;
-        warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, chosenObj.cy, chosenObj.r + 2, 0, Math.PI * 2); warpCtx.stroke();
+        warpCtx.strokeStyle = "#7c3aed";
+        warpCtx.lineWidth = 3;
+        warpCtx.beginPath();
+        warpCtx.arc(chosenObj.cx, chosenObj.cy, chosenObj.r + 2, 0, Math.PI * 2);
+        warpCtx.stroke();
       }
     });
 
@@ -2913,12 +2900,16 @@ window.FullExamMod = {
 
     this.scanState.scanning = false;
     this.scanState.detectedAnswers = detectedAnswers;
-    this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.88);
-    this.scanState.lastResult = { set: finalSet, detectedCount, correct, wrong, unattempted, totalKeyQs, finalScore };
+    this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.90);
+    this.scanState.lastResult = { set: finalSet, detectedCount, correct, wrong, unattempted, multiCount, totalKeyQs, finalScore, lockedTimingBars };
+
+    const lockTxt = this.scanState.alignInfo?.locked
+      ? `4/4 Corners${lockedTimingBars >= 40 ? ` + ${lockedTimingBars} Timing Bars` : ""} Locked`
+      : "Check Corners in Adjust";
 
     EduSaaS.toast(this.scanState.qrVerified
-      ? `QR Verified & Scanned! Score: ${finalScore}/${exam.totalMarks}`
-      : `OMR Scanned (${detectedCount} bubbles). QR clear nahi tha — Student select karein.`
+      ? `QR Verified (${lockTxt}) · Score: ${finalScore}/${exam.totalMarks}`
+      : `OMR Scanned (${detectedCount} bubbles · ${lockTxt})`
     );
     EduSaaS.renderAll();
     if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
@@ -4127,6 +4118,13 @@ EduSaaS.registerModule({
                       ${split.all.map(s => `<option value="${s.id}" ${st.selectedStuId === s.id ? 'selected' : ''}>${s._serialCode} | ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
                     </select>
                   `}
+                  ${st.alignInfo ? `
+                    <div style="font-size:11px;font-weight:700;margin-top:4px;color:${st.alignInfo.locked ? '#047857' : '#b45309'};">
+                      ${st.alignInfo.locked
+                        ? `✓ Aligned: 4/4 Corners${st.alignInfo.lockedTimingBars >= 40 ? ` · ${st.alignInfo.lockedTimingBars}/88 Timing Bars (Curl-Corrected)` : ''}`
+                        : `⚠ Approximate Corners — Drag 4 Green Dots in Adjust for 100% accuracy`}
+                    </div>
+                  ` : ""}
                 </div>
               </div>
 
@@ -4137,6 +4135,7 @@ EduSaaS.registerModule({
                   <div style="font-size:11.5px;">
                     <b style="color:var(--success);">${st.lastResult.correct} ✓</b> &nbsp;
                     <b style="color:var(--danger);">${st.lastResult.wrong} ✕</b> &nbsp;
+                    ${st.lastResult.multiCount ? `<b style="color:#d97706;">${st.lastResult.multiCount} Multi</b> &nbsp;` : ""}
                     <span style="color:var(--muted);">${st.lastResult.detectedCount} Read</span>
                   </div>
                 </div>
@@ -4175,7 +4174,10 @@ EduSaaS.registerModule({
                   <div style="text-align:center;">
                     <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Drag 4 Green Dots onto Black Corner Boxes</div>
                     <canvas id="omrCornerCanvas" style="max-width:100%;border-radius:8px;touch-action:none;cursor:crosshair;"></canvas>
-                    <button class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;" onclick="FullExamMod.runOpticalOmrScan(null)">Re-Scan Sheet</button>
+                    <div style="display:flex;gap:6px;margin-top:8px;">
+                      <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.reAutoDetectCorners()">Auto Re-Detect</button>
+                      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.runOpticalOmrScan(null)">Re-Scan Sheet</button>
+                    </div>
                   </div>
                   <div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;">
