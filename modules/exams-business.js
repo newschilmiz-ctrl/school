@@ -950,9 +950,33 @@ window.BizExamMod = {
     });
   },
 
-  printA4OmrSheet(qCount = 50) {
+  async printA4OmrSheet(qCount = 50, theme = "bseb_pink") {
     if (!EduSaaS.hasFeature("omr_generator")) return EduSaaS.toast("OMR Sheet Generator Growth/Pro Plan me hai!");
-    const m = EduSaaS.tenantMeta;
+    const m = EduSaaS.tenantMeta || {};
+    if (window.YouNexOmrEngine) {
+      EduSaaS.toast(`Preparing Blank A4 OMR Sheet (${qCount} Qs)...`);
+      const offscreen = document.createElement("canvas");
+      await window.YouNexOmrEngine.renderBsebProOmr(offscreen, {
+        numQuestions: qCount,
+        student: null,
+        isBlank: true,
+        theme,
+        title: m.name || "COACHING INSTITUTE",
+        examSubtitle: "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक",
+        totalMarks: qCount,
+        examDate: EduSaaS.today(),
+        logoUrl: m.logoUrl || "",
+        serialCode: "BLANK",
+        qrPayload: `Q|BLANK|${qCount}|A|QUICK|B2`
+      });
+      const dataUrl = offscreen.toDataURL("image/png");
+      EduSaaS.printA4(
+        window.YouNexOmrEngine.getA4PrintStyleTag() +
+        window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, true)
+      );
+      return;
+    }
+
     const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:46px;height:46px;border-radius:8px;object-fit:cover;"/>` : "";
     let rows = "";
     for (let i = 1; i <= qCount; i++) {

@@ -147,8 +147,20 @@ window.FullExamMod = {
 
     const male = [];
     const female = [];
-    const setLetters = ["A", "B", "C", "D"];
+    const useTenSets = Number(exam.paperConfig?.setCount || 10) === 10 || Object.keys(exam.answerKeys || {}).some(k => ["E","F","G","H","I","J"].includes(k));
+    const setLetters = useTenSets
+      ? ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
+      : ["A", "B", "C", "D"];
     const savedPapers = exam.studentPapers || {};
+    const seating = exam.seatingPlan || {};
+    const seatByStuId = {};
+    Object.values(seating).forEach(entry => {
+      if (entry && entry.studentId) {
+        const rm = entry.room || entry.hall || "";
+        const st = entry.seatNo || entry.seat || "";
+        seatByStuId[entry.studentId] = [rm, st ? `Seat ${st}` : ""].filter(Boolean).join(" · ");
+      }
+    });
 
     active.forEach(s => {
       const g = String(s.gender || "Male").trim().toLowerCase();
@@ -162,7 +174,8 @@ window.FullExamMod = {
       _genderLabel: "Male",
       _serialNum: i + 1,
       _serialCode: `M-${String(i + 1).padStart(3, "0")}`,
-      _autoSet: (savedPapers[s.id] && savedPapers[s.id].setCode) || setLetters[i % 4]
+      _autoSet: (savedPapers[s.id] && savedPapers[s.id].setCode) || setLetters[i % setLetters.length],
+      _roomSeat: seatByStuId[s.id] || ""
     }));
 
     const femaleList = female.map((s, i) => ({
@@ -170,7 +183,8 @@ window.FullExamMod = {
       _genderLabel: "Female",
       _serialNum: i + 1,
       _serialCode: `F-${String(i + 1).padStart(3, "0")}`,
-      _autoSet: (savedPapers[s.id] && savedPapers[s.id].setCode) || setLetters[i % 4]
+      _autoSet: (savedPapers[s.id] && savedPapers[s.id].setCode) || setLetters[i % setLetters.length],
+      _roomSeat: seatByStuId[s.id] || ""
     }));
 
     return { male: maleList, female: femaleList, all: [...maleList, ...femaleList] };
@@ -263,9 +277,30 @@ window.FullExamMod = {
         <div class="form-group">
           <label>OMR Questions</label>
           <select id="feQCount">
-            <option value="100" ${Number(existing?.qCount || 100) === 100 ? "selected" : ""}>100 Questions</option>
-            <option value="50" ${Number(existing?.qCount) === 50 ? "selected" : ""}>50 Questions</option>
+            ${[20, 50, 70, 80, 100].map(cnt => `<option value="${cnt}" ${Number(existing?.qCount || 100) === cnt ? "selected" : ""}>${cnt} Questions</option>`).join("")}
           </select>
+        </div>
+        <div class="form-group">
+          <label>OMR Sheet Template</label>
+          <select id="feOmrTemplate">
+            <option value="bseb_pro" ${(existing?.omrTemplate || "bseb_pro") === "bseb_pro" ? "selected" : ""}>Authentic Bihar Board Pro (Recommended)</option>
+            <option value="legacy" ${existing?.omrTemplate === "legacy" ? "selected" : ""}>Legacy Classic OMR</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>OMR Print Ink Theme</label>
+          <select id="feOmrTheme">
+            <option value="bseb_pink" ${(existing?.omrTheme || "bseb_pink") === "bseb_pink" ? "selected" : ""}>Classic BSEB Pink (Drop-out Ink)</option>
+            <option value="bw_laser" ${existing?.omrTheme === "bw_laser" ? "selected" : ""}>B&amp;W Photocopy Safe</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>OMR Header Title (Auto Coaching Name)</label>
+          <input class="input" id="feBoardTitle" value="${EduSaaS.esc(existing?.boardTitle || EduSaaS.tenantMeta?.name || "COACHING INSTITUTE")}" placeholder="Institute or Exam Board Header" />
+        </div>
+        <div class="form-group">
+          <label>OMR Exam Subtitle</label>
+          <input class="input" id="feExamSubtitle" value="${EduSaaS.esc(existing?.examSubtitle || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक")}" placeholder="OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक" />
         </div>
         <div class="form-group full">
           <label>Result Publish Control</label>
@@ -307,15 +342,21 @@ window.FullExamMod = {
     const durationMin = Number(document.getElementById("feDur").value || 60);
     const negativeMark = Number(document.getElementById("feNeg").value || 0);
     const qCount = Number(document.getElementById("feQCount").value || 100);
+    const omrTemplate = document.getElementById("feOmrTemplate")?.value || "bseb_pro";
+    const omrTheme = document.getElementById("feOmrTheme")?.value || "bseb_pink";
+    const boardTitleInput = (document.getElementById("feBoardTitle")?.value || "").trim();
+    const examSubtitleInput = (document.getElementById("feExamSubtitle")?.value || "").trim() || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक";
+    const instName = (EduSaaS.tenantMeta && EduSaaS.tenantMeta.name) ? EduSaaS.tenantMeta.name : "COACHING INSTITUTE";
+    const boardTitle = boardTitleInput || instName;
     const subCode = subject.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 4) || "101";
     const tid = EduSaaS.session.tenantId;
 
     if (editExamId) {
       Promise.all([
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${editExamId}`).update({
-          name, title: name, batch, subject, subjectCode: subCode,
+          name, title: name, boardTitle, examSubtitle: examSubtitleInput, batch, subject, subjectCode: subCode,
           date: dateVal, durationMin, totalMarks, passMarks, negativeMark, qCount,
-          autoPublishResult: autoPub
+          omrTemplate, omrTheme, autoPublishResult: autoPub
         }),
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${editExamId}`).update({
           name, batch, subject, date: dateVal, totalMarks, passMarks
@@ -329,13 +370,17 @@ window.FullExamMod = {
     }
 
     const id = "EXM_" + Date.now();
-    const instName = (EduSaaS.tenantMeta && EduSaaS.tenantMeta.name) ? EduSaaS.tenantMeta.name : "OFFICIAL EXAMINATION";
+    const emptyTenSets = { A: [], B: [], C: [], D: [], E: [], F: [], G: [], H: [], I: [], J: [] };
+    const emptyTenKeys = { A: {}, B: {}, C: {}, D: {}, E: {}, F: {}, G: {}, H: {}, I: {}, J: {} };
 
     const payload = {
       id,
       name,
       title: name,
-      boardTitle: instName,
+      boardTitle,
+      examSubtitle: examSubtitleInput,
+      omrTemplate,
+      omrTheme,
       examCenter: (EduSaaS.tenantMeta && EduSaaS.tenantMeta.city) ? EduSaaS.tenantMeta.city : "Main Coaching Campus",
       examTime: "10:00 AM — 01:00 PM",
       batch,
@@ -354,8 +399,8 @@ window.FullExamMod = {
       seatingPlan: {},
       examAttendance: {},
       masterQuestions: [],
-      sets: { A: [], B: [], C: [], D: [] },
-      answerKeys: { A: {}, B: {}, C: {}, D: {} },
+      sets: emptyTenSets,
+      answerKeys: emptyTenKeys,
       studentPapers: {},
       createdAt: EduSaaS.nowStamp()
     };
@@ -655,7 +700,54 @@ window.FullExamMod = {
     ctx.stroke();
   },
 
+  async updateExamOmrConfig(field, value) {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const tid = EduSaaS.session.tenantId;
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/${field}`).set(value);
+    exam[field] = value;
+    EduSaaS.toast(field === "omrTheme" ? (value === "bseb_pink" ? "OMR Theme: Classic BSEB Pink" : "OMR Theme: B&W Photocopy Safe") : (value === "bseb_pro" ? "OMR Template: Authentic Bihar Board Pro" : "OMR Template: Legacy Classic"));
+    EduSaaS.renderAll();
+  },
+
   async renderExactOmrCanvas(canvas, exam, stu, options = {}) {
+    const templateId = options.omrTemplate || exam?.omrTemplate || "bseb_pro";
+    const themeId = options.omrTheme || exam?.omrTheme || "bseb_pink";
+
+    // Route new Authentic Bihar Board (BSEB) Pro sheets to the unified YouNexOmrEngine
+    if (templateId !== "legacy" && window.YouNexOmrEngine) {
+      const isBlank = !stu || Boolean(options.isBlank);
+      const serialCode = stu?._serialCode || options.serialCode || (isBlank ? "BLANK" : "M-001");
+      const assignedSet = stu?._autoSet || options.assignedSet || "A";
+      return window.YouNexOmrEngine.renderBsebProOmr(canvas, {
+        scale: options.scale || 2.4,
+        theme: themeId,
+        numQuestions: exam?.qCount || 100,
+        student: isBlank ? null : stu,
+        isBlank,
+        title: exam?.boardTitle || EduSaaS.tenantMeta?.name || "COACHING INSTITUTE",
+        examSubtitle: exam?.examSubtitle || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक",
+        examName: exam?.name || "",
+        batch: exam?.batch || stu?.batch || "",
+        subject: exam?.subject || "",
+        subjectCode: exam?.subjectCode || "101",
+        shift: exam?.shift || "FIRST",
+        examDate: exam?.date || EduSaaS.today(),
+        totalMarks: exam?.totalMarks || 100,
+        examCenter: exam?.examCenter || EduSaaS.tenantMeta?.city || "",
+        serialCode,
+        genderLabel: stu?._genderLabel || stu?.gender || "",
+        assignedSet,
+        roomSeat: stu?._roomSeat || "",
+        filledSet: options.filledSet || "",
+        filledAnswers: options.filledAnswers || null,
+        logoUrl: EduSaaS.tenantMeta?.logoUrl || "",
+        examId: exam?.id || "OMR",
+        qrPayload: `Q|${stu?.id || "BLANK"}|${serialCode}|${assignedSet}|${exam?.id || "OMR"}|B2`
+      });
+    }
+
     const W = this.SHEET_WIDTH;
     const H = this.SHEET_HEIGHT;
     const scale = options.scale || 2.2;
@@ -879,29 +971,82 @@ window.FullExamMod = {
     ctx.restore();
   },
 
-  async previewSingleOmr(stuId) {
+  async previewSingleOmr(stuId = "") {
     const exam = this.getActiveExam();
     if (!exam) return;
-    const stu = this.getEligibleStudentsSplit(exam).all.find(s => s.id === stuId);
-    if (!stu) return;
+    const isBlankMode = !stuId || stuId === "__BLANK__";
+    const stu = isBlankMode ? null : this.getEligibleStudentsSplit(exam).all.find(s => s.id === stuId);
+    if (!isBlankMode && !stu) return;
 
-    EduSaaS.modal(`OMR Preview — ${stu._serialCode} (${stu.name})`, `
-      <div style="text-align:center;">
-        <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+    this._previewOmrState = {
+      stuId: isBlankMode ? "__BLANK__" : stu.id,
+      theme: exam.omrTheme || "bseb_pink",
+      template: exam.omrTemplate || "bseb_pro",
+      isBlank: isBlankMode
+    };
+
+    const modalTitle = isBlankMode
+      ? `Blank A4 OMR Preview (${exam.qCount || 100} Qs)`
+      : `OMR Preview — ${stu._serialCode} (${stu.name})`;
+
+    EduSaaS.modal(modalTitle, `
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div class="seg-bar" id="fePrevThemeBar">
+            <button type="button" class="seg-pill ${this._previewOmrState.theme === 'bseb_pink' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('theme','bseb_pink')">BSEB Pink</button>
+            <button type="button" class="seg-pill ${this._previewOmrState.theme === 'bw_laser' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('theme','bw_laser')">B&amp;W Photocopy</button>
+          </div>
+          <div class="seg-bar" id="fePrevTplBar">
+            <button type="button" class="seg-pill ${this._previewOmrState.template === 'bseb_pro' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('template','bseb_pro')">BSEB Pro</button>
+            <button type="button" class="seg-pill ${this._previewOmrState.template === 'legacy' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('template','legacy')">Legacy</button>
+          </div>
+        </div>
+        <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#f8fafc;">
           <canvas id="feOmrPrevCanvas" style="width:100%;height:auto;display:block;"></canvas>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
           <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
-          <button class="btn btn-success" onclick="FullExamMod.downloadSampleFilledPng('${stu.id}')">Download Filled PNG (Test)</button>
-          <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printOmrGroup('single','${stu.id}')">Print Full A4</button>
+          ${!isBlankMode ? `<button class="btn btn-success" onclick="FullExamMod.downloadSampleFilledPng('${stu.id}')">Download Filled PNG (Test)</button>` : ""}
+          <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printOmrGroup('${isBlankMode ? "blank" : "single"}','${isBlankMode ? "" : stu.id}')">Print Full A4</button>
         </div>
       </div>
-    `, "620px");
+    `, "650px");
 
-    setTimeout(() => {
-      const c = document.getElementById("feOmrPrevCanvas");
-      if (c) this.renderExactOmrCanvas(c, exam, stu);
-    }, 60);
+    setTimeout(() => this._renderActivePreviewCanvas(), 55);
+  },
+
+  async switchPreviewOmrOption(key, val) {
+    if (!this._previewOmrState) return;
+    this._previewOmrState[key] = val;
+    const exam = this.getActiveExam();
+    if (exam && EduSaaS.canWrite()) {
+      const dbField = key === "theme" ? "omrTheme" : "omrTemplate";
+      exam[dbField] = val;
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/${dbField}`).set(val);
+    }
+    const barId = key === "theme" ? "fePrevThemeBar" : "fePrevTplBar";
+    const bar = document.getElementById(barId);
+    if (bar) {
+      bar.querySelectorAll("button").forEach(btn => {
+        const isMatch = (btn.getAttribute("onclick") || "").includes(`'${val}'`);
+        btn.classList.toggle("active", isMatch);
+      });
+    }
+    await this._renderActivePreviewCanvas();
+  },
+
+  async _renderActivePreviewCanvas() {
+    const c = document.getElementById("feOmrPrevCanvas");
+    const exam = this.getActiveExam();
+    const st = this._previewOmrState;
+    if (!c || !exam || !st) return;
+    const stu = st.isBlank ? null : this.getEligibleStudentsSplit(exam).all.find(s => s.id === st.stuId);
+    await this.renderExactOmrCanvas(c, exam, stu, {
+      scale: 1.8,
+      omrTemplate: st.template,
+      omrTheme: st.theme,
+      isBlank: st.isBlank
+    });
   },
 
   async downloadSampleFilledPng(stuId = "") {
@@ -915,13 +1060,19 @@ window.FullExamMod = {
     const keyMap = ((exam.answerKeys || {})[setCode]) || {};
     const sampleAns = {};
     const opts = ["A", "B", "C", "D"];
-    const total = Object.keys(keyMap).length || 15;
+    const total = Math.min(Number(exam.qCount || 100), Object.keys(keyMap).length || Math.min(15, Number(exam.qCount || 100)));
     for (let i = 1; i <= total; i++) {
       sampleAns[i] = keyMap[i] || opts[i % 4];
     }
 
     const c = document.createElement("canvas");
-    await this.renderExactOmrCanvas(c, exam, stu, { scale: 1.5, filledSet: setCode, filledAnswers: sampleAns });
+    await this.renderExactOmrCanvas(c, exam, stu, {
+      scale: 1.6,
+      omrTemplate: exam.omrTemplate || "bseb_pro",
+      omrTheme: exam.omrTheme || "bseb_pink",
+      filledSet: setCode,
+      filledAnswers: sampleAns
+    });
     const a = document.createElement("a");
     a.href = c.toDataURL("image/png");
     a.download = `OMR_${stu._serialCode}_${stu.admNo}_SET-${setCode}.png`;
@@ -932,39 +1083,47 @@ window.FullExamMod = {
   async printOmrGroup(groupType = "all", singleStuId = "") {
     const exam = this.getActiveExam();
     if (!exam) return;
-    const split = this.getEligibleStudentsSplit(exam);
-    let targets = [];
-    if (groupType === "male") targets = split.male;
-    else if (groupType === "female") targets = split.female;
-    else if (groupType === "single") targets = split.all.filter(s => s.id === singleStuId);
-    else targets = split.all;
-
-    if (!targets.length) return EduSaaS.toast("Print karne ke liye koi active student nahi mila.");
-    EduSaaS.toast(`Generating ${targets.length} Full-Fit A4 OMR Sheets...`);
 
     const offscreen = document.createElement("canvas");
     const pages = [];
-    for (let i = 0; i < targets.length; i++) {
-      await this.renderExactOmrCanvas(offscreen, exam, targets[i]);
+
+    if (groupType === "blank") {
+      EduSaaS.toast("Generating Blank A4 OMR Sheet...");
+      await this.renderExactOmrCanvas(offscreen, exam, null, { isBlank: true });
       const dataUrl = offscreen.toDataURL("image/png");
-      const isLast = i === targets.length - 1;
-      pages.push(`
-        <div style="width:210mm;height:296.5mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">
-          <img src="${dataUrl}" style="width:210mm;height:296.5mm;display:block;object-fit:fill;" />
-        </div>
-      `);
+      pages.push(
+        window.YouNexOmrEngine
+          ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, true)
+          : `<div style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
+      );
+    } else {
+      const split = this.getEligibleStudentsSplit(exam);
+      let targets = [];
+      if (groupType === "male") targets = split.male;
+      else if (groupType === "female") targets = split.female;
+      else if (groupType === "single") targets = split.all.filter(s => s.id === singleStuId);
+      else targets = split.all;
+
+      if (!targets.length) return EduSaaS.toast("Print karne ke liye koi active student nahi mila.");
+      EduSaaS.toast(`Generating ${targets.length} Full-Fit A4 OMR Sheets...`);
+
+      for (let i = 0; i < targets.length; i++) {
+        await this.renderExactOmrCanvas(offscreen, exam, targets[i]);
+        const dataUrl = offscreen.toDataURL("image/png");
+        const isLast = i === targets.length - 1;
+        pages.push(
+          window.YouNexOmrEngine
+            ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast)
+            : `<div style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
+        );
+      }
     }
 
-    EduSaaS.printA4(`
-      <style>
-        @page { size: A4 portrait; margin: 0mm !important; }
-        @media print {
-          html, body { width:210mm !important; margin:0 !important; padding:0 !important; background:#fff !important; }
-          #printArea { position:static !important; width:210mm !important; margin:0 !important; padding:0 !important; }
-        }
-      </style>
-      ${pages.join("")}
-    `);
+    const styleTag = window.YouNexOmrEngine
+      ? window.YouNexOmrEngine.getA4PrintStyleTag()
+      : `<style>@page{size:A4 portrait;margin:0mm!important;}@media print{html,body,#printArea{width:210mm!important;margin:0!important;padding:0!important;background:#fff!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}}</style>`;
+
+    EduSaaS.printA4(styleTag + pages.join(""));
   },
 
   /* =========================================================================
@@ -1929,11 +2088,11 @@ window.FullExamMod = {
         await this.renderExactOmrCanvas(offscreen, exam, targets[i]);
         const dataUrl = offscreen.toDataURL("image/png");
         const isLast = i === targets.length - 1;
-        omrPages.push(`
-          <div style="width:210mm;height:296.5mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">
-            <img src="${dataUrl}" style="width:210mm;height:296.5mm;display:block;object-fit:fill;" />
-          </div>
-        `);
+        omrPages.push(
+          window.YouNexOmrEngine
+            ? window.YouNexOmrEngine.buildA4PrintPageHtml(dataUrl, isLast)
+            : `<div style="width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;background:#fff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};"><img src="${dataUrl}" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`
+        );
       }
 
       if (window.YouNexLoader) window.YouNexLoader.endTask("Merged Pack Ready");
@@ -2060,16 +2219,18 @@ window.FullExamMod = {
     return { text: "", cropUrl };
   },
 
-  /* Parse QR Payload (Supports New Compact + Legacy Formats) & Match Exact Student */
+  /* Parse QR Payload (Supports BSEB Pro B2 + Compact + Legacy Formats) & Match Exact Student */
   parseAndMatchStudentFromQr(qrText, exam) {
     if (!qrText) return null;
-    let stuId = "", serialCode = "", qrSet = "", rollHint = "";
+    let stuId = "", serialCode = "", qrSet = "", rollHint = "", qrTemplate = "";
 
     if (qrText.startsWith("Q|")) {
       const parts = qrText.split("|");
       stuId = parts[1] || "";
       serialCode = parts[2] || "";
       qrSet = parts[3] || "";
+      const tag = String(parts[5] || "").toUpperCase();
+      qrTemplate = tag === "B2" ? "bseb_pro" : "legacy";
     } else if (qrText.includes("STU:") || qrText.includes("ROLL:")) {
       qrText.split("|").forEach(p => {
         const [k, v] = p.split(":");
@@ -2077,6 +2238,7 @@ window.FullExamMod = {
         if (k === "SR") serialCode = v;
         if (k === "SET") qrSet = v;
         if (k === "ROLL") rollHint = v;
+        if (k === "T" && String(v).toUpperCase() === "B2") qrTemplate = "bseb_pro";
       });
     } else {
       rollHint = qrText.trim();
@@ -2090,7 +2252,7 @@ window.FullExamMod = {
       matched = { ...EduSaaS.data.students[stuId], _serialCode: serialCode || "EXT", _autoSet: qrSet || "A" };
     }
 
-    return matched ? { student: matched, qrSet: qrSet || matched._autoSet || "" } : null;
+    return matched ? { student: matched, qrSet: qrSet || matched._autoSet || "", qrTemplate } : (qrTemplate ? { student: null, qrSet, qrTemplate } : null);
   },
 
   /* Fast Integral-Image 4-Corner Black Square Detector */
@@ -2204,60 +2366,95 @@ window.FullExamMod = {
     srcCtx.drawImage(img, 0, 0);
     const srcData = srcCtx.getImageData(0, 0, img.width, img.height).data;
 
-    const dstPts = [{ x: 50, y: 50 }, { x: 950, y: 50 }, { x: 950, y: 1364 }, { x: 50, y: 1364 }];
-    const H = this.computeHomography(dstPts, srcPts);
-
+    const maxQ = Number(exam.qCount || 100);
     const W = this.SHEET_WIDTH, Ht = this.SHEET_HEIGHT;
-    const warpC = document.createElement("canvas");
-    warpC.width = W; warpC.height = Ht;
-    const warpCtx = warpC.getContext("2d");
-    const outImg = warpCtx.createImageData(W, Ht);
-    const out = outImg.data;
-    const grayBuf = new Uint8Array(W * Ht);
+    let activeTemplate = exam.omrTemplate || "bseb_pro";
+    let spec = window.YouNexOmrEngine
+      ? window.YouNexOmrEngine.getLayoutSpec(activeTemplate, maxQ)
+      : {
+          templateId: "legacy",
+          corners: [{ x: 50, y: 50 }, { x: 950, y: 50 }, { x: 950, y: 1364 }, { x: 50, y: 1364 }],
+          qrBox: { x: 753, y: 264, size: 104 },
+          qrCropPrimary: { x: 735, y: 248, w: 140, h: 136 },
+          qrCropWide: { x: 695, y: 230, w: 215, h: 175 },
+          setBubbles: ["A","B","C","D","E","F","G","H","I","J"].map((letter, i) => ({ letter, cx: 215, cy: 590 + i * 60, r: 13 })),
+          questions: Array.from({ length: maxQ }, (_, idx) => {
+            const qNum = idx + 1, col = Math.floor(idx / 20), row = idx % 20, bX = 270 + col * 130 + 46, cy = 580 + row * 39 + 19.5;
+            return { qNum, cy, r: 10, options: ["A","B","C","D"].map((letter, o) => ({ letter, cx: bX + o * 21, cy, r: 10 })) };
+          })
+        };
 
-    for (let y = 0; y < Ht; y++) {
-      for (let x = 0; x < W; x++) {
-        const denom = H[6] * x + H[7] * y + 1;
-        const sx = Math.round((H[0] * x + H[1] * y + H[2]) / denom);
-        const sy = Math.round((H[3] * x + H[4] * y + H[5]) / denom);
-        const oIdx = (y * W + x) * 4;
-        if (sx >= 0 && sx < img.width && sy >= 0 && sy < img.height) {
-          const sIdx = (sy * img.width + sx) * 4;
-          const r = srcData[sIdx], g = srcData[sIdx + 1], bl = srcData[sIdx + 2];
-          out[oIdx] = r; out[oIdx + 1] = g; out[oIdx + 2] = bl; out[oIdx + 3] = 255;
-          grayBuf[y * W + x] = (r * 77 + g * 150 + bl * 29) >> 8;
-        } else {
-          out[oIdx] = 255; out[oIdx + 1] = 255; out[oIdx + 2] = 255; out[oIdx + 3] = 255;
-          grayBuf[y * W + x] = 255;
+    const warpForSpec = (targetSpec) => {
+      const Hm = this.computeHomography(targetSpec.corners, srcPts);
+      const wC = document.createElement("canvas");
+      wC.width = W; wC.height = Ht;
+      const wCtx = wC.getContext("2d");
+      const outImg = wCtx.createImageData(W, Ht);
+      const out = outImg.data;
+      const gBuf = new Uint8Array(W * Ht);
+      const rBuf = new Uint8Array(W * Ht); // Red-channel drop-out buffer (pink ink fades white, dark pen stays pitch black)
+      let pinkPixels = 0, sampleCnt = 0;
+
+      for (let y = 0; y < Ht; y++) {
+        for (let x = 0; x < W; x++) {
+          const denom = Hm[6] * x + Hm[7] * y + 1;
+          const sx = Math.round((Hm[0] * x + Hm[1] * y + Hm[2]) / denom);
+          const sy = Math.round((Hm[3] * x + Hm[4] * y + Hm[5]) / denom);
+          const oIdx = (y * W + x) * 4;
+          if (sx >= 0 && sx < img.width && sy >= 0 && sy < img.height) {
+            const sIdx = (sy * img.width + sx) * 4;
+            const r = srcData[sIdx], g = srcData[sIdx + 1], bl = srcData[sIdx + 2];
+            out[oIdx] = r; out[oIdx + 1] = g; out[oIdx + 2] = bl; out[oIdx + 3] = 255;
+            gBuf[y * W + x] = (r * 77 + g * 150 + bl * 29) >> 8;
+            rBuf[y * W + x] = (r * 218 + g * 38) >> 8;
+            if ((x & 15) === 0 && (y & 15) === 0) {
+              sampleCnt++;
+              if (r - g > 24 && r > 140) pinkPixels++;
+            }
+          } else {
+            out[oIdx] = 255; out[oIdx + 1] = 255; out[oIdx + 2] = 255; out[oIdx + 3] = 255;
+            gBuf[y * W + x] = 255;
+            rBuf[y * W + x] = 255;
+          }
         }
       }
-    }
-    warpCtx.putImageData(outImg, 0, 0);
+      wCtx.putImageData(outImg, 0, 0);
+      const detectedPinkInk = (exam.omrTheme === "bseb_pink") || (sampleCnt > 0 && (pinkPixels / sampleCnt) > 0.012);
+      return { warpC: wC, warpCtx: wCtx, grayBuf: gBuf, redBuf: rBuf, detectedPinkInk };
+    };
 
-    // ===== STEP A: 101% MULTI-LAYER QR DECODER =====
+    let warped = warpForSpec(spec);
+
+    // ===== STEP A: 101% MULTI-LAYER QR DECODER (AUTO-DETECTS BSEB PRO vs LEGACY) =====
     let qrDecoded = "";
-    // Layer 1: Exact Warped QR Zone (x:735..875, y:248..384)
-    const p1 = this.decodeQrFromCanvasRegion(warpC, 735, 248, 140, 136, 2.6);
+    const p1 = this.decodeQrFromCanvasRegion(warped.warpC, spec.qrCropPrimary.x, spec.qrCropPrimary.y, spec.qrCropPrimary.w, spec.qrCropPrimary.h, 2.6);
     this.scanState.qrCropUrl = p1.cropUrl;
     if (p1.text) qrDecoded = p1.text;
 
-    // Layer 2: Wider Warped QR Zone (covers legacy y:270..360 or minor shift)
     if (!qrDecoded) {
-      const p2 = this.decodeQrFromCanvasRegion(warpC, 695, 230, 215, 175, 2.0);
-      if (p2.text) qrDecoded = p2.text;
+      const p2 = this.decodeQrFromCanvasRegion(warped.warpC, spec.qrCropWide.x, spec.qrCropWide.y, spec.qrCropWide.w, spec.qrCropWide.h, 2.0);
+      if (p2.text) { qrDecoded = p2.text; this.scanState.qrCropUrl = p2.cropUrl; }
+    }
+
+    // Cross-check alternate template QR zone in case an older legacy sheet is scanned on a BSEB Pro exam
+    if (!qrDecoded && window.YouNexOmrEngine) {
+      const altTpl = activeTemplate === "bseb_pro" ? "legacy" : "bseb_pro";
+      const altSpec = window.YouNexOmrEngine.getLayoutSpec(altTpl, maxQ);
+      const pAlt = this.decodeQrFromCanvasRegion(warped.warpC, altSpec.qrCropWide.x, altSpec.qrCropWide.y, altSpec.qrCropWide.w, altSpec.qrCropWide.h, 2.0);
+      if (pAlt.text) { qrDecoded = pAlt.text; this.scanState.qrCropUrl = pAlt.cropUrl; }
     }
 
     // Layer 3: Upper-Right Quadrant of Original Raw Photo
     if (!qrDecoded) {
-      const p3 = this.decodeQrFromCanvasRegion(srcC, Math.round(img.width * 0.58), Math.round(img.height * 0.12), Math.round(img.width * 0.40), Math.round(img.height * 0.25), 1.4);
+      const p3 = this.decodeQrFromCanvasRegion(srcC, Math.round(img.width * 0.58), Math.round(img.height * 0.08), Math.round(img.width * 0.40), Math.round(img.height * 0.28), 1.4);
       if (p3.text) qrDecoded = p3.text;
     }
 
-    // Layer 4: Browser Native BarcodeDetector API (Hardware-accelerated)
+    // Layer 4: Browser Native BarcodeDetector API
     if (!qrDecoded && typeof window.BarcodeDetector !== "undefined") {
       try {
         const bd = new window.BarcodeDetector({ formats: ["qr_code"] });
-        const codes = await bd.detect(warpC);
+        const codes = await bd.detect(warped.warpC);
         if (codes && codes[0] && codes[0].rawValue) qrDecoded = codes[0].rawValue;
       } catch (_) {}
     }
@@ -2275,32 +2472,42 @@ window.FullExamMod = {
     if (qrDecoded) {
       this.scanState.qrRawText = qrDecoded;
       const found = this.parseAndMatchStudentFromQr(qrDecoded, exam);
+      if (found && found.qrTemplate && found.qrTemplate !== activeTemplate && window.YouNexOmrEngine) {
+        activeTemplate = found.qrTemplate;
+        spec = window.YouNexOmrEngine.getLayoutSpec(activeTemplate, maxQ);
+        warped = warpForSpec(spec);
+      }
       if (found && found.student) {
         this.scanState.selectedStuId = found.student.id;
         this.scanState.qrVerified = true;
         qrAssignedSet = found.qrSet || "";
-        // Green verification box around QR on overlay
-        warpCtx.strokeStyle = "#10b981";
-        warpCtx.lineWidth = 4;
-        warpCtx.strokeRect(746, 257, 118, 118);
       }
     }
 
-    // ===== STEP B: ADAPTIVE BUBBLE DARKNESS SAMPLER =====
+    const { warpC, warpCtx, grayBuf, redBuf, detectedPinkInk } = warped;
+    const sampleBuf = (activeTemplate === "bseb_pro" && detectedPinkInk) ? redBuf : grayBuf;
+
+    if (this.scanState.qrVerified && spec.qrBox) {
+      warpCtx.strokeStyle = "#10b981";
+      warpCtx.lineWidth = 4;
+      warpCtx.strokeRect(spec.qrBox.x - 6, spec.qrBox.y - 6, spec.qrBox.size + 12, spec.qrBox.size + 12);
+    }
+
+    // ===== STEP B: ADAPTIVE BUBBLE DARKNESS SAMPLER (PINK DROP-OUT AWARE) =====
     const sampleBubbleDarkness = (cx, cy, radius) => {
-      const innerR = Math.max(4, radius - 2.3);
+      const innerR = Math.max(4, radius - 2.1);
       let bgSum = 0, bgCnt = 0;
       for (let dy = -radius - 6; dy <= radius + 6; dy += 3) {
         for (let dx = -radius - 6; dx <= radius + 6; dx += 3) {
           const d = Math.hypot(dx, dy);
           if (d >= radius + 2 && d <= radius + 6) {
             const px = Math.round(cx + dx), py = Math.round(cy + dy);
-            if (px >= 0 && px < W && py >= 0 && py < Ht) { bgSum += grayBuf[py * W + px]; bgCnt++; }
+            if (px >= 0 && px < W && py >= 0 && py < Ht) { bgSum += sampleBuf[py * W + px]; bgCnt++; }
           }
         }
       }
-      const localBg = bgCnt ? (bgSum / bgCnt) : 230;
-      const darkCut = Math.min(185, localBg * 0.70);
+      const localBg = bgCnt ? (bgSum / bgCnt) : 235;
+      const darkCut = Math.min(185, localBg * 0.72);
 
       let darkPx = 0, totalPx = 0;
       for (let dy = -innerR; dy <= innerR; dy++) {
@@ -2309,7 +2516,7 @@ window.FullExamMod = {
             const px = Math.round(cx + dx), py = Math.round(cy + dy);
             if (px >= 0 && px < W && py >= 0 && py < Ht) {
               totalPx++;
-              if (grayBuf[py * W + px] < darkCut) darkPx++;
+              if (sampleBuf[py * W + px] < darkCut) darkPx++;
             }
           }
         }
@@ -2317,39 +2524,33 @@ window.FullExamMod = {
       return totalPx ? (darkPx / totalPx) : 0;
     };
 
-    // Detect Set Bubble (fallback to QR assigned Set if student forgot to bubble set)
+    // Detect Set Bubble (A–J) via unified spec.setBubbles (fallback to QR assigned Set)
     const setLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
     let bestSet = "", bestSetDark = 0.28;
-    setLetters.forEach((lt, i) => {
-      const d = sampleBubbleDarkness(215, 590 + i * 60, 13);
-      if (d > bestSetDark) { bestSetDark = d; bestSet = lt; }
+    spec.setBubbles.forEach(sb => {
+      const d = sampleBubbleDarkness(sb.cx, sb.cy, sb.r);
+      if (d > bestSetDark) { bestSetDark = d; bestSet = sb.letter; }
     });
     const finalSet = setLetters.includes(bestSet) ? bestSet : (setLetters.includes(qrAssignedSet) ? qrAssignedSet : "A");
     this.scanState.detectedSet = finalSet;
 
-    const detIdx = setLetters.indexOf(finalSet);
-    if (detIdx >= 0) {
+    const detSb = spec.setBubbles.find(s => s.letter === finalSet);
+    if (detSb) {
       warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 4;
-      warpCtx.beginPath(); warpCtx.arc(215, 590 + detIdx * 60, 16, 0, Math.PI * 2); warpCtx.stroke();
+      warpCtx.beginPath(); warpCtx.arc(detSb.cx, detSb.cy, detSb.r + 3, 0, Math.PI * 2); warpCtx.stroke();
     }
 
-    // Read 1..maxQ Bubbles & Compare with Backend Saved Answer Key
+    // Read 1..maxQ Bubbles via unified spec.questions & Compare with Backend Saved Answer Key
     const keyMap = ((exam.answerKeys || {})[finalSet]) || {};
-    const maxQ = Number(exam.qCount || 100);
-    const optLetters = ["A", "B", "C", "D"];
     const detectedAnswers = {};
     const thresh = Number(this.scanState.threshold || 0.36);
 
     let detectedCount = 0, correct = 0, wrong = 0, unattempted = 0;
 
-    for (let qNum = 1; qNum <= maxQ; qNum++) {
-      const col = Math.floor((qNum - 1) / 20);
-      const row = (qNum - 1) % 20;
-      const bubblesStartX = 270 + col * 130 + 46;
-      const cy = 580 + row * 39 + 19.5;
-
-      const scores = optLetters.map((lt, o) => ({
-        lt, cx: bubblesStartX + o * 21, dark: sampleBubbleDarkness(bubblesStartX + o * 21, cy, 10)
+    spec.questions.forEach(q => {
+      const qNum = q.qNum;
+      const scores = q.options.map(opt => ({
+        lt: opt.letter, cx: opt.cx, cy: opt.cy, r: opt.r, dark: sampleBubbleDarkness(opt.cx, opt.cy, opt.r)
       }));
 
       const filled = scores.filter(s => s.dark >= thresh).sort((a, b) => b.dark - a.dark);
@@ -2370,20 +2571,20 @@ window.FullExamMod = {
       if (key) {
         if (!chosen) {
           unattempted++;
-          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, cy, 11, 0, Math.PI * 2); warpCtx.stroke(); }
+          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
         } else if (chosen === key) {
           correct++;
-          if (keyObj) { warpCtx.strokeStyle = "#10b981"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, cy, 12, 0, Math.PI * 2); warpCtx.stroke(); }
+          if (keyObj) { warpCtx.strokeStyle = "#10b981"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 2.2, 0, Math.PI * 2); warpCtx.stroke(); }
         } else {
           wrong++;
-          if (chosenObj) { warpCtx.strokeStyle = "#dc2626"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, cy, 12, 0, Math.PI * 2); warpCtx.stroke(); }
-          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, cy, 11, 0, Math.PI * 2); warpCtx.stroke(); }
+          if (chosenObj) { warpCtx.strokeStyle = "#dc2626"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, chosenObj.cy, chosenObj.r + 2.2, 0, Math.PI * 2); warpCtx.stroke(); }
+          if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
         }
       } else if (chosenObj) {
         warpCtx.strokeStyle = "#7c3aed"; warpCtx.lineWidth = 3;
-        warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, cy, 11.5, 0, Math.PI * 2); warpCtx.stroke();
+        warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, chosenObj.cy, chosenObj.r + 2, 0, Math.PI * 2); warpCtx.stroke();
       }
-    }
+    });
 
     const totalKeyQs = Object.keys(keyMap).length;
     const markPerQ = totalKeyQs ? (Number(exam.totalMarks || 100) / totalKeyQs) : 1;
@@ -2571,7 +2772,7 @@ window.FullExamMod = {
         this.resetScanState();
         this.scanState.img = img;
         this.scanState.fileName = f.name;
-        this.scanState.corners = this.detectFourCornerSquares(img);
+        this.scanState.corners = this.autoDetectFourCorners(img);
         await this.runOpticalOmrScan(f);
 
         const res = this.scanState.lastResult || { set: "A", correct: 0, wrong: 0, unattempted: 0, finalScore: 0, detectedCount: 0 };
@@ -3043,15 +3244,30 @@ EduSaaS.registerModule({
         <!-- ===== STEP 2: AUTO OMR SHEETS (WITH SEARCH & SAFE GENDER SWITCH) ===== -->
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Auto OMR Sheets (Male &amp; Female Separate Serial)</div>
+            <div>
+              <div class="card-title">Auto OMR Sheets (Authentic BSEB White-Label • ${exam.qCount || 100} Qs)</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">10mm Printer-Safe Margins · Full Set A–J · Male &amp; Female Separate Serial</div>
+            </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewSingleOmr('__BLANK__')">Blank Preview</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('blank')">Print Blank A4</button>
               <button class="btn btn-primary btn-sm" onclick="FullExamMod.printOmrGroup('male')">Print Male (${split.male.length})</button>
               <button class="btn btn-success btn-sm" onclick="FullExamMod.printOmrGroup('female')">Print Female (${split.female.length})</button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.printOmrGroup('all')">Print All (${split.all.length})</button>
             </div>
           </div>
-          <div class="toolbar">
+          <div class="toolbar" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <input class="input" style="flex:1;min-width:200px;" placeholder="Student naam, roll no ya OMR Sr. search karein..." value="${app.esc(FullExamMod.omrSearch)}" oninput="FullExamMod.omrSearch=this.value;EduSaaS.renderAll()" />
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="seg-bar" title="OMR Ink Theme">
+                <button type="button" class="seg-pill ${(exam.omrTheme || 'bseb_pink') === 'bseb_pink' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTheme','bseb_pink')">BSEB Pink</button>
+                <button type="button" class="seg-pill ${exam.omrTheme === 'bw_laser' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTheme','bw_laser')">B&amp;W Photocopy</button>
+              </div>
+              <div class="seg-bar" title="OMR Sheet Template">
+                <button type="button" class="seg-pill ${(exam.omrTemplate || 'bseb_pro') === 'bseb_pro' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTemplate','bseb_pro')">BSEB Pro</button>
+                <button type="button" class="seg-pill ${exam.omrTemplate === 'legacy' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTemplate','legacy')">Legacy</button>
+              </div>
+            </div>
           </div>
 
           <div class="grid-2">
