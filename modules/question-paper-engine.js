@@ -92,15 +92,23 @@ window.YouNexPaperEngine = {
       .trim();
   },
 
+  /* Visual character width ignoring zero-width combining marks (Devanagari matras, halant, bindu) */
+  visualTextLen(raw) {
+    const s = this.stripMathTokens(raw || "");
+    if (!s) return 0;
+    return s.replace(/[\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962-\u0963\u0300-\u036F\u200C\u200D]/g, "").length;
+  },
+
   /* Smart Auto-Options Column Detector (4-Col / 2-Col / 1-Col) */
   getOptionLayoutClass(q, smartEnabled = true, isCompact = false) {
     if (!smartEnabled) return "yn-opts-2";
-    const vals = [q?.A ?? q?.a, q?.B ?? q?.b, q?.C ?? q?.c, q?.D ?? q?.d].map(v => this.stripMathTokens(v || ""));
-    const maxLen = Math.max(...vals.map(v => v.length), 0);
-    const hasNewline = vals.some(v => v.includes("\n"));
+    const rawVals = [q?.A ?? q?.a, q?.B ?? q?.b, q?.C ?? q?.c, q?.D ?? q?.d].map(v => this.stripMathTokens(v || ""));
+    const visLens = rawVals.map(v => this.visualTextLen(v));
+    const maxLen = Math.max(...visLens, 0);
+    const hasNewline = rawVals.some(v => v.includes("\n"));
     if (hasNewline) return "yn-opts-1";
-    const fourColCap = isCompact ? 9 : 14;
-    const twoColCap = isCompact ? 22 : 34;
+    const fourColCap = isCompact ? 8 : 13;
+    const twoColCap = isCompact ? 19 : 29;
     if (maxLen > 0 && maxLen <= fourColCap) return "yn-opts-4";
     if (maxLen <= twoColCap) return "yn-opts-2";
     return "yn-opts-1";
@@ -126,7 +134,14 @@ window.YouNexPaperEngine = {
   getBookletSerial(exam, setName, stuMeta = null, cfg = {}) {
     const prefix = String(cfg.bookletSeriesPrefix || "").replace(/\D/g, "").slice(0, 4);
     const yr = String((exam?.date || "").slice(2, 4) || new Date().getFullYear().toString().slice(-2)).replace(/\D/g, "").padStart(2, "0");
-    const subDigits = String(cfg.subjectCode || exam?.subjectCode || "101").replace(/\D/g, "").slice(0, 3).padStart(3, "0");
+    const rawSubCode = String(cfg.subjectCode || exam?.subjectCode || exam?.subject || "101");
+    let subDigits = rawSubCode.replace(/\D/g, "").slice(0, 3);
+    if (!subDigits) {
+      let h = 0;
+      for (let i = 0; i < rawSubCode.length; i++) h = (h * 31 + rawSubCode.charCodeAt(i)) % 899;
+      subDigits = String(101 + h);
+    }
+    subDigits = subDigits.padStart(3, "0");
     const setIdx = Math.max(0, "ABCDEFGHIJ".indexOf(String(setName || "A").toUpperCase()));
     const stuDigits = stuMeta
       ? String(stuMeta._serialNum || stuMeta.admNo || "1").replace(/\D/g, "").slice(-4).padStart(4, "0")
@@ -184,53 +199,112 @@ window.YouNexPaperEngine = {
     `;
   },
 
-  /* Estimate visual weight of a question (Hindi Devanagari + Math \frac height-aware so pages never overflow!) */
-  estimateMcqWeight(q, smartCols = true, isCompact = false) {
+  /* Calibrated Millimeter (mm) Height Estimator — Accurate for Hindi Devanagari, English, Math \frac & Diagrams */
+  estimateMcqWeight(q, smartCols = true, isCompact = false, numCols = 2) {
     const rawQ = this.cleanQuestionPrefix(q?.q || "");
-    const plainQ = this.stripMathTokens(rawQ);
+    const qVis = this.visualTextLen(rawQ);
+    const qBreaks = (rawQ.match(/\r?\n/g) || []).length;
     const allText = `${rawQ} ${q?.A || ""} ${q?.B || ""} ${q?.C || ""} ${q?.D || ""}`;
-    const hasDevanagari = /[\u0900-\u097F]/.test(allText);
     const fracCount = (allText.match(/\\frac\{/g) || []).length;
 
-    const charsPerLine = isCompact ? (hasDevanagari ? 28 : 34) : (hasDevanagari ? 40 : 48);
-    let w = Math.max(1, Math.ceil(plainQ.length / charsPerLine));
-    const optCls = this.getOptionLayoutClass(q, smartCols, isCompact);
-    if (optCls === "yn-opts-4") w += 1.05;
-    else if (optCls === "yn-opts-2") w += 2.05;
-    else {
-      // Account for long wrapped options in 1-col mode
-      const optLens = [q?.A, q?.B, q?.C, q?.D].filter(Boolean).map(v => Math.max(1, Math.ceil(this.stripMathTokens(v).length / (charsPerLine - 4))));
-      w += Math.max(3.6, optLens.reduce((a, b) => a + b, 0));
+    const lineMm = isCompact ? 2.95 : 3.95;
+    const optLineMm = isCompact ? 2.8 : 3.75;
+    const gapMm = isCompact ? 1.15 : 1.7;
+    const cpl = isCompact ? (numCols === 3 ? 31 : 35) : 50;
+
+    const qLines = Math.max(1, Math.ceil(Math.max(1, qVis) / cpl)) + qBreaks;
+    let hMm = qLines * lineMm + (isCompact ? 0.45 : 0.65);
+
+    const activeOpts = [q?.A ?? q?.a, q?.B ?? q?.b, q?.C ?? q?.c, q?.D ?? q?.d]
+      .map((v, i) => ({ i, val: String(v ?? "").trim() }))
+      .filter(o => o.i < 2 || o.val.length > 0);
+    const optCls = activeOpts.length === 2 ? "yn-opts-2" : this.getOptionLayoutClass(q, smartCols, isCompact);
+
+    if (optCls === "yn-opts-4") {
+      const cellCpl = Math.max(6, Math.floor((cpl - 12) / 4));
+      const maxRows = Math.max(1, ...activeOpts.map(o => Math.ceil((this.visualTextLen(o.val) + 4) / (cellCpl + 4))));
+      hMm += maxRows * optLineMm;
+    } else if (optCls === "yn-opts-2") {
+      const cellCpl = Math.max(12, Math.floor((cpl - 6) / 2));
+      const row1 = Math.max(1,
+        Math.ceil((this.visualTextLen(activeOpts[0]?.val || "") + 4) / cellCpl),
+        Math.ceil((this.visualTextLen(activeOpts[1]?.val || "") + 4) / cellCpl)
+      );
+      const row2 = activeOpts.length > 2 ? Math.max(1,
+        Math.ceil((this.visualTextLen(activeOpts[2]?.val || "") + 4) / cellCpl),
+        Math.ceil((this.visualTextLen(activeOpts[3]?.val || "") + 4) / cellCpl)
+      ) : 0;
+      hMm += (row1 + row2) * optLineMm + (row2 > 0 ? 0.5 : 0);
+    } else {
+      const cellCpl = Math.max(18, cpl - 4);
+      let optLines = 0;
+      activeOpts.forEach(o => {
+        optLines += Math.max(1, Math.ceil((this.visualTextLen(o.val) + 4) / cellCpl));
+      });
+      hMm += optLines * optLineMm + Math.max(0, activeOpts.length - 1) * 0.45;
     }
-    if (hasDevanagari) w *= 1.14;
-    if (fracCount > 0) w += Math.min(2.4, fracCount * 0.75);
-    if (this.isSafeImageUrl(q?.imageUrl)) w += isCompact ? 3.5 : 4.6;
-    return w;
+
+    if (fracCount > 0) hMm += Math.min(9.0, fracCount * 2.8);
+    if (this.isSafeImageUrl(q?.imageUrl)) hMm += isCompact ? 18.5 : 27.0;
+    return hMm + gapMm;
   },
 
-  /* Dynamic Weight-Aware Column Paginator (Prevents Bottom Overflow with Diagrams / Long Qs) */
-  paginateQuestions(questionsList, perColBudget, numCols, smartCols = true, isCompact = false, firstPageBudget = null) {
+  /* Calibrated Weight-Aware Column Paginator with Balanced Last Page (Zero Half-Empty Pages, Zero Overflow!) */
+  paginateQuestions(questionsList, perColBudgetMm, numCols, smartCols = true, isCompact = false, firstPageBudgetMm = null) {
     const pages = [];
     let idx = 0;
     let pageNum = 1;
     const total = questionsList.length;
 
     while (idx < total) {
-      const budget = (pageNum === 1 && firstPageBudget !== null) ? firstPageBudget : perColBudget;
-      const cols = [];
+      const budget = (pageNum === 1 && firstPageBudgetMm !== null) ? firstPageBudgetMm : perColBudgetMm;
+      const greedyCols = [];
+      const pageItems = [];
+      let pageSum = 0;
+
       for (let c = 0; c < numCols; c++) {
         const colItems = [];
         let used = 0;
         while (idx < total) {
-          const itemWeight = this.estimateMcqWeight(questionsList[idx], smartCols, isCompact);
+          const itemWeight = this.estimateMcqWeight(questionsList[idx], smartCols, isCompact, numCols);
           if (colItems.length > 0 && used + itemWeight > budget) break;
-          colItems.push({ q: questionsList[idx], qNo: idx + 1 });
-          used += itemWeight + 0.55;
+          const entry = { q: questionsList[idx], qNo: idx + 1, _w: itemWeight };
+          colItems.push(entry);
+          pageItems.push(entry);
+          used += itemWeight;
+          pageSum += itemWeight;
           idx++;
         }
-        cols.push(colItems);
+        greedyCols.push(colItems);
       }
-      pages.push(cols);
+
+      // Balance the final page evenly across columns (keeping strict 1->N left-to-right flow)
+      if (idx === total && numCols >= 2 && pageItems.length >= numCols && pageSum < budget * numCols * 0.94) {
+        const target = Math.min(budget, (pageSum / numCols) + 4.5);
+        const balCols = Array.from({ length: numCols }, () => []);
+        let p = 0;
+        let overflowed = false;
+        for (let c = 0; c < numCols; c++) {
+          let used = 0;
+          const isLastCol = c === numCols - 1;
+          while (p < pageItems.length) {
+            const w = pageItems[p]._w;
+            if (!isLastCol && balCols[c].length > 0 && used + w > target) break;
+            if (isLastCol && balCols[c].length > 0 && used + w > budget) { overflowed = true; break; }
+            balCols[c].push(pageItems[p]);
+            used += w;
+            p++;
+          }
+          if (overflowed) break;
+        }
+        if (!overflowed && p === pageItems.length) {
+          pages.push(balCols);
+          pageNum++;
+          continue;
+        }
+      }
+
+      pages.push(greedyCols);
       pageNum++;
     }
     return pages;
@@ -260,11 +334,11 @@ window.YouNexPaperEngine = {
 
     const qPages = this.paginateQuestions(
       questionsList,
-      43,
+      236,
       2,
       smartCols,
       false,
-      includeCover ? 43 : 32
+      includeCover ? 236 : 200
     );
     const totalPages = (includeCover ? 1 : 0) + qPages.length + (includeRough ? 1 : 0);
     const chunks = [];
@@ -490,26 +564,27 @@ window.YouNexPaperEngine = {
       `;
     };
 
-    // Weight-Aware Multi-Page Paginator for Section-B Subjective (Zero Cut-Off even with 20+ Qs, ORs & Diagrams!)
+    // Millimeter-Calibrated Multi-Page Paginator for Section-B Subjective (Zero Half-Empty Pages, Zero Cut-Off!)
     const estimateSubjWeight = (sq) => {
-      const mainPlain = this.stripMathTokens(this.cleanQuestionPrefix(sq.q || ""));
-      const orPlain = this.stripMathTokens(this.cleanQuestionPrefix(sq.orQ || ""));
-      const hasDev = /[\u0900-\u097F]/.test(mainPlain + orPlain);
-      const cpl = hasDev ? 68 : 82;
-      let w = Math.max(1.4, Math.ceil(mainPlain.length / cpl) * (hasDev ? 1.2 : 1.0)) + 0.9;
-      if (orPlain) w += Math.max(1.2, Math.ceil(orPlain.length / cpl) * (hasDev ? 1.2 : 1.0)) + 1.5;
-      if (this.isSafeImageUrl(sq.imageUrl)) w += 5.5;
-      return w;
+      const mainPlain = this.cleanQuestionPrefix(sq.q || "");
+      const orPlain = this.cleanQuestionPrefix(sq.orQ || "");
+      const mainVis = this.visualTextLen(mainPlain);
+      const orVis = this.visualTextLen(orPlain);
+      const cpl = 84;
+      let hMm = Math.max(1, Math.ceil(Math.max(1, mainVis) / cpl)) * 4.5 + 3.2;
+      if (orVis > 0) hMm += Math.max(1, Math.ceil(orVis / cpl)) * 4.5 + 6.5;
+      if (this.isSafeImageUrl(sq.imageUrl)) hMm += 28.0;
+      return hMm;
     };
 
-    const paginateSubjective = (sList, lList, firstBudget = 36, nextBudget = 41) => {
+    const paginateSubjective = (sList, lList, firstBudget = 224, nextBudget = 238) => {
       const flow = [];
       if (sList.length) {
-        flow.push({ type: "part", title: "PART I — Short Answer Type Questions (लघु उत्तरीय प्रश्न)", note: shortInstr, weight: 3.2 });
+        flow.push({ type: "part", title: "PART I — Short Answer Type Questions (लघु उत्तरीय प्रश्न)", note: shortInstr, weight: 14.5 });
         sList.forEach((sq, idx) => flow.push({ type: "q", sq, qNo: idx + 1, weight: estimateSubjWeight(sq) }));
       }
       if (lList.length) {
-        flow.push({ type: "part", title: "PART II — Long Answer Type Questions (दीर्घ उत्तरीय प्रश्न)", note: longInstr, weight: 3.6 });
+        flow.push({ type: "part", title: "PART II — Long Answer Type Questions (दीर्घ उत्तरीय प्रश्न)", note: longInstr, weight: 16.5 });
         lList.forEach((sq, idx) => flow.push({ type: "q", sq, qNo: sList.length + idx + 1, weight: estimateSubjWeight(sq) }));
       }
       const pages = [];
@@ -557,7 +632,7 @@ window.YouNexPaperEngine = {
     };
 
     const qPages = questionsList.length
-      ? this.paginateQuestions(questionsList, 42, 2, smartCols, false, 30)
+      ? this.paginateQuestions(questionsList, 236, 2, smartCols, false, 198)
       : [];
     const hasSubjective = shortQs.length > 0 || longQs.length > 0;
     const chunks = [];
@@ -574,7 +649,7 @@ window.YouNexPaperEngine = {
         `);
         return chunks.join("");
       }
-      const subjPages = paginateSubjective(shortQs, longQs, 28, 41);
+      const subjPages = paginateSubjective(shortQs, longQs, 186, 238);
       subjPages.forEach((entries, spIdx) => {
         const isVeryLast = isLastSet && spIdx === subjPages.length - 1;
         chunks.push(`
@@ -623,7 +698,7 @@ window.YouNexPaperEngine = {
     });
 
     if (hasSubjective) {
-      const subjPages = paginateSubjective(shortQs, longQs, 36, 41);
+      const subjPages = paginateSubjective(shortQs, longQs, 224, 238);
       subjPages.forEach((entries, spIdx) => {
         const isVeryLast = isLastSet && spIdx === subjPages.length - 1;
         const pageNo = qPages.length + spIdx + 1;
@@ -737,11 +812,11 @@ window.YouNexPaperEngine = {
 
   buildEco2UpHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true, rightPair = null) {
     const smartCols = cfg.smartOptionCols !== false;
-    const leftPages = this.paginateQuestions(questionsList, 31, 2, smartCols, true, 28);
+    const leftPages = this.paginateQuestions(questionsList, 156, 2, smartCols, true, 152);
     const rightQs = rightPair ? rightPair.questionsList : questionsList;
     const rightSet = rightPair ? rightPair.setName : setName;
     const rightStu = rightPair ? rightPair.stuMeta : stuMeta;
-    const rightPages = this.paginateQuestions(rightQs, 31, 2, smartCols, true, 28);
+    const rightPages = this.paginateQuestions(rightQs, 156, 2, smartCols, true, 152);
     const maxPages = Math.max(leftPages.length, rightPages.length, 1);
 
     const chunks = [];
@@ -778,7 +853,7 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 50);
     const timeMin = Number(exam.durationMin || 45);
     const smartCols = cfg.smartOptionCols !== false;
-    const qPages = this.paginateQuestions(questionsList, 54, 3, smartCols, true, 48);
+    const qPages = this.paginateQuestions(questionsList, 236, 3, smartCols, true, 222);
 
     return qPages.map((cols, pIdx) => {
       const isVeryLast = isLastSet && pIdx === qPages.length - 1;
@@ -829,7 +904,7 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 100);
     const timeMin = Number(exam.durationMin || 60);
     const smartCols = cfg.smartOptionCols !== false;
-    const qPages = this.paginateQuestions(questionsList, 42, 2, smartCols, false, 30);
+    const qPages = this.paginateQuestions(questionsList, 236, 2, smartCols, false, 194);
 
     return qPages.map((cols, pIdx) => {
       const isVeryLast = isLastSet && pIdx === qPages.length - 1;
