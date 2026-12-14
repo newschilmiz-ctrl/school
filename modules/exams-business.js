@@ -1892,18 +1892,19 @@ EduSaaS.registerModule({
             ${counselors.map(nm => `<option value="${app.esc(nm)}" ${fCounselor === nm ? "selected" : ""}>${app.esc(nm)}</option>`).join("")}
           </select>
         </div>
-        <div class="table-wrap"><table>
+        <div class="table-wrap erp-desk-table"><table>
           <thead><tr><th>Date &amp; Follow-up</th><th>Student &amp; Counselor</th><th>Mobile</th><th>Course &amp; Call Notes</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>${list.map(e => {
             const st = e.status || "Hot Lead";
             const hist = Array.isArray(e.followUpHistory) ? e.followUpHistory : Object.values(e.followUpHistory || {});
             const isOver = e.followUpDate && e.followUpDate <= todayIso && st !== "Converted" && st !== "Closed";
             const waText = encodeURIComponent(`Namaste ${e.name}, ${app.tenantMeta.name || "humare institute"} me ${e.course || "aapke course"} ke new batch ki jankari ke liye call/message karein.`);
+            const waUrl = `https://wa.me/91${app.esc((e.mobile || '').replace(/\D/g, '').slice(-10))}?text=${waText}`;
             return `<tr>
               <td style="font-variant-numeric:tabular-nums;">
                 ${app.formatDMY(e.date)}
-                ${e.source === "Online Form" ? `<div style="font-size:11px;color:#2563eb;font-weight:600;">Online Form</div>` : ""}
-                ${e.followUpDate && st !== "Converted" && st !== "Closed" ? `<div style="font-size:11px;margin-top:2px;font-weight:700;color:${isOver ? '#dc2626' : '#d97706'};">${isOver ? 'Overdue/Today · ' : 'Call · '}${app.formatDMY(e.followUpDate)}</div>` : ""}
+                ${e.source === "Online Form" ? `<div style="font-size:11px;color:var(--primary);font-weight:600;">Online Form</div>` : ""}
+                ${e.followUpDate && st !== "Converted" && st !== "Closed" ? `<div style="font-size:11px;margin-top:2px;font-weight:700;color:${isOver ? 'var(--danger)' : 'var(--warning)'};">${isOver ? 'Overdue/Today · ' : 'Call · '}${app.formatDMY(e.followUpDate)}</div>` : ""}
               </td>
               <td>
                 <b>${app.esc(e.name)}</b>
@@ -1916,15 +1917,57 @@ EduSaaS.registerModule({
                   ${["Hot Lead", "Demo Done", "Converted", "Closed"].map(opt => `<option value="${opt}" ${st === opt ? "selected" : ""}>${opt}</option>`).join("")}
                 </select>
               </td>
-              <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button class="btn btn-outline btn-sm" onclick="BizExamMod.openEnquiryFollowUpModal('${e.id}')">Log Call</button>
-                ${st !== "Converted" ? `<button class="btn btn-primary btn-sm" onclick="BizExamMod.convertEnquiryToStudent('${e.id}')">Admit →</button>` : `<span style="font-size:12px;font-weight:700;color:#16a34a;align-self:center;">Admitted</span>`}
-                <a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${app.esc((e.mobile || '').replace(/\D/g, '').slice(-10))}?text=${waText}">WhatsApp</a>
-                <button class="btn btn-danger btn-sm" onclick="BizExamMod.confirmDeleteNode('enquiries','${e.id}','${app.esc(e.name).replace(/'/g, "")}')">Delete</button>
+              <td style="white-space:nowrap;">
+                <div class="row-act-wrap">
+                  <button class="btn btn-primary btn-sm" onclick="BizExamMod.openEnquiryFollowUpModal('${e.id}')">Log Call</button>
+                  <button type="button" class="row-menu-btn" onclick="EduSaaS.toggleRowMenu(this, event)" aria-label="More lead actions">
+                    <span class="material-icons-round" style="font-size:18px;">more_vert</span>
+                  </button>
+                  <div class="row-menu-pop">
+                    ${st !== "Converted" ? `<button type="button" class="row-menu-item" onclick="BizExamMod.convertEnquiryToStudent('${e.id}')"><span class="material-icons-round" style="font-size:16px;">person_add</span>Admit to Student →</button>` : `<div class="row-menu-item" style="color:var(--success);cursor:default;"><span class="material-icons-round" style="font-size:16px;">verified</span>Already Admitted</div>`}
+                    <a class="row-menu-item" target="_blank" rel="noopener" href="${waUrl}"><span class="material-icons-round" style="font-size:16px;">chat</span>WhatsApp Lead</a>
+                    <button type="button" class="row-menu-item danger" onclick="BizExamMod.confirmDeleteNode('enquiries','${e.id}','${app.esc(e.name).replace(/'/g, "")}')"><span class="material-icons-round" style="font-size:16px;">delete</span>Delete Lead</button>
+                  </div>
+                </div>
               </td>
             </tr>`;
           }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No enquiries found.</td></tr>`}</tbody>
         </table></div>
+
+        <div class="erp-mob-cards">
+          ${list.map(e => {
+            const st = e.status || "Hot Lead";
+            const hist = Array.isArray(e.followUpHistory) ? e.followUpHistory : Object.values(e.followUpHistory || {});
+            const isOver = e.followUpDate && e.followUpDate <= todayIso && st !== "Converted" && st !== "Closed";
+            const waText = encodeURIComponent(`Namaste ${e.name}, ${app.tenantMeta.name || "humare institute"} me ${e.course || "aapke course"} ke new batch ki jankari ke liye call/message karein.`);
+            const waUrl = `https://wa.me/91${app.esc((e.mobile || '').replace(/\D/g, '').slice(-10))}?text=${waText}`;
+            return `
+              <div class="erp-mcard">
+                <div class="erp-mcard-head">
+                  <div>
+                    <div class="erp-mcard-title">${app.esc(e.name)}</div>
+                    <div class="erp-mcard-sub">${app.esc(e.mobile)} • ${app.esc(e.course || '-')}</div>
+                    <div class="erp-mcard-sub">Counselor: ${app.esc(e.assignedTo || "Owner Admin")}${hist.length ? ` • ${hist.length} call(s)` : ""}</div>
+                  </div>
+                  <select class="input" style="padding:4px 8px;font-size:11.5px;width:auto;min-height:34px;" onchange="BizExamMod.updateEnquiryStatus('${e.id}', this.value)">
+                    ${["Hot Lead", "Demo Done", "Converted", "Closed"].map(opt => `<option value="${opt}" ${st === opt ? "selected" : ""}>${opt}</option>`).join("")}
+                  </select>
+                </div>
+                ${e.note || (e.followUpDate && st !== "Converted" && st !== "Closed") ? `
+                  <div style="font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span>${app.esc(e.note || "No call note yet")}</span>
+                    ${e.followUpDate && st !== "Converted" && st !== "Closed" ? `<b style="color:${isOver ? 'var(--danger)' : 'var(--warning)'};">${isOver ? 'Due/Today: ' : 'Call: '}${app.formatDMY(e.followUpDate)}</b>` : ""}
+                  </div>
+                ` : ""}
+                <div class="erp-mcard-acts">
+                  <button class="btn btn-primary btn-sm" onclick="BizExamMod.openEnquiryFollowUpModal('${e.id}')">Log Call</button>
+                  ${st !== "Converted" ? `<button class="btn btn-outline btn-sm" onclick="BizExamMod.convertEnquiryToStudent('${e.id}')">Admit →</button>` : ""}
+                  <a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="${waUrl}">WhatsApp</a>
+                </div>
+              </div>
+            `;
+          }).join("") || `<div class="erp-mcard" style="text-align:center;color:var(--muted);">No enquiries found.</div>`}
+        </div>
       </div>
 
       ${counselorRows.length > 0 ? `

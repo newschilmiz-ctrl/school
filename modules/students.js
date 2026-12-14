@@ -1591,7 +1591,7 @@ EduSaaS.registerModule({
               <option value="ALL" ${StudentsMod.statusFilter === 'ALL' ? 'selected' : ''}>All Students</option>
             </select>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap erp-desk-table">
             <table>
               <thead><tr><th>Roll</th><th>Student</th><th>Course &amp; Batch</th><th>Fee (Paid/Net)</th><th>App Access</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
@@ -1607,29 +1607,69 @@ EduSaaS.registerModule({
                         <div>
                           <b style="color:var(--primary);text-decoration:underline;text-underline-offset:2px;">${app.esc(s.name)}</b> <span style="font-size:10.5px;color:var(--muted);">(${app.esc(s.gender || 'M')})</span>
                           <div style="font-size:11px;color:var(--muted);">${app.esc(s.mobile)}${s.parentMobile ? ' • P: ' + app.esc(s.parentMobile) : ''}</div>
-                          ${s.email ? `<div style="font-size:11px;color:var(--muted);">${app.esc(s.email)}${s.emailVerified ? ' <span style="color:#15803d;font-weight:700;">✓</span>' : ''}</div>` : ''}
+                          ${s.email ? `<div style="font-size:11px;color:var(--muted);">${app.esc(s.email)}${s.emailVerified ? ' <span style="color:var(--success);font-weight:700;">✓</span>' : ''}</div>` : ''}
                         </div>
                       </div>
                     </td>
                     <td>${app.esc(s.course)}<div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
-                    <td style="font-variant-numeric:tabular-nums;">₹${s.paidFee || 0} / ₹${netFee} <span style="font-size:11.5px;font-weight:700;color:${due > 0 ? '#dc2626' : '#16a34a'};margin-left:4px;">${due > 0 ? 'Due ₹' + due : 'Paid'}</span></td>
+                    <td style="font-variant-numeric:tabular-nums;">₹${Number(s.paidFee || 0).toLocaleString("en-IN")} / ₹${netFee.toLocaleString("en-IN")} <span style="font-size:11.5px;font-weight:700;color:${due > 0 ? 'var(--danger)' : 'var(--success)'};margin-left:4px;">${due > 0 ? 'Due ₹' + due.toLocaleString("en-IN") : 'Paid'}</span></td>
                     <td>
-                      <button class="btn ${locked ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="StudentsMod.toggleAppAccess('${s.id}','${locked ? 'Enabled' : 'Disabled'}')">
-                        ${locked ? 'Locked' : 'Enabled'}
-                      </button>
+                      <span class="badge ${locked ? 'b-danger' : 'b-active'}">${locked ? 'Locked' : 'Enabled'}</span>
                     </td>
                     <td><span class="badge b-${(s.status || 'active').toLowerCase()}">${app.esc(s.status || 'Active')}</span></td>
                     <td style="white-space:nowrap;">
-                      <button class="btn btn-primary btn-sm" onclick="StudentsMod.openStudentProfile360('${s.id}')">360° View</button>
-                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
-                      ${s.status === 'Archived'
-                        ? `<button class="btn btn-success btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Active')">Restore</button>`
-                        : `<button class="btn btn-danger btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Archived')">Archive</button>`}
+                      <div class="row-act-wrap">
+                        <button class="btn btn-primary btn-sm" onclick="StudentsMod.openStudentProfile360('${s.id}')">360° View</button>
+                        <button type="button" class="row-menu-btn" onclick="EduSaaS.toggleRowMenu(this, event)" aria-label="More student actions">
+                          <span class="material-icons-round" style="font-size:18px;">more_vert</span>
+                        </button>
+                        <div class="row-menu-pop">
+                          ${app.canAccessTab("fees") ? `<button type="button" class="row-menu-item" onclick="AttFeeMod.openCollectFeeModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">payments</span>Collect Fee</button>` : ""}
+                          <button type="button" class="row-menu-item" onclick="StudentsMod.openAddModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">edit</span>Edit Student</button>
+                          <button type="button" class="row-menu-item" onclick="StudentsMod.toggleAppAccess('${s.id}','${locked ? 'Enabled' : 'Disabled'}')"><span class="material-icons-round" style="font-size:16px;">${locked ? 'lock_open' : 'lock'}</span>${locked ? 'Enable App Access' : 'Lock App Access'}</button>
+                          ${s.status === 'Archived'
+                            ? `<button type="button" class="row-menu-item" onclick="StudentsMod.toggleStatus('${s.id}','Active')"><span class="material-icons-round" style="font-size:16px;">restore</span>Restore Student</button>`
+                            : `<button type="button" class="row-menu-item danger" onclick="StudentsMod.toggleStatus('${s.id}','Archived')"><span class="material-icons-round" style="font-size:16px;">archive</span>Archive Student</button>`}
+                        </div>
+                      </div>
                     </td>
                   </tr>`;
                 }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students found</td></tr>`}
               </tbody>
             </table>
+          </div>
+
+          <div class="erp-mob-cards">
+            ${list.map(s => {
+              const netFee = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
+              const due = Math.max(0, netFee - Number(s.paidFee || 0));
+              const locked = s.appAccess === "Disabled";
+              return `
+                <div class="erp-mcard">
+                  <div class="erp-mcard-head">
+                    <div class="person-cell" style="cursor:pointer;min-width:0;" onclick="StudentsMod.openStudentProfile360('${s.id}')">
+                      <div class="avatar">${s.photoUrl ? `<img src="${app.esc(s.photoUrl)}"/>` : app.esc((s.name || "S")[0])}</div>
+                      <div style="min-width:0;">
+                        <div class="erp-mcard-title">${app.esc(s.name)}</div>
+                        <div class="erp-mcard-sub">Roll ${app.esc(s.admNo)} • ${app.esc(s.mobile || '-')}</div>
+                        <div class="erp-mcard-sub">${app.esc(s.course || '-')} • ${app.esc(s.batch || '-')}</div>
+                      </div>
+                    </div>
+                    <span class="badge ${locked ? 'b-danger' : 'b-' + (s.status || 'active').toLowerCase()}">${locked ? 'Locked' : app.esc(s.status || 'Active')}</span>
+                  </div>
+                  <div class="erp-mcard-stats">
+                    <div><div class="erp-mcard-slbl">Net Fee</div><div class="erp-mcard-sval">₹${netFee.toLocaleString("en-IN")}</div></div>
+                    <div><div class="erp-mcard-slbl">Paid</div><div class="erp-mcard-sval" style="color:var(--success);">₹${Number(s.paidFee || 0).toLocaleString("en-IN")}</div></div>
+                    <div><div class="erp-mcard-slbl">Balance</div><div class="erp-mcard-sval" style="color:${due > 0 ? 'var(--danger)' : 'var(--success)'};">${due > 0 ? '₹' + due.toLocaleString("en-IN") : 'Paid'}</div></div>
+                  </div>
+                  <div class="erp-mcard-acts">
+                    <button class="btn btn-primary btn-sm" onclick="StudentsMod.openStudentProfile360('${s.id}')">360° Profile</button>
+                    ${app.canAccessTab("fees") ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>` : ""}
+                    <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
+                  </div>
+                </div>
+              `;
+            }).join("") || `<div class="erp-mcard" style="text-align:center;color:var(--muted);">No students found</div>`}
           </div>
         `}
       </div>

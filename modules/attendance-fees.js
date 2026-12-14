@@ -1177,7 +1177,7 @@ EduSaaS.registerModule({
               <option value="PAID" ${AttFeeMod.feeFilter === 'PAID' ? 'selected' : ''}>Fully Paid</option>
             </select>
           </div>
-          <div class="table-wrap"><table>
+          <div class="table-wrap erp-desk-table"><table>
             <thead><tr><th>Roll</th><th>Student</th><th>Net Fee</th><th>Paid</th><th>Due &amp; EMI Schedule</th><th>Actions</th></tr></thead>
             <tbody>${stus.map(s => {
               const net = AttFeeMod.getNetFee(s);
@@ -1192,21 +1192,60 @@ EduSaaS.registerModule({
                 <td style="color:var(--success);font-weight:700;font-variant-numeric:tabular-nums;">₹${Number(s.paidFee || 0).toLocaleString("en-IN")}</td>
                 <td style="font-variant-numeric:tabular-nums;">
                   <span style="color:${due > 0 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">₹${due.toLocaleString("en-IN")}</span>
-                  ${due > 0 && s.nextFeeDueDate ? `<div style="font-size:11px;margin-top:2px;font-weight:600;color:${isOverdue ? '#dc2626' : '#475569'};">${isOverdue ? 'Overdue · ' : 'Next Due · '}${app.formatDMY(s.nextFeeDueDate)}</div>` : ''}
+                  ${due > 0 && s.nextFeeDueDate ? `<div style="font-size:11px;margin-top:2px;font-weight:600;color:${isOverdue ? 'var(--danger)' : 'var(--muted)'};">${isOverdue ? 'Overdue · ' : 'Next Due · '}${app.formatDMY(s.nextFeeDueDate)}</div>` : ''}
                 </td>
                 <td style="white-space:nowrap;">
-                  <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
-                  <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal('${s.id}')">${emis.length ? 'EMI Plan' : '+ EMI'}</button>
-                  ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp</button>` : ""}
-                  ${due > 0 && s.email ? `<button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendEmailDue('${s.id}')">Email</button>` : ""}
+                  <div class="row-act-wrap">
+                    <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
+                    <button type="button" class="row-menu-btn" onclick="EduSaaS.toggleRowMenu(this, event)" aria-label="More fee actions">
+                      <span class="material-icons-round" style="font-size:18px;">more_vert</span>
+                    </button>
+                    <div class="row-menu-pop">
+                      <button type="button" class="row-menu-item" onclick="AttFeeMod.openInstallmentPlanModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">calendar_month</span>${emis.length ? 'Edit EMI Plan' : 'Create EMI Plan'}</button>
+                      ${due > 0 ? `<button type="button" class="row-menu-item" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')"><span class="material-icons-round" style="font-size:16px;">chat</span>WhatsApp Reminder</button>` : ""}
+                      ${due > 0 && s.email ? `<button type="button" class="row-menu-item" onclick="AttFeeMod.sendEmailDue('${s.id}')"><span class="material-icons-round" style="font-size:16px;">mail</span>Email Reminder</button>` : ""}
+                      ${app.canAccessTab("students") ? `<button type="button" class="row-menu-item" onclick="StudentsMod.openStudentProfile360('${s.id}')"><span class="material-icons-round" style="font-size:16px;">person</span>Open 360° Profile</button>` : ""}
+                    </div>
+                  </div>
                 </td>
               </tr>`;
             }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No matching students</td></tr>`}</tbody>
           </table></div>
+
+          <div class="erp-mob-cards">
+            ${stus.map(s => {
+              const net = AttFeeMod.getNetFee(s);
+              const due = Math.max(0, net - Number(s.paidFee || 0));
+              const isOverdue = due > 0 && s.nextFeeDueDate && s.nextFeeDueDate <= todayIso;
+              const emis = AttFeeMod.getStudentInstallments(s.id);
+              const paidEmis = emis.filter(e => e.status === "Paid").length;
+              return `
+                <div class="erp-mcard">
+                  <div class="erp-mcard-head">
+                    <div>
+                      <div class="erp-mcard-title">${app.esc(s.name)}</div>
+                      <div class="erp-mcard-sub">Roll ${app.esc(s.admNo)} • ${app.esc(s.batch)}${emis.length ? ` • EMI ${paidEmis}/${emis.length}` : ''}</div>
+                    </div>
+                    <span class="badge ${due === 0 ? 'b-active' : isOverdue ? 'b-danger' : 'b-warn'}">${due === 0 ? 'Paid' : isOverdue ? 'Overdue' : 'Due'}</span>
+                  </div>
+                  <div class="erp-mcard-stats">
+                    <div><div class="erp-mcard-slbl">Net Fee</div><div class="erp-mcard-sval">₹${net.toLocaleString("en-IN")}</div></div>
+                    <div><div class="erp-mcard-slbl">Paid</div><div class="erp-mcard-sval" style="color:var(--success);">₹${Number(s.paidFee || 0).toLocaleString("en-IN")}</div></div>
+                    <div><div class="erp-mcard-slbl">Due${s.nextFeeDueDate && due > 0 ? ' · ' + app.formatDMY(s.nextFeeDueDate) : ''}</div><div class="erp-mcard-sval" style="color:${due > 0 ? 'var(--danger)' : 'var(--success)'};">₹${due.toLocaleString("en-IN")}</div></div>
+                  </div>
+                  <div class="erp-mcard-acts">
+                    <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
+                    <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal('${s.id}')">${emis.length ? 'EMI Plan' : '+ EMI'}</button>
+                    ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp</button>` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("") || `<div class="erp-mcard" style="text-align:center;color:var(--muted);">No matching students</div>`}
+          </div>
         ` : feeSub === "installments" ? `
           <div class="kpi-grid" style="margin-bottom:14px;">
             <div class="kpi-card"><div class="kpi-label">Overdue Installments</div><div class="kpi-val" style="color:var(--danger);font-variant-numeric:tabular-nums;">${emiOverdue.length}</div></div>
-            <div class="kpi-card"><div class="kpi-label">Due Next 7 Days</div><div class="kpi-val" style="color:#d97706;font-variant-numeric:tabular-nums;">${emiUpcoming7.length}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Due Next 7 Days</div><div class="kpi-val" style="color:var(--warning);font-variant-numeric:tabular-nums;">${emiUpcoming7.length}</div></div>
             <div class="kpi-card"><div class="kpi-label">Pending EMI Amount</div><div class="kpi-val" style="color:var(--danger);font-variant-numeric:tabular-nums;">₹${emiPendingTotal.toLocaleString("en-IN")}</div></div>
             <div class="kpi-card"><div class="kpi-label">Collected via EMIs</div><div class="kpi-val" style="color:var(--success);font-variant-numeric:tabular-nums;">₹${emiPaidTotal.toLocaleString("en-IN")}</div></div>
           </div>
@@ -1223,26 +1262,60 @@ EduSaaS.registerModule({
               <option value="PAID" ${AttFeeMod.emiFilter === 'PAID' ? 'selected' : ''}>Paid</option>
             </select>
           </div>
-          <div class="table-wrap"><table>
+          <div class="table-wrap erp-desk-table"><table>
             <thead><tr><th>Due Date</th><th>Student</th><th>Installment</th><th>Amount / Paid</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>${filteredEmis.map(em => {
               const isOver = em.status !== "Paid" && em.dueDate && em.dueDate <= todayIso;
               return `<tr>
-                <td style="font-variant-numeric:tabular-nums;font-weight:700;color:${isOver ? '#dc2626' : 'var(--text)'};">${app.formatDMY(em.dueDate)}</td>
+                <td style="font-variant-numeric:tabular-nums;font-weight:700;color:${isOver ? 'var(--danger)' : 'var(--text)'};">${app.formatDMY(em.dueDate)}</td>
                 <td><b>${app.esc(em.stu.name)}</b><div style="font-size:11px;color:var(--muted);">Roll ${app.esc(em.stu.admNo)} · ${app.esc(em.stu.batch)}</div></td>
                 <td>${app.esc(em.label)}</td>
                 <td style="font-variant-numeric:tabular-nums;"><b>₹${em.amount.toLocaleString("en-IN")}</b>${em.paidAmount > 0 && em.status !== "Paid" ? `<div style="font-size:11px;color:var(--success);">Paid ₹${em.paidAmount.toLocaleString("en-IN")} · Bal ₹${em.remaining.toLocaleString("en-IN")}</div>` : ''}</td>
-                <td style="font-size:12px;font-weight:700;color:${em.status === 'Paid' ? '#16a34a' : isOver ? '#dc2626' : '#d97706'};">${em.status === 'Paid' ? 'Paid' : isOver ? 'Overdue' : em.status}</td>
+                <td style="font-size:12px;font-weight:700;color:${em.status === 'Paid' ? 'var(--success)' : isOver ? 'var(--danger)' : 'var(--warning)'};">${em.status === 'Paid' ? 'Paid' : isOver ? 'Overdue' : em.status}</td>
                 <td style="white-space:nowrap;">
-                  ${em.status !== "Paid" ? `
-                    <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${em.stu.id}','${em.id}')">Collect ₹${em.remaining}</button>
-                    <button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppEmiDue('${em.stu.id}','${app.esc(em.label).replace(/'/g, "")}',${em.remaining},'${em.dueDate}')">WhatsApp</button>
-                  ` : `<span style="font-size:11.5px;color:var(--muted);">${em.paidDate ? app.formatDMY(em.paidDate) : 'Settled'}</span>`}
-                  <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal('${em.stu.id}')">Edit Plan</button>
+                  <div class="row-act-wrap">
+                    ${em.status !== "Paid"
+                      ? `<button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${em.stu.id}','${em.id}')">Collect ₹${em.remaining}</button>`
+                      : `<span style="font-size:11.5px;color:var(--muted);padding-right:4px;">${em.paidDate ? app.formatDMY(em.paidDate) : 'Settled'}</span>`}
+                    <button type="button" class="row-menu-btn" onclick="EduSaaS.toggleRowMenu(this, event)" aria-label="More EMI actions">
+                      <span class="material-icons-round" style="font-size:18px;">more_vert</span>
+                    </button>
+                    <div class="row-menu-pop">
+                      ${em.status !== "Paid" ? `<button type="button" class="row-menu-item" onclick="AttFeeMod.sendWhatsAppEmiDue('${em.stu.id}','${app.esc(em.label).replace(/'/g, "")}',${em.remaining},'${em.dueDate}')"><span class="material-icons-round" style="font-size:16px;">chat</span>WhatsApp Reminder</button>` : ""}
+                      <button type="button" class="row-menu-item" onclick="AttFeeMod.openInstallmentPlanModal('${em.stu.id}')"><span class="material-icons-round" style="font-size:16px;">edit_calendar</span>Edit EMI Plan</button>
+                    </div>
+                  </div>
                 </td>
               </tr>`;
             }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px;">Abhi koi EMI schedule create nahi hai. Upar "+ Create EMI Plan" ya student row par "+ EMI" click karke monthly/quarterly schedule banayein.</td></tr>`}</tbody>
           </table></div>
+
+          <div class="erp-mob-cards">
+            ${filteredEmis.map(em => {
+              const isOver = em.status !== "Paid" && em.dueDate && em.dueDate <= todayIso;
+              return `
+                <div class="erp-mcard">
+                  <div class="erp-mcard-head">
+                    <div>
+                      <div class="erp-mcard-title">${app.esc(em.stu.name)}</div>
+                      <div class="erp-mcard-sub">${app.esc(em.label)} • Roll ${app.esc(em.stu.admNo)} • ${app.esc(em.stu.batch)}</div>
+                    </div>
+                    <span class="badge ${em.status === 'Paid' ? 'b-active' : isOver ? 'b-danger' : 'b-warn'}">${em.status === 'Paid' ? 'Paid' : isOver ? 'Overdue' : em.status}</span>
+                  </div>
+                  <div class="erp-mcard-stats">
+                    <div><div class="erp-mcard-slbl">Due Date</div><div class="erp-mcard-sval" style="color:${isOver ? 'var(--danger)' : 'var(--text)'};">${app.formatDMY(em.dueDate)}</div></div>
+                    <div><div class="erp-mcard-slbl">Installment</div><div class="erp-mcard-sval">₹${em.amount.toLocaleString("en-IN")}</div></div>
+                    <div><div class="erp-mcard-slbl">Balance</div><div class="erp-mcard-sval" style="color:${em.remaining > 0 ? 'var(--danger)' : 'var(--success)'};">₹${em.remaining.toLocaleString("en-IN")}</div></div>
+                  </div>
+                  <div class="erp-mcard-acts">
+                    ${em.status !== "Paid" ? `<button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${em.stu.id}','${em.id}')">Collect ₹${em.remaining}</button>` : ""}
+                    ${em.status !== "Paid" ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppEmiDue('${em.stu.id}','${app.esc(em.label).replace(/'/g, "")}',${em.remaining},'${em.dueDate}')">WhatsApp</button>` : ""}
+                    <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal('${em.stu.id}')">Edit Plan</button>
+                  </div>
+                </div>
+              `;
+            }).join("") || `<div class="erp-mcard" style="text-align:center;color:var(--muted);">Abhi koi EMI schedule create nahi hai.</div>`}
+          </div>
         ` : `
           <div class="table-wrap"><table>
             <thead><tr><th>Receipt #</th><th>Date</th><th>Student</th><th>Mode</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>

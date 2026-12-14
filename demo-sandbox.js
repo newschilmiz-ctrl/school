@@ -42,19 +42,18 @@
       logoUrl: "/public/pwa-192x192.png",
       customDomain: "portal.apexcareer.in",
       customDomainStatus: "Pending DNS",
-      features: {
-        student_mgmt: true,
+      featureOverrides: {
+        core_admissions: true,
         manual_attendance: true,
         qr_attendance: true,
         fee_whatsapp: true,
         fee_defaulter_lock: true,
         notice_maker: true,
-        print_studio: true,
-        omr_studio: true,
-        full_exam: true,
-        online_cbt: true,
-        crm_enquiries: true,
-        payroll_expenses: true,
+        id_card_studio: true,
+        omr_generator: true,
+        online_mcq: true,
+        enquiry_crm: true,
+        expense_payroll: true,
         teacher_live: true,
         teacher_ai: true
       }
@@ -96,10 +95,23 @@
         REC105: { id: "REC105", studentId: "STU5", studentName: "Vikash Yadav", admNo: "105", amount: 5000, mode: "Cash", date: isoDate(-10), note: "Admission Fee", status: "Paid" },
         REC106: { id: "REC106", studentId: "STU6", studentName: "Pooja Tiwari", admNo: "106", amount: 8500, mode: "UPI", date: isoDate(-5), note: "Full Course Fee", status: "Paid" }
       },
+      feeInstallments: {
+        STU2: [
+          { id: "EMI_2_1", label: "Installment 1", amount: 6000, paidAmount: 6000, dueDate: isoDate(-25), status: "Paid", paidDate: isoDate(-25), receiptId: "REC102" },
+          { id: "EMI_2_2", label: "Installment 2", amount: 2500, paidAmount: 0, dueDate: isoDate(5), status: "Pending", paidDate: "", receiptId: "" }
+        ],
+        STU3: [
+          { id: "EMI_3_1", label: "Installment 1", amount: 9000, paidAmount: 9000, dueDate: isoDate(-20), status: "Paid", paidDate: isoDate(-20), receiptId: "REC103" },
+          { id: "EMI_3_2", label: "Installment 2", amount: 2000, paidAmount: 0, dueDate: isoDate(-2), status: "Pending", paidDate: "", receiptId: "" }
+        ]
+      },
       expenses: {
         EXP1: { id: "EXP1", title: "Classroom Rent (Main Branch)", category: "Rent", amount: 14000, date: isoDate(-12), branch: "Main Branch" },
         EXP2: { id: "EXP2", title: "OMR Printing & Stationery", category: "Printing", amount: 3200, date: isoDate(-8), branch: "Kankarbagh Branch" },
         EXP3: { id: "EXP3", title: "Electricity & Broadband", category: "Utilities", amount: 2600, date: isoDate(-4), branch: "Bazar Samiti Branch" }
+      },
+      salaryPayments: {
+        SAL1: { id: "SAL1", teacherId: "TEA1", teacherName: "Dr. Vivek Mishra", amount: 14000, month: today.slice(0, 7), date: isoDate(-6), mode: "Bank" }
       },
       attendance: {
         [today]: {
@@ -129,7 +141,45 @@
         HW1: { id: "HW1", title: "Solve 25 Percentage PYQ Problems", subject: "Quantitative Aptitude", batch: "SSC Morning 7AM", due: isoDate(2), maxMarks: 25, desc: "Submit notebook in morning class or upload clear photo.", latePolicy: "Allowed" }
       },
       enquiries: {
-        ENQ1: { id: "ENQ1", name: "Kunal Kashyap", mobile: "9123456789", course: "SSC CGL & GD Target", source: "Institute Website", status: "New", note: "Interested in 7AM batch", date: today }
+        ENQ1: { id: "ENQ1", name: "Kunal Kashyap", mobile: "9123456789", course: "SSC CGL & GD Target", source: "Institute Website", status: "Follow-up", assignedTo: "Ankit Sinha", followUpDate: today, note: "Interested in 7AM batch", date: isoDate(-2), followUpHistory: [{ date: isoDate(-1), outcome: "Demo Class Scheduled", note: "Will visit tomorrow morning", by: "Ankit Sinha" }] },
+        ENQ2: { id: "ENQ2", name: "Simran Gupta", mobile: "9123456700", course: "Class 12th Science (BSEB)", source: "Walk-in", status: "Converted", assignedTo: "Ankit Sinha", followUpDate: isoDate(-5), note: "Admitted to 12th Science Evening", date: isoDate(-7) }
+      },
+      questionBank: {
+        QB_DEMO_1: { id: "QB_DEMO_1", subject: "General Awareness", chapter: "Indian Polity", type: "mcq", difficulty: "Easy", marks: 2, q: "Which Article guarantees Right to Equality?", A: "Article 12", B: "Article 14", C: "Article 19", D: "Article 21", ans: "B", exp: "Article 14 ensures equality before law." },
+        QB_DEMO_2: { id: "QB_DEMO_2", subject: "Physics", chapter: "Electrostatics", type: "mcq", difficulty: "Medium", marks: 1, q: "SI unit of electric charge is:", A: "Volt", B: "Ampere", C: "Coulomb", D: "Ohm", ans: "C", exp: "Electric charge is measured in Coulombs (C)." },
+        QB_DEMO_3: { id: "QB_DEMO_3", subject: "Physics", chapter: "Electrostatics", type: "subjective", category: "short", difficulty: "Medium", marks: 2, q: "State Coulomb's law of electrostatics." }
+      },
+      fullExams: {
+        EX_DEMO_1: {
+          id: "EX_DEMO_1",
+          name: "BSEB 12th Physics Unit Test 01",
+          title: "BSEB 12th Physics Unit Test 01",
+          batch: "12th Science Evening",
+          subject: "Physics",
+          date: today,
+          examTime: "04:00 PM — 05:30 PM",
+          examCenter: "Main Coaching Campus",
+          roomsConfig: "Hall 1, Hall 2",
+          seatsPerRoom: 30,
+          qCount: 50,
+          totalQuestions: 2,
+          marksPerQ: 1,
+          totalMarks: 50,
+          resultPublished: false,
+          masterQuestions: [
+            { id: "Q_D1", q: "SI unit of electric charge is:", A: "Volt", B: "Ampere", C: "Coulomb", D: "Ohm", ans: "C", marks: 1 },
+            { id: "Q_D2", q: "SI unit of electric potential is:", A: "Joule", B: "Volt", C: "Watt", D: "Tesla", ans: "B", marks: 1 }
+          ],
+          answerKeys: { A: { 1: "C", 2: "B" } },
+          seatingPlan: {
+            STU3: { room: "Hall 1", seatNo: 1 },
+            STU4: { room: "Hall 1", seatNo: 2 }
+          },
+          examAttendance: { STU3: "Present", STU4: "Present" },
+          results: {
+            STU3: { marks: 2, correct: 2, wrong: 0, set: "A" }
+          }
+        }
       },
       staff: {
         STF1: { id: "STF1", name: "Ankit Sinha", role: "Branch Manager", mobile: "9835011223", email: "ankit@apex.demo", pin: "1234", branch: "Kankarbagh Branch", status: "Active" },
@@ -199,6 +249,12 @@
           ]
         }
       },
+      examAttempts: {
+        CBT_DONE: {
+          STU1: { studentId: "STU1", studentName: "Aarav Kumar", admNo: "101", score: 4, totalMarks: 4, maxMarks: 4, correct: 2, wrong: 0, skipped: 0, pct: 100, submittedAt: yest, answers: { 0: "B", 1: "C" } },
+          STU2: { studentId: "STU2", studentName: "Ananya Kumari", admNo: "102", score: 1.5, totalMarks: 4, maxMarks: 4, correct: 1, wrong: 1, skipped: 0, pct: 38, submittedAt: yest, answers: { 0: "B", 1: "B" } }
+        }
+      },
       mcqAttempts: {
         CBT_DONE: {
           STU1: { studentId: "STU1", studentName: "Aarav Kumar", admNo: "101", score: 4, maxMarks: 4, correct: 2, wrong: 0, skipped: 0, pct: 100, submittedAt: yest, answers: { 0: "B", 1: "C" } },
@@ -215,6 +271,14 @@
 
     return {
       edusaas_v1: {
+        plans: {
+          plan_pro: {
+            id: "plan_pro",
+            name: "Pro Enterprise",
+            studentLimit: 1000,
+            features: tenantMeta.featureOverrides
+          }
+        },
         coachings: { [tenantId]: tenantMeta },
         tickets: {}
       },

@@ -213,10 +213,13 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
-        <div style="min-width:0;">
+        <div class="brand-text" style="min-width:0;">
           <div id="brandCoachingName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching ERP</div>
           <div id="brandTenantMeta" style="font-size:11px;color:#94a3b8;">You Nex Tenant</div>
         </div>
+        <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Toggle Compact Sidebar" aria-label="Toggle Compact Sidebar" onclick="EduSaaS.toggleSidebarCollapse()">
+          <span class="material-icons-round" id="sidebarCollapseIco">chevron_left</span>
+        </button>
       </div>
       <nav class="nav-list" id="dynamicSidebarNav"></nav>
       <div class="sidebar-foot">
@@ -228,11 +231,55 @@
     <div class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn menu-btn" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
+          <button class="icon-btn menu-btn" aria-label="Open Menu" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
           <div class="page-title" id="topTitle">Dashboard</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+
+        <div class="topbar-center">
+          <button type="button" class="cmd-trigger" aria-label="Quick Search" onclick="EduSaaS.openCommandPalette()">
+            <span class="material-icons-round" style="font-size:18px;">search</span>
+            <span class="cmd-trigger-text">Search student, roll no, exam or action...</span>
+            <span class="cmd-kbd">Ctrl K</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
           <span data-pwa-install-slot data-pwa-variant="outline"></span>
+
+          <div class="tb-pop-wrap">
+            <button type="button" class="icon-btn" id="themeBtn" title="Theme & Brand Color" aria-label="Theme & Brand Color" onclick="EduSaaS.togglePopover('themePopover', event)">
+              <span class="material-icons-round" id="themeBtnIco" style="font-size:19px;">dark_mode</span>
+            </button>
+            <div class="tb-popover" id="themePopover">
+              <div class="tb-pop-head">Appearance</div>
+              <div class="theme-seg">
+                <button type="button" class="theme-seg-btn" id="themeOptLight" onclick="EduSaaS.setThemeMode('light')">
+                  <span class="material-icons-round" style="font-size:15px;">light_mode</span> Light
+                </button>
+                <button type="button" class="theme-seg-btn" id="themeOptDark" onclick="EduSaaS.setThemeMode('dark')">
+                  <span class="material-icons-round" style="font-size:15px;">dark_mode</span> Dark
+                </button>
+              </div>
+              <div class="tb-pop-head">Institute Brand Color</div>
+              <div class="accent-grid">
+                <button type="button" class="accent-dot" data-acc="cobalt" style="background:#1a56db;" title="Cobalt Blue" onclick="EduSaaS.setBrandAccent('cobalt')"></button>
+                <button type="button" class="accent-dot" data-acc="emerald" style="background:#059669;" title="Emerald Green" onclick="EduSaaS.setBrandAccent('emerald')"></button>
+                <button type="button" class="accent-dot" data-acc="indigo" style="background:#4f46e5;" title="Royal Indigo" onclick="EduSaaS.setBrandAccent('indigo')"></button>
+                <button type="button" class="accent-dot" data-acc="crimson" style="background:#be123c;" title="Crimson Red" onclick="EduSaaS.setBrandAccent('crimson')"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tb-pop-wrap">
+            <button type="button" class="btn btn-primary btn-sm" onclick="EduSaaS.togglePopover('quickAddPopover', event)">
+              <span class="material-icons-round">add</span> New
+            </button>
+            <div class="tb-popover" id="quickAddPopover">
+              <div class="tb-pop-head">Quick Actions</div>
+              <div id="quickAddItems"></div>
+            </div>
+          </div>
+
           <span class="pill" id="subTopPill">Active</span>
         </div>
       </header>
@@ -244,6 +291,22 @@
     </div>
 
     <nav class="bottom-nav" id="dynamicBottomNav"></nav>
+  </div>
+
+  <!-- Global Command Palette (Ctrl+K) -->
+  <div class="cmd-backdrop" id="commandPalette" onclick="if(event.target===this)EduSaaS.closeCommandPalette()">
+    <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="Global Quick Search">
+      <div class="cmd-input-row">
+        <span class="material-icons-round" style="color:var(--muted);font-size:20px;">search</span>
+        <input id="cmdSearchInput" type="text" placeholder="Type student name, roll no, exam, enquiry or module..." oninput="EduSaaS.renderCommandResults(this.value)" onkeydown="if(event.key==='Escape')EduSaaS.closeCommandPalette()" />
+        <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.closeCommandPalette()">Esc</button>
+      </div>
+      <div class="cmd-results" id="cmdResultsHost"></div>
+      <div class="cmd-foot">
+        <span>Jump to Students 360°, OMR Studio, Fees or Modules</span>
+        <span>Press Ctrl+K anytime</span>
+      </div>
+    </div>
   </div>
 
   <!-- Universal Reusable Modal -->

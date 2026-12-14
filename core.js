@@ -557,6 +557,216 @@ window.EduSaaS = {
     document.getElementById("overlay").classList.toggle("open", open);
   },
 
+  initThemeAndShell() {
+    let mode = "light";
+    let accent = "cobalt";
+    let collapsed = false;
+    try {
+      mode = localStorage.getItem("yn_theme_mode") || "light";
+      accent = localStorage.getItem("yn_brand_accent") || "cobalt";
+      collapsed = localStorage.getItem("yn_sidebar_collapsed") === "1";
+    } catch (_) {}
+    this.setThemeMode(mode, true);
+    this.setBrandAccent(accent, true);
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle("sidebar-collapsed", collapsed);
+      const ico = document.getElementById("sidebarCollapseIco");
+      if (ico) ico.textContent = collapsed ? "chevron_right" : "chevron_left";
+    }
+    if (!this._uiListenersBound && typeof document !== "undefined" && document.addEventListener) {
+      this._uiListenersBound = true;
+      document.addEventListener("click", (ev) => {
+        if (!ev.target || !ev.target.closest || !ev.target.closest(".tb-pop-wrap")) {
+          document.querySelectorAll(".tb-popover.open").forEach(p => p.classList.remove("open"));
+        }
+        if (!ev.target || !ev.target.closest || !ev.target.closest(".row-act-wrap")) {
+          document.querySelectorAll(".row-menu-pop.open").forEach(p => p.classList.remove("open"));
+        }
+      });
+      document.addEventListener("keydown", (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "k") {
+          const shell = document.getElementById("appShell");
+          if (shell && shell.style.display !== "none") {
+            ev.preventDefault();
+            this.openCommandPalette();
+          }
+        } else if (ev.key === "Escape") {
+          this.closeCommandPalette();
+          document.querySelectorAll(".tb-popover.open, .row-menu-pop.open").forEach(p => p.classList.remove("open"));
+        }
+      });
+    }
+  },
+
+  setThemeMode(mode, silent = false) {
+    const isDark = mode === "dark";
+    if (document.documentElement && document.documentElement.classList) {
+      document.documentElement.classList.toggle("dark", isDark);
+    }
+    try { localStorage.setItem("yn_theme_mode", isDark ? "dark" : "light"); } catch (_) {}
+    const ico = document.getElementById("themeBtnIco");
+    if (ico) ico.textContent = isDark ? "light_mode" : "dark_mode";
+    const lBtn = document.getElementById("themeOptLight");
+    const dBtn = document.getElementById("themeOptDark");
+    if (lBtn) lBtn.classList.toggle("active", !isDark);
+    if (dBtn) dBtn.classList.toggle("active", isDark);
+    if (!silent) this.toast(isDark ? "Dark mode enabled" : "Light mode enabled");
+  },
+
+  setBrandAccent(accent, silent = false) {
+    const valid = ["cobalt", "emerald", "indigo", "crimson"].includes(accent) ? accent : "cobalt";
+    if (document.documentElement && document.documentElement.setAttribute) {
+      document.documentElement.setAttribute("data-accent", valid);
+    }
+    try { localStorage.setItem("yn_brand_accent", valid); } catch (_) {}
+    document.querySelectorAll(".accent-dot").forEach(el => {
+      const active = el.dataset && el.dataset.acc === valid;
+      el.classList.toggle("active", active);
+      el.textContent = active ? "✓" : "";
+    });
+    if (!silent) this.toast(`Brand theme updated (${valid})`);
+  },
+
+  toggleSidebarCollapse() {
+    if (!document.body || !document.body.classList) return;
+    const next = !document.body.classList.contains("sidebar-collapsed");
+    document.body.classList.toggle("sidebar-collapsed", next);
+    try { localStorage.setItem("yn_sidebar_collapsed", next ? "1" : "0"); } catch (_) {}
+    const ico = document.getElementById("sidebarCollapseIco");
+    if (ico) ico.textContent = next ? "chevron_right" : "chevron_left";
+  },
+
+  togglePopover(id, ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const target = document.getElementById(id);
+    const wasOpen = target && target.classList.contains("open");
+    document.querySelectorAll(".tb-popover.open, .row-menu-pop.open").forEach(p => p.classList.remove("open"));
+    if (target && !wasOpen) {
+      if (id === "quickAddPopover") this._renderQuickAddItems();
+      target.classList.add("open");
+    }
+  },
+
+  toggleRowMenu(btn, ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const pop = btn && btn.nextElementSibling;
+    const wasOpen = pop && pop.classList.contains("open");
+    document.querySelectorAll(".row-menu-pop.open, .tb-popover.open").forEach(p => p.classList.remove("open"));
+    if (pop && !wasOpen) pop.classList.add("open");
+  },
+
+  _renderQuickAddItems() {
+    const host = document.getElementById("quickAddItems");
+    if (!host) return;
+    const actions = [
+      { tab: "students", icon: "person_add", label: "New Student Admission", run: "EduSaaS.switchTab('students');setTimeout(()=>StudentsMod.openAddModal(),60)" },
+      { tab: "fees", icon: "payments", label: "Collect Fee / Receipt", run: "EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openCollectFeeModal(),60)" },
+      { tab: "fees", icon: "event_repeat", label: "Create EMI Schedule", run: "EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openInstallmentPlanModal(),60)" },
+      { tab: "enquiries", icon: "support_agent", label: "Add Admission Enquiry", run: "EduSaaS.switchTab('enquiries');setTimeout(()=>{const e=document.getElementById('eqName');if(e)e.focus();},80)" },
+      { tab: "fullexam", icon: "assignment_turned_in", label: "Create Offline / OMR Exam", run: "EduSaaS.switchTab('fullexam');setTimeout(()=>FullExamMod.openCreateExamModal(),60)" },
+      { tab: "questionbank", icon: "library_books", label: "Add to Question Bank", run: "EduSaaS.switchTab('questionbank');setTimeout(()=>QuestionBankMod.openAddEditModal(),60)" }
+    ].filter(a => this.canAccessTab(a.tab));
+
+    host.innerHTML = actions.map(a => `
+      <button type="button" class="tb-pop-item" onclick="document.querySelectorAll('.tb-popover.open').forEach(p=>p.classList.remove('open'));${a.run}">
+        <span class="material-icons-round">${a.icon}</span>
+        <span>${this.esc(a.label)}</span>
+      </button>
+    `).join("");
+  },
+
+  openCommandPalette() {
+    const el = document.getElementById("commandPalette");
+    if (!el) return;
+    document.querySelectorAll(".tb-popover.open, .row-menu-pop.open").forEach(p => p.classList.remove("open"));
+    el.classList.add("open");
+    const inp = document.getElementById("cmdSearchInput");
+    if (inp) { inp.value = ""; setTimeout(() => inp.focus(), 30); }
+    this.renderCommandResults("");
+  },
+
+  closeCommandPalette() {
+    const el = document.getElementById("commandPalette");
+    if (el) el.classList.remove("open");
+  },
+
+  renderCommandResults(rawQuery = "") {
+    const host = document.getElementById("cmdResultsHost");
+    if (!host) return;
+    const q = String(rawQuery || "").trim().toLowerCase();
+    const sections = [];
+
+    // 1. Students (360° Profile jump)
+    if (this.canAccessTab("students")) {
+      const stus = Object.values(this.data.students || {})
+        .filter(s => !q || `${s.name || ""} ${s.admNo || ""} ${s.mobile || ""} ${s.batch || ""}`.toLowerCase().includes(q))
+        .slice(0, q ? 6 : 3);
+      if (stus.length) {
+        sections.push({
+          title: "Students (Open 360° Profile)",
+          items: stus.map(s => ({
+            icon: "person",
+            title: s.name || "Student",
+            sub: `Roll ${s.admNo || "-"} · ${s.batch || "-"} · ${s.mobile || ""}`,
+            tag: "360°",
+            run: `EduSaaS.closeCommandPalette();EduSaaS.switchTab('students');setTimeout(()=>StudentsMod.openStudentProfile360('${s.id}'),70)`
+          }))
+        });
+      }
+    }
+
+    // 2. Offline & OMR Exams (Direct Studio Launch)
+    if (this.canAccessTab("fullexam")) {
+      const exams = Object.values(this.data.fullExams || {})
+        .filter(ex => !q || `${ex.name || ex.title || ""} ${ex.batch || ""} ${ex.subject || ""}`.toLowerCase().includes(q))
+        .slice(0, q ? 5 : 2);
+      if (exams.length) {
+        sections.push({
+          title: "Offline & OMR Exams (Open Studio)",
+          items: exams.map(ex => ({
+            icon: "assignment_turned_in",
+            title: ex.name || ex.title || "Exam",
+            sub: `${ex.batch || "-"} · ${ex.subject || "-"} · ${this.formatDMY(ex.date)}`,
+            tag: "Studio",
+            run: `EduSaaS.closeCommandPalette();EduSaaS.switchTab('fullexam');setTimeout(()=>FullExamMod.openExamWorkspace('${ex.id}','seating'),70)`
+          }))
+        });
+      }
+    }
+
+    // 3. Modules & Quick Commands
+    const mods = this._modules
+      .filter(m => this.canAccessTab(m.id))
+      .filter(m => !q || `${this._getDisplayTitle(m)} ${m.id} ${this._getNavGroup(m.id)}`.toLowerCase().includes(q))
+      .slice(0, q ? 8 : 5);
+    if (mods.length) {
+      sections.push({
+        title: "Navigation & Modules",
+        items: mods.map(m => ({
+          icon: m.icon || "apps",
+          title: this._getDisplayTitle(m),
+          sub: this._getNavGroup(m.id),
+          tag: "Open",
+          run: `EduSaaS.closeCommandPalette();EduSaaS.switchTab('${m.id}')`
+        }))
+      });
+    }
+
+    host.innerHTML = sections.map(sec => `
+      <div class="cmd-group-lbl">${this.esc(sec.title)}</div>
+      ${sec.items.map(it => `
+        <button type="button" class="cmd-item" onclick="${it.run}">
+          <span class="cmd-item-ico"><span class="material-icons-round" style="font-size:17px;">${it.icon}</span></span>
+          <span class="cmd-item-body">
+            <div class="cmd-item-title">${this.esc(it.title)}</div>
+            <div class="cmd-item-sub">${this.esc(it.sub)}</div>
+          </span>
+          <span class="cmd-item-tag">${this.esc(it.tag)}</span>
+        </button>
+      `).join("")}
+    `).join("") || `<div style="text-align:center;padding:28px 14px;color:var(--muted);font-size:13px;">Koi matching student, exam ya module nahi mila.</div>`;
+  },
+
   switchTab(tabId) {
     if (!this.canAccessTab(tabId)) {
       this.toast(`"${this.session.role}" role ko is section ka access nahi hai.`);
@@ -709,9 +919,10 @@ window.EduSaaS = {
       if (!items.length) return "";
       return `<div class="nav-group-label">${grp}</div>` + items.map(m => {
         const unlocked = this.hasFeature(m.featureKey);
-        return `<div class="nav-item ${m.id === this.activeTab ? 'active' : ''}" data-tab="${m.id}" onclick="EduSaaS.switchTab('${m.id}')">
+        const label = this._getDisplayTitle(m);
+        return `<div class="nav-item ${m.id === this.activeTab ? 'active' : ''}" data-tab="${m.id}" title="${this.esc(label)}" onclick="EduSaaS.switchTab('${m.id}')">
           <span class="material-icons-round">${m.icon}</span>
-          <span>${this.esc(this._getDisplayTitle(m))}</span>
+          <span class="nav-item-label">${this.esc(label)}</span>
           ${!unlocked ? `<span class="lock-tag">PRO</span>` : ""}
         </div>`;
       }).join("");
@@ -773,6 +984,7 @@ window.EduSaaS = {
 window.app = window.EduSaaS;
 
 window.addEventListener("DOMContentLoaded", () => {
+  EduSaaS.initThemeAndShell();
   if (window.YouNexDemo && window.YouNexDemo.isDemoRequested()) {
     EduSaaS.db = window.YouNexDemo.createMockDB();
     EduSaaS.session = { ...window.YouNexDemo.adminSession };
