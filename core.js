@@ -563,6 +563,9 @@ window.EduSaaS = {
       return;
     }
     this.activeTab = tabId;
+    if (tabId !== "fullexam" && document.body && document.body.classList) {
+      document.body.classList.remove("fe-studio-open");
+    }
     document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.tab === tabId));
     document.querySelectorAll(".bnav-item").forEach(el => el.classList.toggle("active", el.dataset.btab === tabId));
     document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.id === "sec-" + tabId));

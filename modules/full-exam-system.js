@@ -20,6 +20,7 @@ window.FullExamMod = {
   editingMcqIdx: null,
   showAddSubjForm: false,
   editingSubjIdx: null,
+  mobileSheetOpen: false,
   paperSubTab: "objective", // "objective" | "subjective"
   activeMathFieldId: "qbQText",
   paperPreviewState: { setCode: "A", templateId: "bseb_booklet", includeCoverPage: true, includeRoughPage: true },
@@ -515,10 +516,17 @@ window.FullExamMod = {
     });
   },
 
+  _syncStudioMode(active) {
+    if (typeof document !== "undefined" && document.body && document.body.classList) {
+      document.body.classList.toggle("fe-studio-open", Boolean(active));
+    }
+  },
+
   openExamWorkspace(examId, tab = "seating") {
     this.activeExamId = examId;
     this.workspaceTab = tab;
     this.view = "workspace";
+    this.mobileSheetOpen = false;
     this.showAdvancedAdjust = false;
     this.showAddMcqForm = false;
     this.editingMcqIdx = null;
@@ -526,7 +534,29 @@ window.FullExamMod = {
     this.mergeRoomCapacity = Number(ex?.seatsPerRoom || 30);
     this.resetScanState();
     this.ensureJsQR();
+    this._syncStudioMode(true);
     EduSaaS.renderAll();
+  },
+
+  setWorkspaceTab(tabId) {
+    this.workspaceTab = tabId;
+    this.mobileSheetOpen = false;
+    EduSaaS.renderAll();
+    const canvas = document.querySelector(".fe-studio-canvas");
+    if (canvas) canvas.scrollTop = 0;
+  },
+
+  stepBy(delta) {
+    const order = ["seating", "omr", "paper", "merge", "attendance", "scanner", "results"];
+    const idx = order.indexOf(this.workspaceTab);
+    const next = order[idx + delta];
+    if (next) this.setWorkspaceTab(next);
+  },
+
+  toggleMobileSheet(open) {
+    this.mobileSheetOpen = typeof open === "boolean" ? open : !this.mobileSheetOpen;
+    const el = document.getElementById("feMobileSheetBackdrop");
+    if (el) el.classList.toggle("open", this.mobileSheetOpen);
   },
 
   resetScanState() {
@@ -541,6 +571,8 @@ window.FullExamMod = {
 
   backToExamList() {
     this.view = "list";
+    this.mobileSheetOpen = false;
+    this._syncStudioMode(false);
     EduSaaS.renderAll();
   },
 
@@ -3838,8 +3870,9 @@ EduSaaS.registerModule({
   render(el, app) {
     const allExams = FullExamMod.getAllExams();
 
-    /* ---------- SCREEN 1: EXAM LIST WITH SEARCH, FILTER & EDIT ---------- */
+    /* ---------- SCREEN 1: EXAM LIST (CLICK-TO-OPEN DESKTOP TABLE + MOBILE CARDS) ---------- */
     if (FullExamMod.view === "list" || !FullExamMod.getActiveExam()) {
+      FullExamMod._syncStudioMode(false);
       const qTerm = (FullExamMod.listSearch || "").trim().toLowerCase();
       const filteredExams = allExams.filter(ex => {
         if (FullExamMod.listFilter === "published" && !ex.resultPublished) return false;
@@ -3853,7 +3886,7 @@ EduSaaS.registerModule({
           <div class="card-header">
             <div>
               <div class="card-title">Offline &amp; OMR Examinations</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Seating Plan, QR OMR Sheets, 2-Column Question Papers, Scanner &amp; Merit Lists</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Click any exam to launch the full Exam Studio — Seating, QR OMR Sheets, Question Papers, Scanner &amp; Merit Lists</div>
             </div>
             <button class="btn btn-primary" onclick="FullExamMod.openCreateExamModal()">
               <span class="material-icons-round">add</span> Create Exam
@@ -3867,28 +3900,61 @@ EduSaaS.registerModule({
               <button class="seg-pill ${FullExamMod.listFilter === "draft" ? "active" : ""}" onclick="FullExamMod.listFilter='draft';EduSaaS.renderAll()">Draft</button>
             </div>
           </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Exam Name</th><th>Batch &amp; Subject</th><th>Date &amp; Marks</th><th>Result</th><th>Actions</th></tr></thead>
-            <tbody>${filteredExams.map(ex => `<tr>
-              <td><b>${app.esc(ex.name || ex.title)}</b></td>
+
+          <!-- Desktop Clickable Table -->
+          <div class="table-wrap fe-desk-table-wrap"><table>
+            <thead><tr><th>Exam Name</th><th>Batch &amp; Subject</th><th>Date &amp; Marks</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${filteredExams.map(ex => `<tr class="fe-list-row" tabindex="0" onclick="FullExamMod.openExamWorkspace('${ex.id}','seating')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();FullExamMod.openExamWorkspace('${ex.id}','seating');}">
+              <td>
+                <div class="fe-list-name">
+                  <span>${app.esc(ex.name || ex.title)}</span>
+                </div>
+              </td>
               <td>${app.esc(ex.batch)} · <span style="color:var(--primary);font-weight:600;">${app.esc(ex.subject)}</span></td>
-              <td>${app.formatDMY(ex.date)} · <b>${ex.totalMarks}M</b></td>
-              <td><span class="badge ${ex.resultPublished ? 'b-active' : 'b-yellow'}">${ex.resultPublished ? 'Published' : 'Draft'}</span></td>
+              <td class="fe-list-meta">${app.formatDMY(ex.date)} · <b style="color:var(--text);">${ex.totalMarks}M</b></td>
+              <td><span class="fe-list-status ${ex.resultPublished ? 'is-live' : 'is-draft'}">${ex.resultPublished ? 'Published' : 'Draft'}</span></td>
               <td>
                 <div class="exam-row-acts">
-                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.openExamWorkspace('${ex.id}','seating')">Open →</button>
-                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.openCreateExamModal('${ex.id}')">Edit</button>
-                  <button class="btn btn-danger btn-sm" onclick="FullExamMod.deleteExam('${ex.id}')" title="Delete Exam">Delete</button>
+                  <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();FullExamMod.openExamWorkspace('${ex.id}','seating')">Open Studio</button>
+                  <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();FullExamMod.openCreateExamModal('${ex.id}')">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();FullExamMod.deleteExam('${ex.id}')" title="Delete Exam">Delete</button>
                 </div>
               </td>
             </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Koi offline exam nahi mila. <b>+ Create Exam</b> dabayein.</td></tr>`}</tbody>
           </table></div>
+
+          <!-- Mobile Native Touch Cards -->
+          <div class="fe-mob-exam-list">
+            ${filteredExams.map(ex => `
+              <div class="fe-mob-exam-card" role="button" tabindex="0" onclick="FullExamMod.openExamWorkspace('${ex.id}','seating')">
+                <div class="fe-mob-exam-top">
+                  <div style="min-width:0;">
+                    <div class="fe-mob-exam-title">${app.esc(ex.name || ex.title)}</div>
+                    <div class="fe-mob-exam-sub">${app.esc(ex.batch)} · ${app.esc(ex.subject)} · ${app.formatDMY(ex.date)} · ${ex.totalMarks} Marks</div>
+                  </div>
+                  <span class="fe-list-status ${ex.resultPublished ? 'is-live' : 'is-draft'}">${ex.resultPublished ? 'Live' : 'Draft'}</span>
+                </div>
+                <div class="fe-mob-exam-foot">
+                  <span class="fe-mob-exam-open">Open Exam Studio <span class="material-icons-round" style="font-size:17px;">arrow_forward</span></span>
+                  <div class="fe-mob-exam-acts">
+                    <button type="button" class="fe-mob-icon-act" aria-label="Edit Exam" onclick="event.stopPropagation();FullExamMod.openCreateExamModal('${ex.id}')">
+                      <span class="material-icons-round" style="font-size:18px;">edit</span>
+                    </button>
+                    <button type="button" class="fe-mob-icon-act danger" aria-label="Delete Exam" onclick="event.stopPropagation();FullExamMod.deleteExam('${ex.id}')">
+                      <span class="material-icons-round" style="font-size:18px;">delete_outline</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `).join("") || `<div style="text-align:center;color:var(--muted);padding:28px 14px;border:1px dashed var(--border);border-radius:14px;">Koi offline exam nahi mila. <b>+ Create Exam</b> tap karein.</div>`}
+          </div>
         </div>
       `;
       return;
     }
 
-    /* ---------- SCREEN 2: GUIDED 7-STEP EXAM WORKSPACE ---------- */
+    /* ---------- SCREEN 2: DEDICATED FULL-SCREEN EXAM STUDIO (DESKTOP IDE + MOBILE APP) ---------- */
+    FullExamMod._syncStudioMode(true);
     const exam = FullExamMod.getActiveExam();
     const split = FullExamMod.getEligibleStudentsSplit(exam);
     const masterQs = FullExamMod.getMasterQuestions(exam);
@@ -3930,14 +3996,20 @@ EduSaaS.registerModule({
     const activeRoomCap = Number(exam.seatsPerRoom || FullExamMod.mergeRoomCapacity || 30);
 
     const steps = [
-      { id: "seating", num: 1, label: "Admit & Seating", meta: `${seatedCount}`, done: seatedCount > 0 },
-      { id: "omr", num: 2, label: "OMR Sheets", meta: `${split.all.length}`, done: split.all.length > 0 },
-      { id: "paper", num: 3, label: "Question Paper", meta: isMixedExam ? `${masterQs.length}+${subjQs.length}Q` : `${masterQs.length}Q`, done: savedKeysCount > 0 || subjQs.length > 0 },
-      { id: "merge", num: 4, label: "Print Pack", meta: "PDF", done: seatedCount > 0 && split.all.length > 0 },
-      { id: "attendance", num: 5, label: "Attendance", meta: `${presentStus.length}/${split.all.length}`, done: presentStus.length + absentStus.length > 0 },
-      { id: "scanner", num: 6, label: "OMR Scanner", meta: `${merit.length}`, done: merit.length > 0 },
-      { id: "results", num: 7, label: "Results", meta: exam.resultPublished ? "Live" : `${merit.length}`, done: Boolean(exam.resultPublished) }
+      { id: "seating", num: 1, group: "prep", icon: "event_seat", label: "Admit & Seating", desc: "Assign exam halls, roll seats, and print linked admit cards.", meta: `${seatedCount}/${split.all.length}`, done: seatedCount > 0 },
+      { id: "omr", num: 2, group: "prep", icon: "grid_on", label: "OMR Sheets", desc: "Generate white-label QR OMR sheets with Male & Female serials.", meta: `${split.all.length}`, done: split.all.length > 0 },
+      { id: "paper", num: 3, group: "prep", icon: "menu_book", label: "Question Paper", desc: "Build master questions, import from Question Bank, and generate Sets.", meta: isMixedExam ? `${masterQs.length}+${subjQs.length}Q` : `${masterQs.length}Q`, done: savedKeysCount > 0 || subjQs.length > 0 },
+      { id: "merge", num: 4, group: "prep", icon: "print", label: "Print Pack", desc: "Room-wise merged PDF packets combining OMR and question booklets.", meta: "PDF", done: seatedCount > 0 && split.all.length > 0 },
+      { id: "attendance", num: 5, group: "eval", icon: "fact_check", label: "Attendance", desc: "Mark hall presence, absentees, and send parent WhatsApp alerts.", meta: `${presentStus.length}/${split.all.length}`, done: presentStus.length + absentStus.length > 0 },
+      { id: "scanner", num: 6, group: "eval", icon: "document_scanner", label: "OMR Scanner", desc: "Scan bubble sheets via camera or upload with QR student auto-match.", meta: `${merit.length}`, done: merit.length > 0 },
+      { id: "results", num: 7, group: "eval", icon: "emoji_events", label: "Results & Merit", desc: "Review rankings, enter subjective scores, print marksheets & publish.", meta: exam.resultPublished ? "Live" : `${merit.length}`, done: Boolean(exam.resultPublished) }
     ];
+    const activeStepIdx = Math.max(0, steps.findIndex(s => s.id === FullExamMod.workspaceTab));
+    const activeStep = steps[activeStepIdx] || steps[0];
+    const completedSteps = steps.filter(s => s.done).length;
+    const readinessPct = Math.round((completedSteps / steps.length) * 100);
+    const ringCircum = 2 * Math.PI * 18;
+    const ringOffset = ringCircum - (readinessPct / 100) * ringCircum;
 
     const omrQ = (FullExamMod.omrSearch || "").trim().toLowerCase();
     const filteredMale = omrQ ? split.male.filter(s => `${s.name} ${s.admNo} ${s._serialCode}`.toLowerCase().includes(omrQ)) : split.male;
@@ -3956,35 +4028,193 @@ EduSaaS.registerModule({
     `;
     const activeTplMeta = (window.YouNexPaperEngine?.TEMPLATES || []).find(t => t.id === paperCfg.templateId) || { label: "BSEB Booklet" };
 
+    const renderRailStep = (stp) => `
+      <button type="button" role="tab" aria-selected="${FullExamMod.workspaceTab === stp.id}" class="fe-rail-step ${FullExamMod.workspaceTab === stp.id ? "active" : ""} ${stp.done ? "done" : ""}" onclick="FullExamMod.setWorkspaceTab('${stp.id}')">
+        <span class="fe-rail-step-idx">${stp.done && FullExamMod.workspaceTab !== stp.id ? "✓" : `0${stp.num}`}</span>
+        <span class="fe-rail-step-body">
+          <span class="fe-rail-step-name">${stp.label}</span>
+        </span>
+        <span class="fe-rail-step-meta">${stp.meta}</span>
+      </button>
+    `;
+
+    const mobileDockIds = ["seating", "omr", "paper", "scanner"];
+    const mobileDockLabels = { seating: "Seating", omr: "OMR", paper: "Paper", scanner: "Scan" };
+    const mobileDockIcons = { seating: "event_seat", omr: "grid_on", paper: "menu_book", scanner: "document_scanner" };
+    const isExtraMobileStep = !mobileDockIds.includes(FullExamMod.workspaceTab);
+
     el.innerHTML = `
-      <!-- Workspace Header + Visual Stepper -->
-      <div class="card" style="padding:12px 14px;margin-bottom:12px;">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" onclick="FullExamMod.backToExamList()">← Back</button>
-            <div>
-              <div style="font-size:15.5px;font-weight:800;">${app.esc(exam.name)}</div>
-              <div style="font-size:11.5px;color:var(--muted);">
-                ${app.esc(exam.batch)} · <b>${app.esc(exam.subject)}</b> · ${app.formatDMY(exam.date)} · ${exam.totalMarks} Marks · ${split.all.length} Students (M: ${split.male.length} · F: ${split.female.length})
+      <div class="fe-studio-shell">
+        <!-- ===== DESKTOP PRO TOP COMMAND BAR (3-Zone Contract) ===== -->
+        <header class="fe-desk-topbar">
+          <div class="fe-dtb-left">
+            <button type="button" class="fe-dtb-back" onclick="FullExamMod.backToExamList()">
+              <span class="material-icons-round">arrow_back</span> Exams
+            </button>
+            <div class="fe-dtb-crumb">
+              <span class="fe-dtb-crumb-root">Exam Studio</span>
+              <span class="fe-dtb-crumb-sep">/</span>
+              <span class="fe-dtb-crumb-exam">${app.esc(exam.name)}</span>
+            </div>
+            <div class="fe-dtb-meta">${app.esc(exam.batch)} · ${app.esc(exam.subject)} · ${app.formatDMY(exam.date)} · ${exam.totalMarks}M</div>
+          </div>
+
+          <div class="fe-dtb-center" title="Workflow Readiness">
+            <span class="fe-readiness-lbl">${completedSteps}/${steps.length} Ready</span>
+            <div class="fe-readiness-track">
+              <div class="fe-readiness-fill ${completedSteps === steps.length ? 'is-complete' : ''}" style="width:${readinessPct}%;"></div>
+            </div>
+          </div>
+
+          <div class="fe-dtb-right">
+            ${allExams.length > 1 ? `
+              <select class="fe-dtb-switch" aria-label="Switch Examination" onchange="if(this.value)FullExamMod.openExamWorkspace(this.value, FullExamMod.workspaceTab)">
+                ${allExams.map(x => `<option value="${x.id}" ${x.id === exam.id ? "selected" : ""}>${app.esc(x.name || x.title)}</option>`).join("")}
+              </select>
+            ` : ""}
+            <span class="fe-dtb-status ${exam.resultPublished ? 'is-live' : 'is-draft'}">${exam.resultPublished ? 'Result Live' : 'Draft'}</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="FullExamMod.openCreateExamModal('${exam.id}')">Edit Exam</button>
+          </div>
+        </header>
+
+        <!-- ===== DESKTOP LEFT ARCHITECTURAL WORKFLOW RAIL ===== -->
+        <aside class="fe-desk-rail" aria-label="Exam Workflow Pipeline">
+          <div class="fe-rail-summary">
+            <div class="fe-rail-exam-title">${app.esc(exam.name)}</div>
+            <div class="fe-rail-exam-sub">${app.esc(exam.batch)} · ${app.esc(exam.subject)}</div>
+            <div class="fe-rail-counts">
+              <div class="fe-rail-cnt-item">
+                <span class="fe-rail-cnt-val">${split.all.length}</span>
+                <span class="fe-rail-cnt-lbl">Total</span>
+              </div>
+              <div class="fe-rail-cnt-item">
+                <span class="fe-rail-cnt-val">${split.male.length}</span>
+                <span class="fe-rail-cnt-lbl">Male</span>
+              </div>
+              <div class="fe-rail-cnt-item">
+                <span class="fe-rail-cnt-val">${split.female.length}</span>
+                <span class="fe-rail-cnt-lbl">Female</span>
               </div>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button class="btn btn-outline btn-sm" onclick="FullExamMod.openCreateExamModal('${exam.id}')">Edit Exam</button>
-            <span class="badge ${exam.resultPublished ? 'b-active' : 'b-yellow'}">${exam.resultPublished ? 'Result Live' : 'Result Draft'}</span>
-          </div>
-        </div>
 
-        <div class="fe-stepper" role="tablist" aria-label="Exam Workflow Steps">
-          ${steps.map(stp => `
-            <button type="button" role="tab" aria-selected="${FullExamMod.workspaceTab === stp.id}" class="fe-step-btn ${FullExamMod.workspaceTab === stp.id ? "active" : ""} ${stp.done ? "done" : ""}" onclick="FullExamMod.workspaceTab='${stp.id}';EduSaaS.renderAll()">
-              <span class="fe-step-num">${stp.done && FullExamMod.workspaceTab !== stp.id ? "✓" : stp.num}</span>
-              <span>${stp.label}</span>
-              <span style="font-size:11px;opacity:0.8;">(${stp.meta})</span>
+          <nav class="fe-rail-nav" role="tablist" aria-label="Examination Stages">
+            <div class="fe-rail-group">Pre-Exam Preparation</div>
+            ${steps.filter(s => s.group === "prep").map(renderRailStep).join("")}
+            <div class="fe-rail-group">Exam Day &amp; Evaluation</div>
+            ${steps.filter(s => s.group === "eval").map(renderRailStep).join("")}
+          </nav>
+
+          <div class="fe-rail-foot">
+            <button type="button" class="fe-rail-navbtn" ${activeStepIdx === 0 ? "disabled" : ""} onclick="FullExamMod.stepBy(-1)">
+              <span class="material-icons-round" style="font-size:15px;">chevron_left</span> Prev
             </button>
-          `).join("")}
-        </div>
-      </div>
+            <button type="button" class="fe-rail-navbtn primary" ${activeStepIdx === steps.length - 1 ? "disabled" : ""} onclick="FullExamMod.stepBy(1)">
+              Next <span class="material-icons-round" style="font-size:15px;">chevron_right</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- ===== MOBILE NATIVE FROSTED TOP APP BAR (54px) ===== -->
+        <header class="fe-mob-header">
+          <button type="button" class="fe-mob-hbtn" aria-label="Back to Exams" onclick="FullExamMod.backToExamList()">
+            <span class="material-icons-round">arrow_back</span>
+          </button>
+          <div class="fe-mob-hcenter" onclick="FullExamMod.toggleMobileSheet(true)">
+            <div class="fe-mob-htitle">${app.esc(exam.name)}</div>
+            <div class="fe-mob-hsub">Step ${activeStep.num}/7 · ${activeStep.label}</div>
+          </div>
+          <div class="fe-mob-hright">
+            <button type="button" class="fe-mob-hbtn" aria-label="Edit Exam" onclick="FullExamMod.openCreateExamModal('${exam.id}')">
+              <span class="material-icons-round" style="font-size:20px;">tune</span>
+            </button>
+            <button type="button" class="fe-mob-hbtn" aria-label="All Workflow Steps" onclick="FullExamMod.toggleMobileSheet(true)">
+              <span class="material-icons-round" style="font-size:22px;">layers</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- ===== MAIN WORKSPACE VIEWPORT ===== -->
+        <div class="fe-studio-canvas">
+          <div class="fe-canvas-inner">
+            <!-- Desktop Flat 4-Metric Summary Strip -->
+            <div class="fe-desk-metrics">
+              <div class="fe-dm-cell">
+                <span class="fe-dm-lbl">Eligible Students</span>
+                <span class="fe-dm-val">${split.all.length}</span>
+                <span class="fe-dm-sub">Seated: ${seatedCount} · M ${split.male.length} / F ${split.female.length}</span>
+              </div>
+              <div class="fe-dm-cell">
+                <span class="fe-dm-lbl">Question Bank &amp; Sets</span>
+                <span class="fe-dm-val">${isMixedExam ? `${masterQs.length} + ${subjQs.length} Qs` : `${masterQs.length} Qs`}</span>
+                <span class="fe-dm-sub">${paperCfg.setCount} Sets (${setRangeLabel}) · Keys: ${savedKeysCount}Q</span>
+              </div>
+              <div class="fe-dm-cell">
+                <span class="fe-dm-lbl">Hall Attendance</span>
+                <span class="fe-dm-val">${presentStus.length} / ${split.all.length}</span>
+                <span class="fe-dm-sub">Absent: ${absentStus.length} · Unmarked: ${unmarkedCount}</span>
+              </div>
+              <div class="fe-dm-cell">
+                <span class="fe-dm-lbl">Evaluated &amp; Status</span>
+                <span class="fe-dm-val">${merit.length} Scanned</span>
+                <span class="fe-dm-sub">${exam.resultPublished ? "Published to Students" : "Result in Draft Mode"}</span>
+              </div>
+            </div>
+
+            <!-- Desktop Stage Header -->
+            <div class="fe-stage-head">
+              <div>
+                <div class="fe-stage-kicker">Stage 0${activeStep.num} of 0${steps.length}</div>
+                <h2 class="fe-stage-title">${activeStep.label}</h2>
+                <div class="fe-stage-desc">${activeStep.desc}</div>
+              </div>
+              <div class="fe-stage-actions">
+                ${activeStepIdx > 0 ? `<button type="button" class="btn btn-outline btn-sm" onclick="FullExamMod.stepBy(-1)">← ${steps[activeStepIdx - 1].label}</button>` : ""}
+                ${activeStepIdx < steps.length - 1 ? `<button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.stepBy(1)">Next: ${steps[activeStepIdx + 1].label} →</button>` : ""}
+              </div>
+            </div>
+
+            <!-- Mobile Scrollable Overview Hero + Quick Stage Switcher -->
+            <div class="fe-mob-summary">
+              <div class="fe-mob-hero-card">
+                <div class="fe-mob-hero-top">
+                  <div style="min-width:0;">
+                    <div class="fe-mob-hero-meta">${app.esc(exam.batch)} · ${app.esc(exam.subject)} · ${exam.totalMarks}M</div>
+                    <div class="fe-mob-hero-stage">${activeStep.num}. ${activeStep.label}</div>
+                  </div>
+                  <div class="fe-mob-ring-wrap" onclick="FullExamMod.toggleMobileSheet(true)" role="button" aria-label="View all steps">
+                    <svg width="46" height="46" viewBox="0 0 46 46">
+                      <circle cx="23" cy="23" r="18" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4" />
+                      <circle cx="23" cy="23" r="18" fill="none" stroke="${completedSteps === steps.length ? '#34d399' : '#3b82f6'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${ringCircum.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}" transform="rotate(-90 23 23)" />
+                    </svg>
+                    <span class="fe-mob-ring-txt">${completedSteps}/7</span>
+                  </div>
+                </div>
+                <div class="fe-mob-stat-row">
+                  <div>
+                    <div class="fe-mob-stat-val">${split.all.length}</div>
+                    <div class="fe-mob-stat-lbl">Students</div>
+                  </div>
+                  <div>
+                    <div class="fe-mob-stat-val">${masterQs.length}Q</div>
+                    <div class="fe-mob-stat-lbl">Sets ${setRangeLabel}</div>
+                  </div>
+                  <div>
+                    <div class="fe-mob-stat-val">${merit.length}</div>
+                    <div class="fe-mob-stat-lbl">${exam.resultPublished ? "Published" : "Scanned"}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fe-mob-stage-scroll" role="tablist" aria-label="Quick Stage Switcher">
+                ${steps.map(stp => `
+                  <button type="button" role="tab" aria-selected="${FullExamMod.workspaceTab === stp.id}" class="fe-mob-stage-tab ${FullExamMod.workspaceTab === stp.id ? "active" : ""} ${stp.done ? "done" : ""}" onclick="FullExamMod.setWorkspaceTab('${stp.id}')">
+                    <span>${stp.done && FullExamMod.workspaceTab !== stp.id ? "✓" : stp.num}.</span>
+                    <span>${stp.label}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
 
       ${FullExamMod.workspaceTab === "seating" ? `
         <!-- ===== STEP 1: SEATING PLAN & LINKED ADMIT CARDS ===== -->
@@ -4770,6 +5000,65 @@ EduSaaS.registerModule({
           ` : ""}
         </div>
       `}
+          </div>
+        </div>
+
+        <!-- ===== MOBILE FIXED THUMB-ZONE BOTTOM DOCK (60px) ===== -->
+        <nav class="fe-mob-dock" aria-label="Exam Mobile Navigation">
+          ${mobileDockIds.map(id => `
+            <button type="button" class="fe-mob-dock-btn ${FullExamMod.workspaceTab === id ? "active" : ""}" onclick="FullExamMod.setWorkspaceTab('${id}')">
+              <span class="material-icons-round">${mobileDockIcons[id]}</span>
+              <span>${mobileDockLabels[id]}</span>
+            </button>
+          `).join("")}
+          <button type="button" class="fe-mob-dock-btn ${isExtraMobileStep ? "active" : ""}" onclick="FullExamMod.toggleMobileSheet(true)">
+            <span class="material-icons-round">apps</span>
+            <span>All Steps</span>
+          </button>
+        </nav>
+
+        <!-- ===== MOBILE NATIVE SLIDE-UP ALL-STEPS BOTTOM SHEET ===== -->
+        <div id="feMobileSheetBackdrop" class="fe-mob-sheet-backdrop ${FullExamMod.mobileSheetOpen ? "open" : ""}" onclick="if(event.target===this)FullExamMod.toggleMobileSheet(false)">
+          <div class="fe-mob-sheet" role="dialog" aria-modal="true" aria-label="All Examination Stages">
+            <div class="fe-mob-sheet-handle"></div>
+            <div class="fe-mob-sheet-head">
+              <div>
+                <div class="fe-mob-sheet-title">${app.esc(exam.name)}</div>
+                <div style="font-size:12px;color:var(--muted);">${completedSteps}/7 Stages Ready · ${app.esc(exam.batch)}</div>
+              </div>
+              <button type="button" class="fe-mob-hbtn" aria-label="Close Sheet" onclick="FullExamMod.toggleMobileSheet(false)">
+                <span class="material-icons-round">close</span>
+              </button>
+            </div>
+            <div class="fe-mob-sheet-list">
+              ${allExams.length > 1 ? `
+                <div style="margin-bottom:10px;padding:0 4px;">
+                  <label style="display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px;">Switch Exam</label>
+                  <select class="input" style="width:100%;" onchange="if(this.value)FullExamMod.openExamWorkspace(this.value, FullExamMod.workspaceTab)">
+                    ${allExams.map(x => `<option value="${x.id}" ${x.id === exam.id ? "selected" : ""}>${app.esc(x.name || x.title)} (${app.esc(x.subject)})</option>`).join("")}
+                  </select>
+                </div>
+              ` : ""}
+              ${steps.map(stp => `
+                <button type="button" class="fe-mob-sheet-row ${FullExamMod.workspaceTab === stp.id ? "active" : ""} ${stp.done ? "done" : ""}" onclick="FullExamMod.setWorkspaceTab('${stp.id}')">
+                  <span class="fe-mob-sheet-ico">
+                    <span class="material-icons-round" style="font-size:19px;">${stp.done && FullExamMod.workspaceTab !== stp.id ? "check" : stp.icon}</span>
+                  </span>
+                  <span class="fe-mob-sheet-row-body">
+                    <div class="fe-mob-sheet-row-name">${stp.num}. ${stp.label}</div>
+                    <div class="fe-mob-sheet-row-sub">${stp.desc}</div>
+                  </span>
+                  <span class="fe-mob-sheet-row-meta">${stp.meta}</span>
+                </button>
+              `).join("")}
+            </div>
+            <div class="fe-mob-sheet-foot">
+              <button type="button" class="btn btn-outline" onclick="FullExamMod.toggleMobileSheet(false);FullExamMod.openCreateExamModal('${exam.id}')">Edit Exam</button>
+              <button type="button" class="btn btn-primary" onclick="FullExamMod.backToExamList()">Exit Studio</button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
 
     if (FullExamMod.workspaceTab === "scanner" && FullExamMod.showAdvancedAdjust && FullExamMod.scanState.img) {
