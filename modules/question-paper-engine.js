@@ -99,7 +99,7 @@ window.YouNexPaperEngine = {
     return s.replace(/[\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962-\u0963\u0300-\u036F\u200C\u200D]/g, "").length;
   },
 
-  /* Smart Auto-Options Column Detector (4-Col / 2-Col / 1-Col) */
+  /* Smart Auto-Options Column Detector (4-Col / 2-Col / 1-Col — Conservative 4-Col so names never break mid-word) */
   getOptionLayoutClass(q, smartEnabled = true, isCompact = false) {
     if (!smartEnabled) return "yn-opts-2";
     const rawVals = [q?.A ?? q?.a, q?.B ?? q?.b, q?.C ?? q?.c, q?.D ?? q?.d].map(v => this.stripMathTokens(v || ""));
@@ -107,8 +107,9 @@ window.YouNexPaperEngine = {
     const maxLen = Math.max(...visLens, 0);
     const hasNewline = rawVals.some(v => v.includes("\n"));
     if (hasNewline) return "yn-opts-1";
-    const fourColCap = isCompact ? 8 : 13;
-    const twoColCap = isCompact ? 19 : 29;
+    // Tight 4-col threshold prevents 2-line wrapping on multi-word names like "जयप्रकाश नारायण" or "अपादान तत्पुरुष"
+    const fourColCap = isCompact ? 5 : 7;
+    const twoColCap = isCompact ? 17 : 26;
     if (maxLen > 0 && maxLen <= fourColCap) return "yn-opts-4";
     if (maxLen <= twoColCap) return "yn-opts-2";
     return "yn-opts-1";
@@ -168,11 +169,11 @@ window.YouNexPaperEngine = {
       .trim();
   },
 
-  /* Render a Single MCQ Block (Used across all templates) */
-  renderMcqItem(q, qNo, smartCols = true, isCompact = false) {
+  /* Render a Single MCQ Block (Used across all templates; honors live anti-wrap optClsOverride) */
+  renderMcqItem(q, qNo, smartCols = true, isCompact = false, optClsOverride = null) {
     const txt = this.cleanQuestionPrefix(q?.q || "");
     const qHtml = txt ? this.formatMathHtml(txt) : "....................................................................... ?";
-    const optCls = this.getOptionLayoutClass(q, smartCols, isCompact);
+    const optCls = optClsOverride || this.getOptionLayoutClass(q, smartCols, isCompact);
     const figHtml = this.renderDiagramHtml(q?.imageUrl, isCompact);
 
     const rawOpts = [
@@ -197,6 +198,178 @@ window.YouNexPaperEngine = {
         </div>
       </div>
     `;
+  },
+
+  /* =========================================================================
+     LIVE BROWSER DOM HEIGHT & ANTI-WRAP OPTION PROBE (~95% EXACT PAGE FILL)
+     Measures actual rendered pixels using loaded Devanagari & Latin fonts.
+     Falls back seamlessly to calibrated mm estimator in non-DOM environments.
+     ========================================================================= */
+  measureMcqLayoutLive({
+    templateId = "bseb_booklet",
+    sheetClass = "yn-qp-sheet",
+    bodyMode = "standard",
+    header1Html = "",
+    headerNextHtml = "",
+    footerHtml = "",
+    questionsList = [],
+    numCols = 2,
+    smartCols = true,
+    isCompact = false
+  }) {
+    if (typeof document === "undefined" || !document.body || !questionsList.length) return null;
+    const probe = document.createElement("div");
+    probe.setAttribute("data-yn-measure-probe", "1");
+    probe.style.cssText = "position:fixed;left:-26000px;top:0;visibility:hidden;pointer-events:none;z-index:-9999;background:#fff;";
+
+    try {
+      const isEco2 = bodyMode === "eco2";
+      const isEco3 = bodyMode === "eco3";
+      const colGridHtml = isEco2
+        ? `<div class="yn-eco2-grid"><div class="yn-eco2-col" data-yn-mcol="1"></div><div class="yn-qp-divider"></div><div class="yn-eco2-col"></div></div>`
+        : isEco3
+          ? `<div class="yn-eco3-body"><div class="yn-eco3-col" data-yn-mcol="1"></div><div class="yn-qp-divider"></div><div class="yn-eco3-col"></div><div class="yn-qp-divider"></div><div class="yn-eco3-col"></div></div>`
+          : `<div class="yn-qp-body"><div class="yn-qp-col" data-yn-mcol="1"></div><div class="yn-qp-divider"></div><div class="yn-qp-col"></div></div>`;
+
+      const sheetShell = isEco2
+        ? `<div class="yn-eco2-sheet"><div class="yn-eco2-half" data-yn-msheet="1"><div data-yn-mh1="1">${header1Html}</div><div data-yn-mhn="1">${headerNextHtml}</div>${colGridHtml}<div data-yn-mf="1">${footerHtml}</div></div><div class="yn-cut-line"><span>✂</span></div><div class="yn-eco2-half yn-eco2-empty"></div></div>`
+        : `<div class="${sheetClass}" data-yn-msheet="1" style="height:auto;overflow:visible;"><div data-yn-mh1="1">${header1Html}</div><div data-yn-mhn="1">${headerNextHtml}</div>${colGridHtml}<div data-yn-mf="1">${footerHtml}</div></div>`;
+
+      // Also include an empty reference sheet to measure exact min-height inner box cleanly
+      const refShell = isEco2
+        ? `<div class="yn-eco2-sheet"><div class="yn-eco2-half" data-yn-mref="1"></div><div class="yn-cut-line"><span>✂</span></div><div class="yn-eco2-half"></div></div>`
+        : `<div class="${sheetClass}" data-yn-mref="1"></div>`;
+
+      probe.innerHTML = `${this.getPaperStyles(templateId)}${refShell}${sheetShell}`;
+      document.body.appendChild(probe);
+
+      const refSheet = probe.querySelector("[data-yn-mref='1']");
+      const h1Wrap = probe.querySelector("[data-yn-mh1='1']");
+      const hnWrap = probe.querySelector("[data-yn-mhn='1']");
+      const fWrap = probe.querySelector("[data-yn-mf='1']");
+      const colEl = probe.querySelector("[data-yn-mcol='1']");
+      if (!refSheet || !colEl) return null;
+
+      const refCs = window.getComputedStyle(refSheet);
+      const padV = (parseFloat(refCs.paddingTop) || 0) + (parseFloat(refCs.paddingBottom) || 0);
+      const sheetInnerPx = refSheet.clientHeight - padV;
+      if (!sheetInnerPx || sheetInnerPx < 200) return null;
+
+      const h1Px = h1Wrap ? h1Wrap.getBoundingClientRect().height : 0;
+      const hnPx = hnWrap ? hnWrap.getBoundingClientRect().height : 0;
+      const footPx = fWrap ? fWrap.getBoundingClientRect().height : 0;
+
+      // Target ~96.5% usable body height (leaves clean ~3.5-4mm cushion above footer, zero clipping!)
+      const firstAvailPx = Math.max(140, Math.floor((sheetInnerPx - h1Px - footPx - 5) * 0.975));
+      const nextAvailPx = Math.max(140, Math.floor((sheetInnerPx - hnPx - footPx - 5) * 0.975));
+
+      // Render all items inside colEl at the exact printed column width
+      // Candidates with <= 12 visual chars get a live 4-col test so short 1-line options stay compact,
+      // while anything that actually wraps onto 2 lines is immediately upgraded to 2-col!
+      colEl.innerHTML = questionsList.map((q, i) => {
+        let initialCls = this.getOptionLayoutClass(q, smartCols, isCompact);
+        if (smartCols && initialCls === "yn-opts-2") {
+          const vals = [q?.A ?? q?.a, q?.B ?? q?.b, q?.C ?? q?.c, q?.D ?? q?.d].map(v => String(v ?? "").trim());
+          const hasNl = vals.some(v => v.includes("\n"));
+          const maxVis = Math.max(...vals.map(v => this.visualTextLen(v)), 0);
+          if (!hasNl && maxVis > 0 && maxVis <= (isCompact ? 9 : 13)) {
+            initialCls = "yn-opts-4";
+          }
+        }
+        return this.renderMcqItem(q, i + 1, smartCols, isCompact, initialCls);
+      }).join("");
+
+      const cards = Array.from(colEl.children);
+      const optClasses = new Array(questionsList.length);
+
+      // Anti-Wrap Pass 1: Promote any 4-col question where ANY option wraps onto >1 line -> 2-col
+      if (smartCols) {
+        cards.forEach((card) => {
+          const optsEl = card.querySelector(".yn-qp-opts");
+          if (!optsEl || !optsEl.classList.contains("yn-opts-4")) return;
+          const lh = parseFloat(window.getComputedStyle(optsEl).lineHeight) || (isCompact ? 10.6 : 13.7);
+          const cells = Array.from(optsEl.children);
+          const wraps = cells.some(c => c.getBoundingClientRect().height > lh * 1.48);
+          if (wraps) {
+            optsEl.classList.remove("yn-opts-4");
+            optsEl.classList.add("yn-opts-2");
+          }
+        });
+
+        // Anti-Wrap Pass 2: Promote any 2-col question where ANY option wraps onto 3+ lines -> 1-col
+        cards.forEach((card) => {
+          const optsEl = card.querySelector(".yn-qp-opts");
+          if (!optsEl || !optsEl.classList.contains("yn-opts-2")) return;
+          const lh = parseFloat(window.getComputedStyle(optsEl).lineHeight) || (isCompact ? 10.6 : 13.7);
+          const cells = Array.from(optsEl.children);
+          const tooTall = cells.some(c => c.getBoundingClientRect().height > lh * 2.48);
+          if (tooTall) {
+            optsEl.classList.remove("yn-opts-2");
+            optsEl.classList.add("yn-opts-1");
+          }
+        });
+      }
+
+      const colCs = window.getComputedStyle(colEl);
+      const rowGapPx = parseFloat(colCs.rowGap || colCs.gap) || (isCompact ? 4.5 : 6);
+      const heights = new Array(questionsList.length);
+
+      cards.forEach((card, i) => {
+        const optsEl = card.querySelector(".yn-qp-opts");
+        optClasses[i] = optsEl?.classList.contains("yn-opts-4")
+          ? "yn-opts-4"
+          : (optsEl?.classList.contains("yn-opts-1") ? "yn-opts-1" : "yn-opts-2");
+        heights[i] = Math.ceil(card.getBoundingClientRect().height) + rowGapPx;
+      });
+
+      return { firstAvailPx, nextAvailPx, heights, optClasses, rowGapPx };
+    } catch (_) {
+      return null;
+    } finally {
+      probe.remove();
+    }
+  },
+
+  /* Live DOM Height Probe for Section-B Subjective Flow */
+  measureSubjectiveLayoutLive({ header1Html = "", headerNextHtml = "", footerHtml = "", flowEntries = [], renderEntryHtml }) {
+    if (typeof document === "undefined" || !document.body || !flowEntries.length) return null;
+    const probe = document.createElement("div");
+    probe.setAttribute("data-yn-measure-probe", "1");
+    probe.style.cssText = "position:fixed;left:-26000px;top:0;visibility:hidden;pointer-events:none;z-index:-9999;background:#fff;";
+    try {
+      probe.innerHTML = `
+        ${this.getPaperStyles("mixed_board")}
+        <div class="yn-qp-sheet yn-mixed-subj-sheet" data-yn-mref="1"></div>
+        <div class="yn-qp-sheet yn-mixed-subj-sheet" style="height:auto;overflow:visible;">
+          <div data-yn-mh1="1">${header1Html}</div>
+          <div data-yn-mhn="1">${headerNextHtml}</div>
+          <div class="yn-subj-list" data-yn-mlist="1">${flowEntries.map((e, i) => renderEntryHtml(e, i)).join("")}</div>
+          <div data-yn-mf="1">${footerHtml}</div>
+        </div>
+      `;
+      document.body.appendChild(probe);
+      const refSheet = probe.querySelector("[data-yn-mref='1']");
+      const listEl = probe.querySelector("[data-yn-mlist='1']");
+      if (!refSheet || !listEl) return null;
+      const refCs = window.getComputedStyle(refSheet);
+      const padV = (parseFloat(refCs.paddingTop) || 0) + (parseFloat(refCs.paddingBottom) || 0);
+      const sheetInnerPx = refSheet.clientHeight - padV;
+      if (!sheetInnerPx || sheetInnerPx < 200) return null;
+      const h1Px = probe.querySelector("[data-yn-mh1='1']")?.getBoundingClientRect().height || 0;
+      const hnPx = probe.querySelector("[data-yn-mhn='1']")?.getBoundingClientRect().height || 0;
+      const footPx = probe.querySelector("[data-yn-mf='1']")?.getBoundingClientRect().height || 0;
+      const gapPx = parseFloat(window.getComputedStyle(listEl).rowGap || window.getComputedStyle(listEl).gap) || 10;
+      const heights = Array.from(listEl.children).map(el => Math.ceil(el.getBoundingClientRect().height) + gapPx);
+      return {
+        firstAvailPx: Math.max(140, Math.floor((sheetInnerPx - h1Px - footPx - 8) * 0.96)),
+        nextAvailPx: Math.max(140, Math.floor((sheetInnerPx - hnPx - footPx - 8) * 0.96)),
+        heights
+      };
+    } catch (_) {
+      return null;
+    } finally {
+      probe.remove();
+    }
   },
 
   /* Calibrated Millimeter (mm) Height Estimator — Accurate for Hindi Devanagari, English, Math \frac & Diagrams */
@@ -249,15 +422,52 @@ window.YouNexPaperEngine = {
     return hMm + gapMm;
   },
 
-  /* Calibrated Weight-Aware Column Paginator with Balanced Last Page (Zero Half-Empty Pages, Zero Overflow!) */
-  paginateQuestions(questionsList, perColBudgetMm, numCols, smartCols = true, isCompact = false, firstPageBudgetMm = null) {
+  /* Dual-Flow Precision Paginator (Supports BOTH Left-to-Right "row" & Top-to-Bottom "col" with Live DOM Heights!) */
+  paginateQuestionsLayout(questionsList, perColBudgetMm, numCols, smartCols = true, isCompact = false, firstPageBudgetMm = null, columnFlow = "row", liveMetrics = null) {
+    const flow = columnFlow === "col" ? "col" : "row";
+    const total = questionsList.length;
+    if (!total) return [];
+
+    const firstBudget = liveMetrics ? liveMetrics.firstAvailPx : (firstPageBudgetMm !== null ? firstPageBudgetMm : perColBudgetMm);
+    const nextBudget = liveMetrics ? liveMetrics.nextAvailPx : perColBudgetMm;
+    const items = questionsList.map((q, i) => ({
+      q,
+      qNo: i + 1,
+      _w: liveMetrics ? liveMetrics.heights[i] : this.estimateMcqWeight(q, smartCols, isCompact, numCols),
+      optCls: liveMetrics ? liveMetrics.optClasses[i] : null
+    }));
+
+    // MODE A: LEFT-TO-RIGHT ROW-WISE SEQUENCE (1 Left | 2 Right, 3 Left | 4 Right ...)
+    if (flow === "row") {
+      const pages = [];
+      let idx = 0;
+      let pageNum = 1;
+      while (idx < total) {
+        const budget = pageNum === 1 ? firstBudget : nextBudget;
+        const rows = [];
+        let used = 0;
+        while (idx < total) {
+          const rowSlice = items.slice(idx, Math.min(total, idx + numCols));
+          const rowH = Math.max(...rowSlice.map(it => it._w));
+          if (rows.length > 0 && used + rowH > budget) break;
+          rows.push(rowSlice);
+          used += rowH;
+          idx += rowSlice.length;
+        }
+        pages.push({ flow: "row", rows });
+        pageNum++;
+      }
+      return pages;
+    }
+
+    // MODE B: TOP-TO-BOTTOM COLUMN-WISE SEQUENCE (1..N Left, N+1..M Right, Balanced Final Page)
     const pages = [];
     let idx = 0;
     let pageNum = 1;
-    const total = questionsList.length;
+    const slack = liveMetrics ? 18 : 4.5;
 
     while (idx < total) {
-      const budget = (pageNum === 1 && firstPageBudgetMm !== null) ? firstPageBudgetMm : perColBudgetMm;
+      const budget = pageNum === 1 ? firstBudget : nextBudget;
       const greedyCols = [];
       const pageItems = [];
       let pageSum = 0;
@@ -266,21 +476,19 @@ window.YouNexPaperEngine = {
         const colItems = [];
         let used = 0;
         while (idx < total) {
-          const itemWeight = this.estimateMcqWeight(questionsList[idx], smartCols, isCompact, numCols);
-          if (colItems.length > 0 && used + itemWeight > budget) break;
-          const entry = { q: questionsList[idx], qNo: idx + 1, _w: itemWeight };
+          const entry = items[idx];
+          if (colItems.length > 0 && used + entry._w > budget) break;
           colItems.push(entry);
           pageItems.push(entry);
-          used += itemWeight;
-          pageSum += itemWeight;
+          used += entry._w;
+          pageSum += entry._w;
           idx++;
         }
         greedyCols.push(colItems);
       }
 
-      // Balance the final page evenly across columns (keeping strict 1->N left-to-right flow)
       if (idx === total && numCols >= 2 && pageItems.length >= numCols && pageSum < budget * numCols * 0.94) {
-        const target = Math.min(budget, (pageSum / numCols) + 4.5);
+        const target = Math.min(budget, (pageSum / numCols) + slack);
         const balCols = Array.from({ length: numCols }, () => []);
         let p = 0;
         let overflowed = false;
@@ -298,16 +506,98 @@ window.YouNexPaperEngine = {
           if (overflowed) break;
         }
         if (!overflowed && p === pageItems.length) {
-          pages.push(balCols);
+          pages.push({ flow: "col", cols: balCols });
           pageNum++;
           continue;
         }
       }
 
-      pages.push(greedyCols);
+      pages.push({ flow: "col", cols: greedyCols });
       pageNum++;
     }
     return pages;
+  },
+
+  /* Legacy wrapper preserved for backward compatibility */
+  paginateQuestions(questionsList, perColBudgetMm, numCols, smartCols = true, isCompact = false, firstPageBudgetMm = null) {
+    return this.paginateQuestionsLayout(questionsList, perColBudgetMm, numCols, smartCols, isCompact, firstPageBudgetMm, "col", null)
+      .map(p => p.cols);
+  },
+
+  /* Unified Multi-Column Question Body Renderer (Supports Row-Wise 1|2 and Column-Wise 1↓ seamlessly) */
+  renderQuestionBodyHtml(pageObj, numCols, smartCols, isCompact, bodyMode = "standard") {
+    const renderItem = (it) => this.renderMcqItem(it.q, it.qNo, smartCols, isCompact, it.optCls || null);
+
+    if (pageObj && pageObj.flow === "row") {
+      if (bodyMode === "eco2") {
+        return `
+          <div class="yn-eco2-rows">
+            <div class="yn-row-vline" style="left:50%;"></div>
+            ${pageObj.rows.map(r => `
+              <div class="yn-eco2-row">
+                <div>${r[0] ? renderItem(r[0]) : ""}</div>
+                <div>${r[1] ? renderItem(r[1]) : ""}</div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+      if (bodyMode === "eco3") {
+        return `
+          <div class="yn-eco3-rows">
+            <div class="yn-row-vline" style="left:33.333%;"></div>
+            <div class="yn-row-vline" style="left:66.666%;"></div>
+            ${pageObj.rows.map(r => `
+              <div class="yn-eco3-row">
+                <div>${r[0] ? renderItem(r[0]) : ""}</div>
+                <div>${r[1] ? renderItem(r[1]) : ""}</div>
+                <div>${r[2] ? renderItem(r[2]) : ""}</div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+      return `
+        <div class="yn-qp-body-rows">
+          <div class="yn-row-vline" style="left:50%;"></div>
+          ${pageObj.rows.map(r => `
+            <div class="yn-qp-row">
+              <div>${r[0] ? renderItem(r[0]) : ""}</div>
+              <div>${r[1] ? renderItem(r[1]) : ""}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    const cols = pageObj?.cols || pageObj || [];
+    if (bodyMode === "eco2") {
+      return `
+        <div class="yn-eco2-grid">
+          <div class="yn-eco2-col">${(cols[0] || []).map(renderItem).join("")}</div>
+          <div class="yn-qp-divider"></div>
+          <div class="yn-eco2-col">${(cols[1] || []).map(renderItem).join("")}</div>
+        </div>
+      `;
+    }
+    if (bodyMode === "eco3") {
+      return `
+        <div class="yn-eco3-body">
+          <div class="yn-eco3-col">${(cols[0] || []).map(renderItem).join("")}</div>
+          <div class="yn-qp-divider"></div>
+          <div class="yn-eco3-col">${(cols[1] || []).map(renderItem).join("")}</div>
+          <div class="yn-qp-divider"></div>
+          <div class="yn-eco3-col">${(cols[2] || []).map(renderItem).join("")}</div>
+        </div>
+      `;
+    }
+    return `
+      <div class="yn-qp-body">
+        <div class="yn-qp-col">${(cols[0] || []).map(renderItem).join("")}</div>
+        <div class="yn-qp-divider"></div>
+        <div class="yn-qp-col">${(cols[1] || []).map(renderItem).join("")}</div>
+      </div>
+    `;
   },
 
   /* =========================================================================
@@ -331,14 +621,65 @@ window.YouNexPaperEngine = {
     const includeCover = cfg.includeCoverPage !== false;
     const includeRough = cfg.includeRoughPage !== false;
     const smartCols = cfg.smartOptionCols !== false;
+    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
 
-    const qPages = this.paginateQuestions(
+    const compactHeadHtml = `
+      <div class="yn-bseb-compact-head">
+        <div class="yn-bseb-c-left">
+          <div class="yn-bseb-c-inst">${this.escHtml(instName)}</div>
+          <div class="yn-bseb-c-sub">${this.escHtml(exam.name)} · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</div>
+          <div class="yn-bseb-c-meta">Booklet No: <b>${this.escHtml(bookletSerial)}</b> · Full Marks: <b>${totalMarks}</b> · Time: <b>${this.escHtml(timeStr)}</b></div>
+        </div>
+        <div class="yn-bseb-setcard yn-setcard-sm">
+          <div class="yn-bseb-set-top">SET</div>
+          <div class="yn-bseb-set-big">${this.escHtml(setName)}</div>
+        </div>
+      </div>
+      ${stuMeta ? `
+        <div class="yn-qp-stubar">
+          <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
+          <span><b>Roll:</b> ${this.escHtml(stuMeta.admNo)}</span>
+          <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
+          <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
+        </div>
+      ` : ""}
+    `;
+    const runHeadHtml = `
+      <div class="yn-bseb-runhead">
+        <span><b>${this.escHtml(subCode)}</b> · ${this.escHtml(exam.subject)}</span>
+        <span>Booklet No: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+        <span><b>SET CODE: ${this.escHtml(setName)}</b></span>
+      </div>
+    `;
+    const runFootHtml = `
+      <div class="yn-bseb-runfoot">
+        <span>${this.escHtml(cfg.addressText || instName)}</span>
+        <span>Page 1 of 1</span>
+      </div>
+    `;
+
+    const liveMetrics = this.measureMcqLayoutLive({
+      templateId: "bseb_booklet",
+      sheetClass: "yn-qp-sheet yn-bseb-page",
+      bodyMode: "standard",
+      header1Html: includeCover ? runHeadHtml : compactHeadHtml,
+      headerNextHtml: runHeadHtml,
+      footerHtml: runFootHtml,
       questionsList,
-      236,
+      numCols: 2,
+      smartCols,
+      isCompact: false
+    });
+
+    const qPages = this.paginateQuestionsLayout(
+      questionsList,
+      244,
       2,
       smartCols,
       false,
-      includeCover ? 236 : 200
+      includeCover ? 244 : 210,
+      columnFlow,
+      liveMetrics
     );
     const totalPages = (includeCover ? 1 : 0) + qPages.length + (includeRough ? 1 : 0);
     const chunks = [];
@@ -436,7 +777,7 @@ window.YouNexPaperEngine = {
     }
 
     // --- INSIDE 2-COLUMN QUESTION PAGES ---
-    qPages.forEach((cols, pIdx) => {
+    qPages.forEach((pageObj, pIdx) => {
       const isLastContentPage = pIdx === qPages.length - 1;
       const isVeryLast = isLastSet && isLastContentPage && !includeRough;
       const showCompactHeader = !includeCover && pIdx === 0;
@@ -446,39 +787,9 @@ window.YouNexPaperEngine = {
           <div class="yn-qp-wm">${this.escHtml(setName)}</div>
           ${cfg.sideWatermark ? `<div class="yn-qp-vleft">${this.escHtml(cfg.sideWatermark)}</div><div class="yn-qp-vright">${this.escHtml(cfg.sideWatermark)}</div>` : ""}
 
-          ${showCompactHeader ? `
-            <div class="yn-bseb-compact-head">
-              <div class="yn-bseb-c-left">
-                <div class="yn-bseb-c-inst">${this.escHtml(instName)}</div>
-                <div class="yn-bseb-c-sub">${this.escHtml(exam.name)} · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</div>
-                <div class="yn-bseb-c-meta">Booklet No: <b>${this.escHtml(bookletSerial)}</b> · Full Marks: <b>${totalMarks}</b> · Time: <b>${this.escHtml(timeStr)}</b></div>
-              </div>
-              <div class="yn-bseb-setcard yn-setcard-sm">
-                <div class="yn-bseb-set-top">SET</div>
-                <div class="yn-bseb-set-big">${this.escHtml(setName)}</div>
-              </div>
-            </div>
-            ${stuMeta ? `
-              <div class="yn-qp-stubar">
-                <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
-                <span><b>Roll:</b> ${this.escHtml(stuMeta.admNo)}</span>
-                <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
-                <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
-              </div>
-            ` : ""}
-          ` : `
-            <div class="yn-bseb-runhead">
-              <span><b>${this.escHtml(subCode)}</b> · ${this.escHtml(exam.subject)}</span>
-              <span>Booklet No: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
-              <span><b>SET CODE: ${this.escHtml(setName)}</b></span>
-            </div>
-          `}
+          ${showCompactHeader ? compactHeadHtml : runHeadHtml}
 
-          <div class="yn-qp-body">
-            <div class="yn-qp-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
-            <div class="yn-qp-divider"></div>
-            <div class="yn-qp-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
-          </div>
+          ${this.renderQuestionBodyHtml(pageObj, 2, smartCols, false, "standard")}
 
           <div class="yn-bseb-runfoot">
             <span>${this.escHtml(cfg.addressText || instName)}</span>
@@ -577,7 +888,7 @@ window.YouNexPaperEngine = {
       return hMm;
     };
 
-    const paginateSubjective = (sList, lList, firstBudget = 224, nextBudget = 238) => {
+    const paginateSubjective = (sList, lList, firstBudgetMm = 224, nextBudgetMm = 242, header1Html = "", headerNextHtml = "", footerHtml = "") => {
       const flow = [];
       if (sList.length) {
         flow.push({ type: "part", title: "PART I — Short Answer Type Questions (लघु उत्तरीय प्रश्न)", note: shortInstr, weight: 14.5 });
@@ -587,13 +898,34 @@ window.YouNexPaperEngine = {
         flow.push({ type: "part", title: "PART II — Long Answer Type Questions (दीर्घ उत्तरीय प्रश्न)", note: longInstr, weight: 16.5 });
         lList.forEach((sq, idx) => flow.push({ type: "q", sq, qNo: sList.length + idx + 1, weight: estimateSubjWeight(sq) }));
       }
+
+      const secBannerHtml = `
+        <div class="yn-sec-banner" style="margin-top:4px;">
+          <span>SECTION–B  :  NON-OBJECTIVE / SUBJECTIVE QUESTIONS (विषयनिष्ठ प्रश्न)</span>
+          <span>${sList.length + lList.length} Qs · ${subjMarks} Marks</span>
+        </div>
+      `;
+      const liveSubj = this.measureSubjectiveLayoutLive({
+        header1Html: header1Html + secBannerHtml,
+        headerNextHtml,
+        footerHtml,
+        flowEntries: flow,
+        renderEntryHtml: (e) => e.type === "part"
+          ? `<div class="yn-subsec-head"><b>${this.escHtml(e.title)}</b><div class="yn-subsec-note">${this.escHtml(e.note)}</div></div>`
+          : renderSubjItem(e.sq, e.qNo)
+      });
+
+      const firstBudget = liveSubj ? liveSubj.firstAvailPx : firstBudgetMm;
+      const nextBudget = liveSubj ? liveSubj.nextAvailPx : nextBudgetMm;
       const pages = [];
       let cur = [];
       let used = 0;
       let budget = firstBudget;
       flow.forEach((entry, i) => {
+        const w = liveSubj ? liveSubj.heights[i] : entry.weight;
+        const nextW = flow[i + 1] ? (liveSubj ? liveSubj.heights[i + 1] : flow[i + 1].weight) : 0;
         // Avoid orphaned part header at very bottom of page
-        const extraNeed = entry.type === "part" && flow[i + 1] ? (entry.weight + flow[i + 1].weight) : entry.weight;
+        const extraNeed = entry.type === "part" && flow[i + 1] ? (w + nextW) : w;
         if (cur.length > 0 && used + extraNeed > budget) {
           pages.push(cur);
           cur = [];
@@ -601,7 +933,7 @@ window.YouNexPaperEngine = {
           budget = nextBudget;
         }
         cur.push(entry);
-        used += entry.weight;
+        used += w;
       });
       if (cur.length) pages.push(cur);
       return pages;
@@ -631,8 +963,43 @@ window.YouNexPaperEngine = {
       return html;
     };
 
+    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+    const mixedHeader1Html = `
+      ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
+      <div class="yn-sec-banner">
+        <span>SECTION–A  :  OBJECTIVE TYPE QUESTIONS (वस्तुनिष्ठ प्रश्न — OMR BASED)</span>
+        <span>${totalQ} Qs · ${objMarks} Marks</span>
+      </div>
+    `;
+    const mixedRunHeadHtml = `
+      <div class="yn-bseb-runhead">
+        <span><b>SECTION–A (OBJECTIVE)</b> · ${this.escHtml(exam.subject)}</span>
+        <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+        <span><b>SET-${this.escHtml(setName)} · Page 2</b></span>
+      </div>
+    `;
+    const mixedRunFootHtml = `
+      <div class="yn-bseb-runfoot">
+        <span>${this.escHtml(cfg.addressText || instName)}</span>
+        <span>Section–A · Page 1</span>
+      </div>
+    `;
+
+    const liveObjMetrics = questionsList.length ? this.measureMcqLayoutLive({
+      templateId: "mixed_board",
+      sheetClass: "yn-qp-sheet yn-mixed-sheet",
+      bodyMode: "standard",
+      header1Html: mixedHeader1Html,
+      headerNextHtml: mixedRunHeadHtml,
+      footerHtml: mixedRunFootHtml,
+      questionsList,
+      numCols: 2,
+      smartCols,
+      isCompact: false
+    }) : null;
+
     const qPages = questionsList.length
-      ? this.paginateQuestions(questionsList, 236, 2, smartCols, false, 198)
+      ? this.paginateQuestionsLayout(questionsList, 244, 2, smartCols, false, 206, columnFlow, liveObjMetrics)
       : [];
     const hasSubjective = shortQs.length > 0 || longQs.length > 0;
     const chunks = [];
@@ -649,13 +1016,16 @@ window.YouNexPaperEngine = {
         `);
         return chunks.join("");
       }
-      const subjPages = paginateSubjective(shortQs, longQs, 186, 238);
+      const pureSubjTop = this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta);
+      const pureSubjNext = `<div class="yn-bseb-runhead"><span><b>SECTION–B (SUBJECTIVE)</b> · ${this.escHtml(exam.subject)}</span><span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span><span><b>SET-${this.escHtml(setName)} · Page 2</b></span></div>`;
+      const pureSubjFoot = `<div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>`;
+      const subjPages = paginateSubjective(shortQs, longQs, 186, 242, pureSubjTop, pureSubjNext, pureSubjFoot);
       subjPages.forEach((entries, spIdx) => {
         const isVeryLast = isLastSet && spIdx === subjPages.length - 1;
         chunks.push(`
           <div class="yn-qp-sheet yn-mixed-subj-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
             ${spIdx === 0
-              ? this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)
+              ? pureSubjTop
               : `<div class="yn-bseb-runhead"><span><b>SECTION–B (SUBJECTIVE)</b> · ${this.escHtml(exam.subject)}</span><span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span><span><b>SET-${this.escHtml(setName)} · Page ${spIdx + 1}</b></span></div>`}
             ${renderSubjFlowPage(entries, spIdx === 0)}
             <div class="yn-qp-footer">${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</div>
@@ -665,30 +1035,20 @@ window.YouNexPaperEngine = {
       return chunks.join("");
     }
 
-    qPages.forEach((cols, pIdx) => {
+    qPages.forEach((pageObj, pIdx) => {
       const isLastObjPage = pIdx === qPages.length - 1;
       const isVeryLast = isLastSet && isLastObjPage && !hasSubjective;
       chunks.push(`
         <div class="yn-qp-sheet yn-mixed-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
           <div class="yn-qp-wm">${this.escHtml(setName)}</div>
-          ${pIdx === 0 ? `
-            ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
-            <div class="yn-sec-banner">
-              <span>SECTION–A  :  OBJECTIVE TYPE QUESTIONS (वस्तुनिष्ठ प्रश्न — OMR BASED)</span>
-              <span>${totalQ} Qs · ${objMarks} Marks</span>
-            </div>
-          ` : `
+          ${pIdx === 0 ? mixedHeader1Html : `
             <div class="yn-bseb-runhead">
               <span><b>SECTION–A (OBJECTIVE)</b> · ${this.escHtml(exam.subject)}</span>
               <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
               <span><b>SET-${this.escHtml(setName)} · Page ${pIdx + 1}</b></span>
             </div>
           `}
-          <div class="yn-qp-body">
-            <div class="yn-qp-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
-            <div class="yn-qp-divider"></div>
-            <div class="yn-qp-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
-          </div>
+          ${this.renderQuestionBodyHtml(pageObj, 2, smartCols, false, "standard")}
           <div class="yn-bseb-runfoot">
             <span>${this.escHtml(cfg.addressText || instName)}</span>
             <span>Section–A · Page ${pIdx + 1}${hasSubjective && isLastObjPage ? "  ·  Section–B on Next Page" : ""}</span>
@@ -698,7 +1058,20 @@ window.YouNexPaperEngine = {
     });
 
     if (hasSubjective) {
-      const subjPages = paginateSubjective(shortQs, longQs, 224, 238);
+      const subjRunHead = `
+        <div class="yn-bseb-runhead">
+          <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)} (${this.escHtml(subCode)})</span>
+          <span>Booklet: <b class="yn-mono">${this.escHtml(bookletSerial)}</b></span>
+          <span><b>SET-${this.escHtml(setName)} · Page 1</b></span>
+        </div>
+      `;
+      const subjRunFoot = `
+        <div class="yn-bseb-runfoot">
+          <span>${this.escHtml(cfg.addressText || "★  ALL THE BEST  ★")}</span>
+          <span>Section–B · Page 1/1</span>
+        </div>
+      `;
+      const subjPages = paginateSubjective(shortQs, longQs, 224, 242, subjRunHead, subjRunHead, subjRunFoot);
       subjPages.forEach((entries, spIdx) => {
         const isVeryLast = isLastSet && spIdx === subjPages.length - 1;
         const pageNo = qPages.length + spIdx + 1;
@@ -759,7 +1132,7 @@ window.YouNexPaperEngine = {
      TEMPLATE 3: PAPER-SAVER ECO 2-UP HALF-PAGE (A4 LANDSCAPE + SCISSOR CUT)
      Saves 50% Photocopy Cost — 2 Copies Side-by-Side per A4 Landscape Sheet
      ========================================================================= */
-  buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta = null, pageCols = null, pageLabel = "") {
+  buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta = null, pageData = null, pageLabel = "") {
     const inst = window.EduSaaS?.tenantMeta || {};
     const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
     const totalQ = questionsList.length;
@@ -767,17 +1140,11 @@ window.YouNexPaperEngine = {
     const timeMin = Number(exam.durationMin || 45);
     const smartCols = cfg.smartOptionCols !== false;
 
-    // Preserve exact weight-balanced [leftCol, rightCol] from paginateQuestions so long/diagram Qs never overflow!
-    let leftCol = [];
-    let rightCol = [];
-    if (Array.isArray(pageCols) && pageCols.length === 2 && Array.isArray(pageCols[0])) {
-      leftCol = pageCols[0];
-      rightCol = pageCols[1];
-    } else {
-      const items = pageCols || questionsList.map((q, i) => ({ q, qNo: i + 1 }));
+    let pageObj = pageData;
+    if (!pageObj || (!pageObj.flow && !Array.isArray(pageObj[0]))) {
+      const items = Array.isArray(pageData) ? pageData : questionsList.map((q, i) => ({ q, qNo: i + 1 }));
       const halfIdx = Math.ceil(items.length / 2);
-      leftCol = items.slice(0, halfIdx);
-      rightCol = items.slice(halfIdx);
+      pageObj = { flow: "col", cols: [items.slice(0, halfIdx), items.slice(halfIdx)] };
     }
 
     return `
@@ -797,11 +1164,7 @@ window.YouNexPaperEngine = {
           <span><b>Roll:</b> ${stuMeta ? this.escHtml(stuMeta.admNo) : "________"}</span>
           <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date) || "________")}</span>
         </div>
-        <div class="yn-eco2-grid">
-          <div class="yn-eco2-col">${leftCol.map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
-          <div class="yn-qp-divider"></div>
-          <div class="yn-eco2-col">${rightCol.map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
-        </div>
+        ${this.renderQuestionBodyHtml(pageObj, 2, smartCols, true, "eco2")}
         <div class="yn-eco2-foot">
           <span>${this.escHtml(cfg.addressText || "ALL THE BEST")}</span>
           <span>${this.escHtml(pageLabel || "Eco 2-Up Copy")}</span>
@@ -811,31 +1174,86 @@ window.YouNexPaperEngine = {
   },
 
   buildEco2UpHtml(exam, cfg, setName, questionsList, stuMeta = null, isLastSet = true, rightPair = null) {
+    const inst = window.EduSaaS?.tenantMeta || {};
+    const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
     const smartCols = cfg.smartOptionCols !== false;
-    const leftPages = this.paginateQuestions(questionsList, 156, 2, smartCols, true, 152);
+    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+
+    const buildHalfChrome = (qs, sc, sm) => ({
+      h: `
+        <div class="yn-eco2-head">
+          <div class="yn-eco2-hleft">
+            <div class="yn-eco2-inst">${this.escHtml(instName)}</div>
+            <div class="yn-eco2-sub">${this.escHtml(exam.name)} · <b>${this.escHtml(exam.subject)}</b></div>
+          </div>
+          <div class="yn-eco2-hright">
+            <span class="yn-eco2-set">SET ${this.escHtml(sc)}</span>
+            <span class="yn-eco2-meta">${qs.length}Q · ${Number(exam.totalMarks || qs.length || 50)}M · ${Number(exam.durationMin || 45)}m</span>
+          </div>
+        </div>
+        <div class="yn-eco2-stubar">
+          <span><b>Name:</b> ${sm ? this.escHtml(sm.name) : "______________________"}</span>
+          <span><b>Roll:</b> ${sm ? this.escHtml(sm.admNo) : "________"}</span>
+          <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date) || "________")}</span>
+        </div>
+      `,
+      f: `<div class="yn-eco2-foot"><span>${this.escHtml(cfg.addressText || "ALL THE BEST")}</span><span>Page 1</span></div>`
+    });
+
+    const leftChrome = buildHalfChrome(questionsList, setName, stuMeta);
+    const leftLive = this.measureMcqLayoutLive({
+      templateId: "eco_2up",
+      sheetClass: "yn-eco2-half",
+      bodyMode: "eco2",
+      header1Html: leftChrome.h,
+      headerNextHtml: leftChrome.h,
+      footerHtml: leftChrome.f,
+      questionsList,
+      numCols: 2,
+      smartCols,
+      isCompact: true
+    });
+    const leftPages = this.paginateQuestionsLayout(questionsList, 160, 2, smartCols, true, 158, columnFlow, leftLive);
+
     const rightQs = rightPair ? rightPair.questionsList : questionsList;
     const rightSet = rightPair ? rightPair.setName : setName;
     const rightStu = rightPair ? rightPair.stuMeta : stuMeta;
-    const rightPages = this.paginateQuestions(rightQs, 156, 2, smartCols, true, 152);
+    let rightPages = leftPages;
+    if (rightPair && rightQs !== questionsList) {
+      const rightChrome = buildHalfChrome(rightQs, rightSet, rightStu);
+      const rightLive = this.measureMcqLayoutLive({
+        templateId: "eco_2up",
+        sheetClass: "yn-eco2-half",
+        bodyMode: "eco2",
+        header1Html: rightChrome.h,
+        headerNextHtml: rightChrome.h,
+        footerHtml: rightChrome.f,
+        questionsList: rightQs,
+        numCols: 2,
+        smartCols,
+        isCompact: true
+      });
+      rightPages = this.paginateQuestionsLayout(rightQs, 160, 2, smartCols, true, 158, columnFlow, rightLive);
+    }
+
     const maxPages = Math.max(leftPages.length, rightPages.length, 1);
+    const hasItems = (pg) => pg && (pg.flow === "row" ? pg.rows.length > 0 : (pg.cols[0].length > 0 || pg.cols[1].length > 0));
 
     const chunks = [];
     for (let p = 0; p < maxPages; p++) {
       const isVeryLast = isLastSet && p === maxPages - 1;
-      const lCols = leftPages[p] || null;
-      const rCols = rightPages[p] || null;
-      const hasLeft = lCols && (lCols[0].length > 0 || lCols[1].length > 0);
-      const hasRight = rCols && (rCols[0].length > 0 || rCols[1].length > 0);
+      const lPg = leftPages[p] || null;
+      const rPg = rightPages[p] || null;
       const pLbl = maxPages > 1 ? `Page ${p + 1}/${maxPages}` : "50% Paper-Saver Copy";
 
       chunks.push(`
         <div class="yn-eco2-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
-          ${hasLeft
-            ? this.buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta, lCols, pLbl)
+          ${hasItems(lPg)
+            ? this.buildEco2UpHalfCard(exam, cfg, setName, questionsList, stuMeta, lPg, pLbl)
             : `<div class="yn-eco2-half yn-eco2-empty"></div>`}
           <div class="yn-cut-line"><span>✂ CUT HERE ✂</span></div>
-          ${hasRight
-            ? this.buildEco2UpHalfCard(exam, cfg, rightSet, rightQs, rightStu, rCols, pLbl)
+          ${hasItems(rPg)
+            ? this.buildEco2UpHalfCard(exam, cfg, rightSet, rightQs, rightStu, rPg, pLbl)
             : `<div class="yn-eco2-half yn-eco2-empty"></div>`}
         </div>
       `);
@@ -853,40 +1271,62 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 50);
     const timeMin = Number(exam.durationMin || 45);
     const smartCols = cfg.smartOptionCols !== false;
-    const qPages = this.paginateQuestions(questionsList, 236, 3, smartCols, true, 222);
+    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
 
-    return qPages.map((cols, pIdx) => {
+    const head1Html = `
+      <div class="yn-eco3-head">
+        <div>
+          <div class="yn-eco3-inst">${this.escHtml(instName)} — <span style="font-weight:700;">${this.escHtml(cfg.headerText || "WEEKLY TEST")}</span></div>
+          <div class="yn-eco3-meta">${this.escHtml(exam.name)} · <b>${this.escHtml(exam.subject)}</b> · Total Qs: <b>${totalQ}</b> · Marks: <b>${totalMarks}</b> · Time: <b>${timeMin} Min</b></div>
+        </div>
+        <div class="yn-eco3-setbox">SET ${this.escHtml(setName)}</div>
+      </div>
+      <div class="yn-eco2-stubar" style="margin-bottom:5px;">
+        <span><b>Name:</b> ${stuMeta ? this.escHtml(stuMeta.name) : "___________________________"}</span>
+        <span><b>Roll:</b> ${stuMeta ? this.escHtml(stuMeta.admNo) : "___________"}</span>
+        <span><b>OMR Sr:</b> ${stuMeta ? this.escHtml(stuMeta._serialCode || "") : "_______"}</span>
+        <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date) || "________")}</span>
+      </div>
+    `;
+    const headNextHtml = `
+      <div class="yn-bseb-runhead" style="margin-bottom:5px;">
+        <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)}</span>
+        <span><b>SET-${this.escHtml(setName)} (Page 2)</b></span>
+      </div>
+    `;
+    const footHtml = `
+      <div class="yn-bseb-runfoot" style="margin-top:6px;">
+        <span>${this.escHtml(cfg.addressText || "★ ALL THE BEST ★")}</span>
+        <span>Eco 3-Column · Page 1/1</span>
+      </div>
+    `;
+
+    const liveMetrics = this.measureMcqLayoutLive({
+      templateId: "eco_3col",
+      sheetClass: "yn-qp-sheet yn-eco3-sheet",
+      bodyMode: "eco3",
+      header1Html: head1Html,
+      headerNextHtml: headNextHtml,
+      footerHtml: footHtml,
+      questionsList,
+      numCols: 3,
+      smartCols,
+      isCompact: true
+    });
+    const qPages = this.paginateQuestionsLayout(questionsList, 244, 3, smartCols, true, 228, columnFlow, liveMetrics);
+
+    return qPages.map((pageObj, pIdx) => {
       const isVeryLast = isLastSet && pIdx === qPages.length - 1;
       return `
         <div class="yn-qp-sheet yn-eco3-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
           <div class="yn-qp-wm" style="font-size:280px;">${this.escHtml(setName)}</div>
-          ${pIdx === 0 ? `
-            <div class="yn-eco3-head">
-              <div>
-                <div class="yn-eco3-inst">${this.escHtml(instName)} — <span style="font-weight:700;">${this.escHtml(cfg.headerText || "WEEKLY TEST")}</span></div>
-                <div class="yn-eco3-meta">${this.escHtml(exam.name)} · <b>${this.escHtml(exam.subject)}</b> · Total Qs: <b>${totalQ}</b> · Marks: <b>${totalMarks}</b> · Time: <b>${timeMin} Min</b></div>
-              </div>
-              <div class="yn-eco3-setbox">SET ${this.escHtml(setName)}</div>
-            </div>
-            <div class="yn-eco2-stubar" style="margin-bottom:5px;">
-              <span><b>Name:</b> ${stuMeta ? this.escHtml(stuMeta.name) : "___________________________"}</span>
-              <span><b>Roll:</b> ${stuMeta ? this.escHtml(stuMeta.admNo) : "___________"}</span>
-              <span><b>OMR Sr:</b> ${stuMeta ? this.escHtml(stuMeta._serialCode || "") : "_______"}</span>
-              <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date) || "________")}</span>
-            </div>
-          ` : `
+          ${pIdx === 0 ? head1Html : `
             <div class="yn-bseb-runhead" style="margin-bottom:5px;">
               <span><b>${this.escHtml(instName)}</b> · ${this.escHtml(exam.subject)}</span>
               <span><b>SET-${this.escHtml(setName)} (Page ${pIdx + 1}/${qPages.length})</b></span>
             </div>
           `}
-          <div class="yn-eco3-body">
-            <div class="yn-eco3-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
-            <div class="yn-qp-divider"></div>
-            <div class="yn-eco3-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
-            <div class="yn-qp-divider"></div>
-            <div class="yn-eco3-col">${cols[2].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, true)).join("")}</div>
-          </div>
+          ${this.renderQuestionBodyHtml(pageObj, 3, smartCols, true, "eco3")}
           <div class="yn-bseb-runfoot" style="margin-top:6px;">
             <span>${this.escHtml(cfg.addressText || "★ ALL THE BEST ★")}</span>
             <span>Eco 3-Column · Page ${pIdx + 1}/${qPages.length}</span>
@@ -904,61 +1344,80 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 100);
     const timeMin = Number(exam.durationMin || 60);
     const smartCols = cfg.smartOptionCols !== false;
-    const qPages = this.paginateQuestions(questionsList, 236, 2, smartCols, false, 194);
+    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
 
-    return qPages.map((cols, pIdx) => {
+    const head1Html = `
+      <div class="yn-qp-head">
+        <div class="yn-qp-setwrap">
+          <div class="yn-qp-setlbl">SET CODE</div>
+          <div class="yn-qp-setbox">${this.escHtml(setName)}</div>
+        </div>
+        <div class="yn-qp-center">
+          <div class="yn-qp-title">${this.escHtml(cfg.headerText)}</div>
+          <div class="yn-qp-orn"><span></span><i>◆</i><span></span></div>
+          <div class="yn-qp-pill">MULTIPLE CHOICE QUESTIONS (MCQ)</div>
+          <div class="yn-qp-submeta">${this.escHtml(exam.name)} • ${this.escHtml(exam.subject)}</div>
+        </div>
+        <div class="yn-qp-meta">
+          <div><span>Total Questions</span><b>: ${totalQ}</b></div>
+          <div><span>Total Marks</span><b>: ${totalMarks}</b></div>
+          <div><span>Time Allowed</span><b>: ${timeMin} Min</b></div>
+        </div>
+      </div>
+      ${(cfg.runByText || cfg.directorText) ? `
+        <div class="yn-qp-credit">
+          <span>${cfg.runByText ? `Run By: ${this.escHtml(cfg.runByText)}` : ""}</span>
+          <span>${cfg.directorText ? `Director: ${this.escHtml(cfg.directorText)}` : ""}</span>
+        </div>
+      ` : ""}
+      ${stuMeta ? `
+        <div class="yn-qp-stubar">
+          <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
+          <span><b>Roll No:</b> ${this.escHtml(stuMeta.admNo)}</span>
+          <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
+          <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
+        </div>
+      ` : ""}
+      <div class="yn-qp-instr"><b>निर्देश : </b>${this.escHtml(cfg.instructions)}</div>
+    `;
+    const headNextHtml = `
+      <div class="yn-qp-minihead">
+        <span>${this.escHtml(exam.name)} — ${this.escHtml(exam.subject)}</span>
+        <b>SET CODE : ${this.escHtml(setName)} (Page 2)</b>
+      </div>
+    `;
+    const footHtml = `<div class="yn-qp-footer">${this.escHtml(cfg.addressText)}</div>`;
+
+    const liveMetrics = this.measureMcqLayoutLive({
+      templateId: "classic_2col",
+      sheetClass: "yn-qp-sheet",
+      bodyMode: "standard",
+      header1Html: head1Html,
+      headerNextHtml: headNextHtml,
+      footerHtml: footHtml,
+      questionsList,
+      numCols: 2,
+      smartCols,
+      isCompact: false
+    });
+    const qPages = this.paginateQuestionsLayout(questionsList, 244, 2, smartCols, false, 204, columnFlow, liveMetrics);
+
+    return qPages.map((pageObj, pIdx) => {
       const isVeryLast = isLastSet && pIdx === qPages.length - 1;
       return `
         <div class="yn-qp-sheet" style="page-break-after:${isVeryLast ? "auto" : "always"};break-after:${isVeryLast ? "auto" : "page"};">
           <div class="yn-qp-wm">${this.escHtml(setName)}</div>
           ${cfg.sideWatermark ? `<div class="yn-qp-vleft">${this.escHtml(cfg.sideWatermark)}</div><div class="yn-qp-vright">${this.escHtml(cfg.sideWatermark)}</div>` : ""}
 
-          ${pIdx === 0 ? `
-            <div class="yn-qp-head">
-              <div class="yn-qp-setwrap">
-                <div class="yn-qp-setlbl">SET CODE</div>
-                <div class="yn-qp-setbox">${this.escHtml(setName)}</div>
-              </div>
-              <div class="yn-qp-center">
-                <div class="yn-qp-title">${this.escHtml(cfg.headerText)}</div>
-                <div class="yn-qp-orn"><span></span><i>◆</i><span></span></div>
-                <div class="yn-qp-pill">MULTIPLE CHOICE QUESTIONS (MCQ)</div>
-                <div class="yn-qp-submeta">${this.escHtml(exam.name)} • ${this.escHtml(exam.subject)}</div>
-              </div>
-              <div class="yn-qp-meta">
-                <div><span>Total Questions</span><b>: ${totalQ}</b></div>
-                <div><span>Total Marks</span><b>: ${totalMarks}</b></div>
-                <div><span>Time Allowed</span><b>: ${timeMin} Min</b></div>
-              </div>
-            </div>
-            ${(cfg.runByText || cfg.directorText) ? `
-              <div class="yn-qp-credit">
-                <span>${cfg.runByText ? `Run By: ${this.escHtml(cfg.runByText)}` : ""}</span>
-                <span>${cfg.directorText ? `Director: ${this.escHtml(cfg.directorText)}` : ""}</span>
-              </div>
-            ` : ""}
-            ${stuMeta ? `
-              <div class="yn-qp-stubar">
-                <span><b>Name:</b> ${this.escHtml(stuMeta.name)}</span>
-                <span><b>Roll No:</b> ${this.escHtml(stuMeta.admNo)}</span>
-                <span><b>OMR Sr:</b> ${this.escHtml(stuMeta._serialCode || "")}</span>
-                <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
-              </div>
-            ` : ""}
-            <div class="yn-qp-instr"><b>निर्देश : </b>${this.escHtml(cfg.instructions)}</div>
-          ` : `
+          ${pIdx === 0 ? head1Html : `
             <div class="yn-qp-minihead">
               <span>${this.escHtml(exam.name)} — ${this.escHtml(exam.subject)}</span>
               <b>SET CODE : ${this.escHtml(setName)} (Page ${pIdx + 1})</b>
             </div>
           `}
 
-          <div class="yn-qp-body">
-            <div class="yn-qp-col">${cols[0].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
-            <div class="yn-qp-divider"></div>
-            <div class="yn-qp-col">${cols[1].map(it => this.renderMcqItem(it.q, it.qNo, smartCols, false)).join("")}</div>
-          </div>
-          <div class="yn-qp-footer">${this.escHtml(cfg.addressText)}</div>
+          ${this.renderQuestionBodyHtml(pageObj, 2, smartCols, false, "standard")}
+          ${footHtml}
         </div>
       `;
     }).join("");
@@ -1159,6 +1618,15 @@ window.YouNexPaperEngine = {
         .yn-eco3-setbox { background: #000; color: #fff; font-size: 13px; font-weight: 900; padding: 4px 10px; white-space: nowrap; }
         .yn-eco3-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr 1px 1fr; gap: 6px; }
         .yn-eco3-col { display: flex; flex-direction: column; gap: 4px; }
+
+        /* LEFT-TO-RIGHT ROW-ALIGNED SEQUENCE LAYOUTS (1|2, 3|4, 5|6 ...) */
+        .yn-qp-body-rows { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+        .yn-qp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 19px; align-items: start; break-inside: avoid; }
+        .yn-eco2-rows { position: relative; flex: 1; display: flex; flex-direction: column; gap: 4.5px; }
+        .yn-eco2-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 13px; align-items: start; break-inside: avoid; }
+        .yn-eco3-rows { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+        .yn-eco3-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 13px; align-items: start; break-inside: avoid; }
+        .yn-row-vline { position: absolute; top: 0; bottom: 0; width: 1px; background: #000; pointer-events: none; z-index: 1; }
       </style>
     `;
   }

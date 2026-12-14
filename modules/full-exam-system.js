@@ -1781,6 +1781,7 @@ window.FullExamMod = {
       sideWatermark: cfg.sideWatermark !== undefined ? cfg.sideWatermark : String(inst.name || "OFFICIAL EXAM").toUpperCase(),
       instructions: cfg.instructions || "प्रत्येक प्रश्न 1 अंक का है। सही विकल्प (A / B / C / D) चुनें और अपना उत्तर OMR शीट पर अंकित करें।",
       setCount: Number(cfg.setCount || 4) === 10 ? 10 : 4,
+      columnFlow: cfg.columnFlow === "col" ? "col" : "row",
       includeCoverPage: cfg.includeCoverPage !== false,
       includeRoughPage: cfg.includeRoughPage !== false,
       shuffleQuestions: cfg.shuffleQuestions === true,
@@ -1858,6 +1859,13 @@ window.FullExamMod = {
           </select>
         </div>
         <div class="form-group">
+          <label>Question Sequence Flow (2/3-Column)</label>
+          <select id="psColFlow">
+            <option value="row" ${cfg.columnFlow !== "col" ? "selected" : ""}>Left → Right Row-Wise (1 Left | 2 Right, 3 | 4)</option>
+            <option value="col" ${cfg.columnFlow === "col" ? "selected" : ""}>Top → Bottom Column-Wise (1–20 Left, 21–40 Right)</option>
+          </select>
+        </div>
+        <div class="form-group">
           <label>Left/Right Vertical Watermark</label>
           <input class="input" id="psSideWm" value="${EduSaaS.esc(cfg.sideWatermark)}" placeholder="e.g. INSTITUTE NAME" />
         </div>
@@ -1911,6 +1919,7 @@ window.FullExamMod = {
       addressText: (document.getElementById("psAddress")?.value || "★  ALL THE BEST  ★").trim(),
       instructions: (document.getElementById("psInstr")?.value || "").trim(),
       setCount: Number(document.getElementById("psSetCount")?.value || 4) === 10 ? 10 : 4,
+      columnFlow: document.getElementById("psColFlow")?.value === "col" ? "col" : "row",
       includeCoverPage: Boolean(document.getElementById("psCover")?.checked),
       includeRoughPage: Boolean(document.getElementById("psRough")?.checked),
       shuffleQuestions: Boolean(document.getElementById("psShuffleQs")?.checked),
@@ -2057,6 +2066,7 @@ window.FullExamMod = {
     this.paperPreviewState = {
       setCode: "A",
       templateId: cfg.templateId,
+      columnFlow: cfg.columnFlow,
       includeCoverPage: cfg.includeCoverPage,
       includeRoughPage: cfg.includeRoughPage
     };
@@ -2077,6 +2087,10 @@ window.FullExamMod = {
           </select>
           <select id="ppSetSel" class="input" style="width:auto;padding:5px 8px;font-size:12px;" onchange="FullExamMod.updatePaperPreviewState('setCode',this.value)">
             ${setChoices.map(sc => `<option value="${sc}">SET-${sc}</option>`).join("")}
+          </select>
+          <select id="ppFlowSel" class="input" style="width:auto;padding:5px 8px;font-size:12px;" title="Question Number Sequence Flow" onchange="FullExamMod.updatePaperPreviewState('columnFlow',this.value)">
+            <option value="row" ${cfg.columnFlow !== "col" ? "selected" : ""}>Flow: Left → Right (1 | 2)</option>
+            <option value="col" ${cfg.columnFlow === "col" ? "selected" : ""}>Flow: Top → Bottom (1 ↓)</option>
           </select>
         </div>
         <div id="ppBsebToggles" style="display:${cfg.templateId === "bseb_booklet" ? "flex" : "none"};gap:10px;align-items:center;font-size:12px;">
@@ -2106,7 +2120,7 @@ window.FullExamMod = {
       const bsebT = document.getElementById("ppBsebToggles");
       if (bsebT) bsebT.style.display = val === "bseb_booklet" ? "flex" : "none";
       this.quickUpdatePaperCfg("templateId", val);
-    } else if (key === "includeCoverPage" || key === "includeRoughPage") {
+    } else if (key === "includeCoverPage" || key === "includeRoughPage" || key === "columnFlow") {
       this.quickUpdatePaperCfg(key, val);
     } else if (key === "setCode") {
       const dlBtn = document.getElementById("ppSingleDlBtn");
@@ -2124,6 +2138,7 @@ window.FullExamMod = {
     const qs = this.getSetQuestions(exam, st.setCode).length ? this.getSetQuestions(exam, st.setCode) : masterQs;
     const overrideCfg = {
       templateId: st.templateId,
+      columnFlow: st.columnFlow,
       includeCoverPage: st.includeCoverPage,
       includeRoughPage: st.includeRoughPage
     };
@@ -2141,8 +2156,13 @@ window.FullExamMod = {
     const subjQs = this.getSubjectiveQuestions(exam);
     if (!masterQs.length && !subjQs.length) return EduSaaS.toast("Pehle questions add karein ya JSON import karein!");
 
+    if (window.YouNexPdfEngine && typeof window.YouNexPdfEngine.ensureFontsReady === "function") {
+      await window.YouNexPdfEngine.ensureFontsReady();
+    }
+
     const previewOverrides = (usePreviewOverrides && this.paperPreviewState) ? {
       templateId: this.paperPreviewState.templateId,
+      columnFlow: this.paperPreviewState.columnFlow,
       includeCoverPage: this.paperPreviewState.includeCoverPage,
       includeRoughPage: this.paperPreviewState.includeRoughPage
     } : null;
@@ -2207,6 +2227,10 @@ window.FullExamMod = {
     const subjQs = this.getSubjectiveQuestions(exam);
     const hasSets = exam.sets && exam.sets.A && Object.keys(exam.sets.A).length > 0;
     if (!hasSets && !masterQs.length && !subjQs.length) return EduSaaS.toast('Pehle questions add karein aur "Generate Sets & Save Keys" dabayein!');
+
+    if (window.YouNexPdfEngine && typeof window.YouNexPdfEngine.ensureFontsReady === "function") {
+      await window.YouNexPdfEngine.ensureFontsReady();
+    }
 
     const cfg = this.getPaperConfig(exam);
     const getQsForStu = (stu) => {
@@ -4038,6 +4062,10 @@ EduSaaS.registerModule({
               `).join("")}
             </div>
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;">
+              <div class="seg-bar" title="Question Number Sequence Flow">
+                <button type="button" class="seg-pill ${paperCfg.columnFlow !== "col" ? "active" : ""}" style="white-space:nowrap;padding:3px 8px;font-size:11.5px;" onclick="FullExamMod.quickUpdatePaperCfg('columnFlow','row')">1 | 2 Left→Right</button>
+                <button type="button" class="seg-pill ${paperCfg.columnFlow === "col" ? "active" : ""}" style="white-space:nowrap;padding:3px 8px;font-size:11.5px;" onclick="FullExamMod.quickUpdatePaperCfg('columnFlow','col')">1 ↓ Top→Bottom</button>
+              </div>
               <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin:0;white-space:nowrap;" title="OFF = Sabhi Sets me questions 1 se N strict sequence me rahenge">
                 <input type="checkbox" ${paperCfg.shuffleQuestions ? "checked" : ""} onchange="FullExamMod.quickUpdatePaperCfg('shuffleQuestions',this.checked)" /> Shuffle Qs (Sets B–J)
               </label>
