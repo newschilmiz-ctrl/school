@@ -21,6 +21,8 @@ window.FullExamMod = {
   showAddSubjForm: false,
   editingSubjIdx: null,
   mobileSheetOpen: false,
+  omrSubTab: "omr", // "omr" | "booklet"
+  bookletPreviewStuId: "",
   paperSubTab: "objective", // "objective" | "subjective"
   activeMathFieldId: "qbQText",
   paperPreviewState: { setCode: "A", templateId: "bseb_booklet", includeCoverPage: true, includeRoughPage: true },
@@ -1272,6 +1274,136 @@ window.FullExamMod = {
     }
 
     await runDirectPrint();
+  },
+
+  /* =========================================================================
+     BSEB-STYLE उत्तरपुस्तिका (SUBJECTIVE ANSWER BOOKLET) COVER STUDIO
+     ========================================================================= */
+  getBookletConfig(exam) {
+    if (!window.YouNexBsebBooklet) {
+      return {
+        theme: "bseb_pink",
+        layout: "landscape_3part",
+        pagesCount: 24,
+        subjectCode: "101",
+        rollCode: "81001",
+        sitting: "1st Sitting (प्रथम पाली)",
+        medium: "Hindi (हिन्दी)",
+        maxMarks: 50,
+        autoFillSetBubble: true,
+        includeRuledPages: false,
+        ruledPagesCount: 2
+      };
+    }
+    return window.YouNexBsebBooklet.getDefaultConfig(exam || {}, EduSaaS.tenantMeta || {});
+  },
+
+  updateBookletConfig(field, value) {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const cfg = { ...this.getBookletConfig(exam), [field]: value };
+    exam.bookletConfig = cfg;
+    if (EduSaaS.canWrite()) {
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/bookletConfig`).set(cfg);
+    }
+    EduSaaS.renderAll();
+  },
+
+  previewBookletCover(stuId = "__BLANK__") {
+    const exam = this.getActiveExam();
+    if (!exam || !window.YouNexBsebBooklet) return EduSaaS.toast("Booklet engine load nahi hua hai.");
+    const isBlank = !stuId || stuId === "__BLANK__";
+    const split = this.getEligibleStudentsSplit(exam);
+    const stu = isBlank ? null : split.all.find(s => s.id === stuId);
+    if (!isBlank && !stu) return EduSaaS.toast("Student nahi mila.");
+
+    const cfg = this.getBookletConfig(exam);
+    const isLand = cfg.layout !== "portrait_classic";
+    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout);
+    const sheetHtml = window.YouNexBsebBooklet.buildCoverSheetHtml({
+      exam,
+      student: stu,
+      tenant: EduSaaS.tenantMeta || {},
+      config: { ...cfg, includeRuledPages: false },
+      isBlank,
+      isLast: true
+    });
+
+    const title = isBlank
+      ? `BSEB उत्तरपुस्तिका Cover — Blank Master (${isLand ? "3-Part Landscape" : "Portrait"})`
+      : `BSEB उत्तरपुस्तिका Cover — ${stu._serialCode} (${stu.name})`;
+
+    EduSaaS.modal(title, `
+      <div>
+        <div style="overflow:auto;border:1px solid var(--border);border-radius:10px;background:#e2e8f0;padding:12px;max-height:70vh;">
+          ${styleHtml}
+          <div style="transform-origin:top left;width:${isLand ? "289mm" : "202mm"};margin:0 auto;box-shadow:0 12px 30px -10px rgba(15,23,42,0.35);">
+            ${sheetHtml}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <div style="font-size:12px;color:var(--muted);">Tip: A4 ${isLand ? "Landscape" : "Portrait"} par 100% scale me print ya HD PDF download karein.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
+            <button class="btn btn-outline" onclick="EduSaaS.closeModal();FullExamMod.printBookletGroup('${isBlank ? "blank" : "single"}','${isBlank ? "" : stu.id}','print')">Direct Print</button>
+            <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printBookletGroup('${isBlank ? "blank" : "single"}','${isBlank ? "" : stu.id}','pdf')">Download HD PDF</button>
+          </div>
+        </div>
+      </div>
+    `, "960px");
+  },
+
+  async printBookletGroup(groupType = "all", singleStuId = "", outputMode = "pdf") {
+    const exam = this.getActiveExam();
+    if (!exam || !window.YouNexBsebBooklet) return EduSaaS.toast("Booklet engine unavailable.");
+
+    let items = [];
+    if (groupType === "blank") {
+      items = [{ stu: null, isBlank: true }];
+    } else {
+      const split = this.getEligibleStudentsSplit(exam);
+      let targets = [];
+      if (groupType === "male") targets = split.male;
+      else if (groupType === "female") targets = split.female;
+      else if (groupType === "single") targets = split.all.filter(s => s.id === singleStuId);
+      else targets = split.all;
+
+      if (!targets.length) return EduSaaS.toast("Download karne ke liye koi active student nahi mila.");
+      items = targets.map(stu => ({ stu, isBlank: false }));
+    }
+
+    const cfg = this.getBookletConfig(exam);
+    const isLand = cfg.layout !== "portrait_classic";
+    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout);
+    const bodyHtml = items.map((it, idx) => window.YouNexBsebBooklet.buildCoverSheetHtml({
+      exam,
+      student: it.stu,
+      tenant: EduSaaS.tenantMeta || {},
+      config: cfg,
+      isBlank: it.isBlank,
+      isLast: idx === items.length - 1
+    })).join("");
+
+    const tag = groupType === "single" && items[0]?.stu
+      ? `${items[0].stu._serialCode || items[0].stu.admNo}_${items[0].stu.name}`
+      : `${groupType.toUpperCase()}_${items.length}Copies`;
+    const fileTitle = `${exam.name}_BSEB_Uttarpustika_Cover_${tag}`;
+
+    if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      await window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
+        styleHtml,
+        bodyHtml,
+        filename: `${fileTitle}.pdf`,
+        orientation: isLand ? "landscape" : "portrait",
+        sheetSelector: ".yn-pdf-sheet",
+        marginMm: 3,
+        loaderLabel: `Generating BSEB उत्तरपुस्तिका Cover PDF (${items.length} cop${items.length > 1 ? "ies" : "y"})...`,
+        fallbackPrint: true
+      });
+      return;
+    }
+
+    await EduSaaS.printA4(styleHtml + bodyHtml, fileTitle);
   },
 
   /* =========================================================================
@@ -3997,7 +4129,7 @@ EduSaaS.registerModule({
 
     const steps = [
       { id: "seating", num: 1, group: "prep", icon: "event_seat", label: "Admit & Seating", desc: "Assign exam halls, roll seats, and print linked admit cards.", meta: `${seatedCount}/${split.all.length}`, done: seatedCount > 0 },
-      { id: "omr", num: 2, group: "prep", icon: "grid_on", label: "OMR Sheets", desc: "Generate white-label QR OMR sheets with Male & Female serials.", meta: `${split.all.length}`, done: split.all.length > 0 },
+      { id: "omr", num: 2, group: "prep", icon: "grid_on", label: "OMR & उत्तरपुस्तिका", desc: "Generate white-label QR OMR sheets & BSEB-style Subjective Answer Booklet Covers.", meta: `${split.all.length}`, done: split.all.length > 0 },
       { id: "paper", num: 3, group: "prep", icon: "menu_book", label: "Question Paper", desc: "Build master questions, import from Question Bank, and generate Sets.", meta: isMixedExam ? `${masterQs.length}+${subjQs.length}Q` : `${masterQs.length}Q`, done: savedKeysCount > 0 || subjQs.length > 0 },
       { id: "merge", num: 4, group: "prep", icon: "print", label: "Print Pack", desc: "Room-wise merged PDF packets combining OMR and question booklets.", meta: "PDF", done: seatedCount > 0 && split.all.length > 0 },
       { id: "attendance", num: 5, group: "eval", icon: "fact_check", label: "Attendance", desc: "Mark hall presence, absentees, and send parent WhatsApp alerts.", meta: `${presentStus.length}/${split.all.length}`, done: presentStus.length + absentStus.length > 0 },
@@ -4253,8 +4385,165 @@ EduSaaS.registerModule({
         </div>
 
       ` : FullExamMod.workspaceTab === "omr" ? `
-        <!-- ===== STEP 2: AUTO OMR SHEETS (WITH SEARCH & SAFE GENDER SWITCH) ===== -->
+        <!-- ===== STEP 2: AUTO OMR SHEETS & BSEB उत्तरपुस्तिका COVER STUDIO ===== -->
         <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--border);">
+            <div class="seg-bar">
+              <button type="button" class="seg-pill ${FullExamMod.omrSubTab !== 'booklet' ? 'active' : ''}" onclick="FullExamMod.omrSubTab='omr';EduSaaS.renderAll()">1. OMR Sheets (Objective)</button>
+              <button type="button" class="seg-pill ${FullExamMod.omrSubTab === 'booklet' ? 'active' : ''}" onclick="FullExamMod.omrSubTab='booklet';EduSaaS.renderAll()">2. BSEB उत्तरपुस्तिका Cover (Subjective)</button>
+            </div>
+            <div style="font-size:12px;color:var(--muted);">
+              ${FullExamMod.omrSubTab === 'booklet'
+                ? `Official 3-Part Bihar Board Answer Booklet Cover · Barcode + QR + Examiner Marks Grid`
+                : `10mm Printer-Safe Margins · Full Set A–J · Male &amp; Female Separate Serial`}
+            </div>
+          </div>
+
+          ${FullExamMod.omrSubTab === "booklet" ? (() => {
+            const bCfg = FullExamMod.getBookletConfig(exam);
+            const isLand = bCfg.layout !== "portrait_classic";
+            const previewStu = split.all.find(s => s.id === FullExamMod.bookletPreviewStuId) || split.all[0] || null;
+            const showBlankLive = FullExamMod.bookletPreviewStuId === "__BLANK__" || !previewStu;
+            const liveStyle = window.YouNexBsebBooklet ? window.YouNexBsebBooklet.getPrintStyles(bCfg.layout) : "";
+            const liveCover = window.YouNexBsebBooklet ? window.YouNexBsebBooklet.buildCoverSheetHtml({
+              exam,
+              student: showBlankLive ? null : previewStu,
+              tenant: EduSaaS.tenantMeta || {},
+              config: { ...bCfg, includeRuledPages: false },
+              isBlank: showBlankLive,
+              isLast: true
+            }) : "";
+            return `
+              <div class="card-header" style="margin-bottom:12px;">
+                <div>
+                  <div class="card-title">BSEB-Style उत्तरपुस्तिका Cover Page Studio</div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">3-Part Pre-Printed Cover (Part-1 Candidate + Set A–J · Part-2 Examiner Marks + OMR Grid · Part-3 Student Foil + Photo + Barcode)</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('__BLANK__')">Blank Preview</button>
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.printBookletGroup('blank','','pdf')">Blank HD PDF</button>
+                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('male','','pdf')" ${split.male.length ? '' : 'disabled'}>Male Covers (${split.male.length})</button>
+                  <button class="btn btn-success btn-sm" onclick="FullExamMod.printBookletGroup('female','','pdf')" ${split.female.length ? '' : 'disabled'}>Female Covers (${split.female.length})</button>
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.printBookletGroup('all','','pdf')" ${split.all.length ? '' : 'disabled'}>All Covers PDF (${split.all.length})</button>
+                </div>
+              </div>
+
+              <div class="form-grid" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+                <div class="form-group">
+                  <label>Cover Color Theme</label>
+                  <select class="input" onchange="FullExamMod.updateBookletConfig('theme',this.value)">
+                    <option value="bseb_pink" ${bCfg.theme === 'bseb_pink' ? 'selected' : ''}>BSEB Pink (Official Board)</option>
+                    <option value="bseb_blue" ${bCfg.theme === 'bseb_blue' ? 'selected' : ''}>BSEB Royal Blue</option>
+                    <option value="bw_laser" ${bCfg.theme === 'bw_laser' ? 'selected' : ''}>B&amp;W Laser Photocopy</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Sheet Layout &amp; Orientation</label>
+                  <select class="input" onchange="FullExamMod.updateBookletConfig('layout',this.value)">
+                    <option value="landscape_3part" ${bCfg.layout !== 'portrait_classic' ? 'selected' : ''}>3-Part Horizontal (Real BSEB A4 Landscape)</option>
+                    <option value="portrait_classic" ${bCfg.layout === 'portrait_classic' ? 'selected' : ''}>Standard A4 Portrait Copy Cover</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Booklet Pages Label</label>
+                  <select class="input" onchange="FullExamMod.updateBookletConfig('pagesCount',Number(this.value))">
+                    <option value="16" ${Number(bCfg.pagesCount) === 16 ? 'selected' : ''}>16 Pages (Weekly / Unit Test)</option>
+                    <option value="24" ${Number(bCfg.pagesCount) === 24 ? 'selected' : ''}>24 Pages (Standard BSEB)</option>
+                    <option value="32" ${Number(bCfg.pagesCount) === 32 ? 'selected' : ''}>32 Pages (Maths / Language BSEB)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Subject Code (विषय कोड)</label>
+                  <input class="input" value="${app.esc(bCfg.subjectCode)}" maxlength="6" placeholder="e.g. 101" onchange="FullExamMod.updateBookletConfig('subjectCode',this.value.trim() || '101')" />
+                </div>
+                <div class="form-group">
+                  <label>Institute Roll Code (रोल कोड)</label>
+                  <input class="input" value="${app.esc(bCfg.rollCode)}" maxlength="8" placeholder="e.g. 81042" onchange="FullExamMod.updateBookletConfig('rollCode',this.value.trim() || '81001')" />
+                </div>
+                <div class="form-group">
+                  <label>Sitting (पाली)</label>
+                  <select class="input" onchange="FullExamMod.updateBookletConfig('sitting',this.value)">
+                    <option value="1st Sitting (प्रथम पाली)" ${String(bCfg.sitting).includes('1st') ? 'selected' : ''}>1st Sitting (प्रथम पाली)</option>
+                    <option value="2nd Sitting (द्वितीय पाली)" ${String(bCfg.sitting).includes('2nd') ? 'selected' : ''}>2nd Sitting (द्वितीय पाली)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Medium (माध्यम)</label>
+                  <select class="input" onchange="FullExamMod.updateBookletConfig('medium',this.value)">
+                    <option value="Hindi (हिन्दी)" ${String(bCfg.medium).includes('Hindi') ? 'selected' : ''}>Hindi (हिन्दी)</option>
+                    <option value="English (अंग्रेजी)" ${String(bCfg.medium).includes('English') ? 'selected' : ''}>English (अंग्रेजी)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Subjective Max Marks (पूर्णांक)</label>
+                  <input type="number" class="input" min="10" max="100" value="${Number(bCfg.maxMarks || 50)}" onchange="FullExamMod.updateBookletConfig('maxMarks',Math.max(10,Math.min(100,Number(this.value)||50)))" />
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);">
+                <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12.5px;font-weight:600;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" ${bCfg.autoFillSetBubble ? 'checked' : ''} onchange="FullExamMod.updateBookletConfig('autoFillSetBubble',this.checked)" />
+                    Auto-fill Student Set Code Bubble (A–J)
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" ${bCfg.includeRuledPages ? 'checked' : ''} onchange="FullExamMod.updateBookletConfig('includeRuledPages',this.checked)" />
+                    Include 2 Ruled Answer Writing Pages in PDF/Print
+                  </label>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <select class="input" style="width:auto;min-width:190px;padding:5px 8px;font-size:12px;" onchange="FullExamMod.bookletPreviewStuId=this.value;EduSaaS.renderAll()">
+                    <option value="__BLANK__" ${showBlankLive ? 'selected' : ''}>Live Preview: Blank Master Cover</option>
+                    ${split.all.map(s => `<option value="${s.id}" ${!showBlankLive && previewStu && previewStu.id === s.id ? 'selected' : ''}>Preview: ${app.esc(s._serialCode)} — ${app.esc(s.name)}</option>`).join("")}
+                  </select>
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('${showBlankLive ? '__BLANK__' : previewStu.id}')">Full Screen Preview</button>
+                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('${showBlankLive ? 'blank' : 'single'}','${showBlankLive ? '' : previewStu.id}','print')">Direct Print</button>
+                </div>
+              </div>
+
+              <!-- LIVE SCALED BSEB COVER PREVIEW -->
+              <div style="border:1px solid var(--border);border-radius:12px;background:#cbd5e1;padding:12px;margin-bottom:14px;overflow-x:auto;">
+                ${liveStyle}
+                <div style="width:${isLand ? '289mm' : '202mm'};margin:0 auto;box-shadow:0 14px 32px -12px rgba(15,23,42,0.35);">
+                  ${liveCover}
+                </div>
+              </div>
+
+              <!-- STUDENT-WISE QUICK COVER DOWNLOAD LIST -->
+              <div class="grid-2">
+                <div style="border:1px solid var(--border);border-radius:10px;padding:10px;">
+                  <div style="font-weight:700;font-size:13px;color:var(--primary);margin-bottom:8px;">Male Booklet Covers (${filteredMale.length}/${split.male.length})</div>
+                  <div class="table-wrap" style="max-height:320px;overflow-y:auto;"><table>
+                    <thead><tr><th>Copy Sr.</th><th>Student &amp; Roll</th><th>Set</th><th>Cover</th></tr></thead>
+                    <tbody>${filteredMale.map(s => `<tr>
+                      <td><b>${s._serialCode}</b></td>
+                      <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.admNo)}</div></td>
+                      <td><span class="badge b-info">${s._autoSet}</span></td>
+                      <td style="white-space:nowrap;">
+                        <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('${s.id}')">View</button>
+                        <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('single','${s.id}','pdf')">PDF</button>
+                      </td>
+                    </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No Male Students</td></tr>`}</tbody>
+                  </table></div>
+                </div>
+                <div style="border:1px solid var(--border);border-radius:10px;padding:10px;">
+                  <div style="font-weight:700;font-size:13px;color:var(--purple);margin-bottom:8px;">Female Booklet Covers (${filteredFemale.length}/${split.female.length})</div>
+                  <div class="table-wrap" style="max-height:320px;overflow-y:auto;"><table>
+                    <thead><tr><th>Copy Sr.</th><th>Student &amp; Roll</th><th>Set</th><th>Cover</th></tr></thead>
+                    <tbody>${filteredFemale.map(s => `<tr>
+                      <td><b>${s._serialCode}</b></td>
+                      <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.admNo)}</div></td>
+                      <td><span class="badge b-active">${s._autoSet}</span></td>
+                      <td style="white-space:nowrap;">
+                        <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('${s.id}')">View</button>
+                        <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('single','${s.id}','pdf')">PDF</button>
+                      </td>
+                    </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No Female Students</td></tr>`}</tbody>
+                  </table></div>
+                </div>
+              </div>
+            `;
+          })() : `
           <div class="card-header">
             <div>
               <div class="card-title">Auto OMR Sheets (Authentic BSEB White-Label • ${exam.qCount || 100} Qs)</div>
@@ -4319,6 +4608,7 @@ EduSaaS.registerModule({
               </table></div>
             </div>
           </div>
+          `}
         </div>
 
       ` : FullExamMod.workspaceTab === "paper" ? `
@@ -4623,13 +4913,29 @@ EduSaaS.registerModule({
             </div>
           </div>
 
-          <div class="card" style="margin-bottom:0;border-color:#93c5fd;background:#f8fafc;">
-            <div style="font-size:14px;font-weight:800;color:var(--primary-dark);margin-bottom:4px;">4. 1-Click Complete Hall Pack</div>
+          <div class="card" style="margin-bottom:0;border-color:var(--primary);background:var(--surface-2);">
+            <div style="font-size:14px;font-weight:800;color:var(--primary);margin-bottom:4px;">4. 1-Click Complete Hall Pack</div>
             <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Seating Chart + Cutting Slips + Pre-Printed OMR ek hi PDF me</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('MALE')" ${split.male.length ? '' : 'disabled'}>Male Pack</button>
               <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('FEMALE')" ${split.female.length ? '' : 'disabled'}>Female Pack</button>
               <button class="btn btn-success btn-sm" style="flex:1;" onclick="FullExamMod.printFullMergedHallPack('ALL')" ${split.all.length ? '' : 'disabled'}>All Merged</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:0;grid-column:1 / -1;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+              <div>
+                <div style="font-size:14px;font-weight:800;">5. BSEB-Style उत्तरपुस्तिका Cover Bundle (Subjective)</div>
+                <div style="font-size:12px;color:var(--muted);">3-Part Bihar Board Cover (Part-1 Set A–J · Part-2 Examiner Marks + OMR Grid · Part-3 Student Photo &amp; Barcode)</div>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.omrSubTab='booklet';FullExamMod.setWorkspaceTab('omr')">Customize Cover →</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printBookletGroup('blank','','pdf')">Blank Master PDF</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('male','','pdf')" ${split.male.length ? '' : 'disabled'}>Male Covers PDF (${split.male.length})</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.printBookletGroup('female','','pdf')" ${split.female.length ? '' : 'disabled'}>Female Covers PDF (${split.female.length})</button>
+              <button class="btn btn-success btn-sm" onclick="FullExamMod.printBookletGroup('all','','pdf')" ${split.all.length ? '' : 'disabled'}>All Pre-Printed Covers (${split.all.length})</button>
             </div>
           </div>
         </div>
