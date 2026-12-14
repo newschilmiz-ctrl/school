@@ -4,11 +4,14 @@
 window.BizExamMod = {
   enqStatusFilter: "All",
   enqSearch: "",
-  expSubTab: "expenses",
+  enqCounselorFilter: "ALL",
+  expSubTab: "expenses", // expenses | payroll | pnl
   expCatFilter: "All",
   payrollMonth: new Date().toISOString().slice(0, 7),
+  pnlPeriod: "ALL", // ALL or YYYY-MM
+  _restorePayload: null,
 
-  /* ---------------- 1. ADMISSION ENQUIRY CRM ---------------- */
+  /* ---------------- 1. ADMISSION ENQUIRY CRM & FOLLOW-UP TRACKER ---------------- */
   addEnquiry() {
     if (!EduSaaS.canWrite()) return;
     const name = document.getElementById("eqName").value.trim();
@@ -18,12 +21,119 @@ window.BizExamMod = {
     const course = document.getElementById("eqCourse").value.trim();
     const note = (document.getElementById("eqNote")?.value || "").trim();
     const followUpDate = document.getElementById("eqFollowDate")?.value || "";
+    const assignedTo = (document.getElementById("eqCounselor")?.value || EduSaaS.session?.staffName || EduSaaS.session?.role || "Owner Admin").trim();
+    const followUpHistory = note ? [{ date: EduSaaS.today(), time: EduSaaS.nowStamp(), by: assignedTo, note, nextDate: followUpDate }] : [];
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/enquiries/${id}`).set({
-      id, name, mobile: mob, course, note, followUpDate, source: "Office", status: "Hot Lead", date: EduSaaS.today(), ts: Date.now()
+      id, name, mobile: mob, course, note, followUpDate, assignedTo, followUpHistory,
+      source: "Office", status: "Hot Lead", date: EduSaaS.today(), ts: Date.now()
     }).then(() => {
-      EduSaaS.log("Add Enquiry", `${name} (${course || "General"})`);
+      EduSaaS.log("Add Enquiry", `${name} (${course || "General"}) -> ${assignedTo}`);
       EduSaaS.toast("Enquiry lead saved!");
     });
+  },
+
+  _shiftDaysIso(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + Number(days || 0));
+    const pad = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  },
+
+  openEnquiryFollowUpModal(enqId) {
+    if (!EduSaaS.canWrite()) return;
+    const e = (EduSaaS.data.enquiries || {})[enqId];
+    if (!e) return;
+    const staffNames = [
+      "Owner Admin",
+      ...Object.values(EduSaaS.data.staff || {}).map(s => s.name).filter(Boolean),
+      ...Object.values(EduSaaS.data.teachers || {}).map(t => t.name).filter(Boolean)
+    ];
+    const uniqueStaff = Array.from(new Set(staffNames));
+    const hist = Array.isArray(e.followUpHistory) ? e.followUpHistory : Object.values(e.followUpHistory || {});
+    const tomorrow = this._shiftDaysIso(1);
+    const plus3 = this._shiftDaysIso(3);
+
+    EduSaaS.modal(`Follow-up Call Log — ${e.name}`, `
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+        Mobile: <b style="color:var(--text);">${EduSaaS.esc(e.mobile)}</b> · Course: <b style="color:var(--text);">${EduSaaS.esc(e.course || "General")}</b> · Current: <b style="color:var(--text);">${EduSaaS.esc(e.status || "Hot Lead")}</b>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Lead Status</label>
+          <select id="fuStatus">
+            ${["Hot Lead", "Demo Done", "Converted", "Closed"].map(opt => `<option value="${opt}" ${(e.status || "Hot Lead") === opt ? "selected" : ""}>${opt}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Assigned Counselor</label>
+          <select id="fuCounselor">
+            ${uniqueStaff.map(nm => `<option value="${EduSaaS.esc(nm)}" ${(e.assignedTo || "Owner Admin") === nm ? "selected" : ""}>${EduSaaS.esc(nm)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Next Follow-up Date (Leave blank if Converted/Closed)</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <input type="date" class="input" style="flex:1;min-width:160px;" id="fuNextDate" value="${EduSaaS.esc(e.followUpDate || tomorrow)}" />
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('fuNextDate').value='${tomorrow}'">Tomorrow</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('fuNextDate').value='${plus3}'">+3 Days</button>
+          </div>
+        </div>
+        <div class="form-group full">
+          <label>Call Outcome / Follow-up Note *</label>
+          <textarea id="fuNote" rows="2" placeholder="Student/parent se kya baat hui? Demo date ya fee discussion note karein..."></textarea>
+        </div>
+      </div>
+      ${hist.length ? `
+        <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px;">
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Previous Call History (${hist.length})</div>
+          <div style="max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
+            ${hist.slice().reverse().map(h => `
+              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:11.5px;background:#f8fafc;">
+                <div style="display:flex;justify-content:space-between;color:var(--muted);margin-bottom:2px;">
+                  <span><b>${EduSaaS.esc(h.by || "Staff")}</b> · ${EduSaaS.esc(h.time || EduSaaS.formatDMY(h.date || ""))}</span>
+                  ${h.nextDate ? `<span>Next: ${EduSaaS.formatDMY(h.nextDate)}</span>` : ""}
+                </div>
+                <div style="color:var(--text);">${EduSaaS.esc(h.note || "")}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="BizExamMod.saveEnquiryFollowUp('${e.id}')">Save Call Log</button>
+      </div>
+    `, "560px");
+  },
+
+  async saveEnquiryFollowUp(enqId) {
+    if (!EduSaaS.canWrite()) return;
+    const e = (EduSaaS.data.enquiries || {})[enqId];
+    if (!e) return;
+    const status = document.getElementById("fuStatus")?.value || e.status || "Hot Lead";
+    const assignedTo = document.getElementById("fuCounselor")?.value || e.assignedTo || "Owner Admin";
+    const nextDateRaw = document.getElementById("fuNextDate")?.value || "";
+    const followUpDate = (status === "Converted" || status === "Closed") ? "" : nextDateRaw;
+    const note = (document.getElementById("fuNote")?.value || "").trim();
+    const prevHist = Array.isArray(e.followUpHistory) ? e.followUpHistory : Object.values(e.followUpHistory || {});
+    const newEntry = {
+      date: EduSaaS.today(),
+      time: EduSaaS.nowStamp(),
+      by: EduSaaS.session?.staffName || assignedTo,
+      note: note || `Status updated to ${status}`,
+      nextDate: followUpDate
+    };
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/enquiries/${enqId}`).update({
+      status,
+      assignedTo,
+      followUpDate,
+      note: note || e.note || "",
+      lastFollowUpAt: EduSaaS.nowStamp(),
+      followUpHistory: [...prevHist, newEntry]
+    });
+    EduSaaS.log("ENQUIRY_FOLLOWUP", `${e.name} (${status}) -> ${followUpDate || "Done"}`);
+    EduSaaS.closeModal();
+    EduSaaS.toast("Follow-up call log saved!");
   },
 
   openShareAdmissionModal() {
@@ -1340,6 +1450,336 @@ window.BizExamMod = {
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     EduSaaS.log("DATA_BACKUP", "Downloaded full institute JSON backup");
     EduSaaS.toast("Full coaching data backup download ho gaya!");
+  },
+
+  /* ---------------- SAFE JSON BACKUP RESTORE ---------------- */
+  _ALLOWED_RESTORE_NODES: [
+    "students", "teachers", "courses", "batches", "timetable",
+    "attendance", "teacherAttendance", "teacherLeaves", "feePayments", "feeInstallments",
+    "enquiries", "expenses", "exams", "fullExams", "mcqTests", "examKeys", "examAttempts",
+    "examMonitoring", "results", "notices", "notifications", "materials", "liveClasses",
+    "recordedLectures", "homework", "doubts", "lessonPlans", "holidays",
+    "salaryPayments", "branches", "staff", "coupons", "questionBank"
+  ],
+
+  openRestoreBackupModal() {
+    if (!EduSaaS.canWrite()) return;
+    if ((EduSaaS.session.role || "Owner Admin") !== "Owner Admin") {
+      return EduSaaS.toast("Sirf Owner Admin hi data restore kar sakte hain.");
+    }
+    this._restorePayload = null;
+    EduSaaS.modal("Restore Institute Data from JSON Backup", `
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+        Pehle se download ki gayi <b>younex-backup-*.json</b> file select karein. Restore karne se pehle aapko saare records ka preview dikhega. Subscription aur plan settings safe rehte hain.
+      </p>
+      <div class="form-group">
+        <label>Select Backup JSON File *</label>
+        <input type="file" accept=".json,application/json" class="input" id="restoreFileInp" onchange="BizExamMod.handleBackupFileSelect(this)" />
+      </div>
+      <div id="restorePreviewBox" style="display:none;margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:8px;background:#f8fafc;font-size:12px;"></div>
+      <div id="restoreControlsBox" style="display:none;">
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="form-group">
+            <label>Restore Mode</label>
+            <select id="restoreModeSel">
+              <option value="merge" selected>Safe Merge (Existing records safe, missing add honge)</option>
+              <option value="replace">Full Replace (Backup data current data ko replace karega)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Type <b>RESTORE</b> to Confirm *</label>
+            <input class="input" id="restoreConfirmTxt" placeholder="RESTORE" style="text-transform:uppercase;" />
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" id="restoreSubmitBtn" disabled onclick="BizExamMod.executeRestoreBackup()">Restore Backup</button>
+      </div>
+    `, "600px");
+  },
+
+  handleBackupFileSelect(inp) {
+    const file = inp?.files?.[0];
+    const previewEl = document.getElementById("restorePreviewBox");
+    const ctrlEl = document.getElementById("restoreControlsBox");
+    const submitBtn = document.getElementById("restoreSubmitBtn");
+    this._restorePayload = null;
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      EduSaaS.toast("Backup file 25MB se badi hai");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const dataObj = parsed && typeof parsed.data === "object" && parsed.data !== null ? parsed.data : null;
+        if (!dataObj) throw new Error("Invalid backup format (missing data object)");
+        const safeData = {};
+        const counts = [];
+        this._ALLOWED_RESTORE_NODES.forEach(k => {
+          if (dataObj[k] && typeof dataObj[k] === "object") {
+            const n = Object.keys(dataObj[k]).length;
+            if (n > 0) {
+              safeData[k] = dataObj[k];
+              counts.push(`${k}: <b>${n}</b>`);
+            }
+          }
+        });
+        if (!counts.length) throw new Error("Backup file me koi valid records nahi mile");
+        this._restorePayload = {
+          exportedAt: parsed.exportedAt || "",
+          sourceTenant: parsed.tenantId || "",
+          instituteName: parsed.institute?.name || "",
+          data: safeData
+        };
+        if (previewEl) {
+          previewEl.style.display = "block";
+          previewEl.innerHTML = `
+            <div style="font-weight:700;color:#16a34a;margin-bottom:6px;">Valid Backup Detected ${parsed.institute?.name ? `— ${EduSaaS.esc(parsed.institute.name)}` : ""}</div>
+            <div style="color:var(--muted);margin-bottom:6px;">Exported: ${EduSaaS.esc(parsed.exportedAt ? parsed.exportedAt.slice(0, 19).replace("T", " ") : "Unknown")} · Source ID: ${EduSaaS.esc(parsed.tenantId || "-")}</div>
+            <div style="line-height:1.7;">${counts.join(" · ")}</div>
+          `;
+        }
+        if (ctrlEl) ctrlEl.style.display = "block";
+        if (submitBtn) submitBtn.disabled = false;
+      } catch (err) {
+        this._restorePayload = null;
+        if (previewEl) {
+          previewEl.style.display = "block";
+          previewEl.innerHTML = `<div style="color:#dc2626;font-weight:700;">Invalid Backup File: ${EduSaaS.esc(err?.message || "JSON parse error")}</div>`;
+        }
+        if (ctrlEl) ctrlEl.style.display = "none";
+        if (submitBtn) submitBtn.disabled = true;
+      }
+    };
+    reader.readAsText(file);
+  },
+
+  async executeRestoreBackup() {
+    if (!EduSaaS.canWrite() || !this._restorePayload) return;
+    const confirmTxt = String(document.getElementById("restoreConfirmTxt")?.value || "").trim().toUpperCase();
+    if (confirmTxt !== "RESTORE") {
+      return EduSaaS.toast('Confirm karne ke liye box me "RESTORE" type karein.');
+    }
+    const mode = document.getElementById("restoreModeSel")?.value || "merge";
+    const baseRef = EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}`);
+    const safeData = this._restorePayload.data;
+    const nodeKeys = Object.keys(safeData);
+    const btn = document.getElementById("restoreSubmitBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Restoring..."; }
+
+    try {
+      for (const node of nodeKeys) {
+        if (mode === "replace") {
+          await baseRef.child(node).set(safeData[node]);
+        } else {
+          const existing = EduSaaS.data[node] || {};
+          const merged = { ...safeData[node], ...existing };
+          await baseRef.child(node).set(merged);
+        }
+      }
+      EduSaaS.log("DATA_RESTORE", `${mode.toUpperCase()} restored ${nodeKeys.length} modules from backup`);
+      this._restorePayload = null;
+      EduSaaS.closeModal();
+      EduSaaS.toast(`Backup successfully restored (${nodeKeys.length} sections, mode: ${mode})!`);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = "Restore Backup"; }
+      EduSaaS.toast(`Restore failed: ${err?.message || "Database error"}`);
+    }
+  },
+
+  /* ---------------- PROFIT & LOSS + BATCH REVENUE ANALYTICS ---------------- */
+  computePnlReport(app, period = "ALL") {
+    const paidFees = Object.values(app.data.feePayments || {}).filter(p => (p.status || "Paid") === "Paid");
+    const exps = Object.values(app.data.expenses || {});
+    const sals = Object.values(app.data.salaryPayments || {});
+    const stus = Object.values(app.data.students || {}).filter(s => s.status !== "Archived");
+
+    const inPeriod = (dt) => {
+      if (!period || period === "ALL") return true;
+      return String(dt || "").startsWith(period);
+    };
+
+    // Note: Salary payments often auto-log an expense with category "Teacher Salary" — avoid double counting!
+    const nonSalaryExps = exps.filter(x => x.category !== "Teacher Salary");
+    const salaryFromExpOnly = exps.filter(x => x.category === "Teacher Salary");
+    const hasSalTable = sals.length > 0;
+
+    const monthMap = {};
+    const ensureM = (ym) => {
+      const k = (ym && /^\d{4}-\d{2}$/.test(ym)) ? ym : "Unknown";
+      if (!monthMap[k]) monthMap[k] = { month: k, income: 0, expense: 0, salary: 0, profit: 0 };
+      return monthMap[k];
+    };
+
+    paidFees.forEach(p => { ensureM(String(p.date || "").slice(0, 7)).income += Number(p.amount || 0); });
+    nonSalaryExps.forEach(x => { ensureM(String(x.date || "").slice(0, 7)).expense += Number(x.amount || 0); });
+    if (hasSalTable) {
+      sals.forEach(s => { ensureM(String(s.month || s.date || "").slice(0, 7)).salary += Number(s.netAmount || s.amount || 0); });
+    } else {
+      salaryFromExpOnly.forEach(x => { ensureM(String(x.date || "").slice(0, 7)).salary += Number(x.amount || 0); });
+    }
+
+    const monthlyRows = Object.values(monthMap)
+      .filter(m => m.month !== "Unknown")
+      .map(m => {
+        const totalOut = m.expense + m.salary;
+        const profit = m.income - totalOut;
+        const margin = m.income > 0 ? Math.round((profit / m.income) * 100) : 0;
+        return { ...m, totalOut, profit, margin };
+      })
+      .sort((a, b) => b.month.localeCompare(a.month));
+
+    const periodIncome = paidFees.filter(p => inPeriod(p.date)).reduce((a, p) => a + Number(p.amount || 0), 0);
+    const periodOpExp = nonSalaryExps.filter(x => inPeriod(x.date)).reduce((a, x) => a + Number(x.amount || 0), 0);
+    const periodSalary = hasSalTable
+      ? sals.filter(s => inPeriod(s.month || s.date)).reduce((a, s) => a + Number(s.netAmount || s.amount || 0), 0)
+      : salaryFromExpOnly.filter(x => inPeriod(x.date)).reduce((a, x) => a + Number(x.amount || 0), 0);
+    const periodOutflow = periodOpExp + periodSalary;
+    const periodProfit = periodIncome - periodOutflow;
+    const periodMargin = periodIncome > 0 ? Math.round((periodProfit / periodIncome) * 100) : 0;
+
+    // Batch-wise revenue & collection breakdown
+    const batchMap = {};
+    stus.forEach(s => {
+      const b = s.batch || "Unassigned";
+      if (!batchMap[b]) batchMap[b] = { batch: b, students: 0, netFee: 0, collected: 0, due: 0 };
+      const net = Math.max(0, Number(s.totalFee || 0) - Number(s.discount || 0));
+      const paid = Number(s.paidFee || 0);
+      batchMap[b].students++;
+      batchMap[b].netFee += net;
+      batchMap[b].collected += paid;
+      batchMap[b].due += Math.max(0, net - paid);
+    });
+    const batchRows = Object.values(batchMap)
+      .map(b => ({ ...b, pct: b.netFee > 0 ? Math.round((b.collected / b.netFee) * 100) : 0 }))
+      .sort((a, b) => b.collected - a.collected);
+
+    return {
+      periodIncome, periodOpExp, periodSalary, periodOutflow, periodProfit, periodMargin,
+      monthlyRows, batchRows, availableMonths: monthlyRows.map(m => m.month)
+    };
+  },
+
+  _buildPnlBarChartSvg(monthlyRows) {
+    const pts = (monthlyRows || []).slice(0, 6).reverse();
+    if (!pts.length) {
+      return `<div style="padding:18px;text-align:center;color:var(--muted);font-size:12.5px;border:1px dashed var(--border);border-radius:8px;">Monthly Income vs Expense chart ke liye fee ya expense entries add karein.</div>`;
+    }
+    const maxVal = Math.max(1000, ...pts.map(p => Math.max(p.income, p.totalOut)));
+    const W = 600, H = 170, padL = 52, padR = 16, padT = 16, padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const grpW = plotW / pts.length;
+    const barW = Math.min(26, grpW * 0.3);
+
+    return `
+      <div style="border:1px solid var(--border);border-radius:8px;padding:12px;background:#fff;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <div style="font-size:12.5px;font-weight:700;">6-Month Income vs Outflow (Fees vs Expenses + Payroll)</div>
+          <div style="font-size:11px;color:var(--muted);display:flex;gap:12px;">
+            <span><b style="color:#16a34a;">■</b> Fee Income</span>
+            <span><b style="color:#dc2626;">■</b> Expenses + Salary</span>
+          </div>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          ${[0, 0.5, 1].map(f => {
+            const y = padT + plotH * (1 - f);
+            const v = Math.round(maxVal * f);
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${f === 0 ? '' : '3 3'}" />
+              <text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-size="9.5" fill="#64748b">₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}</text>`;
+          }).join("")}
+          ${pts.map((p, i) => {
+            const cx = padL + grpW * i + grpW / 2;
+            const hInc = (p.income / maxVal) * plotH;
+            const hOut = (p.totalOut / maxVal) * plotH;
+            return `
+              <rect x="${(cx - barW - 2).toFixed(1)}" y="${(padT + plotH - hInc).toFixed(1)}" width="${barW.toFixed(1)}" height="${hInc.toFixed(1)}" rx="3" fill="#16a34a" />
+              <rect x="${(cx + 2).toFixed(1)}" y="${(padT + plotH - hOut).toFixed(1)}" width="${barW.toFixed(1)}" height="${hOut.toFixed(1)}" rx="3" fill="#dc2626" />
+              <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="#475569">${EduSaaS.esc(p.month)}</text>
+            `;
+          }).join("")}
+        </svg>
+      </div>
+    `;
+  },
+
+  exportPnlCSV() {
+    const r = this.computePnlReport(EduSaaS, this.pnlPeriod);
+    if (!r.monthlyRows.length) return EduSaaS.toast("Export karne ke liye P&L data nahi hai");
+    EduSaaS.downloadCSV(
+      `profit_loss_report_${EduSaaS.today()}.csv`,
+      ["Month", "Fee Income (₹)", "Operating Expenses (₹)", "Teacher Salary (₹)", "Total Outflow (₹)", "Net Profit (₹)", "Margin %"],
+      r.monthlyRows.map(m => [m.month, m.income, m.expense, m.salary, m.totalOut, m.profit, m.margin + "%"])
+    );
+  },
+
+  printPnlReport() {
+    const r = this.computePnlReport(EduSaaS, this.pnlPeriod);
+    const m = EduSaaS.tenantMeta || {};
+    EduSaaS.printA4(`
+      <div style="font-family:'DM Sans',Arial,sans-serif;color:#0f172a;padding:18px;border:1.5px solid #0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+          <div>
+            <h1 style="margin:0;font-size:20px;text-transform:uppercase;">${EduSaaS.esc(m.name || "COACHING INSTITUTE")}</h1>
+            <div style="font-size:12px;color:#475569;">Financial Profit &amp; Loss + Batch Revenue Report (${this.pnlPeriod === "ALL" ? "All Time" : this.pnlPeriod})</div>
+          </div>
+          <div style="text-align:right;font-size:11.5px;">Generated: <b>${EduSaaS.formatDMY(EduSaaS.today())}</b></div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12.5px;">
+          <tr style="background:#f1f5f9;">
+            <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Fee Income</th>
+            <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Operating Expenses</th>
+            <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Teacher Payroll</th>
+            <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Net Profit</th>
+            <th style="border:1px solid #cbd5e1;padding:8px;text-align:left;">Margin</th>
+          </tr>
+          <tr>
+            <td style="border:1px solid #cbd5e1;padding:8px;font-weight:700;color:#15803d;">₹${r.periodIncome.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:8px;color:#b91c1c;">₹${r.periodOpExp.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:8px;color:#b91c1c;">₹${r.periodSalary.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:8px;font-weight:700;color:${r.periodProfit >= 0 ? '#1d4ed8' : '#b91c1c'};">₹${r.periodProfit.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:8px;font-weight:700;">${r.periodMargin}%</td>
+          </tr>
+        </table>
+        <h3 style="font-size:14px;margin:12px 0 6px;">1. Month-wise Profit &amp; Loss Breakdown</h3>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px;">
+          <tr style="background:#f8fafc;">
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Month</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Fee Income</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Expenses</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Salary</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Net Profit</th>
+          </tr>
+          ${r.monthlyRows.map(x => `<tr>
+            <td style="border:1px solid #cbd5e1;padding:6px;"><b>${EduSaaS.esc(x.month)}</b></td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">₹${x.income.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">₹${x.expense.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">₹${x.salary.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;font-weight:700;">₹${x.profit.toLocaleString("en-IN")} (${x.margin}%)</td>
+          </tr>`).join("")}
+        </table>
+        <h3 style="font-size:14px;margin:12px 0 6px;">2. Batch-wise Revenue &amp; Collection Efficiency</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <tr style="background:#f8fafc;">
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:left;">Batch</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Students</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Net Fee</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Collected</th>
+            <th style="border:1px solid #cbd5e1;padding:6px;text-align:right;">Pending Due</th>
+          </tr>
+          ${r.batchRows.map(b => `<tr>
+            <td style="border:1px solid #cbd5e1;padding:6px;"><b>${EduSaaS.esc(b.batch)}</b></td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">${b.students}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">₹${b.netFee.toLocaleString("en-IN")}</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;font-weight:700;">₹${b.collected.toLocaleString("en-IN")} (${b.pct}%)</td>
+            <td style="border:1px solid #cbd5e1;padding:6px;text-align:right;">₹${b.due.toLocaleString("en-IN")}</td>
+          </tr>`).join("")}
+        </table>
+      </div>
+    `);
   }
 };
 
@@ -1357,13 +1797,33 @@ EduSaaS.registerModule({
     const all = Object.values(app.data.enquiries || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const courses = Object.values(app.data.courses || {});
     const fStatus = BizExamMod.enqStatusFilter;
+    const fCounselor = BizExamMod.enqCounselorFilter || "ALL";
     const q = (BizExamMod.enqSearch || "").toLowerCase();
 
     const hotCnt = all.filter(e => (e.status || "Hot Lead") === "Hot Lead").length;
     const demoCnt = all.filter(e => e.status === "Demo Done").length;
     const convCnt = all.filter(e => e.status === "Converted").length;
+    const convRate = all.length > 0 ? Math.round((convCnt / all.length) * 100) : 0;
     const todayIso = app.today();
+    const next7Iso = BizExamMod._shiftDaysIso(7);
     const followTodayCnt = all.filter(e => e.followUpDate && e.followUpDate <= todayIso && e.status !== "Converted" && e.status !== "Closed").length;
+    const followNext7Cnt = all.filter(e => e.followUpDate && e.followUpDate > todayIso && e.followUpDate <= next7Iso && e.status !== "Converted" && e.status !== "Closed").length;
+
+    const counselorSet = new Set(["Owner Admin"]);
+    Object.values(app.data.staff || {}).forEach(s => { if (s.name) counselorSet.add(s.name); });
+    all.forEach(e => { if (e.assignedTo) counselorSet.add(e.assignedTo); });
+    const counselors = Array.from(counselorSet);
+
+    // Counselor-wise conversion summary
+    const counselorStats = {};
+    all.forEach(e => {
+      const cName = e.assignedTo || "Owner Admin";
+      if (!counselorStats[cName]) counselorStats[cName] = { name: cName, total: 0, converted: 0, dueToday: 0 };
+      counselorStats[cName].total++;
+      if (e.status === "Converted") counselorStats[cName].converted++;
+      if (e.followUpDate && e.followUpDate <= todayIso && e.status !== "Converted" && e.status !== "Closed") counselorStats[cName].dueToday++;
+    });
+    const counselorRows = Object.values(counselorStats).sort((a, b) => b.converted - a.converted || b.total - a.total);
 
     const list = all.filter(e => {
       const st = e.status || "Hot Lead";
@@ -1371,19 +1831,35 @@ EduSaaS.registerModule({
         ? true
         : fStatus === "TODAY_FOLLOWUP"
           ? (e.followUpDate && e.followUpDate <= todayIso && st !== "Converted" && st !== "Closed")
-          : st === fStatus;
+          : fStatus === "NEXT7_FOLLOWUP"
+            ? (e.followUpDate && e.followUpDate > todayIso && e.followUpDate <= next7Iso && st !== "Converted" && st !== "Closed")
+            : st === fStatus;
+      const okC = fCounselor === "ALL" || (e.assignedTo || "Owner Admin") === fCounselor;
       const okQ = !q || (e.name || "").toLowerCase().includes(q) || (e.mobile || "").includes(q) || (e.course || "").toLowerCase().includes(q);
-      return okSt && okQ;
+      return okSt && okC && okQ;
     });
 
     el.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Total Leads</div><div class="kpi-val" style="font-variant-numeric:tabular-nums;">${all.length}</div><div style="font-size:11px;color:var(--muted);">Hot ${hotCnt} · Demo ${demoCnt}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Calls Due / Overdue Today</div><div class="kpi-val" style="color:${followTodayCnt > 0 ? 'var(--danger)' : 'var(--success)'};font-variant-numeric:tabular-nums;">${followTodayCnt}</div><div style="font-size:11px;color:var(--muted);">${followTodayCnt > 0 ? 'Action needed today' : 'All caught up'}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Upcoming (Next 7 Days)</div><div class="kpi-val" style="color:#d97706;font-variant-numeric:tabular-nums;">${followNext7Cnt}</div><div style="font-size:11px;color:var(--muted);">Scheduled callbacks</div></div>
+        <div class="kpi-card"><div class="kpi-label">Admission Conversion</div><div class="kpi-val" style="color:var(--success);font-variant-numeric:tabular-nums;">${convRate}%</div><div style="font-size:11px;color:var(--muted);">${convCnt} of ${all.length} admitted</div></div>
+      </div>
+
+      ${followTodayCnt > 0 ? `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;margin-bottom:14px;">
+          <div style="font-size:12.5px;color:#991b1b;">
+            <b>Today's Call Reminder:</b> ${followTodayCnt} lead(s) ka follow-up aaj ya overdue hai.
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="BizExamMod.enqStatusFilter='TODAY_FOLLOWUP';EduSaaS.renderAll()">Show Pending Calls (${followTodayCnt})</button>
+        </div>
+      ` : ""}
+
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Admission Enquiry &amp; Demo Class CRM</div>
+          <div class="card-title">Admission Enquiry, Follow-up Schedule &amp; Conversion Tracker</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <span class="badge b-red">Hot: ${hotCnt}</span>
-            <span class="badge b-yellow">Demo: ${demoCnt}</span>
-            <span class="badge b-green">Converted: ${convCnt}</span>
             <button class="btn btn-primary btn-sm" onclick="BizExamMod.openShareAdmissionModal()">Share Online Form &amp; QR</button>
             <button class="btn btn-outline btn-sm" onclick="BizExamMod.exportEnquiriesCSV()">Export CSV</button>
           </div>
@@ -1393,34 +1869,47 @@ EduSaaS.registerModule({
           <input class="input" id="eqMob" placeholder="Mobile Number *" />
           <input class="input" id="eqCourse" list="eqCourseList" placeholder="Interested Course" />
           <datalist id="eqCourseList">${courses.map(c => `<option value="${app.esc(c.name)}"></option>`).join("")}</datalist>
-          <input type="date" class="input" id="eqFollowDate" title="Next Follow-up Date" />
+          <select id="eqCounselor" title="Assign Counselor">
+            ${counselors.map(nm => `<option value="${app.esc(nm)}">${app.esc(nm)}</option>`).join("")}
+          </select>
+          <input type="date" class="input" id="eqFollowDate" title="Next Follow-up Date" value="${BizExamMod._shiftDaysIso(1)}" />
           <input class="input" id="eqNote" placeholder="Follow-up Note (Optional)" />
           <button class="btn btn-primary" onclick="BizExamMod.addEnquiry()">+ Add Lead</button>
         </div>
         <div class="toolbar">
-          <input class="input" style="max-width:260px;" placeholder="Search leads..." value="${app.esc(BizExamMod.enqSearch)}" oninput="BizExamMod.enqSearch=this.value;EduSaaS.renderAll();" />
-          <select style="max-width:220px;" onchange="BizExamMod.enqStatusFilter=this.value;EduSaaS.renderAll();">
+          <input class="input" style="max-width:240px;" placeholder="Search leads..." value="${app.esc(BizExamMod.enqSearch)}" oninput="BizExamMod.enqSearch=this.value;EduSaaS.renderAll();" />
+          <select style="max-width:230px;" onchange="BizExamMod.enqStatusFilter=this.value;EduSaaS.renderAll();">
             <option value="All" ${fStatus === "All" ? "selected" : ""}>All Status (${all.length})</option>
-            <option value="TODAY_FOLLOWUP" ${fStatus === "TODAY_FOLLOWUP" ? "selected" : ""}>Follow-up Due Today (${followTodayCnt})</option>
+            <option value="TODAY_FOLLOWUP" ${fStatus === "TODAY_FOLLOWUP" ? "selected" : ""}>Due / Overdue Today (${followTodayCnt})</option>
+            <option value="NEXT7_FOLLOWUP" ${fStatus === "NEXT7_FOLLOWUP" ? "selected" : ""}>Next 7 Days Calls (${followNext7Cnt})</option>
             <option value="Hot Lead" ${fStatus === "Hot Lead" ? "selected" : ""}>Hot Lead</option>
             <option value="Demo Done" ${fStatus === "Demo Done" ? "selected" : ""}>Demo Done</option>
             <option value="Converted" ${fStatus === "Converted" ? "selected" : ""}>Converted</option>
             <option value="Closed" ${fStatus === "Closed" ? "selected" : ""}>Closed</option>
           </select>
+          <select style="max-width:200px;" onchange="BizExamMod.enqCounselorFilter=this.value;EduSaaS.renderAll();">
+            <option value="ALL">All Counselors</option>
+            ${counselors.map(nm => `<option value="${app.esc(nm)}" ${fCounselor === nm ? "selected" : ""}>${app.esc(nm)}</option>`).join("")}
+          </select>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Date &amp; Follow-up</th><th>Student</th><th>Mobile</th><th>Course &amp; Note</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Date &amp; Follow-up</th><th>Student &amp; Counselor</th><th>Mobile</th><th>Course &amp; Call Notes</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>${list.map(e => {
             const st = e.status || "Hot Lead";
+            const hist = Array.isArray(e.followUpHistory) ? e.followUpHistory : Object.values(e.followUpHistory || {});
+            const isOver = e.followUpDate && e.followUpDate <= todayIso && st !== "Converted" && st !== "Closed";
             const waText = encodeURIComponent(`Namaste ${e.name}, ${app.tenantMeta.name || "humare institute"} me ${e.course || "aapke course"} ke new batch ki jankari ke liye call/message karein.`);
             return `<tr>
-              <td>
+              <td style="font-variant-numeric:tabular-nums;">
                 ${app.formatDMY(e.date)}
-                ${e.source === "Online Form" ? `<div><span class="badge b-blue">Online Form</span></div>` : ""}
-                ${e.followUpDate && st !== "Converted" && st !== "Closed" ? `<div style="font-size:10.5px;margin-top:2px;"><span class="badge ${e.followUpDate <= todayIso ? 'b-red' : 'b-yellow'}">Call: ${app.formatDMY(e.followUpDate)}</span></div>` : ""}
+                ${e.source === "Online Form" ? `<div style="font-size:11px;color:#2563eb;font-weight:600;">Online Form</div>` : ""}
+                ${e.followUpDate && st !== "Converted" && st !== "Closed" ? `<div style="font-size:11px;margin-top:2px;font-weight:700;color:${isOver ? '#dc2626' : '#d97706'};">${isOver ? 'Overdue/Today · ' : 'Call · '}${app.formatDMY(e.followUpDate)}</div>` : ""}
               </td>
-              <td><b>${app.esc(e.name)}</b></td>
-              <td>${app.esc(e.mobile)}</td>
+              <td>
+                <b>${app.esc(e.name)}</b>
+                <div style="font-size:11px;color:var(--muted);">Counselor: ${app.esc(e.assignedTo || "Owner Admin")}${hist.length ? ` · ${hist.length} call(s)` : ""}</div>
+              </td>
+              <td style="font-variant-numeric:tabular-nums;">${app.esc(e.mobile)}</td>
               <td>${app.esc(e.course || "-")}${e.note ? `<div style="font-size:11px;color:var(--muted);">${app.esc(e.note)}</div>` : ""}</td>
               <td>
                 <select class="input" style="padding:4px 8px;font-size:12px;width:auto;" onchange="BizExamMod.updateEnquiryStatus('${e.id}', this.value)">
@@ -1428,14 +1917,34 @@ EduSaaS.registerModule({
                 </select>
               </td>
               <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${st !== "Converted" ? `<button class="btn btn-primary btn-sm" onclick="BizExamMod.convertEnquiryToStudent('${e.id}')">Admit →</button>` : `<span class="badge b-green">Admitted</span>`}
+                <button class="btn btn-outline btn-sm" onclick="BizExamMod.openEnquiryFollowUpModal('${e.id}')">Log Call</button>
+                ${st !== "Converted" ? `<button class="btn btn-primary btn-sm" onclick="BizExamMod.convertEnquiryToStudent('${e.id}')">Admit →</button>` : `<span style="font-size:12px;font-weight:700;color:#16a34a;align-self:center;">Admitted</span>`}
                 <a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${app.esc((e.mobile || '').replace(/\D/g, '').slice(-10))}?text=${waText}">WhatsApp</a>
                 <button class="btn btn-danger btn-sm" onclick="BizExamMod.confirmDeleteNode('enquiries','${e.id}','${app.esc(e.name).replace(/'/g, "")}')">Delete</button>
               </td>
             </tr>`;
           }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No enquiries found.</td></tr>`}</tbody>
         </table></div>
-      </div>`;
+      </div>
+
+      ${counselorRows.length > 0 ? `
+        <div class="card">
+          <div class="card-header"><div class="card-title">Counselor-wise Lead Conversion Performance</div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Counselor</th><th>Total Leads</th><th>Converted</th><th>Pending Calls Today</th><th>Conversion %</th></tr></thead>
+            <tbody>${counselorRows.map(c => {
+              const rate = c.total > 0 ? Math.round((c.converted / c.total) * 100) : 0;
+              return `<tr>
+                <td><b>${app.esc(c.name)}</b></td>
+                <td style="font-variant-numeric:tabular-nums;">${c.total}</td>
+                <td style="font-variant-numeric:tabular-nums;color:#16a34a;font-weight:700;">${c.converted}</td>
+                <td style="font-variant-numeric:tabular-nums;color:${c.dueToday > 0 ? '#dc2626' : 'var(--muted)'};font-weight:700;">${c.dueToday}</td>
+                <td style="font-variant-numeric:tabular-nums;font-weight:700;">${rate}%</td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table></div>
+        </div>
+      ` : ""}`;
   }
 });
 
@@ -1719,10 +2228,65 @@ EduSaaS.registerModule({
         </div>`;
     }
 
+    if (tab === "pnl") {
+      const r = BizExamMod.computePnlReport(app, BizExamMod.pnlPeriod);
+      bodyHtml = `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Profit &amp; Loss Statement &amp; Batch-wise Revenue</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <select class="input" style="width:auto;padding:5px 10px;font-size:12px;" onchange="BizExamMod.pnlPeriod=this.value;EduSaaS.renderAll()">
+                <option value="ALL" ${BizExamMod.pnlPeriod === "ALL" ? "selected" : ""}>All Time</option>
+                ${r.availableMonths.map(ym => `<option value="${app.esc(ym)}" ${BizExamMod.pnlPeriod === ym ? "selected" : ""}>${app.esc(ym)}</option>`).join("")}
+              </select>
+              <button class="btn btn-outline btn-sm" onclick="BizExamMod.exportPnlCSV()">Export CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="BizExamMod.printPnlReport()">Print / Save PDF</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="margin-bottom:14px;">
+            <div class="kpi-card"><div class="kpi-label">Fee Collection Income</div><div class="kpi-val" style="color:var(--success);font-variant-numeric:tabular-nums;">₹${r.periodIncome.toLocaleString("en-IN")}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Expenses + Payroll</div><div class="kpi-val" style="color:var(--danger);font-variant-numeric:tabular-nums;">₹${r.periodOutflow.toLocaleString("en-IN")}</div><div style="font-size:11px;color:var(--muted);">Ops ₹${r.periodOpExp.toLocaleString("en-IN")} · Sal ₹${r.periodSalary.toLocaleString("en-IN")}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Net Profit / Loss</div><div class="kpi-val" style="color:${r.periodProfit >= 0 ? 'var(--primary)' : 'var(--danger)'};font-variant-numeric:tabular-nums;">₹${r.periodProfit.toLocaleString("en-IN")}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Profit Margin</div><div class="kpi-val" style="color:${r.periodMargin >= 0 ? '#16a34a' : '#dc2626'};font-variant-numeric:tabular-nums;">${r.periodMargin}%</div></div>
+          </div>
+
+          ${BizExamMod._buildPnlBarChartSvg(r.monthlyRows)}
+
+          <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Month-wise Financial Summary</div>
+          <div class="table-wrap" style="margin-bottom:18px;"><table>
+            <thead><tr><th>Month</th><th>Fee Income</th><th>Operating Exp.</th><th>Teacher Salary</th><th>Net Profit</th><th>Margin %</th></tr></thead>
+            <tbody>${r.monthlyRows.map(m => `<tr>
+              <td style="font-variant-numeric:tabular-nums;"><b>${app.esc(m.month)}</b></td>
+              <td style="font-variant-numeric:tabular-nums;color:#16a34a;font-weight:700;">₹${m.income.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;">₹${m.expense.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;">₹${m.salary.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;font-weight:700;color:${m.profit >= 0 ? '#2563eb' : '#dc2626'};">₹${m.profit.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;font-weight:700;">${m.margin}%</td>
+            </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No monthly financial records yet.</td></tr>`}</tbody>
+          </table></div>
+
+          <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Batch-wise Revenue &amp; Fee Collection Efficiency</div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Batch</th><th>Active Students</th><th>Total Net Fee</th><th>Collected</th><th>Pending Due</th><th>Collection %</th></tr></thead>
+            <tbody>${r.batchRows.map(b => `<tr>
+              <td><b>${app.esc(b.batch)}</b></td>
+              <td style="font-variant-numeric:tabular-nums;">${b.students}</td>
+              <td style="font-variant-numeric:tabular-nums;">₹${b.netFee.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;color:#16a34a;font-weight:700;">₹${b.collected.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;color:${b.due > 0 ? '#dc2626' : 'var(--muted)'};font-weight:700;">₹${b.due.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;font-weight:700;color:${b.pct >= 75 ? '#16a34a' : '#d97706'};">${b.pct}%</td>
+            </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No active batch revenue data yet.</td></tr>`}</tbody>
+          </table></div>
+        </div>
+      `;
+    }
+
     el.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-        <button class="btn ${tab === "expenses" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.expSubTab='expenses';EduSaaS.renderAll();">1. Coaching Expenses & Profit</button>
-        <button class="btn ${tab === "payroll" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.expSubTab='payroll';EduSaaS.renderAll();">2. Teacher Salary / Payroll</button>
+        <button class="btn ${tab === "expenses" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.expSubTab='expenses';EduSaaS.renderAll();">1. Coaching Expenses</button>
+        <button class="btn ${tab === "payroll" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.expSubTab='payroll';EduSaaS.renderAll();">2. Teacher Payroll</button>
+        <button class="btn ${tab === "pnl" ? "btn-primary" : "btn-outline"} btn-sm" onclick="BizExamMod.expSubTab='pnl';EduSaaS.renderAll();">3. Profit &amp; Loss &amp; Batch Revenue</button>
       </div>
       ${bodyHtml}
     `;
@@ -1805,13 +2369,16 @@ EduSaaS.registerModule({
 
       <div class="card">
         <div class="card-header">
-          <div class="card-title">4. Coaching Data Backup (1-Click Full JSON Export)</div>
-          <span class="badge b-blue">Safe Local Copy</span>
+          <div class="card-title">4. Coaching Data Backup &amp; Safe Restore (.json)</div>
+          <span style="font-size:12px;color:var(--muted);font-weight:600;">Export &amp; Recovery</span>
         </div>
         <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
-          Apne institute ke saare Students, Fees, Receipts, Attendance, Exams, Notices aur Staff records ka complete backup ek click me JSON file me download karein.
+          Apne institute ke saare Students, Fees, EMI Plans, Receipts, Attendance, Exams, Question Bank aur Staff records ka complete backup download karein — ya zaroorat padne par safe preview ke sath wapas restore karein.
         </p>
-        <button class="btn btn-outline" onclick="BizExamMod.downloadFullBackupJSON()"><span class="material-icons-round" style="font-size:17px;">download</span> Download Full Institute Backup (.json)</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline" onclick="BizExamMod.downloadFullBackupJSON()"><span class="material-icons-round" style="font-size:17px;">download</span> Download Full Backup (.json)</button>
+          <button class="btn btn-primary" onclick="BizExamMod.openRestoreBackupModal()"><span class="material-icons-round" style="font-size:17px;">restore</span> Restore from Backup (.json)</button>
+        </div>
       </div>
 
       <div class="card">

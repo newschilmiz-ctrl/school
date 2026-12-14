@@ -17,8 +17,8 @@ window.EduSaaS = {
   saasPayments: {},
   data: {
     students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
-    attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
-    exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
+    attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, feeInstallments: {}, enquiries: {}, expenses: {},
+    exams: {}, fullExams: {}, mcqTests: {}, questionBank: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
     notices: {}, notifications: {}, materials: {}, liveClasses: {}, recordedLectures: {},
     homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {}
   },
@@ -31,7 +31,7 @@ window.EduSaaS = {
     "Owner Admin": null,
     "Branch Manager": [
       "dashboard", "enquiries", "courses", "batches", "teachers", "students",
-      "timetable", "attendance", "fees", "coupons", "fullexam", "mcq",
+      "timetable", "attendance", "fees", "coupons", "fullexam", "questionbank", "mcq",
       "contentops", "printstudio", "expenses", "adminops"
     ],
     "Accountant": [
@@ -39,7 +39,7 @@ window.EduSaaS = {
     ],
     "Teacher": [
       "dashboard", "courses", "batches", "students", "timetable",
-      "attendance", "fullexam", "mcq", "contentops"
+      "attendance", "fullexam", "questionbank", "mcq", "contentops"
     ]
   },
 
@@ -614,8 +614,8 @@ window.EduSaaS = {
       const incoming = s.val() || {};
       this.data = {
         students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
-        attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, enquiries: {}, expenses: {},
-        exams: {}, fullExams: {}, mcqTests: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
+        attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, feeInstallments: {}, enquiries: {}, expenses: {},
+        exams: {}, fullExams: {}, mcqTests: {}, questionBank: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
         notices: {}, notifications: {}, materials: {}, liveClasses: {}, recordedLectures: {},
         homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {},
         ...incoming
@@ -664,7 +664,7 @@ window.EduSaaS = {
     if (["dashboard", "enquiries"].includes(id)) return "Overview";
     if (["courses", "batches", "teachers", "students", "timetable", "attendance"].includes(id)) return "Academics";
     if (["fees", "coupons", "expenses"].includes(id)) return "Finance";
-    if (["fullexam", "omrexam", "mcq", "contentops", "printstudio"].includes(id)) return "Exams & Learning";
+    if (["fullexam", "omrexam", "questionbank", "mcq", "contentops", "printstudio"].includes(id)) return "Exams & Learning";
     return "Administration";
   },
 

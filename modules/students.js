@@ -1248,6 +1248,283 @@ window.StudentsMod = {
         }).join("") || `<div style="text-align:center;color:var(--muted);padding:24px;">No form correction requests found</div>`}
       </div>
     `;
+  },
+
+  /* ---------------- STUDENT 360° PROFILE & PERFORMANCE VIEW ---------------- */
+  _profileTab: "overview",
+  _profileStuId: "",
+
+  _collectStudent360Data(stuId) {
+    const app = EduSaaS;
+    const stu = (app.data.students || {})[stuId];
+    if (!stu) return null;
+
+    // 1. Attendance Summary + Monthly Breakdown
+    let attPresent = 0, attLate = 0, attAbsent = 0;
+    const monthlyMap = {};
+    const recentAtt = [];
+    Object.entries(app.data.attendance || {}).forEach(([dt, dayObj]) => {
+      Object.entries(dayObj || {}).forEach(([bName, bObj]) => {
+        if (bObj && bObj[stuId]) {
+          const st = bObj[stuId];
+          const ym = String(dt).slice(0, 7);
+          if (!monthlyMap[ym]) monthlyMap[ym] = { month: ym, present: 0, late: 0, absent: 0, total: 0 };
+          monthlyMap[ym].total++;
+          if (st === "Present") { attPresent++; monthlyMap[ym].present++; }
+          else if (st === "Late") { attLate++; monthlyMap[ym].late++; }
+          else if (st === "Absent") { attAbsent++; monthlyMap[ym].absent++; }
+          recentAtt.push({ date: dt, batch: bName, status: st });
+        }
+      });
+    });
+    const attTotal = attPresent + attLate + attAbsent;
+    const attPct = attTotal > 0 ? Math.round(((attPresent + attLate) / attTotal) * 100) : 0;
+    const monthlyAtt = Object.values(monthlyMap).sort((a, b) => b.month.localeCompare(a.month));
+    recentAtt.sort((a, b) => b.date.localeCompare(a.date));
+
+    // 2. Unified Exam History (Offline/OMR Full Exams + Online CBT Tests)
+    const examRecords = [];
+    Object.values(app.data.fullExams || {}).forEach(ex => {
+      const r = (ex.results || {})[stuId];
+      const subSc = (ex.subjectiveScores || {})[stuId];
+      if (!r && subSc === undefined) return;
+      const objMarks = r ? Number(r.marks || r.score || 0) : 0;
+      const subjMarks = subSc !== undefined && subSc !== null && subSc !== "" ? Number(subSc) : 0;
+      const got = objMarks + subjMarks;
+      const maxM = Math.max(1, Number(ex.totalMarks || (Number(ex.totalQuestions || 50) * Number(ex.marksPerQ || 1))));
+      const pct = Math.max(0, Math.min(100, Math.round((got / maxM) * 100)));
+      examRecords.push({
+        title: ex.title || ex.name || "OMR Exam",
+        subject: ex.subject || "",
+        type: ex.examMode === "mixed" ? "Board Mixed" : "OMR Exam",
+        date: ex.date || ex.createdAt || "",
+        marks: got,
+        maxMarks: maxM,
+        pct,
+        meta: r ? `Set ${r.set || "A"} · ✓${r.correct || 0} ✕${r.wrong || 0}` : "Subjective Score"
+      });
+    });
+
+    const attempts = app.data.examAttempts || {};
+    Object.values(app.data.mcqTests || {}).forEach(t => {
+      const a = (attempts[t.id] || {})[stuId];
+      if (!a) return;
+      const got = Number(a.score ?? a.marks ?? 0);
+      const qCnt = Array.isArray(t.questions) ? t.questions.length : Object.keys(t.questions || {}).length;
+      const maxM = Math.max(1, Number(a.totalMarks || t.totalMarks || (qCnt * Number(t.defaultMarks || 2)) || 100));
+      const pct = Math.max(0, Math.min(100, Math.round((got / maxM) * 100)));
+      examRecords.push({
+        title: t.title || "CBT Test",
+        subject: t.batch || "",
+        type: "CBT Online",
+        date: a.submittedAt ? String(a.submittedAt).slice(0, 10) : (t.startAt ? String(t.startAt).slice(0, 10) : ""),
+        marks: got,
+        maxMarks: maxM,
+        pct,
+        meta: `✓${a.correct || 0} ✕${a.wrong || 0}`
+      });
+    });
+
+    examRecords.sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    const avgExamPct = examRecords.length
+      ? Math.round(examRecords.reduce((s, r) => s + r.pct, 0) / examRecords.length)
+      : 0;
+
+    // 3. Fees, Receipts & EMI Schedule
+    const netFee = Math.max(0, Number(stu.totalFee || 0) - Number(stu.discount || 0));
+    const paidFee = Number(stu.paidFee || 0);
+    const dueFee = Math.max(0, netFee - paidFee);
+    const receipts = Object.values(app.data.feePayments || {})
+      .filter(p => p.studentId === stuId)
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const emis = window.AttFeeMod && typeof AttFeeMod.getStudentInstallments === "function"
+      ? AttFeeMod.getStudentInstallments(stuId)
+      : [];
+
+    // 4. Homework & Doubts count for this student
+    const doubtsCount = Object.values(app.data.doubts || {}).filter(d => d.studentId === stuId).length;
+
+    return {
+      stu, attPresent, attLate, attAbsent, attTotal, attPct, monthlyAtt, recentAtt,
+      examRecords, avgExamPct, netFee, paidFee, dueFee, receipts, emis, doubtsCount
+    };
+  },
+
+  _buildExamTrendSvg(records) {
+    if (!records || !records.length) {
+      return `<div style="padding:20px;text-align:center;color:var(--muted);font-size:12.5px;border:1px dashed var(--border);border-radius:8px;">Abhi tak is student ka koi OMR ya CBT exam record nahi hai.</div>`;
+    }
+    const pts = records.slice(-10);
+    const W = 540, H = 155, padL = 34, padR = 16, padT = 18, padB = 30;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const coords = pts.map((r, i) => {
+      const x = pts.length === 1 ? padL + plotW / 2 : padL + (i / (pts.length - 1)) * plotW;
+      const y = padT + plotH - (Math.max(0, Math.min(100, r.pct)) / 100) * plotH;
+      return { x, y, r };
+    });
+    const poly = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    const area = `${coords[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} ${poly} ${coords[coords.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)}`;
+    const yTicks = [0, 50, 100];
+
+    return `
+      <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <div style="font-size:12px;font-weight:700;color:var(--text);">Exam Performance Trend (Last ${pts.length} Tests)</div>
+          <div style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">OMR + CBT Score %</div>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible;">
+          ${yTicks.map(v => {
+            const y = padT + plotH - (v / 100) * plotH;
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${v === 0 ? '' : '3 3'}" />
+              <text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-size="9.5" fill="#64748b">${v}%</text>`;
+          }).join("")}
+          <polygon points="${area}" fill="rgba(37,99,235,0.09)" />
+          ${coords.length > 1 ? `<polyline points="${poly}" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+          ${coords.map(c => {
+            const lbl = String(c.r.title || "Test").slice(0, 10);
+            const col = c.r.pct >= 75 ? "#16a34a" : c.r.pct >= 45 ? "#2563eb" : "#dc2626";
+            return `
+              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#fff" stroke="${col}" stroke-width="2.2" />
+              <text x="${c.x.toFixed(1)}" y="${(c.y - 8).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${col}">${c.r.pct}%</text>
+              <text x="${c.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9" fill="#64748b">${EduSaaS.esc(lbl)}</text>
+            `;
+          }).join("")}
+        </svg>
+      </div>
+    `;
+  },
+
+  openStudentProfile360(stuId, tab = "overview") {
+    this._profileStuId = stuId;
+    this._profileTab = tab || "overview";
+    const d = this._collectStudent360Data(stuId);
+    if (!d) return EduSaaS.toast("Student record nahi mila");
+    const { stu } = d;
+    const pPhone = (stu.parentMobile || stu.mobile || "").replace(/\D/g, "").slice(-10);
+    const activeTab = this._profileTab;
+
+    const bodyHtml = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div class="avatar" style="width:52px;height:52px;font-size:19px;">${stu.photoUrl ? `<img src="${EduSaaS.esc(stu.photoUrl)}" alt="${EduSaaS.esc(stu.name)}" referrerpolicy="no-referrer" />` : EduSaaS.esc((stu.name || "S")[0])}</div>
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--text);">${EduSaaS.esc(stu.name)} <span style="font-size:12px;font-weight:600;color:var(--muted);">· Roll ${EduSaaS.esc(stu.admNo)}</span></div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              ${EduSaaS.esc(stu.course || "-")} · ${EduSaaS.esc(stu.batch || "-")} · ${EduSaaS.esc(stu.status || "Active")}
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+              Father: <b>${EduSaaS.esc(stu.father || "-")}</b> · Mob: <b>${EduSaaS.esc(stu.mobile || "-")}</b>${stu.parentMobile ? ` · Parent: <b>${EduSaaS.esc(stu.parentMobile)}</b>` : ""}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${pPhone ? `<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${EduSaaS.esc(pPhone)}">WhatsApp Parent</a>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${stu.id}')">Edit Profile</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openCollectFeeModal('${stu.id}'),80)">Collect Fee</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:12px;">
+        <div class="kpi-card"><div class="kpi-label">Attendance</div><div class="kpi-val" style="font-size:19px;font-variant-numeric:tabular-nums;color:${d.attPct >= 75 ? '#16a34a' : '#dc2626'};">${d.attPct}%</div><div style="font-size:11px;color:var(--muted);">${d.attPresent + d.attLate}/${d.attTotal} days</div></div>
+        <div class="kpi-card"><div class="kpi-label">Exam Average</div><div class="kpi-val" style="font-size:19px;font-variant-numeric:tabular-nums;color:#2563eb;">${d.avgExamPct}%</div><div style="font-size:11px;color:var(--muted);">${d.examRecords.length} tests taken</div></div>
+        <div class="kpi-card"><div class="kpi-label">Fee Paid</div><div class="kpi-val" style="font-size:19px;font-variant-numeric:tabular-nums;color:#16a34a;">₹${d.paidFee.toLocaleString("en-IN")}</div><div style="font-size:11px;color:var(--muted);">of ₹${d.netFee.toLocaleString("en-IN")} net</div></div>
+        <div class="kpi-card"><div class="kpi-label">Balance Due</div><div class="kpi-val" style="font-size:19px;font-variant-numeric:tabular-nums;color:${d.dueFee > 0 ? '#dc2626' : '#16a34a'};">₹${d.dueFee.toLocaleString("en-IN")}</div><div style="font-size:11px;color:var(--muted);">${stu.nextFeeDueDate ? 'Due ' + EduSaaS.formatDMY(stu.nextFeeDueDate) : (d.dueFee > 0 ? 'Pending' : 'Cleared')}</div></div>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <button type="button" class="btn ${activeTab === 'overview' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.openStudentProfile360('${stu.id}','overview')">Overview &amp; Graph</button>
+        <button type="button" class="btn ${activeTab === 'exams' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.openStudentProfile360('${stu.id}','exams')">Exams (${d.examRecords.length})</button>
+        <button type="button" class="btn ${activeTab === 'attendance' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.openStudentProfile360('${stu.id}','attendance')">Attendance (${d.attTotal})</button>
+        <button type="button" class="btn ${activeTab === 'fees' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.openStudentProfile360('${stu.id}','fees')">Fees &amp; EMI (${d.receipts.length})</button>
+      </div>
+
+      ${activeTab === "overview" ? `
+        ${this._buildExamTrendSvg(d.examRecords)}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px;font-size:12.5px;">
+          <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+            <div style="font-weight:700;margin-bottom:6px;">Personal &amp; Admission Info</div>
+            <div style="line-height:1.75;color:var(--muted);">
+              Email: <b style="color:var(--text);">${EduSaaS.esc(stu.email || "Not set")}</b><br/>
+              Gender / DOB: <b style="color:var(--text);">${EduSaaS.esc(stu.gender || "M")} · ${stu.dob ? EduSaaS.formatDMY(stu.dob) : "-"}</b><br/>
+              Admission Date: <b style="color:var(--text);">${stu.admissionDate ? EduSaaS.formatDMY(stu.admissionDate) : "-"}</b><br/>
+              Address: <b style="color:var(--text);">${EduSaaS.esc(stu.address || "-")}</b>
+            </div>
+          </div>
+          <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+            <div style="font-weight:700;margin-bottom:6px;">Quick Academic Status</div>
+            <div style="line-height:1.75;color:var(--muted);">
+              App Access: <b style="color:${stu.appAccess === 'Disabled' ? '#dc2626' : '#16a34a'};">${EduSaaS.esc(stu.appAccess || "Enabled")}</b><br/>
+              EMI Schedule: <b style="color:var(--text);">${d.emis.length ? `${d.emis.filter(e => e.status === "Paid").length}/${d.emis.length} Paid` : "Not Scheduled"}</b><br/>
+              Doubts Asked: <b style="color:var(--text);">${d.doubtsCount}</b><br/>
+              Attendance Record: <b style="color:var(--text);">${d.attPresent} P · ${d.attLate} L · ${d.attAbsent} A</b>
+            </div>
+          </div>
+        </div>
+      ` : activeTab === "exams" ? `
+        <div class="table-wrap" style="max-height:310px;overflow-y:auto;"><table>
+          <thead><tr><th>Date</th><th>Exam</th><th>Type</th><th>Score</th><th>%</th><th>Breakdown</th></tr></thead>
+          <tbody>${d.examRecords.slice().reverse().map(r => `<tr>
+            <td style="font-variant-numeric:tabular-nums;">${r.date ? EduSaaS.formatDMY(r.date) : "-"}</td>
+            <td><b>${EduSaaS.esc(r.title)}</b>${r.subject ? `<div style="font-size:11px;color:var(--muted);">${EduSaaS.esc(r.subject)}</div>` : ""}</td>
+            <td style="font-size:12px;">${EduSaaS.esc(r.type)}</td>
+            <td style="font-variant-numeric:tabular-nums;font-weight:700;">${r.marks} / ${r.maxMarks}</td>
+            <td style="font-variant-numeric:tabular-nums;font-weight:700;color:${r.pct >= 75 ? '#16a34a' : r.pct >= 45 ? '#2563eb' : '#dc2626'};">${r.pct}%</td>
+            <td style="font-size:11.5px;color:var(--muted);">${EduSaaS.esc(r.meta)}</td>
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">Abhi koi exam attempt record nahi hai.</td></tr>`}</tbody>
+        </table></div>
+      ` : activeTab === "attendance" ? `
+        <div class="table-wrap" style="max-height:190px;overflow-y:auto;margin-bottom:12px;"><table>
+          <thead><tr><th>Month</th><th>Present</th><th>Late</th><th>Absent</th><th>Total</th><th>%</th></tr></thead>
+          <tbody>${d.monthlyAtt.map(m => {
+            const p = m.total > 0 ? Math.round(((m.present + m.late) / m.total) * 100) : 0;
+            return `<tr>
+              <td style="font-variant-numeric:tabular-nums;"><b>${EduSaaS.esc(m.month)}</b></td>
+              <td style="color:#16a34a;font-weight:700;font-variant-numeric:tabular-nums;">${m.present}</td>
+              <td style="font-variant-numeric:tabular-nums;">${m.late}</td>
+              <td style="color:#dc2626;font-weight:700;font-variant-numeric:tabular-nums;">${m.absent}</td>
+              <td style="font-variant-numeric:tabular-nums;">${m.total}</td>
+              <td style="font-weight:700;color:${p >= 75 ? '#16a34a' : '#dc2626'};font-variant-numeric:tabular-nums;">${p}%</td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:14px;">Abhi koi attendance mark nahi hui hai.</td></tr>`}</tbody>
+        </table></div>
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Recent Attendance Log (Last 15 Days)</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px;">
+          ${d.recentAtt.slice(0, 15).map(r => `<span style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-variant-numeric:tabular-nums;">${EduSaaS.formatDMY(r.date)} · <b style="color:${r.status === 'Present' ? '#16a34a' : r.status === 'Absent' ? '#dc2626' : '#d97706'};">${EduSaaS.esc(r.status)}</b></span>`).join("") || `<span style="color:var(--muted);">No recent entries</span>`}
+        </div>
+      ` : `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <div style="font-size:12.5px;font-weight:700;">Scheduled EMI Installments (${d.emis.length})</div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openInstallmentPlanModal('${stu.id}'),80)">Manage EMI Schedule</button>
+        </div>
+        ${d.emis.length ? `
+          <div class="table-wrap" style="margin-bottom:12px;"><table>
+            <thead><tr><th>Installment</th><th>Due Date</th><th>Amount</th><th>Paid</th><th>Status</th></tr></thead>
+            <tbody>${d.emis.map(em => `<tr>
+              <td><b>${EduSaaS.esc(em.label)}</b></td>
+              <td style="font-variant-numeric:tabular-nums;">${EduSaaS.formatDMY(em.dueDate)}</td>
+              <td style="font-variant-numeric:tabular-nums;">₹${em.amount.toLocaleString("en-IN")}</td>
+              <td style="font-variant-numeric:tabular-nums;color:#16a34a;font-weight:700;">₹${em.paidAmount.toLocaleString("en-IN")}</td>
+              <td style="font-weight:700;color:${em.status === 'Paid' ? '#16a34a' : '#d97706'};">${EduSaaS.esc(em.status)}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>
+        ` : `<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Koi EMI schedule set nahi hai.</div>`}
+        <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Payment Receipts (${d.receipts.length})</div>
+        <div class="table-wrap" style="max-height:200px;overflow-y:auto;"><table>
+          <thead><tr><th>Receipt #</th><th>Date</th><th>Mode</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${d.receipts.map(p => `<tr>
+            <td style="font-variant-numeric:tabular-nums;"><b>${EduSaaS.esc(p.id)}</b></td>
+            <td>${EduSaaS.formatDMY(p.date)}</td>
+            <td>${EduSaaS.esc(p.mode)}</td>
+            <td style="font-variant-numeric:tabular-nums;font-weight:700;">₹${Number(p.amount || 0).toLocaleString("en-IN")}</td>
+            <td style="font-weight:700;color:${p.status === 'Cancelled' ? '#dc2626' : '#16a34a'};">${EduSaaS.esc(p.status || "Paid")}</td>
+            <td><button type="button" class="btn btn-outline btn-sm" onclick="AttFeeMod.printReceipt('${p.id}')">Print</button></td>
+          </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:14px;">Abhi koi fee receipt nahi hai.</td></tr>`}</tbody>
+        </table></div>
+      `}
+    `;
+
+    EduSaaS.modal(`Student 360° Profile — ${stu.name}`, bodyHtml, "860px");
   }
 };
 
@@ -1325,17 +1602,17 @@ EduSaaS.registerModule({
                   return `<tr>
                     <td><b>${app.esc(s.admNo)}</b></td>
                     <td>
-                      <div class="person-cell">
+                      <div class="person-cell" style="cursor:pointer;" onclick="StudentsMod.openStudentProfile360('${s.id}')" title="Open 360° Student Profile">
                         <div class="avatar">${s.photoUrl ? `<img src="${app.esc(s.photoUrl)}"/>` : app.esc((s.name || "S")[0])}</div>
                         <div>
-                          <b>${app.esc(s.name)}</b> <span style="font-size:10.5px;color:var(--muted);">(${app.esc(s.gender || 'M')})</span>
+                          <b style="color:var(--primary);text-decoration:underline;text-underline-offset:2px;">${app.esc(s.name)}</b> <span style="font-size:10.5px;color:var(--muted);">(${app.esc(s.gender || 'M')})</span>
                           <div style="font-size:11px;color:var(--muted);">${app.esc(s.mobile)}${s.parentMobile ? ' • P: ' + app.esc(s.parentMobile) : ''}</div>
                           ${s.email ? `<div style="font-size:11px;color:var(--muted);">${app.esc(s.email)}${s.emailVerified ? ' <span style="color:#15803d;font-weight:700;">✓</span>' : ''}</div>` : ''}
                         </div>
                       </div>
                     </td>
                     <td>${app.esc(s.course)}<div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
-                    <td>₹${s.paidFee || 0} / ₹${netFee} <span class="badge ${due > 0 ? 'b-due' : 'b-paid'}">${due > 0 ? 'Due ₹' + due : 'Paid'}</span></td>
+                    <td style="font-variant-numeric:tabular-nums;">₹${s.paidFee || 0} / ₹${netFee} <span style="font-size:11.5px;font-weight:700;color:${due > 0 ? '#dc2626' : '#16a34a'};margin-left:4px;">${due > 0 ? 'Due ₹' + due : 'Paid'}</span></td>
                     <td>
                       <button class="btn ${locked ? 'btn-danger' : 'btn-outline'} btn-sm" onclick="StudentsMod.toggleAppAccess('${s.id}','${locked ? 'Enabled' : 'Disabled'}')">
                         ${locked ? 'Locked' : 'Enabled'}
@@ -1343,6 +1620,7 @@ EduSaaS.registerModule({
                     </td>
                     <td><span class="badge b-${(s.status || 'active').toLowerCase()}">${app.esc(s.status || 'Active')}</span></td>
                     <td style="white-space:nowrap;">
+                      <button class="btn btn-primary btn-sm" onclick="StudentsMod.openStudentProfile360('${s.id}')">360° View</button>
                       <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
                       ${s.status === 'Archived'
                         ? `<button class="btn btn-success btn-sm" onclick="StudentsMod.toggleStatus('${s.id}','Active')">Restore</button>`

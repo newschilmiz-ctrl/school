@@ -3756,6 +3756,71 @@ window.FullExamMod = {
     );
     const phone = String(s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
     window.YouNexDB.safeOpenExternal(`https://wa.me/${phone ? "91" + phone : ""}?text=${msg}`);
+  },
+
+  importFromQuestionBank(mode = "mcq") {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    if (!window.QuestionBankMod) return EduSaaS.toast("Question Bank module load nahi hua");
+
+    window.QuestionBankMod.openPickerModal({
+      mode,
+      defaultSubject: exam.subject || "",
+      onConfirm: (selectedItems) => {
+        if (!selectedItems || !selectedItems.length) return;
+        const baseRef = `${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}`;
+        if (mode === "subjective") {
+          const list = [...this.getSubjectiveQuestions(exam)];
+          selectedItems.forEach((it, idx) => {
+            list.push({
+              id: `SQ_${Date.now()}_${idx}`,
+              category: it.category || "short",
+              q: String(it.q || "").trim(),
+              orQ: String(it.orQ || "").trim(),
+              marks: Number(it.marks || (it.category === "long" ? 5 : 2)),
+              imageUrl: it.imageUrl || ""
+            });
+          });
+          EduSaaS.db.ref(`${baseRef}/subjectiveQuestions`).set(list).then(() => {
+            EduSaaS.toast(`${selectedItems.length} Subjective Qs imported from Question Bank!`);
+          });
+        } else {
+          const list = [...this.getMasterQuestions(exam)];
+          selectedItems.forEach((it, idx) => {
+            list.push({
+              id: `Q_${Date.now()}_${idx}`,
+              q: String(it.q || "").trim(),
+              A: it.A || "",
+              B: it.B || "",
+              C: it.C || "",
+              D: it.D || "",
+              ans: it.ans || "A",
+              marks: Number(it.marks || exam.marksPerQ || 1),
+              exp: it.exp || "",
+              imageUrl: it.imageUrl || ""
+            });
+          });
+          const key = {};
+          list.forEach((m, i) => { key[i + 1] = m.ans || "A"; });
+          EduSaaS.db.ref(baseRef).update({
+            masterQuestions: list,
+            answerKey: key,
+            totalQuestions: list.length
+          }).then(() => {
+            EduSaaS.toast(`${selectedItems.length} MCQs imported from Question Bank & Answer Key synced!`);
+          });
+        }
+      }
+    });
+  },
+
+  saveExamQuestionsToBank() {
+    if (!EduSaaS.canWrite()) return;
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    if (!window.QuestionBankMod) return EduSaaS.toast("Question Bank module load nahi hua");
+    window.QuestionBankMod.runImportFromExam(exam.id, exam.subject || "General", exam.name || exam.title || "General");
   }
 };
 
@@ -4107,7 +4172,9 @@ EduSaaS.registerModule({
           ${(!isMixedExam || FullExamMod.paperSubTab !== "subjective") ? `
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
               <div style="font-size:12.5px;font-weight:700;color:var(--muted);">Section-A Objective Question Bank (${masterQs.length})</div>
-              <div style="display:flex;gap:6px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="FullExamMod.importFromQuestionBank('mcq')">+ Import from Bank</button>
+                ${masterQs.length > 0 ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.saveExamQuestionsToBank()">Save to Bank</button>` : ""}
                 <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddMcqForm=!FullExamMod.showAddMcqForm;FullExamMod.editingMcqIdx=null;EduSaaS.renderAll()">
                   ${showFormNow && masterQs.length ? "Hide Form" : "+ Add Manual MCQ"}
                 </button>
@@ -4192,11 +4259,15 @@ EduSaaS.registerModule({
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.saveSubjectiveInstructions()">Save Section Instructions</button>
             </div>
 
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
               <div style="font-size:12.5px;font-weight:700;color:var(--muted);">Section-B Subjective Bank (${subjQs.length} Qs)</div>
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddSubjForm=!FullExamMod.showAddSubjForm;FullExamMod.editingSubjIdx=null;EduSaaS.renderAll()">
-                ${showSubjFormNow && subjQs.length ? "Hide Form" : "+ Add Subjective Question"}
-              </button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="FullExamMod.importFromQuestionBank('subjective')">+ Import from Bank</button>
+                ${subjQs.length > 0 ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.saveExamQuestionsToBank()">Save to Bank</button>` : ""}
+                <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAddSubjForm=!FullExamMod.showAddSubjForm;FullExamMod.editingSubjIdx=null;EduSaaS.renderAll()">
+                  ${showSubjFormNow && subjQs.length ? "Hide Form" : "+ Add Subjective Question"}
+                </button>
+              </div>
             </div>
 
             ${showSubjFormNow ? `

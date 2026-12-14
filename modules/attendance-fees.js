@@ -13,9 +13,303 @@ window.AttFeeMod = {
   feeSearch: "",
   feeBatch: "ALL",
   feeFilter: "ALL", // ALL | OVERDUE | DUE | PAID
+  feeSubTab: "ledger", // ledger | installments | receipts
+  emiFilter: "ALL", // ALL | OVERDUE | UPCOMING | PAID
+  _emiDraftRows: [],
+  _emiActiveStuId: "",
+  _collectInstallmentId: "",
 
   getNetFee(s) {
     return Math.max(0, Number(s?.totalFee || 0) - Number(s?.discount || 0));
+  },
+
+  getStudentInstallments(stuId) {
+    const raw = (EduSaaS.data.feeInstallments || {})[stuId];
+    const list = Array.isArray(raw) ? raw : Object.values(raw || {});
+    return list
+      .filter(x => x && typeof x === "object")
+      .map((x, idx) => {
+        const amt = Math.max(0, Number(x.amount || 0));
+        const paid = Math.max(0, Math.min(amt, Number(x.paidAmount || 0)));
+        const rem = Math.max(0, amt - paid);
+        const st = rem <= 0 ? "Paid" : (paid > 0 ? "Partial" : "Pending");
+        return {
+          id: x.id || `EMI-${idx + 1}`,
+          label: x.label || `Installment #${idx + 1}`,
+          amount: amt,
+          paidAmount: paid,
+          remaining: rem,
+          dueDate: x.dueDate || "",
+          status: st,
+          paidDate: x.paidDate || "",
+          receiptId: x.receiptId || ""
+        };
+      })
+      .sort((a, b) => String(a.dueDate || "9999-99-99").localeCompare(String(b.dueDate || "9999-99-99")));
+  },
+
+  _addMonthsIso(isoDate, addMonths) {
+    const base = isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? new Date(isoDate + "T00:00:00") : new Date();
+    const d = new Date(base.getTime());
+    const targetMonth = d.getMonth() + Number(addMonths || 0);
+    d.setMonth(targetMonth);
+    const pad = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  },
+
+  openInstallmentPlanModal(stuId = "") {
+    if (!EduSaaS.canWrite()) return;
+    const stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.status === "Active" || s.id === stuId)
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    if (!stus.length) return EduSaaS.toast("Pehle active student add karein");
+    const targetStu = stus.find(s => s.id === stuId) || stus[0];
+    this._emiActiveStuId = targetStu.id;
+    const existing = this.getStudentInstallments(targetStu.id);
+    const remDue = Math.max(0, this.getNetFee(targetStu) - Number(targetStu.paidFee || 0));
+
+    if (existing.length) {
+      this._emiDraftRows = existing.map(x => ({ ...x }));
+    } else {
+      this._emiDraftRows = this._buildAutoEmiRows(remDue, 3, 1, targetStu.nextFeeDueDate || EduSaaS.today());
+    }
+
+    EduSaaS.modal("Fee Installment / EMI Schedule", `
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div class="form-group full">
+          <label>Select Student</label>
+          <select id="emiStuSel" onchange="AttFeeMod.onEmiStudentChange(this.value)">
+            ${stus.map(s => {
+              const d = Math.max(0, AttFeeMod.getNetFee(s) - Number(s.paidFee || 0));
+              return `<option value="${EduSaaS.esc(s.id)}" ${s.id === targetStu.id ? "selected" : ""}>Roll ${EduSaaS.esc(s.admNo)} — ${EduSaaS.esc(s.name)} (Remaining Due: ₹${d.toLocaleString("en-IN")})</option>`;
+            }).join("")}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Split Into Installments</label>
+          <select id="emiCountSel">
+            <option value="2">2 Installments</option>
+            <option value="3" selected>3 Installments</option>
+            <option value="4">4 Installments</option>
+            <option value="6">6 Installments</option>
+            <option value="12">12 Installments</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Frequency</label>
+          <select id="emiFreqSel">
+            <option value="1" selected>Monthly (Every 1 Month)</option>
+            <option value="2">Bi-Monthly (Every 2 Months)</option>
+            <option value="3">Quarterly (Every 3 Months)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>First Due Date</label>
+          <input type="date" class="input" id="emiStartDate" value="${EduSaaS.esc(targetStu.nextFeeDueDate || EduSaaS.today())}" />
+        </div>
+        <div class="form-group" style="display:flex;align-items:flex-end;">
+          <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="AttFeeMod.regenerateEmiDraft()">Auto-Generate Equal EMIs</button>
+        </div>
+      </div>
+
+      <div id="emiSummaryBar" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#f8fafc;margin-bottom:10px;font-size:12px;font-variant-numeric:tabular-nums;"></div>
+      <div id="emiRowsHost" style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="AttFeeMod.addCustomEmiRow()">+ Add Custom Row</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+          <button type="button" class="btn btn-primary" onclick="AttFeeMod.saveInstallmentPlan()">Save EMI Schedule</button>
+        </div>
+      </div>
+    `, "640px");
+
+    this._renderEmiDraftRows();
+  },
+
+  _buildAutoEmiRows(totalDue, count, intervalMonths, startDate) {
+    const n = Math.max(1, Math.min(24, Number(count || 3)));
+    const amt = Math.max(0, Math.round(Number(totalDue || 0)));
+    const base = Math.floor(amt / n);
+    let rem = amt - base * n;
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const part = base + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem--;
+      rows.push({
+        id: `EMI-${Date.now().toString(36)}-${i + 1}`,
+        label: `Installment #${i + 1}`,
+        amount: part,
+        paidAmount: 0,
+        dueDate: this._addMonthsIso(startDate || EduSaaS.today(), i * Number(intervalMonths || 1)),
+        status: "Pending",
+        paidDate: "",
+        receiptId: ""
+      });
+    }
+    return rows;
+  },
+
+  onEmiStudentChange(stuId) {
+    this._emiActiveStuId = stuId;
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return;
+    const existing = this.getStudentInstallments(stuId);
+    const remDue = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+    this._emiDraftRows = existing.length
+      ? existing.map(x => ({ ...x }))
+      : this._buildAutoEmiRows(remDue, Number(document.getElementById("emiCountSel")?.value || 3), Number(document.getElementById("emiFreqSel")?.value || 1), s.nextFeeDueDate || EduSaaS.today());
+    this._renderEmiDraftRows();
+  },
+
+  regenerateEmiDraft() {
+    const s = (EduSaaS.data.students || {})[this._emiActiveStuId];
+    if (!s) return;
+    const paidRows = (this._emiDraftRows || []).filter(r => Number(r.paidAmount || 0) >= Number(r.amount || 0) && Number(r.amount || 0) > 0);
+    const remDue = Math.max(0, this.getNetFee(s) - Number(s.paidFee || 0));
+    if (remDue <= 0) return EduSaaS.toast("Student ka koi due pending nahi hai");
+    const cnt = Number(document.getElementById("emiCountSel")?.value || 3);
+    const freq = Number(document.getElementById("emiFreqSel")?.value || 1);
+    const start = document.getElementById("emiStartDate")?.value || EduSaaS.today();
+    const fresh = this._buildAutoEmiRows(remDue, cnt, freq, start).map((r, idx) => ({
+      ...r,
+      label: `Installment #${paidRows.length + idx + 1}`
+    }));
+    this._emiDraftRows = [...paidRows, ...fresh];
+    this._renderEmiDraftRows();
+  },
+
+  addCustomEmiRow() {
+    const idx = (this._emiDraftRows || []).length + 1;
+    const prevDate = this._emiDraftRows.length ? this._emiDraftRows[this._emiDraftRows.length - 1].dueDate : EduSaaS.today();
+    this._emiDraftRows.push({
+      id: `EMI-${Date.now().toString(36)}-${idx}`,
+      label: `Installment #${idx}`,
+      amount: 1000,
+      paidAmount: 0,
+      dueDate: this._addMonthsIso(prevDate || EduSaaS.today(), 1),
+      status: "Pending",
+      paidDate: "",
+      receiptId: ""
+    });
+    this._renderEmiDraftRows();
+  },
+
+  updateEmiDraftField(idx, field, val) {
+    const row = (this._emiDraftRows || [])[idx];
+    if (!row) return;
+    if (field === "amount") row.amount = Math.max(0, Number(val || 0));
+    else row[field] = String(val || "");
+    this._updateEmiSummaryBar();
+  },
+
+  removeEmiDraftRow(idx) {
+    this._emiDraftRows.splice(idx, 1);
+    this._renderEmiDraftRows();
+  },
+
+  _updateEmiSummaryBar() {
+    const bar = document.getElementById("emiSummaryBar");
+    const s = (EduSaaS.data.students || {})[this._emiActiveStuId];
+    if (!bar || !s) return;
+    const net = this.getNetFee(s);
+    const paid = Number(s.paidFee || 0);
+    const remDue = Math.max(0, net - paid);
+    const pendingSum = (this._emiDraftRows || []).reduce((acc, r) => acc + Math.max(0, Number(r.amount || 0) - Number(r.paidAmount || 0)), 0);
+    const diff = pendingSum - remDue;
+    bar.innerHTML = `
+      <div>Student Due: <b>₹${remDue.toLocaleString("en-IN")}</b> · Scheduled Pending: <b>₹${pendingSum.toLocaleString("en-IN")}</b></div>
+      <div style="font-weight:700;color:${diff === 0 ? "#16a34a" : "#d97706"};">${diff === 0 ? "Exact Match" : (diff > 0 ? `+₹${diff.toLocaleString("en-IN")} Extra` : `₹${Math.abs(diff).toLocaleString("en-IN")} Unscheduled`)}</div>
+    `;
+  },
+
+  _renderEmiDraftRows() {
+    const host = document.getElementById("emiRowsHost");
+    if (!host) return;
+    const rows = this._emiDraftRows || [];
+    host.innerHTML = rows.length ? rows.map((r, i) => {
+      const isPaid = Number(r.paidAmount || 0) >= Number(r.amount || 0) && Number(r.amount || 0) > 0;
+      return `
+        <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+          <input class="input" style="padding:5px 8px;font-size:12px;" value="${EduSaaS.esc(r.label)}" ${isPaid ? "disabled" : ""} oninput="AttFeeMod.updateEmiDraftField(${i},'label',this.value)" />
+          <input type="number" class="input" style="padding:5px 8px;font-size:12px;font-variant-numeric:tabular-nums;" value="${Number(r.amount || 0)}" ${isPaid ? "disabled" : ""} oninput="AttFeeMod.updateEmiDraftField(${i},'amount',this.value)" />
+          <input type="date" class="input" style="padding:5px 8px;font-size:12px;" value="${EduSaaS.esc(r.dueDate || '')}" ${isPaid ? "disabled" : ""} onchange="AttFeeMod.updateEmiDraftField(${i},'dueDate',this.value)" />
+          <div>
+            ${isPaid
+              ? `<span style="font-size:11px;font-weight:700;color:#16a34a;">Paid</span>`
+              : `<button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px;color:var(--danger);" onclick="AttFeeMod.removeEmiDraftRow(${i})">✕</button>`}
+          </div>
+        </div>
+      `;
+    }).join("") : `<div style="text-align:center;padding:18px;color:var(--muted);font-size:12.5px;">Koi installment row nahi hai. "Auto-Generate Equal EMIs" ya "+ Add Custom Row" click karein.</div>`;
+    this._updateEmiSummaryBar();
+  },
+
+  async saveInstallmentPlan() {
+    if (!EduSaaS.canWrite()) return;
+    const stuId = this._emiActiveStuId;
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return;
+    const clean = (this._emiDraftRows || [])
+      .filter(r => Number(r.amount || 0) > 0 && r.dueDate)
+      .map((r, i) => ({
+        id: r.id || `EMI-${Date.now().toString(36)}-${i + 1}`,
+        label: String(r.label || `Installment #${i + 1}`).trim(),
+        amount: Math.round(Number(r.amount || 0)),
+        paidAmount: Math.min(Math.round(Number(r.amount || 0)), Math.round(Number(r.paidAmount || 0))),
+        dueDate: r.dueDate,
+        status: Number(r.paidAmount || 0) >= Number(r.amount || 0) ? "Paid" : (Number(r.paidAmount || 0) > 0 ? "Partial" : "Pending"),
+        paidDate: r.paidDate || "",
+        receiptId: r.receiptId || ""
+      }))
+      .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
+
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/feeInstallments/${stuId}`).set(clean);
+    const nextUnpaid = clean.find(x => x.status !== "Paid");
+    const nextDueDate = nextUnpaid ? nextUnpaid.dueDate : "";
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${stuId}/nextFeeDueDate`).set(nextDueDate);
+    EduSaaS.log("FEE_EMI_SCHEDULE", `${s.name} (${clean.length} installments)`);
+    EduSaaS.closeModal();
+    EduSaaS.toast(`EMI schedule saved (${clean.length} installments)!`);
+  },
+
+  async _allocatePaymentToInstallments(stuId, paidAmt, payDate, recId, preferredInstId = "") {
+    const existing = this.getStudentInstallments(stuId);
+    if (!existing.length) return null;
+    let left = Math.max(0, Number(paidAmt || 0));
+    const list = existing.map(x => ({
+      id: x.id, label: x.label, amount: x.amount, paidAmount: x.paidAmount,
+      dueDate: x.dueDate, status: x.status, paidDate: x.paidDate, receiptId: x.receiptId
+    }));
+
+    const applyTo = (item) => {
+      if (left <= 0 || item.status === "Paid") return;
+      const need = Math.max(0, item.amount - item.paidAmount);
+      const take = Math.min(left, need);
+      item.paidAmount += take;
+      left -= take;
+      item.status = item.paidAmount >= item.amount ? "Paid" : (item.paidAmount > 0 ? "Partial" : "Pending");
+      item.paidDate = payDate;
+      item.receiptId = recId;
+    };
+
+    if (preferredInstId) {
+      const target = list.find(x => x.id === preferredInstId);
+      if (target) applyTo(target);
+    }
+    list.forEach(applyTo);
+
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/feeInstallments/${stuId}`).set(list);
+    const nextUnpaid = list.find(x => x.status !== "Paid");
+    return nextUnpaid ? nextUnpaid.dueDate : "";
+  },
+
+  sendWhatsAppEmiDue(stuId, instLabel, amt, dueDate) {
+    const s = (EduSaaS.data.students || {})[stuId];
+    if (!s) return;
+    const phone = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+    const msg = encodeURIComponent(`Namaste, *${EduSaaS.tenantMeta.name}* me aapke ward *${s.name}* (Roll ${s.admNo}) ki *${instLabel}* (₹${amt}) due date *${EduSaaS.formatDMY(dueDate)}* ko pending hai. Kripya samay par jama karein.`);
+    EduSaaS.openExternalUrl(`https://wa.me/91${phone}?text=${msg}`);
   },
 
   setAttAutoEmailMode(mode) {
@@ -354,14 +648,20 @@ window.AttFeeMod = {
   },
 
   /* ---------------- FEES & A4 LOGO RECEIPTS ---------------- */
-  openCollectFeeModal(stuId = "") {
+  openCollectFeeModal(stuId = "", instId = "") {
     if (!EduSaaS.canWrite()) return;
     const stus = Object.values(EduSaaS.data.students || {})
       .filter(s => s.status === "Active" || s.id === stuId)
       .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
     if (!stus.length) return EduSaaS.toast("Pehle active student add karein");
     const selectedStu = stus.find(s => s.id === stuId) || stus[0];
-    const defaultDue = Math.max(0, this.getNetFee(selectedStu) - Number(selectedStu.paidFee || 0));
+    this._collectInstallmentId = instId || "";
+    const stuEmis = this.getStudentInstallments(selectedStu.id);
+    const pickedEmi = instId ? stuEmis.find(e => e.id === instId) : stuEmis.find(e => e.status !== "Paid");
+    const defaultDue = pickedEmi && pickedEmi.remaining > 0
+      ? pickedEmi.remaining
+      : Math.max(0, this.getNetFee(selectedStu) - Number(selectedStu.paidFee || 0));
+    const defaultNote = pickedEmi ? `${pickedEmi.label} (Due ${EduSaaS.formatDMY(pickedEmi.dueDate)})` : "Fee Installment";
     const activeCoupons = window.CouponsMod ? CouponsMod.getActiveCoupons() : [];
 
     EduSaaS.modal("Collect Student Fee", `
@@ -387,7 +687,7 @@ window.AttFeeMod = {
         <div class="form-group"><label>Payment Mode</label><select id="fmMode"><option value="Cash">Cash</option><option value="UPI">UPI / QR</option><option value="Bank">Bank</option></select></div>
         <div class="form-group"><label>Payment Date</label><input type="date" class="input" id="fmDate" value="${EduSaaS.today()}" /></div>
         <div class="form-group"><label>Next Installment Due Date</label><input type="date" class="input" id="fmNextDue" value="${EduSaaS.esc(selectedStu.nextFeeDueDate || '')}" /></div>
-        <div class="form-group full"><label>Note / Installment Label</label><input class="input" id="fmNote" value="Fee Installment" /></div>
+        <div class="form-group full"><label>Note / Installment Label</label><input class="input" id="fmNote" value="${EduSaaS.esc(defaultNote)}" /></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
@@ -483,8 +783,11 @@ window.AttFeeMod = {
       amount: amt, couponCode: appliedCp, couponDiscount: extraDisc,
       mode: payMode,
       date: payDate, note: payNote, status: "Paid"
-    }).then(() => {
-      const updates = { paidFee: newPaid, nextFeeDueDate: nextDue };
+    }).then(async () => {
+      const autoNextDue = await this._allocatePaymentToInstallments(stuId, amt + extraDisc, payDate, recId, this._collectInstallmentId);
+      this._collectInstallmentId = "";
+      const finalNextDue = remDue > 0 ? (autoNextDue !== null ? autoNextDue : nextDue) : "";
+      const updates = { paidFee: newPaid, nextFeeDueDate: finalNextDue };
       if (extraDisc > 0) {
         updates.discount = updatedDiscount;
         updates.couponCode = appliedCp;
@@ -812,66 +1115,151 @@ EduSaaS.registerModule({
 
     const pays = Object.values(app.data.feePayments || {}).reverse();
 
+    // Flatten all scheduled installments across active students for EMI Schedule Tracker
+    const next7Date = (() => {
+      const d = new Date(todayIso + "T00:00:00");
+      d.setDate(d.getDate() + 7);
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    })();
+    const allEmis = [];
+    allActive.forEach(s => {
+      const list = AttFeeMod.getStudentInstallments(s.id);
+      list.forEach(em => allEmis.push({ ...em, stu: s }));
+    });
+    allEmis.sort((a, b) => String(a.dueDate || "9999-99-99").localeCompare(String(b.dueDate || "9999-99-99")));
+
+    const emiOverdue = allEmis.filter(x => x.status !== "Paid" && x.dueDate && x.dueDate <= todayIso);
+    const emiUpcoming7 = allEmis.filter(x => x.status !== "Paid" && x.dueDate && x.dueDate > todayIso && x.dueDate <= next7Date);
+    const emiPaidTotal = allEmis.reduce((acc, x) => acc + Number(x.paidAmount || 0), 0);
+    const emiPendingTotal = allEmis.reduce((acc, x) => acc + Number(x.remaining || 0), 0);
+
+    const filteredEmis = allEmis.filter(x => {
+      if (AttFeeMod.feeBatch !== "ALL" && x.stu.batch !== AttFeeMod.feeBatch) return false;
+      if (AttFeeMod.feeSearch && !`${x.stu.name} ${x.stu.admNo} ${x.stu.mobile} ${x.label}`.toLowerCase().includes(AttFeeMod.feeSearch)) return false;
+      if (AttFeeMod.emiFilter === "OVERDUE") return x.status !== "Paid" && x.dueDate && x.dueDate <= todayIso;
+      if (AttFeeMod.emiFilter === "UPCOMING") return x.status !== "Paid" && (!x.dueDate || x.dueDate > todayIso);
+      if (AttFeeMod.emiFilter === "PAID") return x.status === "Paid";
+      return true;
+    });
+
+    const feeSub = AttFeeMod.feeSubTab || "ledger";
+
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Student Fee Ledger, Installment Due Dates & WhatsApp Recovery</div>
+          <div class="card-title">Fees, Installment / EMI Schedule &amp; Receipts</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            ${overdueCount > 0 ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.feeFilter='OVERDUE';EduSaaS.renderAll()">Overdue Today: ${overdueCount}</button>` : ''}
+            ${(overdueCount > 0 || emiOverdue.length > 0) ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.feeSubTab='${emiOverdue.length ? 'installments' : 'ledger'}';AttFeeMod.emiFilter='OVERDUE';AttFeeMod.feeFilter='OVERDUE';EduSaaS.renderAll()">Overdue Alerts: ${Math.max(overdueCount, emiOverdue.length)}</button>` : ''}
+            <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal()">+ Create EMI Plan</button>
             <button class="btn btn-outline btn-sm" onclick="AttFeeMod.exportFeeCSV()">Export Fee CSV</button>
             <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal()">+ Collect Fee</button>
           </div>
         </div>
-        <div class="toolbar">
-          <input class="input" placeholder="Search roll, name, mobile..." value="${app.esc(AttFeeMod.feeSearch)}" oninput="AttFeeMod.feeSearch=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:170px;" />
-          <select onchange="AttFeeMod.feeBatch=this.value;EduSaaS.renderAll()">
-            <option value="ALL">All Batches</option>
-            ${batches.map(b => `<option value="${app.esc(b.name)}" ${AttFeeMod.feeBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
-          </select>
-          <select onchange="AttFeeMod.feeFilter=this.value;EduSaaS.renderAll()">
-            <option value="ALL" ${AttFeeMod.feeFilter === 'ALL' ? 'selected' : ''}>All Status</option>
-            <option value="OVERDUE" ${AttFeeMod.feeFilter === 'OVERDUE' ? 'selected' : ''}>Overdue Installments (${overdueCount})</option>
-            <option value="DUE" ${AttFeeMod.feeFilter === 'DUE' ? 'selected' : ''}>All Due Pending</option>
-            <option value="PAID" ${AttFeeMod.feeFilter === 'PAID' ? 'selected' : ''}>Fully Paid</option>
-          </select>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <button class="btn ${feeSub === 'ledger' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.feeSubTab='ledger';EduSaaS.renderAll()">1. Student Fee Ledger (${allActive.length})</button>
+          <button class="btn ${feeSub === 'installments' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.feeSubTab='installments';EduSaaS.renderAll()">2. Installment / EMI Calendar (${allEmis.length})</button>
+          <button class="btn ${feeSub === 'receipts' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.feeSubTab='receipts';EduSaaS.renderAll()">3. Receipts History (${pays.length})</button>
         </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Roll</th><th>Student</th><th>Net Fee</th><th>Paid</th><th>Due & Due Date</th><th>Actions</th></tr></thead>
-          <tbody>${stus.map(s => {
-            const net = AttFeeMod.getNetFee(s);
-            const due = Math.max(0, net - Number(s.paidFee || 0));
-            const isOverdue = due > 0 && s.nextFeeDueDate && s.nextFeeDueDate <= todayIso;
-            return `<tr>
-              <td><b>${app.esc(s.admNo)}</b></td>
-              <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
-              <td>₹${net}${Number(s.discount || 0) > 0 ? `<div style="font-size:10px;color:var(--muted);">Disc: ₹${s.discount}</div>` : ''}</td>
-              <td style="color:var(--success);font-weight:700;">₹${s.paidFee || 0}</td>
-              <td>
-                <span style="color:${due > 0 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">₹${due}</span>
-                ${due > 0 && s.nextFeeDueDate ? `<div style="font-size:10.5px;margin-top:2px;"><span class="badge ${isOverdue ? 'b-due' : 'b-info'}">${isOverdue ? 'Overdue: ' : 'Due: '}${app.formatDMY(s.nextFeeDueDate)}</span></div>` : ''}
-              </td>
+
+        ${feeSub === "ledger" ? `
+          <div class="toolbar">
+            <input class="input" placeholder="Search roll, name, mobile..." value="${app.esc(AttFeeMod.feeSearch)}" oninput="AttFeeMod.feeSearch=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:170px;" />
+            <select onchange="AttFeeMod.feeBatch=this.value;EduSaaS.renderAll()">
+              <option value="ALL">All Batches</option>
+              ${batches.map(b => `<option value="${app.esc(b.name)}" ${AttFeeMod.feeBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+            </select>
+            <select onchange="AttFeeMod.feeFilter=this.value;EduSaaS.renderAll()">
+              <option value="ALL" ${AttFeeMod.feeFilter === 'ALL' ? 'selected' : ''}>All Status</option>
+              <option value="OVERDUE" ${AttFeeMod.feeFilter === 'OVERDUE' ? 'selected' : ''}>Overdue Today (${overdueCount})</option>
+              <option value="DUE" ${AttFeeMod.feeFilter === 'DUE' ? 'selected' : ''}>All Due Pending</option>
+              <option value="PAID" ${AttFeeMod.feeFilter === 'PAID' ? 'selected' : ''}>Fully Paid</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Roll</th><th>Student</th><th>Net Fee</th><th>Paid</th><th>Due &amp; EMI Schedule</th><th>Actions</th></tr></thead>
+            <tbody>${stus.map(s => {
+              const net = AttFeeMod.getNetFee(s);
+              const due = Math.max(0, net - Number(s.paidFee || 0));
+              const isOverdue = due > 0 && s.nextFeeDueDate && s.nextFeeDueDate <= todayIso;
+              const emis = AttFeeMod.getStudentInstallments(s.id);
+              const paidEmis = emis.filter(e => e.status === "Paid").length;
+              return `<tr>
+                <td style="font-variant-numeric:tabular-nums;"><b>${app.esc(s.admNo)}</b></td>
+                <td><b>${app.esc(s.name)}</b><div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}${emis.length ? ` · EMI ${paidEmis}/${emis.length} Paid` : ''}</div></td>
+                <td style="font-variant-numeric:tabular-nums;">₹${net.toLocaleString("en-IN")}${Number(s.discount || 0) > 0 ? `<div style="font-size:10px;color:var(--muted);">Disc: ₹${s.discount}</div>` : ''}</td>
+                <td style="color:var(--success);font-weight:700;font-variant-numeric:tabular-nums;">₹${Number(s.paidFee || 0).toLocaleString("en-IN")}</td>
+                <td style="font-variant-numeric:tabular-nums;">
+                  <span style="color:${due > 0 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">₹${due.toLocaleString("en-IN")}</span>
+                  ${due > 0 && s.nextFeeDueDate ? `<div style="font-size:11px;margin-top:2px;font-weight:600;color:${isOverdue ? '#dc2626' : '#475569'};">${isOverdue ? 'Overdue · ' : 'Next Due · '}${app.formatDMY(s.nextFeeDueDate)}</div>` : ''}
+                </td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
+                  <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal('${s.id}')">${emis.length ? 'EMI Plan' : '+ EMI'}</button>
+                  ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp</button>` : ""}
+                  ${due > 0 && s.email ? `<button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendEmailDue('${s.id}')">Email</button>` : ""}
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No matching students</td></tr>`}</tbody>
+          </table></div>
+        ` : feeSub === "installments" ? `
+          <div class="kpi-grid" style="margin-bottom:14px;">
+            <div class="kpi-card"><div class="kpi-label">Overdue Installments</div><div class="kpi-val" style="color:var(--danger);font-variant-numeric:tabular-nums;">${emiOverdue.length}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Due Next 7 Days</div><div class="kpi-val" style="color:#d97706;font-variant-numeric:tabular-nums;">${emiUpcoming7.length}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Pending EMI Amount</div><div class="kpi-val" style="color:var(--danger);font-variant-numeric:tabular-nums;">₹${emiPendingTotal.toLocaleString("en-IN")}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Collected via EMIs</div><div class="kpi-val" style="color:var(--success);font-variant-numeric:tabular-nums;">₹${emiPaidTotal.toLocaleString("en-IN")}</div></div>
+          </div>
+          <div class="toolbar">
+            <input class="input" placeholder="Search student or installment..." value="${app.esc(AttFeeMod.feeSearch)}" oninput="AttFeeMod.feeSearch=this.value.toLowerCase();EduSaaS.renderAll()" style="flex:1;min-width:170px;" />
+            <select onchange="AttFeeMod.feeBatch=this.value;EduSaaS.renderAll()">
+              <option value="ALL">All Batches</option>
+              ${batches.map(b => `<option value="${app.esc(b.name)}" ${AttFeeMod.feeBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+            </select>
+            <select onchange="AttFeeMod.emiFilter=this.value;EduSaaS.renderAll()">
+              <option value="ALL" ${AttFeeMod.emiFilter === 'ALL' ? 'selected' : ''}>All Installments (${allEmis.length})</option>
+              <option value="OVERDUE" ${AttFeeMod.emiFilter === 'OVERDUE' ? 'selected' : ''}>Overdue (${emiOverdue.length})</option>
+              <option value="UPCOMING" ${AttFeeMod.emiFilter === 'UPCOMING' ? 'selected' : ''}>Upcoming Pending</option>
+              <option value="PAID" ${AttFeeMod.emiFilter === 'PAID' ? 'selected' : ''}>Paid</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Due Date</th><th>Student</th><th>Installment</th><th>Amount / Paid</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>${filteredEmis.map(em => {
+              const isOver = em.status !== "Paid" && em.dueDate && em.dueDate <= todayIso;
+              return `<tr>
+                <td style="font-variant-numeric:tabular-nums;font-weight:700;color:${isOver ? '#dc2626' : 'var(--text)'};">${app.formatDMY(em.dueDate)}</td>
+                <td><b>${app.esc(em.stu.name)}</b><div style="font-size:11px;color:var(--muted);">Roll ${app.esc(em.stu.admNo)} · ${app.esc(em.stu.batch)}</div></td>
+                <td>${app.esc(em.label)}</td>
+                <td style="font-variant-numeric:tabular-nums;"><b>₹${em.amount.toLocaleString("en-IN")}</b>${em.paidAmount > 0 && em.status !== "Paid" ? `<div style="font-size:11px;color:var(--success);">Paid ₹${em.paidAmount.toLocaleString("en-IN")} · Bal ₹${em.remaining.toLocaleString("en-IN")}</div>` : ''}</td>
+                <td style="font-size:12px;font-weight:700;color:${em.status === 'Paid' ? '#16a34a' : isOver ? '#dc2626' : '#d97706'};">${em.status === 'Paid' ? 'Paid' : isOver ? 'Overdue' : em.status}</td>
+                <td style="white-space:nowrap;">
+                  ${em.status !== "Paid" ? `
+                    <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${em.stu.id}','${em.id}')">Collect ₹${em.remaining}</button>
+                    <button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppEmiDue('${em.stu.id}','${app.esc(em.label).replace(/'/g, "")}',${em.remaining},'${em.dueDate}')">WhatsApp</button>
+                  ` : `<span style="font-size:11.5px;color:var(--muted);">${em.paidDate ? app.formatDMY(em.paidDate) : 'Settled'}</span>`}
+                  <button class="btn btn-outline btn-sm" onclick="AttFeeMod.openInstallmentPlanModal('${em.stu.id}')">Edit Plan</button>
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px;">Abhi koi EMI schedule create nahi hai. Upar "+ Create EMI Plan" ya student row par "+ EMI" click karke monthly/quarterly schedule banayein.</td></tr>`}</tbody>
+          </table></div>
+        ` : `
+          <div class="table-wrap"><table>
+            <thead><tr><th>Receipt #</th><th>Date</th><th>Student</th><th>Mode</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>${pays.map(p => `<tr>
+              <td style="font-variant-numeric:tabular-nums;"><b>${app.esc(p.id)}</b></td>
+              <td>${app.formatDMY(p.date)}</td>
+              <td>${app.esc(p.studentName)} (Roll ${app.esc(p.admNo)})</td>
+              <td>${app.esc(p.mode)}</td>
+              <td style="font-variant-numeric:tabular-nums;"><b>₹${Number(p.amount || 0).toLocaleString("en-IN")}</b></td>
+              <td style="font-size:12px;font-weight:700;color:${p.status === 'Cancelled' ? '#dc2626' : '#16a34a'};">${app.esc(p.status || 'Paid')}</td>
               <td style="white-space:nowrap;">
-                <button class="btn btn-primary btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>
-                ${due > 0 ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.sendWhatsAppDue('${s.id}')">WhatsApp Due</button>` : ""}
-                ${due > 0 && s.email ? `<button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendEmailDue('${s.id}')">Email Due</button>` : ""}
+                <button class="btn btn-outline btn-sm" onclick="AttFeeMod.printReceipt('${p.id}')">A4 Receipt</button>
+                ${p.status !== 'Cancelled' ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.voidReceipt('${p.id}')">Cancel</button>` : ''}
               </td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No matching students</td></tr>`}</tbody>
-        </table></div>
-      </div>
-      <div class="card">
-        <div class="card-header"><div class="card-title">Fee Receipts (With Institute Logo)</div></div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Receipt #</th><th>Date</th><th>Student</th><th>Mode</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>${pays.map(p => `<tr>
-            <td><b>${app.esc(p.id)}</b></td><td>${app.formatDMY(p.date)}</td><td>${app.esc(p.studentName)} (Roll ${app.esc(p.admNo)})</td><td>${app.esc(p.mode)}</td><td><b>₹${p.amount}</b></td>
-            <td><span class="badge ${p.status === 'Cancelled' ? 'b-due' : 'b-paid'}">${app.esc(p.status || 'Paid')}</span></td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-outline btn-sm" onclick="AttFeeMod.printReceipt('${p.id}')">A4 Receipt</button>
-              ${p.status !== 'Cancelled' ? `<button class="btn btn-danger btn-sm" onclick="AttFeeMod.voidReceipt('${p.id}')">Cancel</button>` : ''}
-            </td>
-          </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No receipts yet</td></tr>`}</tbody>
-        </table></div>
+            </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No receipts yet</td></tr>`}</tbody>
+          </table></div>
+        `}
       </div>`;
   }
 });
