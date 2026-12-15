@@ -1319,7 +1319,7 @@ window.FullExamMod = {
 
     const cfg = this.getBookletConfig(exam);
     const isLand = cfg.layout !== "portrait_classic";
-    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout);
+    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: true });
     const sheetHtml = window.YouNexBsebBooklet.buildCoverSheetHtml({
       exam,
       student: stu,
@@ -1337,12 +1337,12 @@ window.FullExamMod = {
       <div>
         <div style="overflow:auto;border:1px solid var(--border);border-radius:10px;background:#e2e8f0;padding:12px;max-height:70vh;">
           ${styleHtml}
-          <div style="transform-origin:top left;width:${isLand ? "289mm" : "202mm"};margin:0 auto;box-shadow:0 12px 30px -10px rgba(15,23,42,0.35);">
+          <div style="transform-origin:top left;width:${isLand ? "297mm" : "210mm"};margin:0 auto;box-shadow:0 12px 30px -10px rgba(15,23,42,0.35);">
             ${sheetHtml}
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;">
-          <div style="font-size:12px;color:var(--muted);">Tip: A4 ${isLand ? "Landscape" : "Portrait"} par 100% scale me print ya HD PDF download karein.</div>
+          <div style="font-size:12px;color:var(--muted);">Tip: Mobile/Desktop par 100% full-page A4 ${isLand ? "Landscape" : "Portrait"} print ke liye <b>Download HD PDF</b> ya Direct Print (Orientation: ${isLand ? "Landscape" : "Portrait"}, Margins: None) use karein.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
             <button class="btn btn-outline" onclick="EduSaaS.closeModal();FullExamMod.printBookletGroup('${isBlank ? "blank" : "single"}','${isBlank ? "" : stu.id}','print')">Direct Print</button>
@@ -1350,7 +1350,7 @@ window.FullExamMod = {
           </div>
         </div>
       </div>
-    `, "960px");
+    `, "980px");
   },
 
   async printBookletGroup(groupType = "all", singleStuId = "", outputMode = "pdf") {
@@ -1374,7 +1374,7 @@ window.FullExamMod = {
 
     const cfg = this.getBookletConfig(exam);
     const isLand = cfg.layout !== "portrait_classic";
-    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout);
+    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: false });
     const bodyHtml = items.map((it, idx) => window.YouNexBsebBooklet.buildCoverSheetHtml({
       exam,
       student: it.stu,
@@ -1396,7 +1396,7 @@ window.FullExamMod = {
         filename: `${fileTitle}.pdf`,
         orientation: isLand ? "landscape" : "portrait",
         sheetSelector: ".yn-pdf-sheet",
-        marginMm: 3,
+        marginMm: 0,
         loaderLabel: `Generating BSEB उत्तरपुस्तिका Cover PDF (${items.length} cop${items.length > 1 ? "ies" : "y"})...`,
         fallbackPrint: true
       });
@@ -4404,7 +4404,7 @@ EduSaaS.registerModule({
             const isLand = bCfg.layout !== "portrait_classic";
             const previewStu = split.all.find(s => s.id === FullExamMod.bookletPreviewStuId) || split.all[0] || null;
             const showBlankLive = FullExamMod.bookletPreviewStuId === "__BLANK__" || !previewStu;
-            const liveStyle = window.YouNexBsebBooklet ? window.YouNexBsebBooklet.getPrintStyles(bCfg.layout) : "";
+            const liveStyle = window.YouNexBsebBooklet ? window.YouNexBsebBooklet.getPrintStyles(bCfg.layout, { previewOnly: true }) : "";
             const liveCover = window.YouNexBsebBooklet ? window.YouNexBsebBooklet.buildCoverSheetHtml({
               exam,
               student: showBlankLive ? null : previewStu,
@@ -4417,7 +4417,7 @@ EduSaaS.registerModule({
               <div class="card-header" style="margin-bottom:12px;">
                 <div>
                   <div class="card-title">BSEB-Style उत्तरपुस्तिका Cover Page Studio</div>
-                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">3-Part Pre-Printed Cover (Part-1 Candidate + Set A–J · Part-2 Examiner Marks + OMR Grid · Part-3 Student Foil + Photo + Barcode)</div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">3-Part Pre-Printed Cover · 4-Side Timing Marks + Fiducials · Scannable Code-39 Barcode in All 3 Sections</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('__BLANK__')">Blank Preview</button>
@@ -4504,7 +4504,7 @@ EduSaaS.registerModule({
               <!-- LIVE SCALED BSEB COVER PREVIEW -->
               <div style="border:1px solid var(--border);border-radius:12px;background:#cbd5e1;padding:12px;margin-bottom:14px;overflow-x:auto;">
                 ${liveStyle}
-                <div style="width:${isLand ? '289mm' : '202mm'};margin:0 auto;box-shadow:0 14px 32px -12px rgba(15,23,42,0.35);">
+                <div style="width:${isLand ? '297mm' : '210mm'};margin:0 auto;box-shadow:0 14px 32px -12px rgba(15,23,42,0.35);">
                   ${liveCover}
                 </div>
               </div>

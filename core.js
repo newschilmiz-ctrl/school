@@ -205,14 +205,55 @@ window.EduSaaS = {
     const rawHtml = String(html || "");
     const footer = this.getPrintBrandFooter();
     const hasFooter = /Powered by\s*(<[^>]+>)?\s*You Nex/i.test(rawHtml);
-    const isFullBleedA4 = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet/i.test(rawHtml);
+    const isFullBleedA4 = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet|bsb-sheet/i.test(rawHtml);
+    const isLandscapeSheet = /data-bsb-layout="landscape"|bsb-sheet\s+is-land|bsb-ruled-sheet\s+is-land|yn-eco2-sheet|size:\s*(?:A4\s+landscape|297mm\s+210mm)/i.test(rawHtml);
     area.innerHTML = footer && !hasFooter && !isFullBleedA4 ? (rawHtml + footer) : rawHtml;
+
+    // Override style.css's global @page { size: A4 portrait; margin: 9mm } directly in <head>
+    const prevPageStyle = document.getElementById("ynPrintPageOverride");
+    if (prevPageStyle) prevPageStyle.remove();
+    let pageOverrideEl = null;
+    if (isLandscapeSheet || isFullBleedA4) {
+      pageOverrideEl = document.createElement("style");
+      pageOverrideEl.id = "ynPrintPageOverride";
+      if (isLandscapeSheet) {
+        pageOverrideEl.textContent = `
+          @page { size: 297mm 210mm; size: A4 landscape; margin: 0mm !important; }
+          @media print {
+            html, body, #printArea {
+              width: 297mm !important;
+              min-width: 297mm !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+            }
+          }
+        `;
+      } else {
+        pageOverrideEl.textContent = `
+          @page { size: 210mm 297mm; size: A4 portrait; margin: 0mm !important; }
+          @media print {
+            html, body, #printArea {
+              width: 210mm !important;
+              min-width: 210mm !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: #ffffff !important;
+            }
+          }
+        `;
+      }
+      document.head.appendChild(pageOverrideEl);
+    }
+
     const prevTitle = document.title;
     if (docTitle) {
       document.title = String(docTitle).replace(/[^\w\s\-().]/g, "").trim() || prevTitle;
     }
     const restore = () => {
       document.title = prevTitle;
+      const ov = document.getElementById("ynPrintPageOverride");
+      if (ov) ov.remove();
       window.removeEventListener("afterprint", restore);
     };
     window.addEventListener("afterprint", restore);
@@ -239,8 +280,8 @@ window.EduSaaS = {
 
     setTimeout(() => {
       window.print();
-      setTimeout(restore, 1500);
-    }, 120);
+      setTimeout(restore, 2500);
+    }, 150);
   },
 
   compressImage(file, maxDim = 480, targetKB = 35) {

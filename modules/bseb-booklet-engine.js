@@ -1,11 +1,15 @@
 /* ============================================================================
-   YOUNEX BSEB-STYLE उत्तरपुस्तिका (SUBJECTIVE ANSWER BOOKLET) COVER ENGINE
+   YOUNEX BSEB-STYLE उत्तरपुस्तिका (SUBJECTIVE ANSWER BOOKLET) COVER ENGINE (v2.0)
    - Authentic 3-Part Horizontal A4 Landscape (297mm × 210mm) BSEB Front Cover
-     (Part 1: Candidate Fill + Set A-J Bubbles | Part 2: Examiner Marks + OMR
-      Marks Grid | Part 3: Pre-Printed Student Foil + Photo + Barcode + QR)
-   - Alternate Standard A4 Portrait (210mm × 297mm) Coaching Copy Cover
-   - Optional Ruled Inside Answer Writing Pages (Red Margin + Page Numbers)
-   - Zero external font/barcode dependency for crisp 300-DPI Print & HD PDF
+     (Part 1: Candidate Fill + Set A-J OMR Bubbles + Section Barcode
+      Part 2: Examiner Marks + OMR Marks Grid + Section Litho Barcode
+      Part 3: Pre-Printed Student Foil + Photo + QR + Section Barcode)
+   - Full Optical Scanner Timing Marks (Top, Bottom, Left, Right Tracks +
+     4 Corner Fiducial Registration Anchors + Inline OMR Row Timing Ticks)
+   - Real ISO Code-39 Scannable Barcodes rendered with razor-sharp HTML bars
+     (Zero SVG black-blob bug in Chrome Print, Android Print, or html2canvas PDF)
+   - Dedicated Perforation Gutters (Zero overlap with bubbles/fields)
+   - Full-Bleed Exact A4 Landscape (297mm × 210mm) & Portrait (210mm × 297mm)
    ============================================================================ */
 
 window.YouNexBsebBooklet = {
@@ -43,6 +47,21 @@ window.YouNexBsebBooklet = {
       muted: "#334155",
       marginLine: "#475569"
     }
+  },
+
+  /* Official ISO/IEC 16388 Code-39 9-element patterns (n=narrow, w=wide; alternating bar/space) */
+  CODE39_MAP: {
+    "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn",
+    "4": "nnnwwnnnw", "5": "wnnwwnnnn", "6": "nnwwwnnnn", "7": "nnnwnnwnw",
+    "8": "wnnwnnwnn", "9": "nnwwnnwnn", "A": "wnnnnwnnw", "B": "nnwnnwnnw",
+    "C": "wnwnnwnnn", "D": "nnnnwwnnw", "E": "wnnnwwnnn", "F": "nnwnwwnnn",
+    "G": "nnnnnwwnw", "H": "wnnnnwwnn", "I": "nnwnnwwnn", "J": "nnnnwwwnn",
+    "K": "wnnnnnnww", "L": "nnwnnnnww", "M": "wnwnnnnwn", "N": "nnnnwnnww",
+    "O": "wnnnwnnwn", "P": "nnwnwnnwn", "Q": "nnnnnnwww", "R": "wnnnnnwwn",
+    "S": "nnwnnnwwn", "T": "nnnnwnwwn", "U": "wwnnnnnnw", "V": "nwwnnnnnw",
+    "W": "wwwnnnnnn", "X": "nwnnwnnnw", "Y": "wwnnwnnnn", "Z": "nwwnwnnnn",
+    "-": "nwnnnnwnw", ".": "wwnnnnwnn", " ": "nwwnnnwnn", "$": "nwnwnwnnn",
+    "/": "nwnwnnnwn", "+": "nwnnnwnwn", "%": "nnnwnwnwn", "*": "nwnnwnwnn"
   },
 
   esc(v) {
@@ -109,45 +128,58 @@ window.YouNexBsebBooklet = {
     return h >>> 0;
   },
 
-  /* Deterministic crisp vector Code-128 style Barcode SVG (prints sharp at any DPI) */
-  buildBarcodeSvg(codeText = "UB-2026-0001", opts = {}) {
-    const text = String(codeText || "UB-2026-0001").toUpperCase();
-    const width = Number(opts.width || 168);
-    const height = Number(opts.height || 30);
-    const barColor = opts.color || "#0f172a";
-    const bars = [];
-    let x = 4;
-    // Start guard
-    const pushBar = (w, black) => {
-      if (black) bars.push(`<rect x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${height}" fill="${barColor}"/>`);
-      x += w;
-    };
-    pushBar(2, true); pushBar(1.2, false); pushBar(1.2, true); pushBar(1.2, false);
-    for (let i = 0; i < text.length; i++) {
-      const ch = text.charCodeAt(i);
-      const pattern = [
-        ((ch >> 0) & 1) ? 2.1 : 1.1,
-        ((ch >> 1) & 1) ? 1.8 : 1.0,
-        ((ch >> 2) & 1) ? 2.2 : 1.1,
-        ((ch >> 3) & 1) ? 1.6 : 1.0,
-        ((ch >> 4) & 1) ? 2.0 : 1.1,
-        ((ch >> 5) & 1) ? 1.5 : 1.0
-      ];
-      pattern.forEach((w, idx) => pushBar(w, idx % 2 === 0));
+  /* ==========================================================================
+     REAL ISO CODE-39 SCANNABLE BARCODE (PURE HTML FLEX BARS — ZERO BLACK BLOB)
+     - Uses true Code-39 wide:narrow (2.6:1) encoding with * start/stop guards
+     - Renders crisp black & white bars cleanly in Chrome Print, Android Print,
+       and html2canvas HD PDF (100% readable by laser & mobile barcode scanners)
+     ========================================================================== */
+  buildBarcodeHtml(codeText = "BSEB26-0001", opts = {}) {
+    const clean = String(codeText || "BSEB26-0001")
+      .toUpperCase()
+      .replace(/[^0-9A-Z\-. $/+%]/g, "")
+      .slice(0, 14) || "BSEB26-0001";
+    const encoded = `*${clean}*`;
+    const barHeight = Number(opts.height || 24);
+    const showText = opts.showText !== false;
+    const label = opts.label ? String(opts.label) : "";
+    const barColor = "#000000";
+
+    // Build exact module sequence: each narrow=1, wide=2.6 (pure proportional flex-grow!)
+    const segs = [];
+    for (let i = 0; i < encoded.length; i++) {
+      const pat = this.CODE39_MAP[encoded[i]] || this.CODE39_MAP["-"];
+      for (let j = 0; j < 9; j++) {
+        const isBlack = j % 2 === 0;
+        const units = pat[j] === "w" ? 26 : 10;
+        segs.push(`<span class="bsb-bseg" style="flex:${units} 0 0;background:${isBlack ? barColor : "#ffffff"};"></span>`);
+      }
+      // Inter-character narrow white gap
+      if (i < encoded.length - 1) {
+        segs.push(`<span class="bsb-bseg" style="flex:10 0 0;background:#ffffff;"></span>`);
+      }
     }
-    // End guard
-    pushBar(1.2, true); pushBar(1.2, false); pushBar(2.1, true);
-    const totalW = Math.max(width, x + 4);
+
     return `
-      <svg viewBox="0 0 ${totalW.toFixed(0)} ${height + 11}" style="width:${width}px;height:${height + 11}px;display:block;" aria-label="Barcode ${this.esc(text)}">
-        ${bars.join("")}
-        <text x="${(totalW / 2).toFixed(1)}" y="${height + 9.5}" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="8.5" font-weight="700" fill="${barColor}" letter-spacing="1.2">${this.esc(text)}</text>
-      </svg>
+      <div class="bsb-bc-wrap" aria-label="Code 39 Barcode ${this.esc(clean)}">
+        ${label ? `<div class="bsb-bc-lbl">${this.esc(label)}</div>` : ""}
+        <div class="bsb-bc-bars" style="height:${barHeight}px;">
+          <span class="bsb-bc-qz"></span>
+          <div class="bsb-bc-track">${segs.join("")}</div>
+          <span class="bsb-bc-qz"></span>
+        </div>
+        ${showText ? `<div class="bsb-bc-code">*${this.esc(clean)}*</div>` : ""}
+      </div>
     `;
   },
 
-  /* Deterministic clean 21x21 verification QR matrix SVG for offline 300-DPI crispness */
-  buildMiniQrSvg(payload = "BSEB|COPY", size = 56, color = "#0f172a") {
+  /* Backwards-compatible alias */
+  buildBarcodeSvg(codeText = "BSEB26-0001", opts = {}) {
+    return this.buildBarcodeHtml(codeText, opts);
+  },
+
+  /* Crisp 21x21 verification QR matrix SVG with explicit xmlns + crispEdges */
+  buildMiniQrSvg(payload = "BSEB|COPY", size = 44, color = "#000000") {
     const N = 21;
     const cells = [];
     const hash = this._hashStr(payload);
@@ -181,7 +213,19 @@ window.YouNexBsebBooklet = {
         }
       }
     }
-    return `<svg viewBox="-1 -1 ${N + 2} ${N + 2}" width="${size}" height="${size}" style="display:block;background:#fff;border:1px solid ${color};border-radius:3px;">${cells.join("")}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${N + 2} ${N + 2}" width="${size}" height="${size}" shape-rendering="crispEdges" style="width:${size}px;height:${size}px;display:block;background:#ffffff;border:1px solid #000000;border-radius:2px;flex-shrink:0;">${cells.join("")}</svg>`;
+  },
+
+  /* Build Optical Scanner Timing Mark Rail HTML (Horizontal or Vertical) */
+  _buildTimingRailHtml(direction = "h", count = 36) {
+    const cls = direction === "v" ? "bsb-tmark-v" : "bsb-tmark-h";
+    let html = "";
+    for (let i = 0; i < count; i++) {
+      // Slightly bolder index mark every 6th tick for scanner alignment lock
+      const major = i % 6 === 0 ? " is-major" : "";
+      html += `<span class="${cls}${major}"></span>`;
+    }
+    return html;
   },
 
   _digitBoxes(val = "", count = 6, border = "#be185d") {
@@ -209,81 +253,172 @@ window.YouNexBsebBooklet = {
   buildCopySerial(exam = {}, student = null, isBlank = false) {
     const yr = String(exam.date || new Date().toISOString()).slice(2, 4) || "26";
     if (isBlank || !student) {
-      return `BSEB-${yr}-MASTER`;
+      return `BSEB${yr}-0000`;
     }
-    const sr = String(student._serialCode || student.admNo || "001").replace(/[^A-Z0-9-]/gi, "").toUpperCase();
+    const sr = String(student._serialCode || student.admNo || "001")
+      .replace(/[^A-Z0-9-]/gi, "")
+      .toUpperCase()
+      .slice(0, 8);
     return `UB${yr}-${sr}`;
   },
 
-  getPrintStyles(layout = "landscape_3part") {
+  getPrintStyles(layout = "landscape_3part", opts = {}) {
     const isLand = layout !== "portrait_classic";
-    return `
-      <style>
+    const previewOnly = Boolean(opts && opts.previewOnly);
+    const pageRules = previewOnly ? "" : `
         @page {
           size: A4 ${isLand ? "landscape" : "portrait"};
-          margin: 4mm !important;
+          margin: 0mm !important;
         }
         @media print {
-          html, body, #printArea {
-            background: #ffffff !important;
+          html, body {
+            width: ${isLand ? "297mm" : "210mm"} !important;
+            height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
+            background: #ffffff !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
+          #printArea {
+            display: block !important;
+            position: static !important;
+            width: ${isLand ? "297mm" : "210mm"} !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+          }
+          .bsb-sheet, .bsb-ruled-sheet {
+            margin: 0 !important;
+            box-shadow: none !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
         }
+    `;
+    return `
+      <style data-bsb-layout="${isLand ? "landscape" : "portrait"}">
+        ${pageRules}
+
         .bsb-sheet {
           box-sizing: border-box;
           background: #ffffff;
           color: #0f172a;
           font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', 'Inter', Arial, sans-serif;
-          line-height: 1.25;
+          line-height: 1.22;
           position: relative;
           overflow: hidden;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
         }
         .bsb-sheet * { box-sizing: border-box; }
         .bsb-sheet.is-land {
-          width: 289mm;
-          height: 201mm;
-          padding: 4.5mm;
+          width: 297mm;
+          height: 209.2mm;
+          padding: 3.5mm;
           display: flex;
           flex-direction: column;
         }
         .bsb-sheet.is-port {
-          width: 202mm;
-          min-height: 288mm;
-          padding: 6mm;
+          width: 210mm;
+          height: 296.2mm;
+          padding: 4.5mm;
           display: flex;
           flex-direction: column;
         }
-        .bsb-outer-frame {
+
+        /* ==============================================================
+           OPTICAL SCANNER TIMING MARKS & 4-CORNER FIDUCIAL ANCHORS
+           ============================================================== */
+        .bsb-omr-shell {
           flex: 1;
-          border: 2px solid var(--bsb-border, #be185d);
-          border-radius: 3px;
+          display: grid;
+          grid-template-columns: 4.2mm 1fr 4.2mm;
+          grid-template-rows: 4.2mm 1fr 4.2mm;
+          gap: 1mm;
+          min-height: 0;
+        }
+        .bsb-fid {
+          width: 4.2mm;
+          height: 4.2mm;
+          background: #000000 !important;
+          position: relative;
+        }
+        .bsb-fid::after {
+          content: "";
+          position: absolute;
+          inset: 1.1mm;
+          border: 0.45mm solid #ffffff;
+        }
+        .bsb-rail-top, .bsb-rail-bot {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 2mm;
+        }
+        .bsb-rail-left, .bsb-rail-right {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: space-between;
+          padding: 2mm 0;
+        }
+        .bsb-tmark-h {
+          width: 2.8mm;
+          height: 1.6mm;
+          background: #000000 !important;
+          display: block;
+          flex-shrink: 0;
+        }
+        .bsb-tmark-h.is-major {
+          width: 3.8mm;
+          height: 2.3mm;
+        }
+        .bsb-tmark-v {
+          width: 2.6mm;
+          height: 1.35mm;
+          background: #000000 !important;
+          display: block;
+          flex-shrink: 0;
+        }
+        .bsb-tmark-v.is-major {
+          width: 3.5mm;
+          height: 1.85mm;
+        }
+
+        .bsb-outer-frame {
+          border: 1.8px solid var(--bsb-border, #be185d);
+          border-radius: 2px;
           display: flex;
           flex-direction: column;
           background: #ffffff;
+          min-width: 0;
+          min-height: 0;
+          overflow: hidden;
         }
+
+        /* TOP HEADER BANNER */
         .bsb-top-banner {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 10px;
-          padding: 6px 10px;
+          gap: 8px;
+          padding: 4.5px 9px;
           background: var(--bsb-head-bg, #fce7f3);
-          border-bottom: 1.8px solid var(--bsb-border, #be185d);
+          border-bottom: 1.6px solid var(--bsb-border, #be185d);
+          flex-shrink: 0;
         }
         .bsb-brand-left {
           display: flex;
           align-items: center;
-          gap: 9px;
+          gap: 8px;
           min-width: 0;
         }
         .bsb-logo-box {
-          width: 42px;
-          height: 42px;
-          border-radius: 6px;
-          border: 1.5px solid var(--bsb-border, #be185d);
+          width: 36px;
+          height: 36px;
+          border-radius: 5px;
+          border: 1.4px solid var(--bsb-border, #be185d);
           background: #ffffff;
           display: flex;
           align-items: center;
@@ -291,19 +426,20 @@ window.YouNexBsebBooklet = {
           overflow: hidden;
           flex-shrink: 0;
           font-weight: 800;
-          font-size: 16px;
+          font-size: 14px;
           color: var(--bsb-ink, #9d174d);
         }
         .bsb-logo-box img { width: 100%; height: 100%; object-fit: contain; }
         .bsb-inst-name {
-          font-size: 15px;
+          font-size: 13.5px;
           font-weight: 800;
           color: var(--bsb-ink-dark, #701a3e);
           letter-spacing: 0.2px;
           text-transform: uppercase;
+          line-height: 1.15;
         }
         .bsb-sub-hi {
-          font-size: 11.5px;
+          font-size: 10.5px;
           font-weight: 700;
           color: var(--bsb-ink, #9d174d);
           margin-top: 1px;
@@ -314,106 +450,187 @@ window.YouNexBsebBooklet = {
         }
         .bsb-copy-pill {
           display: inline-block;
-          border: 1.5px solid var(--bsb-border, #be185d);
+          border: 1.4px solid var(--bsb-border, #be185d);
           background: #ffffff;
           color: var(--bsb-ink-dark, #701a3e);
-          font-size: 11px;
+          font-size: 10px;
           font-weight: 800;
-          padding: 3px 10px;
-          border-radius: 4px;
+          padding: 2px 9px;
+          border-radius: 3px;
         }
         .bsb-pages-note {
-          font-size: 9.5px;
+          font-size: 8.8px;
           font-weight: 700;
           color: var(--bsb-muted, #6b2140);
           margin-top: 2px;
         }
         .bsb-banner-right {
-          display: flex;
-          flex-direction: column;
-          align-items: flex-end;
+          border: 1.3px solid var(--bsb-border, #be185d);
+          background: #ffffff;
+          border-radius: 3px;
+          padding: 3px 8px;
+          text-align: right;
           flex-shrink: 0;
         }
 
-        /* 3-PART GRID (REAL BSEB HORIZONTAL LAYOUT) */
+        /* ==============================================================
+           RAZOR-SHARP CODE-39 BARCODE STRIP (INSIDE EVERY SECTION)
+           ============================================================== */
+        .bsb-sec-barcode {
+          border: 1.2px solid #0f172a;
+          border-radius: 3px;
+          background: #ffffff !important;
+          padding: 3px 5px 2px;
+          flex-shrink: 0;
+        }
+        .bsb-bc-wrap {
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+        }
+        .bsb-bc-lbl {
+          width: 100%;
+          display: flex;
+          justify-content: space-between;
+          font-size: 7.4px;
+          font-weight: 800;
+          color: var(--bsb-ink-dark, #701a3e);
+          letter-spacing: 0.3px;
+          text-transform: uppercase;
+          margin-bottom: 2px;
+        }
+        .bsb-bc-bars {
+          width: 100%;
+          display: flex;
+          align-items: stretch;
+          background: #ffffff !important;
+          overflow: hidden;
+        }
+        .bsb-bc-qz {
+          width: 10px;
+          flex-shrink: 0;
+          background: #ffffff !important;
+        }
+        .bsb-bc-track {
+          flex: 1;
+          display: flex;
+          align-items: stretch;
+          height: 100%;
+          background: #ffffff !important;
+        }
+        .bsb-bseg {
+          display: block;
+          height: 100%;
+          min-width: 0;
+        }
+        .bsb-bc-code {
+          font-family: 'JetBrains Mono', 'Courier New', monospace;
+          font-size: 8.4px;
+          font-weight: 800;
+          color: #000000;
+          letter-spacing: 1.5px;
+          margin-top: 1.5px;
+          line-height: 1.1;
+          text-align: center;
+        }
+
+        /* ==============================================================
+           3-PART GRID WITH DEDICATED PERFORATION GUTTERS (ZERO OVERLAP!)
+           ============================================================== */
         .bsb-3part {
           flex: 1;
           display: grid;
-          grid-template-columns: 1.02fr 1.02fr 1.06fr;
+          grid-template-columns: 1fr 11px 1fr 11px 1.04fr;
           min-height: 0;
         }
-        .bsb-col {
-          padding: 7px 8px;
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-          min-width: 0;
+        .bsb-gutter {
           position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: #ffffff;
         }
-        .bsb-col.has-perf {
-          border-right: 1.8px dashed var(--bsb-border, #be185d);
+        .bsb-gutter::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 50%;
+          border-left: 1.4px dashed var(--bsb-border, #be185d);
+          transform: translateX(-50%);
         }
         .bsb-perf-tag {
-          position: absolute;
-          right: -7px;
-          top: 50%;
-          transform: translateY(-50%) rotate(90deg);
+          position: relative;
+          z-index: 2;
+          writing-mode: vertical-rl;
+          transform: rotate(180deg);
           background: #ffffff;
           color: var(--bsb-ink, #9d174d);
-          font-size: 8px;
+          font-size: 7px;
           font-weight: 800;
-          padding: 0 4px;
-          letter-spacing: 0.6px;
+          padding: 4px 1px;
+          letter-spacing: 0.7px;
           white-space: nowrap;
+        }
+
+        .bsb-col {
+          padding: 5px 6.5px;
+          display: flex;
+          flex-direction: column;
+          gap: 4.5px;
+          min-width: 0;
+          min-height: 0;
         }
         .bsb-part-head {
           background: var(--bsb-ink, #9d174d);
           color: #ffffff;
-          font-size: 10px;
+          font-size: 9.2px;
           font-weight: 800;
-          padding: 4px 7px;
-          border-radius: 3px;
+          padding: 3.5px 6px;
+          border-radius: 2.5px;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 6px;
+          gap: 4px;
+          flex-shrink: 0;
         }
         .bsb-field-box {
           border: 1px solid var(--bsb-border, #be185d);
-          border-radius: 3px;
-          padding: 4.5px 6px;
+          border-radius: 2.5px;
+          padding: 3.5px 5.5px;
           background: #ffffff;
         }
         .bsb-flbl {
-          font-size: 9px;
+          font-size: 8.4px;
           font-weight: 700;
           color: var(--bsb-ink-dark, #701a3e);
-          margin-bottom: 3px;
+          margin-bottom: 2.5px;
           display: flex;
           justify-content: space-between;
           gap: 4px;
         }
         .bsb-fval {
-          font-size: 11px;
+          font-size: 10.2px;
           font-weight: 800;
           color: #0f172a;
-          min-height: 15px;
+          min-height: 14px;
         }
         .bsb-dboxes {
           display: inline-flex;
-          gap: 2.5px;
+          gap: 2px;
           flex-wrap: nowrap;
         }
         .bsb-dbox {
-          width: 17px;
-          height: 19px;
-          border: 1.2px solid var(--bsb-border, #be185d);
+          width: 15.5px;
+          height: 17px;
+          border: 1.15px solid var(--bsb-border, #be185d);
           border-radius: 2px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
           font-family: 'JetBrains Mono', monospace;
-          font-size: 11px;
+          font-size: 10px;
           font-weight: 800;
           color: #0f172a;
           background: #ffffff;
@@ -421,28 +638,38 @@ window.YouNexBsebBooklet = {
         .bsb-chk-row {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
           flex-wrap: wrap;
-          font-size: 9.5px;
+          font-size: 8.8px;
           font-weight: 700;
           color: #0f172a;
         }
         .bsb-chk {
           display: inline-flex;
           align-items: center;
-          gap: 4px;
+          gap: 3.5px;
         }
         .bsb-chk-sq {
-          width: 12px;
-          height: 12px;
-          border: 1.3px solid var(--bsb-border, #be185d);
-          border-radius: 2px;
+          width: 11px;
+          height: 11px;
+          border: 1.2px solid var(--bsb-border, #be185d);
+          border-radius: 1.5px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          font-size: 9px;
+          font-size: 8.5px;
           font-weight: 900;
           color: #0f172a;
+        }
+
+        /* INLINE OMR TIMING TICK NEXT TO BUBBLE ROWS */
+        .bsb-inline-tick {
+          width: 7px;
+          height: 4px;
+          background: #000000 !important;
+          display: inline-block;
+          flex-shrink: 0;
+          margin-right: 2px;
         }
 
         /* SET CODE BUBBLES (A to J) */
@@ -450,74 +677,72 @@ window.YouNexBsebBooklet = {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 6px;
+          gap: 5px;
         }
-        .bsb-set-grid {
-          display: grid;
-          grid-template-columns: repeat(5, 1fr);
-          gap: 4px 5px;
+        .bsb-set-rows {
           flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 3.5px;
         }
-        .bsb-bub-cell {
+        .bsb-set-row {
           display: flex;
           align-items: center;
+          justify-content: space-between;
           gap: 3px;
-          font-size: 9px;
-          font-weight: 800;
-          color: var(--bsb-ink-dark, #701a3e);
         }
         .bsb-bub {
-          width: 15px;
-          height: 15px;
+          width: 14.5px;
+          height: 14.5px;
           border-radius: 50%;
-          border: 1.3px solid var(--bsb-border, #be185d);
+          border: 1.25px solid var(--bsb-border, #be185d);
           display: inline-flex;
           align-items: center;
           justify-content: center;
           font-family: 'JetBrains Mono', monospace;
-          font-size: 8.5px;
+          font-size: 8px;
           font-weight: 800;
           color: var(--bsb-ink, #9d174d);
           background: #ffffff;
         }
         .bsb-bub.filled {
-          background: #0f172a;
-          border-color: #0f172a;
-          color: #ffffff;
+          background: #000000 !important;
+          border-color: #000000 !important;
+          color: #ffffff !important;
         }
         .bsb-set-bigbox {
-          width: 34px;
-          height: 34px;
-          border: 1.8px solid var(--bsb-border, #be185d);
+          width: 30px;
+          height: 30px;
+          border: 1.6px solid var(--bsb-border, #be185d);
           border-radius: 3px;
           background: var(--bsb-soft-bg, #fdf2f8);
           display: flex;
           align-items: center;
           justify-content: center;
           font-family: 'JetBrains Mono', monospace;
-          font-size: 18px;
+          font-size: 16px;
           font-weight: 900;
           color: #0f172a;
           flex-shrink: 0;
         }
 
-        /* EXAMINER MARKS TABLE + COMPACT OMR MARKS BUBBLES */
+        /* EXAMINER MARKS TABLE + OMR MARKS BUBBLES */
         .bsb-marks-tbl {
           width: 100%;
           border-collapse: collapse;
-          font-size: 8.8px;
+          font-size: 8.2px;
           font-variant-numeric: tabular-nums;
         }
         .bsb-marks-tbl th, .bsb-marks-tbl td {
           border: 1px solid var(--bsb-border, #be185d);
-          padding: 2.2px 4px;
+          padding: 1.7px 3.5px;
           text-align: center;
         }
         .bsb-marks-tbl th {
           background: var(--bsb-head-bg, #fce7f3);
           color: var(--bsb-ink-dark, #701a3e);
           font-weight: 800;
-          font-size: 8.2px;
+          font-size: 7.6px;
         }
         .bsb-marks-tbl td.qnum {
           font-weight: 700;
@@ -527,34 +752,34 @@ window.YouNexBsebBooklet = {
         }
         .bsb-omr-mini {
           border: 1px solid var(--bsb-border, #be185d);
-          border-radius: 3px;
-          padding: 4px 5px;
+          border-radius: 2.5px;
+          padding: 3.5px 4.5px;
           background: var(--bsb-soft-bg, #fdf2f8);
         }
         .bsb-omr-row {
           display: flex;
           align-items: center;
-          gap: 3px;
+          gap: 2.5px;
           margin-top: 3px;
         }
         .bsb-omr-rlbl {
-          width: 36px;
-          font-size: 8px;
+          width: 34px;
+          font-size: 7.4px;
           font-weight: 800;
           color: var(--bsb-ink-dark, #701a3e);
           flex-shrink: 0;
         }
         .bsb-mbub {
-          width: 13px;
-          height: 13px;
+          width: 12.5px;
+          height: 12.5px;
           border-radius: 50%;
-          border: 1px solid var(--bsb-border, #be185d);
+          border: 1.05px solid var(--bsb-border, #be185d);
           background: #ffffff;
           display: inline-flex;
           align-items: center;
           justify-content: center;
           font-family: 'JetBrains Mono', monospace;
-          font-size: 7.5px;
+          font-size: 7.2px;
           font-weight: 700;
           color: var(--bsb-ink, #9d174d);
         }
@@ -562,14 +787,14 @@ window.YouNexBsebBooklet = {
         /* STUDENT PRE-PRINTED FOIL (PART 3) */
         .bsb-stu-top {
           display: flex;
-          gap: 7px;
+          gap: 6px;
           align-items: stretch;
         }
         .bsb-photo-frame {
-          width: 66px;
-          height: 78px;
-          border: 1.5px solid var(--bsb-border, #be185d);
-          border-radius: 3px;
+          width: 58px;
+          height: 68px;
+          border: 1.4px solid var(--bsb-border, #be185d);
+          border-radius: 2.5px;
           background: var(--bsb-soft-bg, #fdf2f8);
           display: flex;
           flex-direction: column;
@@ -577,7 +802,7 @@ window.YouNexBsebBooklet = {
           justify-content: center;
           overflow: hidden;
           flex-shrink: 0;
-          font-size: 8px;
+          font-size: 7.5px;
           font-weight: 700;
           color: var(--bsb-muted, #6b2140);
           text-align: center;
@@ -586,19 +811,19 @@ window.YouNexBsebBooklet = {
         .bsb-stu-tbl {
           width: 100%;
           border-collapse: collapse;
-          font-size: 9.4px;
+          font-size: 8.6px;
         }
         .bsb-stu-tbl td {
           border: 1px solid var(--bsb-border, #be185d);
-          padding: 3.5px 5px;
+          padding: 2.4px 4.5px;
           vertical-align: middle;
         }
         .bsb-stu-tbl td.k {
-          width: 38%;
+          width: 39%;
           background: var(--bsb-soft-bg, #fdf2f8);
           color: var(--bsb-ink-dark, #701a3e);
           font-weight: 700;
-          font-size: 8.6px;
+          font-size: 8px;
         }
         .bsb-stu-tbl td.v {
           font-weight: 800;
@@ -608,46 +833,46 @@ window.YouNexBsebBooklet = {
         .bsb-sign-row {
           display: grid;
           grid-template-columns: 1fr 1fr;
-          gap: 6px;
+          gap: 5px;
           margin-top: auto;
         }
         .bsb-sign-box {
           border: 1px solid var(--bsb-border, #be185d);
-          border-radius: 3px;
-          padding: 3px 5px;
-          min-height: 36px;
+          border-radius: 2.5px;
+          padding: 2.5px 4px;
+          min-height: 30px;
           display: flex;
           flex-direction: column;
           justify-content: flex-end;
           text-align: center;
-          font-size: 8px;
+          font-size: 7.4px;
           font-weight: 700;
           color: var(--bsb-ink-dark, #701a3e);
           background: #ffffff;
         }
         .bsb-inst-box {
           border: 1px solid var(--bsb-border, #be185d);
-          border-radius: 3px;
-          padding: 4px 6px;
+          border-radius: 2.5px;
+          padding: 3.5px 5.5px;
           background: var(--bsb-soft-bg, #fdf2f8);
-          font-size: 8px;
+          font-size: 7.4px;
           color: var(--bsb-ink-dark, #701a3e);
-          line-height: 1.35;
+          line-height: 1.3;
         }
-        .bsb-inst-box b { color: var(--bsb-ink-dark, #701a3e); }
 
         /* PORTRAIT CLASSIC LAYOUT OVERRIDES */
         .bsb-port-body {
           flex: 1;
-          padding: 9px 10px;
+          padding: 7px 8px;
           display: flex;
           flex-direction: column;
-          gap: 8px;
+          gap: 6.5px;
+          min-height: 0;
         }
         .bsb-port-grid2 {
           display: grid;
-          grid-template-columns: 1.12fr 0.88fr;
-          gap: 9px;
+          grid-template-columns: 1.08fr 0.92fr;
+          gap: 8px;
         }
 
         /* RULED INSIDE WRITING PAGE */
@@ -660,8 +885,8 @@ window.YouNexBsebBooklet = {
           flex-direction: column;
           position: relative;
         }
-        .bsb-ruled-sheet.is-land { width: 289mm; height: 201mm; padding: 5mm; }
-        .bsb-ruled-sheet.is-port { width: 202mm; height: 288mm; padding: 6mm; }
+        .bsb-ruled-sheet.is-land { width: 297mm; height: 209.2mm; padding: 5mm; }
+        .bsb-ruled-sheet.is-port { width: 210mm; height: 296.2mm; padding: 6mm; }
         .bsb-ruled-frame {
           flex: 1;
           border: 1.5px solid var(--bsb-border, #be185d);
@@ -705,18 +930,23 @@ window.YouNexBsebBooklet = {
   },
 
   _buildSetBubblesHtml(assignedSet = "", autoFill = true, isBlank = false) {
-    const sets = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+    const row1 = ["A", "B", "C", "D", "E"];
+    const row2 = ["F", "G", "H", "I", "J"];
     const fillLetter = !isBlank && autoFill ? String(assignedSet || "").toUpperCase() : "";
+    const renderRow = (letters) => `
+      <div class="bsb-set-row">
+        <span class="bsb-inline-tick" title="OMR Timing Mark"></span>
+        ${letters.map(l => `<span class="bsb-bub ${fillLetter === l ? "filled" : ""}">${l}</span>`).join("")}
+      </div>
+    `;
     return `
       <div class="bsb-set-wrap">
-        <div class="bsb-set-grid">
-          ${sets.map(l => {
-            const on = fillLetter === l;
-            return `<div class="bsb-bub-cell"><span class="bsb-bub ${on ? "filled" : ""}">${l}</span></div>`;
-          }).join("")}
+        <div class="bsb-set-rows">
+          ${renderRow(row1)}
+          ${renderRow(row2)}
         </div>
         <div style="text-align:center;">
-          <div style="font-size:7.5px;font-weight:800;color:var(--bsb-ink-dark);margin-bottom:2px;">SET CODE</div>
+          <div style="font-size:7px;font-weight:800;color:var(--bsb-ink-dark);margin-bottom:1.5px;">SET</div>
           <div class="bsb-set-bigbox">${this.esc(fillLetter)}</div>
         </div>
       </div>
@@ -749,7 +979,7 @@ window.YouNexBsebBooklet = {
           ${rows}
           <tr>
             <td colspan="2" style="text-align:left;font-weight:800;background:var(--bsb-head-bg);color:var(--bsb-ink-dark);">कुल प्राप्तांक (Total)</td>
-            <td colspan="2" style="font-weight:800;font-size:10px;text-align:right;padding-right:6px;">/ ${Number(maxMarks || 50)}</td>
+            <td colspan="2" style="font-weight:800;font-size:9.5px;text-align:right;padding-right:5px;">/ ${Number(maxMarks || 50)}</td>
           </tr>
         </tbody>
       </table>
@@ -760,18 +990,40 @@ window.YouNexBsebBooklet = {
     const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     return `
       <div class="bsb-omr-mini">
-        <div style="font-size:8px;font-weight:800;color:var(--bsb-ink-dark);display:flex;justify-content:space-between;">
-          <span>OMR प्राप्तांक गोलक (Head Examiner Only)</span>
-          <span>अंक भरें: [ &nbsp; ][ &nbsp; ]</span>
+        <div style="font-size:7.6px;font-weight:800;color:var(--bsb-ink-dark);display:flex;justify-content:space-between;align-items:center;">
+          <span>OMR प्राप्तांक गोलक (Examiner Marks)</span>
+          <span>[ &nbsp; ][ &nbsp; ]</span>
         </div>
         <div class="bsb-omr-row">
+          <span class="bsb-inline-tick"></span>
           <span class="bsb-omr-rlbl">दहाई (10s)</span>
           ${digits.map(d => `<span class="bsb-mbub">${d}</span>`).join("")}
         </div>
         <div class="bsb-omr-row">
+          <span class="bsb-inline-tick"></span>
           <span class="bsb-omr-rlbl">इकाई (1s)</span>
           ${digits.map(d => `<span class="bsb-mbub">${d}</span>`).join("")}
         </div>
+      </div>
+    `;
+  },
+
+  _wrapWithTimingShell(innerFrameHtml, isLand = true) {
+    const hTicks = isLand ? 42 : 28;
+    const vTicks = isLand ? 28 : 40;
+    return `
+      <div class="bsb-omr-shell">
+        <div class="bsb-fid" title="Top-Left Registration Mark"></div>
+        <div class="bsb-rail-top">${this._buildTimingRailHtml("h", hTicks)}</div>
+        <div class="bsb-fid" title="Top-Right Registration Mark"></div>
+
+        <div class="bsb-rail-left">${this._buildTimingRailHtml("v", vTicks)}</div>
+        ${innerFrameHtml}
+        <div class="bsb-rail-right">${this._buildTimingRailHtml("v", vTicks)}</div>
+
+        <div class="bsb-fid" title="Bottom-Left Registration Mark"></div>
+        <div class="bsb-rail-bot">${this._buildTimingRailHtml("h", hTicks)}</div>
+        <div class="bsb-fid" title="Bottom-Right Registration Mark"></div>
       </div>
     `;
   },
@@ -803,8 +1055,8 @@ window.YouNexBsebBooklet = {
           <div style="min-width:0;">
             <div class="bsb-inst-name">${this.esc(instName)}</div>
             <div class="bsb-sub-hi">${this.esc(cfg.examTitleHindi)} (${this.esc(cfg.examTitleEng)})</div>
-            <div style="font-size:9px;font-weight:700;color:var(--bsb-muted);margin-top:1px;">
-              ${this.esc(exam.name || "Board Pattern Examination")} · ${this.esc(exam.batch || "")} · Subject: ${this.esc(exam.subject || "")}
+            <div style="font-size:8.4px;font-weight:700;color:var(--bsb-muted);margin-top:1px;">
+              ${this.esc(exam.name || "Board Pattern Examination")} · ${this.esc(exam.batch || "")} · Subject: ${this.esc(exam.subject || "")} (${this.esc(cfg.subjectCode)})
             </div>
           </div>
         </div>
@@ -813,257 +1065,279 @@ window.YouNexBsebBooklet = {
           <div class="bsb-pages-note">${Number(cfg.pagesCount || 24)} पृष्ठ (Pages) · Max Marks: ${Number(cfg.maxMarks || 50)}</div>
         </div>
         <div class="bsb-banner-right">
-          ${this.buildBarcodeSvg(copySerial, { width: isLand ? 168 : 144, height: 24, color: theme.inkDark })}
+          <div style="font-size:7.2px;font-weight:800;color:var(--bsb-muted);letter-spacing:0.4px;">MASTER LITHO / BOOKLET SR. NO.</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:900;color:#000000;letter-spacing:0.8px;">${this.esc(copySerial)}</div>
+          <div style="font-size:7.4px;font-weight:700;color:var(--bsb-ink-dark);">Roll Code: ${this.esc(cfg.rollCode)} · Sub: ${this.esc(cfg.subjectCode)}</div>
         </div>
       </div>
     `;
 
     let coverHtml = "";
     if (isLand) {
+      const innerFrame = `
+        <div class="bsb-outer-frame">
+          ${topBanner}
+          <div class="bsb-3part">
+            <!-- ===== PART 1: LEFT SECTION (CANDIDATE FILL + SECTION BARCODE) ===== -->
+            <div class="bsb-col">
+              <div class="bsb-part-head">
+                <span>भाग-1 : परीक्षार्थी द्वारा भरा जाए</span>
+                <span>PART-1</span>
+              </div>
+
+              <!-- PART 1 SCANNABLE CODE-39 BARCODE -->
+              <div class="bsb-sec-barcode">
+                ${this.buildBarcodeHtml(copySerial, { height: 22, label: "PART-1 BARCODE · LITHO ID (BOOKLET)" })}
+              </div>
+
+              <div class="bsb-field-box">
+                <div class="bsb-flbl"><span>1. विषय (Subject)</span><span>विषय कोड (Code)</span></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+                  <div class="bsb-fval">${isBlank ? "____________________" : this.esc(exam.subject || "")}</div>
+                  ${this._digitBoxes(isBlank ? "" : cfg.subjectCode, 3, theme.border)}
+                </div>
+              </div>
+
+              <div class="bsb-field-box">
+                <div class="bsb-flbl"><span>2. परीक्षा की तिथि (Date of Exam)</span><span>DD-MM-YYYY</span></div>
+                ${this._digitBoxes(isBlank ? "" : dateDigits, 8, theme.border)}
+              </div>
+
+              <div class="bsb-field-box">
+                <div class="bsb-flbl"><span>3. पाली (Sitting) एवं उत्तर देने का माध्यम (Medium)</span></div>
+                <div class="bsb-chk-row" style="margin-bottom:2px;">
+                  <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isFirstSitting ? "✓" : ""}</span> प्रथम पाली (1st)</span>
+                  <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isFirstSitting ? "✓" : ""}</span> द्वितीय पाली (2nd)</span>
+                </div>
+                <div class="bsb-chk-row">
+                  <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isHindiMed ? "✓" : ""}</span> हिन्दी (Hindi)</span>
+                  <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isHindiMed ? "✓" : ""}</span> अंग्रेजी (English)</span>
+                </div>
+              </div>
+
+              <div class="bsb-field-box">
+                <div class="bsb-flbl"><span>4. प्रश्न-पत्र सेट कोड (Set Code A–J)</span><span>गोलक काला करें</span></div>
+                ${this._buildSetBubblesHtml(stuSet, cfg.autoFillSetBubble, isBlank)}
+              </div>
+
+              <div class="bsb-field-box">
+                <div class="bsb-flbl"><span>5. प्रश्न-पत्र पुस्तिका क्रमांक (Question Booklet Sr. No.)</span></div>
+                ${this._digitBoxes("", 10, theme.border)}
+              </div>
+
+              <div class="bsb-field-box" style="background:var(--bsb-soft-bg);">
+                <div class="bsb-flbl"><span>6. क्या लेखक (Writer) उपलब्ध कराया गया है?</span></div>
+                <div class="bsb-chk-row">
+                  <span class="bsb-chk"><span class="bsb-chk-sq"></span> हाँ (Yes)</span>
+                  <span class="bsb-chk"><span class="bsb-chk-sq">${isBlank ? "" : "✓"}</span> नहीं (No)</span>
+                </div>
+              </div>
+
+              <div class="bsb-sign-row">
+                <div class="bsb-sign-box">वीक्षक का पूर्ण हस्ताक्षर<br/>Invigilator's Signature</div>
+                <div class="bsb-sign-box">केन्द्राधीक्षक मुहर एवं हस्ताक्षर<br/>Centre Supdt. Seal &amp; Sign</div>
+              </div>
+            </div>
+
+            <!-- DEDICATED PERFORATION GUTTER 1 (ZERO OVERLAP) -->
+            <div class="bsb-gutter"><span class="bsb-perf-tag">✂ FOLD / TEAR HERE</span></div>
+
+            <!-- ===== PART 2: MIDDLE SECTION (EXAMINER MARKS + SECTION BARCODE) ===== -->
+            <div class="bsb-col">
+              <div class="bsb-part-head">
+                <span>भाग-2 : केवल परीक्षक के उपयोग हेतु</span>
+                <span>FOR EXAMINER</span>
+              </div>
+
+              <!-- PART 2 SCANNABLE CODE-39 BARCODE (LITHO SCAN FOIL) -->
+              <div class="bsb-sec-barcode">
+                ${this.buildBarcodeHtml(copySerial, { height: 22, label: `PART-2 BARCODE · LITHO MARKS FOIL (MAX ${Number(cfg.maxMarks || 50)})` })}
+              </div>
+
+              ${this._buildExaminerMarksTableHtml(cfg.maxMarks)}
+
+              <div class="bsb-field-box" style="padding:3px 5.5px;">
+                <div class="bsb-flbl"><span>कुल प्राप्तांक शब्दों में (Total Marks in Words)</span></div>
+                <div style="border-bottom:1px dotted var(--bsb-border);height:13px;"></div>
+              </div>
+
+              ${this._buildOmrMarksGridHtml()}
+
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-top:auto;">
+                <div class="bsb-sign-box">परीक्षक<br/>Examiner</div>
+                <div class="bsb-sign-box">प्रधान परीक्षक<br/>Head Examiner</div>
+                <div class="bsb-sign-box">अंक-संधारक<br/>Scrutinizer</div>
+              </div>
+            </div>
+
+            <!-- DEDICATED PERFORATION GUTTER 2 (ZERO OVERLAP) -->
+            <div class="bsb-gutter"><span class="bsb-perf-tag">✂ DETACH STUDENT FOIL</span></div>
+
+            <!-- ===== PART 3: RIGHT SECTION (PRE-PRINTED STUDENT FOIL + SECTION BARCODE) ===== -->
+            <div class="bsb-col">
+              <div class="bsb-part-head">
+                <span>भाग-3 : परीक्षार्थी का विवरण</span>
+                <span>STUDENT FOIL</span>
+              </div>
+
+              <!-- PART 3 SCANNABLE CODE-39 BARCODE (STUDENT IDENTITY FOIL) -->
+              <div class="bsb-sec-barcode">
+                ${this.buildBarcodeHtml(copySerial, { height: 22, label: "PART-3 BARCODE · STUDENT FOIL ID" })}
+              </div>
+
+              <div class="bsb-stu-top">
+                <div style="flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:5px;border:1px solid var(--bsb-border);border-radius:2.5px;padding:4px 5.5px;background:var(--bsb-soft-bg);">
+                  <div style="min-width:0;">
+                    <div style="font-size:7.6px;font-weight:800;color:var(--bsb-ink-dark);">उत्तरपुस्तिका क्रमांक</div>
+                    <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;font-weight:900;color:#000000;">${this.esc(copySerial)}</div>
+                    <div style="font-size:7.6px;font-weight:700;color:var(--bsb-muted);margin-top:2px;">Roll Code: <b style="color:#000;">${this.esc(cfg.rollCode)}</b></div>
+                    <div style="font-size:7.6px;font-weight:700;color:var(--bsb-muted);">Date: <b style="color:#000;">${this.esc(this._formatDMY(exam.date))}</b></div>
+                  </div>
+                  ${this.buildMiniQrSvg(qrPayload, 44, "#000000")}
+                </div>
+                <div class="bsb-photo-frame">
+                  ${!isBlank && student && student.photoUrl
+                    ? `<img src="${this.esc(student.photoUrl)}" alt="Photo" />`
+                    : `<span>परीक्षार्थी फोटो<br/>Student<br/>Photo</span>`}
+                </div>
+              </div>
+
+              <table class="bsb-stu-tbl">
+                <tbody>
+                  <tr><td class="k">परीक्षार्थी का नाम / Name</td><td class="v">${isBlank || !student ? "" : this.esc(student.name)}</td></tr>
+                  <tr><td class="k">पिता का नाम / Father</td><td class="v">${isBlank || !student ? "" : this.esc(student.fatherName || student.parentName || "")}</td></tr>
+                  <tr><td class="k">रोल कोड / रोल नं.</td><td class="v">${isBlank || !student ? `${this.esc(cfg.rollCode)} / ` : `${this.esc(cfg.rollCode)} / ${this.esc(student.admNo || "")}`}</td></tr>
+                  <tr><td class="k">पंजीयन संख्या / Reg. No.</td><td class="v">${isBlank || !student ? "" : this.esc(stuRegNo)}</td></tr>
+                  <tr><td class="k">कक्षा / बैच (Batch)</td><td class="v">${this.esc(exam.batch || (student && student.batch) || "")}</td></tr>
+                  <tr><td class="k">कक्ष / सीट (Room)</td><td class="v">${isBlank ? "" : this.esc(stuRoom || "Assigned at Hall")}</td></tr>
+                  <tr><td class="k">विषय एवं कोड</td><td class="v">${this.esc(exam.subject || "")} (${this.esc(cfg.subjectCode)})</td></tr>
+                </tbody>
+              </table>
+
+              <div class="bsb-sign-box" style="min-height:28px;">
+                परीक्षार्थी का पूर्ण हस्ताक्षर (Full Signature of Candidate)
+              </div>
+
+              <div class="bsb-inst-box" style="margin-top:auto;">
+                <b>निर्देश:</b> 1. केवल नीले/काले बॉल पेन का प्रयोग करें। 2. कॉपी का पन्ना न फाड़ें और न नाम/मोबाइल लिखें। 3. भाग-1 में सही <b>Set Code (A–J)</b> काला करें।
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
       coverHtml = `
         <div class="yn-pdf-sheet bsb-sheet is-land" style="${themeVars}${breakCss}">
-          <div class="bsb-outer-frame">
-            ${topBanner}
-            <div class="bsb-3part">
-              <!-- ===== PART 1: LEFT SECTION (CANDIDATE FILL) ===== -->
-              <div class="bsb-col has-perf">
-                <span class="bsb-perf-tag">✂ FOLD / TEAR</span>
-                <div class="bsb-part-head">
-                  <span>भाग-1 : परीक्षार्थी द्वारा भरा जाए</span>
-                  <span>PART-1</span>
-                </div>
+          ${this._wrapWithTimingShell(innerFrame, true)}
+        </div>
+      `;
+    } else {
+      // STANDARD A4 PORTRAIT COACHING BOOKLET COVER (210mm × 297mm) WITH TIMING MARKS & SECTION BARCODES
+      const innerFrame = `
+        <div class="bsb-outer-frame">
+          ${topBanner}
+          <div class="bsb-port-body">
+            <div class="bsb-part-head">
+              <span>भाग-3 : परीक्षार्थी का विवरण (STUDENT FOIL — BSEB PATTERN)</span>
+              <span>Sr: ${this.esc(copySerial)}</span>
+            </div>
 
+            <div class="bsb-sec-barcode">
+              ${this.buildBarcodeHtml(copySerial, { height: 24, label: "STUDENT FOIL BARCODE · BOOKLET SR. NO." })}
+            </div>
+
+            <div class="bsb-stu-top">
+              <table class="bsb-stu-tbl" style="flex:1;">
+                <tbody>
+                  <tr><td class="k">परीक्षार्थी का नाम (Student Name)</td><td class="v">${isBlank || !student ? "" : this.esc(student.name)}</td></tr>
+                  <tr><td class="k">पिता का नाम (Father's Name)</td><td class="v">${isBlank || !student ? "" : this.esc(student.fatherName || student.parentName || "")}</td></tr>
+                  <tr><td class="k">रोल कोड / रोल नं. (Roll Code / No.)</td><td class="v">${isBlank || !student ? `${this.esc(cfg.rollCode)} / ` : `${this.esc(cfg.rollCode)} / ${this.esc(student.admNo || "")}`}</td></tr>
+                  <tr><td class="k">पंजीयन संख्या (Reg. No.)</td><td class="v">${isBlank || !student ? "" : this.esc(stuRegNo)}</td></tr>
+                  <tr><td class="k">कक्षा / बैच एवं कक्ष (Batch &amp; Room)</td><td class="v">${this.esc(exam.batch || "")}${stuRoom ? ` · ${this.esc(stuRoom)}` : ""}</td></tr>
+                </tbody>
+              </table>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:5px;">
+                <div class="bsb-photo-frame" style="width:68px;height:78px;">
+                  ${!isBlank && student && student.photoUrl
+                    ? `<img src="${this.esc(student.photoUrl)}" alt="Photo" />`
+                    : `<span>परीक्षार्थी फोटो<br/>Student Photo</span>`}
+                </div>
+                ${this.buildMiniQrSvg(qrPayload, 46, "#000000")}
+              </div>
+            </div>
+
+            <div class="bsb-port-grid2">
+              <div style="display:flex;flex-direction:column;gap:5.5px;">
+                <div class="bsb-part-head"><span>भाग-1 : परीक्षार्थी द्वारा भरा जाए</span><span>PART-1</span></div>
+                <div class="bsb-sec-barcode">
+                  ${this.buildBarcodeHtml(copySerial, { height: 20, label: "PART-1 BARCODE (BOOKLET)" })}
+                </div>
                 <div class="bsb-field-box">
-                  <div class="bsb-flbl"><span>1. विषय (Subject)</span><span>विषय कोड (Code)</span></div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                    <div class="bsb-fval">${isBlank ? "________________________" : this.esc(exam.subject || "")}</div>
+                  <div class="bsb-flbl"><span>विषय (Subject)</span><span>कोड (Code)</span></div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+                    <div class="bsb-fval">${isBlank ? "________________" : this.esc(exam.subject || "")}</div>
                     ${this._digitBoxes(isBlank ? "" : cfg.subjectCode, 3, theme.border)}
                   </div>
                 </div>
-
                 <div class="bsb-field-box">
-                  <div class="bsb-flbl"><span>2. परीक्षा की तिथि (Date of Exam)</span><span>DD-MM-YYYY</span></div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                    ${this._digitBoxes(isBlank ? "" : dateDigits, 8, theme.border)}
-                  </div>
+                  <div class="bsb-flbl"><span>परीक्षा तिथि (Date)</span><span>DD-MM-YYYY</span></div>
+                  ${this._digitBoxes(isBlank ? "" : dateDigits, 8, theme.border)}
                 </div>
-
                 <div class="bsb-field-box">
-                  <div class="bsb-flbl"><span>3. पाली (Sitting) एवं उत्तर देने का माध्यम (Medium)</span></div>
+                  <div class="bsb-flbl"><span>पाली (Sitting) एवं माध्यम (Medium)</span></div>
                   <div class="bsb-chk-row" style="margin-bottom:3px;">
-                    <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isFirstSitting ? "✓" : ""}</span> प्रथम पाली (1st)</span>
-                    <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isFirstSitting ? "✓" : ""}</span> द्वितीय पाली (2nd)</span>
+                    <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isFirstSitting ? "✓" : ""}</span> 1st Sitting</span>
+                    <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isFirstSitting ? "✓" : ""}</span> 2nd Sitting</span>
                   </div>
                   <div class="bsb-chk-row">
                     <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isHindiMed ? "✓" : ""}</span> हिन्दी (Hindi)</span>
                     <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isHindiMed ? "✓" : ""}</span> अंग्रेजी (English)</span>
                   </div>
                 </div>
-
                 <div class="bsb-field-box">
-                  <div class="bsb-flbl"><span>4. प्रश्न-पत्र सेट कोड (Question Paper Set Code A–J)</span><span>गोलक काला करें</span></div>
+                  <div class="bsb-flbl"><span>प्रश्न-पत्र सेट कोड (Set Code A–J)</span></div>
                   ${this._buildSetBubblesHtml(stuSet, cfg.autoFillSetBubble, isBlank)}
                 </div>
-
                 <div class="bsb-field-box">
-                  <div class="bsb-flbl"><span>5. प्रश्न-पत्र पुस्तिका क्रमांक (Question Booklet Sr. No.)</span></div>
+                  <div class="bsb-flbl"><span>प्रश्न-पत्र क्रमांक (Question Booklet No.)</span></div>
                   ${this._digitBoxes("", 10, theme.border)}
                 </div>
-
-                <div class="bsb-field-box" style="background:var(--bsb-soft-bg);">
-                  <div class="bsb-flbl"><span>6. क्या लेखक (Writer) उपलब्ध कराया गया है?</span></div>
-                  <div class="bsb-chk-row">
-                    <span class="bsb-chk"><span class="bsb-chk-sq"></span> हाँ (Yes)</span>
-                    <span class="bsb-chk"><span class="bsb-chk-sq">${isBlank ? "" : "✓"}</span> नहीं (No)</span>
-                  </div>
-                </div>
-
-                <div class="bsb-sign-row">
-                  <div class="bsb-sign-box">वीक्षक का पूर्ण हस्ताक्षर<br/>Invigilator's Signature</div>
-                  <div class="bsb-sign-box">केन्द्राधीक्षक का मुहर एवं हस्ताक्षर<br/>Centre Supdt. Seal &amp; Sign</div>
-                </div>
               </div>
 
-              <!-- ===== PART 2: MIDDLE SECTION (EXAMINER MARKS FLAP) ===== -->
-              <div class="bsb-col has-perf">
-                <span class="bsb-perf-tag">✂ LITHO / BARCODE</span>
-                <div class="bsb-part-head">
-                  <span>भाग-2 : केवल परीक्षक के उपयोग हेतु</span>
-                  <span>FOR EXAMINER</span>
+              <div style="display:flex;flex-direction:column;gap:5.5px;">
+                <div class="bsb-part-head"><span>भाग-2 : परीक्षक अंक तालिका</span><span>PART-2</span></div>
+                <div class="bsb-sec-barcode">
+                  ${this.buildBarcodeHtml(copySerial, { height: 20, label: "PART-2 LITHO BARCODE" })}
                 </div>
-
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid var(--bsb-border);border-radius:3px;padding:3px 6px;background:var(--bsb-soft-bg);">
-                  <div>
-                    <div style="font-size:8px;font-weight:800;color:var(--bsb-ink-dark);">लिथो / कॉपी कोड (LITHO CODE)</div>
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:900;color:#0f172a;">${this.esc(copySerial)}</div>
-                  </div>
-                  <div style="text-align:right;font-size:8.5px;font-weight:700;color:var(--bsb-muted);">
-                    विषय कोड: <b>${this.esc(cfg.subjectCode)}</b><br/>पूर्णांक: <b>${Number(cfg.maxMarks || 50)}</b>
-                  </div>
-                </div>
-
                 ${this._buildExaminerMarksTableHtml(cfg.maxMarks)}
-
-                <div class="bsb-field-box" style="padding:4px 6px;">
-                  <div class="bsb-flbl"><span>कुल प्राप्तांक शब्दों में (Total Marks in Words)</span></div>
+                <div class="bsb-field-box">
+                  <div class="bsb-flbl"><span>कुल प्राप्तांक शब्दों में (Marks in Words)</span></div>
                   <div style="border-bottom:1px dotted var(--bsb-border);height:14px;"></div>
                 </div>
-
                 ${this._buildOmrMarksGridHtml()}
-
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-top:auto;">
-                  <div class="bsb-sign-box" style="min-height:34px;">परीक्षक<br/>Examiner</div>
-                  <div class="bsb-sign-box" style="min-height:34px;">प्रधान परीक्षक<br/>Head Examiner</div>
-                  <div class="bsb-sign-box" style="min-height:34px;">अंक-संधारक<br/>Scrutinizer</div>
-                </div>
               </div>
+            </div>
 
-              <!-- ===== PART 3: RIGHT SECTION (PRE-PRINTED STUDENT FOIL) ===== -->
-              <div class="bsb-col">
-                <div class="bsb-part-head">
-                  <span>भाग-3 : परीक्षार्थी का विवरण</span>
-                  <span>STUDENT FOIL</span>
-                </div>
+            <div class="bsb-inst-box" style="font-size:8.4px;">
+              <b>महत्वपूर्ण निर्देश (Instructions for Candidates):</b>
+              1. उत्तर लिखने के लिए केवल नीले या काले बॉल पेन का प्रयोग करें।
+              2. किसी भी पृष्ठ पर अपना नाम, मोबाइल नंबर या पहचान चिह्न न लिखें।
+              3. प्रश्न-पत्र का सही Set Code (A–J) भरकर गोलक को पूरी तरह काला करें।
+            </div>
 
-                <div class="bsb-stu-top">
-                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;border:1px solid var(--bsb-border);border-radius:3px;padding:5px 6px;background:var(--bsb-soft-bg);">
-                    <div style="font-size:8.2px;font-weight:800;color:var(--bsb-ink-dark);">उत्तरपुस्तिका क्रमांक (Booklet Sr. No.)</div>
-                    <div style="font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:900;color:#0f172a;">${this.esc(copySerial)}</div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:3px;">
-                      <div>
-                        <div style="font-size:8px;font-weight:700;color:var(--bsb-muted);">Roll Code: <b style="color:#0f172a;">${this.esc(cfg.rollCode)}</b></div>
-                        <div style="font-size:8px;font-weight:700;color:var(--bsb-muted);">Exam Date: <b style="color:#0f172a;">${this.esc(this._formatDMY(exam.date))}</b></div>
-                      </div>
-                      ${this.buildMiniQrSvg(qrPayload, 44, theme.inkDark)}
-                    </div>
-                  </div>
-                  <div class="bsb-photo-frame">
-                    ${!isBlank && student && student.photoUrl
-                      ? `<img src="${this.esc(student.photoUrl)}" alt="Photo" />`
-                      : `<span>परीक्षार्थी फोटो<br/>Student<br/>Photo</span>`}
-                  </div>
-                </div>
-
-                <table class="bsb-stu-tbl">
-                  <tbody>
-                    <tr><td class="k">परीक्षार्थी का नाम<br/>Student Name</td><td class="v">${isBlank || !student ? "" : this.esc(student.name)}</td></tr>
-                    <tr><td class="k">पिता का नाम<br/>Father's Name</td><td class="v">${isBlank || !student ? "" : this.esc(student.fatherName || student.parentName || "")}</td></tr>
-                    <tr><td class="k">रोल कोड / रोल नं.<br/>Roll Code / Roll No.</td><td class="v">${isBlank || !student ? `${this.esc(cfg.rollCode)} / ` : `${this.esc(cfg.rollCode)} / ${this.esc(student.admNo || "")}`}</td></tr>
-                    <tr><td class="k">पंजीयन संख्या<br/>Reg. Number</td><td class="v">${isBlank || !student ? "" : this.esc(stuRegNo)}</td></tr>
-                    <tr><td class="k">कक्षा / बैच<br/>Class / Batch</td><td class="v">${this.esc(exam.batch || (student && student.batch) || "")}</td></tr>
-                    <tr><td class="k">कक्ष / सीट<br/>Room &amp; Seat</td><td class="v">${isBlank ? "" : this.esc(stuRoom || "Assigned at Hall")}</td></tr>
-                    <tr><td class="k">विषय एवं कोड<br/>Subject &amp; Code</td><td class="v">${this.esc(exam.subject || "")} (${this.esc(cfg.subjectCode)})</td></tr>
-                  </tbody>
-                </table>
-
-                <div class="bsb-sign-box" style="min-height:36px;">
-                  परीक्षार्थी का पूर्ण हस्ताक्षर (केवल हिन्दी या अंग्रेजी में)<br/>Full Signature of Candidate
-                </div>
-
-                <div class="bsb-inst-box">
-                  <b>महत्वपूर्ण निर्देश (Instructions):</b><br/>
-                  1. केवल नीले या काले बॉल पेन का ही प्रयोग करें। पेंसिल/जेल पेन वर्जित है।<br/>
-                  2. उत्तरपुस्तिका का कोई भी पन्ना न फाड़ें और न ही उस पर नाम/मोबाइल नंबर लिखें।<br/>
-                  3. भाग-1 में प्रश्न-पत्र का सही <b>Set Code (A–J)</b> भरकर गोलक काला करें।
-                </div>
-              </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:auto;">
+              <div class="bsb-sign-box" style="min-height:42px;">परीक्षार्थी का हस्ताक्षर<br/>Candidate Sign</div>
+              <div class="bsb-sign-box" style="min-height:42px;">वीक्षक का हस्ताक्षर<br/>Invigilator Sign</div>
+              <div class="bsb-sign-box" style="min-height:42px;">परीक्षक का हस्ताक्षर<br/>Examiner Sign</div>
+              <div class="bsb-sign-box" style="min-height:42px;">केन्द्राधीक्षक मुहर<br/>Centre Supdt.</div>
             </div>
           </div>
         </div>
       `;
-    } else {
-      // STANDARD A4 PORTRAIT COACHING BOOKLET COVER (210mm × 297mm)
+
       coverHtml = `
         <div class="yn-pdf-sheet bsb-sheet is-port" style="${themeVars}${breakCss}">
-          <div class="bsb-outer-frame">
-            ${topBanner}
-            <div class="bsb-port-body">
-              <div class="bsb-part-head">
-                <span>परीक्षार्थी का विवरण (CANDIDATE PARTICULARS — BSEB PATTERN)</span>
-                <span>Sr: ${this.esc(copySerial)}</span>
-              </div>
-
-              <div class="bsb-stu-top">
-                <table class="bsb-stu-tbl" style="flex:1;">
-                  <tbody>
-                    <tr><td class="k">परीक्षार्थी का नाम (Student Name)</td><td class="v">${isBlank || !student ? "" : this.esc(student.name)}</td></tr>
-                    <tr><td class="k">पिता का नाम (Father's Name)</td><td class="v">${isBlank || !student ? "" : this.esc(student.fatherName || student.parentName || "")}</td></tr>
-                    <tr><td class="k">रोल कोड / रोल नं. (Roll Code / No.)</td><td class="v">${isBlank || !student ? `${this.esc(cfg.rollCode)} / ` : `${this.esc(cfg.rollCode)} / ${this.esc(student.admNo || "")}`}</td></tr>
-                    <tr><td class="k">पंजीयन संख्या (Reg. No.)</td><td class="v">${isBlank || !student ? "" : this.esc(stuRegNo)}</td></tr>
-                    <tr><td class="k">कक्षा / बैच एवं कक्ष (Batch &amp; Room)</td><td class="v">${this.esc(exam.batch || "")}${stuRoom ? ` · ${this.esc(stuRoom)}` : ""}</td></tr>
-                  </tbody>
-                </table>
-                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-                  <div class="bsb-photo-frame" style="width:74px;height:86px;">
-                    ${!isBlank && student && student.photoUrl
-                      ? `<img src="${this.esc(student.photoUrl)}" alt="Photo" />`
-                      : `<span>परीक्षार्थी फोटो<br/>Student Photo</span>`}
-                  </div>
-                  ${this.buildMiniQrSvg(qrPayload, 52, theme.inkDark)}
-                </div>
-              </div>
-
-              <div class="bsb-port-grid2">
-                <div style="display:flex;flex-direction:column;gap:7px;">
-                  <div class="bsb-part-head"><span>भाग-1 : परीक्षार्थी द्वारा भरा जाए</span><span>CANDIDATE</span></div>
-                  <div class="bsb-field-box">
-                    <div class="bsb-flbl"><span>विषय (Subject)</span><span>कोड (Code)</span></div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                      <div class="bsb-fval">${isBlank ? "________________" : this.esc(exam.subject || "")}</div>
-                      ${this._digitBoxes(isBlank ? "" : cfg.subjectCode, 3, theme.border)}
-                    </div>
-                  </div>
-                  <div class="bsb-field-box">
-                    <div class="bsb-flbl"><span>परीक्षा तिथि (Date)</span><span>DD-MM-YYYY</span></div>
-                    ${this._digitBoxes(isBlank ? "" : dateDigits, 8, theme.border)}
-                  </div>
-                  <div class="bsb-field-box">
-                    <div class="bsb-flbl"><span>पाली (Sitting) एवं माध्यम (Medium)</span></div>
-                    <div class="bsb-chk-row" style="margin-bottom:4px;">
-                      <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isFirstSitting ? "✓" : ""}</span> 1st Sitting</span>
-                      <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isFirstSitting ? "✓" : ""}</span> 2nd Sitting</span>
-                    </div>
-                    <div class="bsb-chk-row">
-                      <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && isHindiMed ? "✓" : ""}</span> हिन्दी (Hindi)</span>
-                      <span class="bsb-chk"><span class="bsb-chk-sq">${!isBlank && !isHindiMed ? "✓" : ""}</span> अंग्रेजी (English)</span>
-                    </div>
-                  </div>
-                  <div class="bsb-field-box">
-                    <div class="bsb-flbl"><span>प्रश्न-पत्र सेट कोड (Set Code A–J)</span></div>
-                    ${this._buildSetBubblesHtml(stuSet, cfg.autoFillSetBubble, isBlank)}
-                  </div>
-                  <div class="bsb-field-box">
-                    <div class="bsb-flbl"><span>प्रश्न-पत्र क्रमांक (Question Booklet No.)</span></div>
-                    ${this._digitBoxes("", 10, theme.border)}
-                  </div>
-                </div>
-
-                <div style="display:flex;flex-direction:column;gap:7px;">
-                  <div class="bsb-part-head"><span>भाग-2 : परीक्षक अंक तालिका</span><span>EXAMINER</span></div>
-                  ${this._buildExaminerMarksTableHtml(cfg.maxMarks)}
-                  <div class="bsb-field-box">
-                    <div class="bsb-flbl"><span>कुल प्राप्तांक शब्दों में (Marks in Words)</span></div>
-                    <div style="border-bottom:1px dotted var(--bsb-border);height:16px;"></div>
-                  </div>
-                  ${this._buildOmrMarksGridHtml()}
-                </div>
-              </div>
-
-              <div class="bsb-inst-box" style="font-size:9px;">
-                <b>महत्वपूर्ण निर्देश (Instructions for Candidates):</b>
-                1. उत्तर लिखने के लिए केवल नीले या काले बॉल पेन का प्रयोग करें।
-                2. किसी भी पृष्ठ पर अपना नाम, मोबाइल नंबर या पहचान चिह्न न लिखें।
-                3. प्रश्न-पत्र का सही Set Code (A–J) भरकर गोलक को पूरी तरह काला करें।
-              </div>
-
-              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:auto;">
-                <div class="bsb-sign-box" style="min-height:46px;">परीक्षार्थी का हस्ताक्षर<br/>Candidate Sign</div>
-                <div class="bsb-sign-box" style="min-height:46px;">वीक्षक का हस्ताक्षर<br/>Invigilator Sign</div>
-                <div class="bsb-sign-box" style="min-height:46px;">परीक्षक का हस्ताक्षर<br/>Examiner Sign</div>
-                <div class="bsb-sign-box" style="min-height:46px;">केन्द्राधीक्षक मुहर<br/>Centre Supdt.</div>
-              </div>
-            </div>
-          </div>
+          ${this._wrapWithTimingShell(innerFrame, false)}
         </div>
       `;
     }
