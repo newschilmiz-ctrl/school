@@ -1785,7 +1785,7 @@
                 </div>
 
                 <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <input id="otpQuickTestEmail" type="email" class="input" placeholder="Kisi bhi email par live delivery test karein (e.g. student@gmail.com)" style="flex:1;min-width:210px;" />
+                  <input id="otpQuickTestEmail" type="text" class="input" placeholder="1 ya zyada emails par test karein (e.g. a@gmail.com, b@yahoo.com)" style="flex:1;min-width:210px;" />
                   <button class="btn btn-outline btn-sm" id="otpQuickTestBtn" onclick="sendQuickTestEmail()">
                     <span class="material-icons-round">mark_email_read</span> Send Test Email
                   </button>
@@ -5860,6 +5860,16 @@
         if (data && data.ok) {
           const ver = data.version || "unknown";
           const q = typeof data.quotaRemaining === "number" ? data.quotaRemaining : null;
+          const mailAuthFailed = data.mailAuthorized === false || (q !== null && q < 0);
+          if (mailAuthFailed) {
+            testStatus.style.background = "#fef2f2";
+            testStatus.style.color = "#b91c1c";
+            testStatus.textContent =
+              `Permission Issue (Apps Script v${ver}): ` +
+              (data.warning || "MailApp permission authorize nahi hai ya 'Execute as: Me' select nahi hai. script.google.com me 'testMailPermission' run karke Allow karein aur New Version deploy karein.");
+            showToast("Apps Script Mail Permission Missing!");
+            return;
+          }
           const isLow = q !== null && q <= 10;
           testStatus.style.background = isLow ? "#fffbeb" : "#ecfdf5";
           testStatus.style.color = isLow ? "#b45309" : "#047857";
@@ -5867,7 +5877,9 @@
             `Connected! Apps Script v${ver}` +
             (data.senderEmail ? ` · Sender: ${data.senderEmail}` : "") +
             (q !== null ? ` · Remaining Today: ${q} emails` : "") +
-            (q === 0 ? " (Gmail daily limit poori ho gayi — 24h me reset hoga)" : (ver !== "5.3" ? " · Tip: Clean sender & spam-proof delivery ke liye v5.3 code deploy karein." : " · Ready!"));
+            (q === 0
+              ? " (Gmail daily limit poori ho gayi — 24h me reset hoga)"
+              : (ver !== "5.4" ? " · Tip: Sabhi emails (Gmail/Yahoo/Outlook) par reliable delivery aur batch retry ke liye v5.4 code copy karke New Version deploy karein." : " · Ready!"));
           showToast("Google Apps Script Connected!");
         } else {
           throw new Error("Unexpected response");
@@ -5884,22 +5896,53 @@
       const emailInp = document.getElementById("otpQuickTestEmail");
       const btn = document.getElementById("otpQuickTestBtn");
       const testStatus = document.getElementById("otpTestStatus");
-      const targetEmail = (emailInp && emailInp.value || "").trim().toLowerCase();
+      const rawInput = (emailInp && emailInp.value || "").trim();
       if (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl)) {
         return showToast("Pehle valid Google Apps Script Web App URL paste karein.");
       }
-      if (!window.YouNexOtp.isValidEmail(targetEmail)) {
-        return showToast("Test ke liye ek valid Email Address dalein.");
+      const targets = typeof window.YouNexOtp.extractValidEmails === "function"
+        ? window.YouNexOtp.extractValidEmails(rawInput)
+        : (window.YouNexOtp.isValidEmail(rawInput) ? [rawInput.toLowerCase()] : []);
+      if (!targets.length) {
+        return showToast("Test ke liye kam se kam ek valid Email Address dalein.");
       }
       if (btn) { btn.disabled = true; btn.textContent = "Sending..."; }
       testStatus.style.display = "block";
       testStatus.style.background = "#eff6ff";
       testStatus.style.color = "#1e40af";
-      testStatus.textContent = `${targetEmail} par live test email bheja ja raha hai...`;
+      testStatus.textContent = `${targets.length > 1 ? targets.length + " emails" : targets[0]} par live test email bheja ja raha hai...`;
       try {
         const rawBrand = (document.getElementById("otpSenderName").value || "").trim();
         const safeBrand = (rawBrand && !rawBrand.includes("@")) ? rawBrand : "You Nex";
         const safeOrigin = /^https?:\/\/(?:localhost|127\.0\.0\.1|[^/]+\.run\.app)(?:[:/]|$)/i.test(window.location.origin || "") ? "" : window.location.origin;
+
+        if (targets.length > 1) {
+          const batchRes = await window.YouNexOtp.sendBatchNotifications(
+            targets.map(em => ({
+              email: em,
+              template: "test_email",
+              instituteName: safeBrand,
+              data: { studentName: "Test Recipient", loginUrl: safeOrigin }
+            })),
+            { scriptUrlOverride: scriptUrl }
+          );
+          const qTxt = typeof batchRes.quotaRemaining === "number" ? ` · Remaining Quota: ${batchRes.quotaRemaining}` : "";
+          if (batchRes.sentCount > 0 && batchRes.failedCount === 0) {
+            testStatus.style.background = "#ecfdf5";
+            testStatus.style.color = "#047857";
+            testStatus.textContent = `Delivered! Sabhi ${batchRes.sentCount}/${batchRes.total} emails par test mail send ho gaya (Inbox/Spam check karein)${qTxt}.`;
+            showToast(`${batchRes.sentCount} Test Emails Sent!`);
+          } else {
+            testStatus.style.background = batchRes.sentCount > 0 ? "#fffbeb" : "#fef2f2";
+            testStatus.style.color = batchRes.sentCount > 0 ? "#b45309" : "#b91c1c";
+            const errDetail = batchRes.error ? ` · Reason: ${batchRes.error}` : "";
+            testStatus.textContent = `Sent: ${batchRes.sentCount}/${batchRes.total} · Failed: ${batchRes.failedCount}${errDetail}${qTxt}`;
+            showToast(batchRes.sentCount > 0 ? "Partial Test Delivery" : "Test Email Failed!");
+          }
+          return;
+        }
+
+        const targetEmail = targets[0];
         let res = await window.YouNexOtp.sendNotificationEmail({
           email: targetEmail,
           template: "test_email",
