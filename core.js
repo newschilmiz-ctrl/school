@@ -26,6 +26,8 @@ window.EduSaaS = {
   _modules: [],
   _onModalClose: null,
   activeTab: "dashboard",
+  sidebarToolsOpen: false,
+  _lastRenderedTab: "",
 
   ROLE_ACCESS: {
     "Owner Admin": null,
@@ -810,10 +812,13 @@ window.EduSaaS = {
 
   switchTab(tabId) {
     if (!this.canAccessTab(tabId)) {
-      this.toast(`"${this.session.role}" role ko is section ka access nahi hai.`);
+      this.toast(`"${this.session.role}" role does not have access to this section.`);
       return;
     }
     this.activeTab = tabId;
+    if (this._getNavGroup(tabId) === "Setup & Tools") {
+      this.sidebarToolsOpen = true;
+    }
     if (tabId !== "fullexam" && document.body && document.body.classList) {
       document.body.classList.remove("fe-studio-open");
     }
@@ -821,8 +826,19 @@ window.EduSaaS = {
     document.querySelectorAll(".bnav-item").forEach(el => el.classList.toggle("active", el.dataset.btab === tabId));
     document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.id === "sec-" + tabId));
     const mod = this._modules.find(m => m.id === tabId);
-    if (mod) document.getElementById("topTitle").textContent = mod.title;
+    if (mod) {
+      const tEl = document.getElementById("topTitle");
+      if (tEl) tEl.textContent = this._getDisplayTitle(mod);
+      const gEl = document.getElementById("topGroupLabel");
+      if (gEl) gEl.textContent = this._getNavGroup(mod.id);
+    }
     this.toggleSidebar(false);
+    this.renderAll();
+  },
+
+  toggleSidebarTools() {
+    this.sidebarToolsOpen = !this.sidebarToolsOpen;
+    try { localStorage.setItem("yn_sidebar_tools_open", this.sidebarToolsOpen ? "1" : "0"); } catch (_) {}
     this.renderAll();
   },
 
@@ -915,87 +931,162 @@ window.EduSaaS = {
   },
 
   _getNavGroup(id) {
-    if (["dashboard", "enquiries"].includes(id)) return "Overview";
-    if (["courses", "batches", "teachers", "students", "timetable", "attendance"].includes(id)) return "Academics";
-    if (["fees", "coupons", "expenses"].includes(id)) return "Finance";
-    if (["fullexam", "omrexam", "questionbank", "mcq", "contentops", "printstudio"].includes(id)) return "Exams & Learning";
-    return "Administration";
+    if (["dashboard", "enquiries", "students", "batches", "attendance"].includes(id)) return "Workspace";
+    if (["fees", "fullexam", "mcq", "contentops", "expenses"].includes(id)) return "Finance & Exams";
+    return "Setup & Tools";
   },
 
   _getDisplayTitle(m) {
-    if (m.id === "fullexam") return "Offline & OMR Exams";
-    if (m.id === "mcq") return "Online CBT Exams";
-    return m.title;
+    const map = {
+      dashboard: "Dashboard",
+      enquiries: "Enquiries",
+      students: "Students",
+      batches: "Batches",
+      attendance: "Attendance",
+      fees: "Fees & Receipts",
+      fullexam: "Offline & OMR Exams",
+      mcq: "Online CBT Exams",
+      contentops: "Notices & Study Ops",
+      expenses: "Expenses & Payroll",
+      courses: "Courses & Subjects",
+      teachers: "Faculty",
+      timetable: "Timetable",
+      questionbank: "Question Bank",
+      coupons: "Coupons & Offers",
+      printstudio: "A4 Print Studio",
+      adminops: "Staff & Branches",
+      settings: "Settings & Plan"
+    };
+    return map[m.id] || m.title;
   },
 
   renderAll() {
     const c = this.tenantMeta;
-    document.getElementById("brandCoachingName").textContent = c.name || "Coaching ERP";
-    document.getElementById("brandTenantMeta").textContent = `${c.id} • ${c.planName || "Launch"}`;
-    if (c.logoUrl) {
-      document.getElementById("brandLogoBox").innerHTML = `<img src="${this.esc(c.logoUrl)}" alt="${this.esc(c.name || "Logo")}" />`;
+    const brandNameEl = document.getElementById("brandCoachingName");
+    const brandMetaEl = document.getElementById("brandTenantMeta");
+    const brandLogoEl = document.getElementById("brandLogoBox");
+    if (brandNameEl) brandNameEl.textContent = c.name || "Coaching ERP";
+    if (brandMetaEl) brandMetaEl.textContent = `${c.id} · ${c.planName || "Launch"}`;
+    if (c.logoUrl && brandLogoEl) {
+      brandLogoEl.innerHTML = `<img src="${this.esc(c.logoUrl)}" alt="${this.esc(c.name || "Logo")}" />`;
     }
 
     const activeCnt = Object.values(this.data.students || {}).filter(s => s.status === "Active").length;
     const limit = this.getStudentLimit();
-    const pill = document.getElementById("subTopPill");
-    pill.textContent = `${c.status} • ${activeCnt}/${limit}`;
-    pill.className = "pill" + (this.isLocked() ? " danger" : activeCnt >= limit * 0.9 ? " warn" : "");
+    const footUsage = document.getElementById("subFootUsage");
+    if (footUsage) {
+      footUsage.textContent = `${c.status || "Active"} · ${activeCnt}/${limit} students`;
+      footUsage.className = "sidebar-foot-usage" + (this.isLocked() ? " is-danger" : activeCnt >= limit * 0.9 ? " is-warn" : "");
+    }
+    const legacyPill = document.getElementById("subTopPill");
+    if (legacyPill) {
+      legacyPill.textContent = `${c.status} · ${activeCnt}/${limit}`;
+      legacyPill.className = "pill" + (this.isLocked() ? " danger" : activeCnt >= limit * 0.9 ? " warn" : "");
+    }
 
     const lockBanner = document.getElementById("subLockBanner");
-    if (this.isLocked()) {
-      lockBanner.style.display = "flex";
-      lockBanner.innerHTML = `<div><b>Account ${this.esc(c.status)}:</b> Aapka plan (${this.esc(c.expiry)}) expire/suspend hai.</div>`;
-    } else {
-      lockBanner.style.display = "none";
+    if (lockBanner) {
+      if (this.isLocked()) {
+        lockBanner.style.display = "flex";
+        lockBanner.innerHTML = `<div><b>Account ${this.esc(c.status)}:</b> Your plan (${this.esc(c.expiry)}) has expired or been suspended. Contact support to renew.</div>`;
+      } else {
+        lockBanner.style.display = "none";
+      }
     }
 
     const visibleModules = this._modules.filter(m => this.canAccessTab(m.id));
     const activeMod = visibleModules.find(m => m.id === this.activeTab);
-    if (activeMod) document.getElementById("topTitle").textContent = this._getDisplayTitle(activeMod);
+    if (activeMod) {
+      const topTitle = document.getElementById("topTitle");
+      const topGrp = document.getElementById("topGroupLabel");
+      if (topTitle) topTitle.textContent = this._getDisplayTitle(activeMod);
+      if (topGrp) topGrp.textContent = this._getNavGroup(activeMod.id);
+    }
 
-    const groupOrder = ["Overview", "Academics", "Finance", "Exams & Learning", "Administration"];
-    const navHtml = groupOrder.map(grp => {
+    const primaryGroups = ["Workspace", "Finance & Exams"];
+    const renderNavItem = (m) => {
+      const unlocked = this.hasFeature(m.featureKey);
+      const label = this._getDisplayTitle(m);
+      return `<div class="nav-item ${m.id === this.activeTab ? 'active' : ''}" data-tab="${m.id}" title="${this.esc(label)}" onclick="EduSaaS.switchTab('${m.id}')">
+        <span class="material-icons-round">${m.icon}</span>
+        <span class="nav-item-label">${this.esc(label)}</span>
+        ${!unlocked ? `<span class="lock-tag">PRO</span>` : ""}
+      </div>`;
+    };
+
+    let navHtml = primaryGroups.map(grp => {
       const items = visibleModules.filter(m => this._getNavGroup(m.id) === grp);
       if (!items.length) return "";
-      return `<div class="nav-group-label">${grp}</div>` + items.map(m => {
-        const unlocked = this.hasFeature(m.featureKey);
-        const label = this._getDisplayTitle(m);
-        return `<div class="nav-item ${m.id === this.activeTab ? 'active' : ''}" data-tab="${m.id}" title="${this.esc(label)}" onclick="EduSaaS.switchTab('${m.id}')">
-          <span class="material-icons-round">${m.icon}</span>
-          <span class="nav-item-label">${this.esc(label)}</span>
-          ${!unlocked ? `<span class="lock-tag">PRO</span>` : ""}
-        </div>`;
-      }).join("");
+      return `<div class="nav-group-label">${grp}</div>` + items.map(renderNavItem).join("");
     }).join("");
-    document.getElementById("dynamicSidebarNav").innerHTML = navHtml;
+
+    const toolsItems = visibleModules.filter(m => this._getNavGroup(m.id) === "Setup & Tools");
+    if (toolsItems.length) {
+      const toolsHasActive = toolsItems.some(m => m.id === this.activeTab);
+      const isExpanded = this.sidebarToolsOpen || toolsHasActive;
+      navHtml += `
+        <button type="button" class="nav-group-toggle ${isExpanded ? 'is-open' : ''}" onclick="EduSaaS.toggleSidebarTools()" aria-expanded="${isExpanded}">
+          <span>Setup &amp; Tools (${toolsItems.length})</span>
+          <span class="material-icons-round">${isExpanded ? 'expand_less' : 'expand_more'}</span>
+        </button>
+        <div class="nav-tools-list ${isExpanded ? 'is-open' : ''}">
+          ${toolsItems.map(renderNavItem).join("")}
+        </div>
+      `;
+    }
+
+    const navEl = document.getElementById("dynamicSidebarNav");
+    if (navEl) navEl.innerHTML = navHtml;
 
     const quickIds = ["dashboard", "students", "attendance", "fees"];
     const quick4 = quickIds.map(id => visibleModules.find(m => m.id === id)).filter(Boolean);
     const bottomList = quick4.length >= 3 ? quick4 : visibleModules.slice(0, 4);
-    document.getElementById("dynamicBottomNav").innerHTML = bottomList.map(m => `
-      <div class="bnav-item ${m.id === this.activeTab ? 'active' : ''}" data-btab="${m.id}" onclick="EduSaaS.switchTab('${m.id}')">
-        <span class="material-icons-round">${m.icon}</span><span>${this.esc(m.shortTitle || m.title)}</span>
-      </div>
-    `).join("") + `<div class="bnav-item" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span><span>More</span></div>`;
+    const bNavEl = document.getElementById("dynamicBottomNav");
+    if (bNavEl) {
+      bNavEl.innerHTML = bottomList.map(m => `
+        <div class="bnav-item ${m.id === this.activeTab ? 'active' : ''}" data-btab="${m.id}" onclick="EduSaaS.switchTab('${m.id}')">
+          <span class="material-icons-round">${m.icon}</span><span>${this.esc(m.shortTitle || m.title)}</span>
+        </div>
+      `).join("") + `<div class="bnav-item" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span><span>More</span></div>`;
+    }
 
-    // Render ONLY the active section for instant, lag-free performance
+    // Render ONLY the active section, preserving scroll position on same-tab updates
     if (activeMod) {
       const el = document.getElementById("sec-" + activeMod.id);
       if (el) {
+        const isTabSwitch = this._lastRenderedTab !== activeMod.id;
+        const prevWinY = isTabSwitch ? 0 : (window.scrollY || 0);
+        const prevCanvas = !isTabSwitch ? el.querySelector(".fe-studio-canvas") : null;
+        const prevCanvasY = prevCanvas ? prevCanvas.scrollTop : 0;
+
         if (!this.hasFeature(activeMod.featureKey)) {
           el.innerHTML = `
             <div class="locked-box">
-              <div class="locked-ico"><span class="material-icons-round" style="font-size:30px;">lock</span></div>
-              <h3 style="font-size:17px;font-weight:800;margin-bottom:6px;">${this.esc(this._getDisplayTitle(activeMod))} — Plan Upgrade Required</h3>
+              <div class="locked-ico"><span class="material-icons-round" style="font-size:28px;">lock</span></div>
+              <h3 style="font-size:17px;font-weight:700;margin-bottom:6px;">${this.esc(this._getDisplayTitle(activeMod))} — Plan Upgrade Required</h3>
               <p style="font-size:13px;color:var(--muted);max-width:420px;margin:0 auto 14px;">
-                Yeh feature aapke current <b>${this.esc(c.planName)}</b> plan me shamil nahi hai. Super Admin se plan upgrade karke ise turant unlock karein.
+                This feature is not included in your current <b>${this.esc(c.planName)}</b> plan. Request an upgrade to unlock it immediately.
               </p>
               <button class="btn btn-primary" onclick="EduSaaS.requestUpgrade('${this.esc(activeMod.title)}')">Request Plan Upgrade</button>
             </div>
           `;
         } else if (typeof activeMod.render === "function") {
           activeMod.render(el, this);
+        }
+
+        if (isTabSwitch) {
+          this._lastRenderedTab = activeMod.id;
+          el.classList.remove("yn-tab-enter");
+          void el.offsetWidth;
+          el.classList.add("yn-tab-enter");
+          if (window.scrollY > 0) window.scrollTo(0, 0);
+        } else {
+          if (prevCanvasY > 0) {
+            const nextCanvas = el.querySelector(".fe-studio-canvas");
+            if (nextCanvas) nextCanvas.scrollTop = prevCanvasY;
+          } else if (prevWinY > 0) {
+            window.scrollTo(0, prevWinY);
+          }
         }
       }
     }

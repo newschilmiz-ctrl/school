@@ -88,7 +88,7 @@ window.BizExamMod = {
           <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Previous Call History (${hist.length})</div>
           <div style="max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
             ${hist.slice().reverse().map(h => `
-              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:11.5px;background:#f8fafc;">
+              <div style="padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:11.5px;background:var(--surface-2);">
                 <div style="display:flex;justify-content:space-between;color:var(--muted);margin-bottom:2px;">
                   <span><b>${EduSaaS.esc(h.by || "Staff")}</b> · ${EduSaaS.esc(h.time || EduSaaS.formatDMY(h.date || ""))}</span>
                   ${h.nextDate ? `<span>Next: ${EduSaaS.formatDMY(h.nextDate)}</span>` : ""}
@@ -150,8 +150,8 @@ window.BizExamMod = {
           <button class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('pubAdmLink').value).then(()=>EduSaaS.toast('Link copied!'))">Copy Link</button>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:center;padding:14px;background:#f8fafc;border:1px solid var(--border);border-radius:12px;margin:12px 0;">
-        <div id="admFormQrBox"></div>
+      <div style="display:flex;flex-direction:column;align-items:center;padding:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;margin:12px 0;">
+        <div id="admFormQrBox" style="padding:8px;background:#fff;border-radius:8px;"></div>
         <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">Scan to open Online Admission Form for <b>${EduSaaS.esc(EduSaaS.tenantMeta.name)}</b></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -315,7 +315,7 @@ window.BizExamMod = {
           </select>
         </div>
       </div>
-      <div style="font-size:12px;color:var(--muted);background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-top:4px;line-height:1.5;">
+      <div style="font-size:12px;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-top:4px;line-height:1.5;">
         <b>SSC Exam Rule:</b> Student ko upcoming exam me countdown timer dikhega, start time par main CBT panel khulega, aur schedule end time par exam auto-submit hoga. <b>Result turant nahi dikhega</b> — jab aap <b>Publish Result</b> click karenge tabhi student apna score dekh sakega.
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
@@ -822,16 +822,16 @@ window.BizExamMod = {
     }
     const res = this._normalizeJsonQuestions(raw, defaultMarks);
     if (!res.ok) {
-      box.innerHTML = `<div style="color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:8px 10px;border-radius:8px;font-size:12px;"><b>Error:</b> ${EduSaaS.esc(res.error)}</div>`;
+      box.innerHTML = `<div class="yn-callout yn-callout-danger" style="padding:8px 10px;font-size:12px;"><b>Error:</b> ${EduSaaS.esc(res.error)}</div>`;
       return null;
     }
     const secCounts = {};
     res.valid.forEach(v => { secCounts[v.questionObj.section] = (secCounts[v.questionObj.section] || 0) + 1; });
     const secSummary = Object.entries(secCounts).map(([k, v]) => `${EduSaaS.esc(k)} (${v})`).join(" · ");
-    box.innerHTML = `<div style="color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;padding:8px 10px;border-radius:8px;font-size:12px;">
+    box.innerHTML = `<div class="yn-callout yn-callout-success" style="padding:8px 10px;font-size:12px;">
       <b>Ready to Import: ${res.valid.length} Valid Questions</b><br/>
-      <span style="color:#334155;">Sections: ${secSummary}</span>
-      ${res.errors.length ? `<div style="color:#b45309;margin-top:4px;">Skipped ${res.errors.length} invalid item(s): ${EduSaaS.esc(res.errors[0])}</div>` : ""}
+      <span style="color:var(--text-soft);">Sections: ${secSummary}</span>
+      ${res.errors.length ? `<div style="color:var(--warning-text);margin-top:4px;">Skipped ${res.errors.length} invalid item(s): ${EduSaaS.esc(res.errors[0])}</div>` : ""}
     </div>`;
     return res;
   },
@@ -1197,7 +1197,7 @@ window.BizExamMod = {
     const baseSalary = Number(t.monthlySalary || 0);
 
     EduSaaS.modal(`Pay Teacher Salary — ${t.name}`, `
-      <div style="font-size:12.5px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:12px;">
+      <div style="font-size:12.5px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:12px;">
         <b>Month:</b> ${EduSaaS.esc(month)} &nbsp;|&nbsp; <b>Attendance Present:</b> ${presentDays} days &nbsp;|&nbsp; <b>Base Monthly Salary:</b> ₹${baseSalary}
       </div>
       <div class="form-grid">
@@ -1476,7 +1476,7 @@ window.BizExamMod = {
         <label>Select Backup JSON File *</label>
         <input type="file" accept=".json,application/json" class="input" id="restoreFileInp" onchange="BizExamMod.handleBackupFileSelect(this)" />
       </div>
-      <div id="restorePreviewBox" style="display:none;margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:8px;background:#f8fafc;font-size:12px;"></div>
+      <div id="restorePreviewBox" style="display:none;margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:12px;"></div>
       <div id="restoreControlsBox" style="display:none;">
         <div class="form-grid" style="margin-bottom:10px;">
           <div class="form-group">
@@ -1676,29 +1676,29 @@ window.BizExamMod = {
     const barW = Math.min(26, grpW * 0.3);
 
     return `
-      <div style="border:1px solid var(--border);border-radius:8px;padding:12px;background:#fff;margin-bottom:14px;">
+      <div style="border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface);margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
           <div style="font-size:12.5px;font-weight:700;">6-Month Income vs Outflow (Fees vs Expenses + Payroll)</div>
           <div style="font-size:11px;color:var(--muted);display:flex;gap:12px;">
-            <span><b style="color:#16a34a;">■</b> Fee Income</span>
-            <span><b style="color:#dc2626;">■</b> Expenses + Salary</span>
+            <span><b style="color:var(--success);">■</b> Fee Income</span>
+            <span><b style="color:var(--danger);">■</b> Expenses + Salary</span>
           </div>
         </div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
           ${[0, 0.5, 1].map(f => {
             const y = padT + plotH * (1 - f);
             const v = Math.round(maxVal * f);
-            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${f === 0 ? '' : '3 3'}" />
-              <text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-size="9.5" fill="#64748b">₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}</text>`;
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="${f === 0 ? '' : '3 3'}" />
+              <text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-size="9.5" fill="var(--muted)">₹${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}</text>`;
           }).join("")}
           ${pts.map((p, i) => {
             const cx = padL + grpW * i + grpW / 2;
             const hInc = (p.income / maxVal) * plotH;
             const hOut = (p.totalOut / maxVal) * plotH;
             return `
-              <rect x="${(cx - barW - 2).toFixed(1)}" y="${(padT + plotH - hInc).toFixed(1)}" width="${barW.toFixed(1)}" height="${hInc.toFixed(1)}" rx="3" fill="#16a34a" />
-              <rect x="${(cx + 2).toFixed(1)}" y="${(padT + plotH - hOut).toFixed(1)}" width="${barW.toFixed(1)}" height="${hOut.toFixed(1)}" rx="3" fill="#dc2626" />
-              <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="#475569">${EduSaaS.esc(p.month)}</text>
+              <rect x="${(cx - barW - 2).toFixed(1)}" y="${(padT + plotH - hInc).toFixed(1)}" width="${barW.toFixed(1)}" height="${hInc.toFixed(1)}" rx="3" fill="var(--success)" />
+              <rect x="${(cx + 2).toFixed(1)}" y="${(padT + plotH - hOut).toFixed(1)}" width="${barW.toFixed(1)}" height="${hOut.toFixed(1)}" rx="3" fill="var(--danger)" />
+              <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="var(--muted)">${EduSaaS.esc(p.month)}</text>
             `;
           }).join("")}
         </svg>
@@ -1848,9 +1848,9 @@ EduSaaS.registerModule({
       </div>
 
       ${followTodayCnt > 0 ? `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;margin-bottom:14px;">
-          <div style="font-size:12.5px;color:#991b1b;">
-            <b>Today's Call Reminder:</b> ${followTodayCnt} lead(s) ka follow-up aaj ya overdue hai.
+        <div class="yn-callout yn-callout-danger" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <div style="font-size:12.5px;">
+            <b>Today's Call Reminder:</b> ${followTodayCnt} lead(s) have follow-ups due today or overdue.
           </div>
           <button class="btn btn-danger btn-sm" onclick="BizExamMod.enqStatusFilter='TODAY_FOLLOWUP';EduSaaS.renderAll()">Show Pending Calls (${followTodayCnt})</button>
         </div>
@@ -2442,7 +2442,7 @@ EduSaaS.registerModule({
             { lbl: "Teacher App Direct Login Link", url: `${origin}/teacher-app/?t=${tid}` }
           ];
           return links.map(item => `
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-bottom:8px;background:#f8fafc;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-bottom:8px;background:var(--surface-2);">
               <div style="min-width:0;flex:1;">
                 <div style="font-size:12px;font-weight:700;color:var(--text);">${item.lbl}</div>
                 <div style="font-size:11.5px;color:var(--muted);font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${app.esc(item.url)}</div>
@@ -2454,7 +2454,7 @@ EduSaaS.registerModule({
             </div>
           `).join("");
         })()}
-        <div style="margin-top:12px;padding:12px;border:1px dashed #cbd5e1;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="margin-top:12px;padding:12px;border:1px dashed var(--border);border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
           <div style="font-size:12.5px;color:var(--muted);line-height:1.55;">
             <b>Custom Domain Mapping (White-Label):</b> Apne coaching domain (e.g. <code>portal.yourcoaching.in</code>) ko CNAME <code>cname.vercel-dns.com</code> par point karke Super Admin se activate karwayein.
           </div>

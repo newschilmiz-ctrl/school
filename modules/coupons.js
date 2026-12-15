@@ -252,9 +252,9 @@ window.CouponsMod = {
         </div>
       </div>
 
-      <div id="ccLiveCalc" style="display:none;padding:12px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;margin:12px 0;"></div>
+      <div id="ccLiveCalc" class="yn-callout yn-callout-success" style="display:none;padding:12px 14px;border-radius:10px;margin:12px 0;"></div>
 
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;cursor:pointer;margin:10px 0 14px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;margin:10px 0 14px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;">
         <input type="checkbox" id="ccShowBanner" ${c && c.showBanner ? "checked" : ""} style="width:16px;height:16px;" />
         Show as Live Offer Banner on Institute Public Website
       </label>

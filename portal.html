@@ -334,8 +334,11 @@
       </div>
       <nav class="nav-list" id="dynamicSidebarNav"></nav>
       <div class="sidebar-foot">
-        <span id="activeRoleBadge">Owner Admin</span>
-        <button class="btn btn-danger btn-sm" onclick="EduSaaS.logout()">Logout</button>
+        <div class="sidebar-foot-meta">
+          <span id="activeRoleBadge" class="sidebar-foot-role">Owner Admin</span>
+          <span id="subFootUsage" class="sidebar-foot-usage"></span>
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="EduSaaS.logout()" title="Logout">Logout</button>
       </div>
     </aside>
 
@@ -343,13 +346,17 @@
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-btn menu-btn" aria-label="Open Menu" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span></button>
-          <div class="page-title" id="topTitle">Dashboard</div>
+          <div class="tb-breadcrumb">
+            <span class="tb-crumb-group" id="topGroupLabel">Workspace</span>
+            <span class="tb-crumb-sep" aria-hidden="true">/</span>
+            <div class="page-title" id="topTitle">Dashboard</div>
+          </div>
         </div>
 
         <div class="topbar-center">
           <button type="button" class="cmd-trigger" aria-label="Quick Search" onclick="EduSaaS.openCommandPalette()">
-            <span class="material-icons-round" style="font-size:18px;">search</span>
-            <span class="cmd-trigger-text">Search student, roll no, exam or action...</span>
+            <span class="material-icons-round" style="font-size:17px;">search</span>
+            <span class="cmd-trigger-text">Search student, roll no, exam or tool...</span>
             <span class="cmd-kbd">Ctrl K</span>
           </button>
         </div>
@@ -390,8 +397,6 @@
               <div id="quickAddItems"></div>
             </div>
           </div>
-
-          <span class="pill" id="subTopPill">Active</span>
         </div>
       </header>
 

@@ -112,7 +112,7 @@ window.AttFeeMod = {
         </div>
       </div>
 
-      <div id="emiSummaryBar" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#f8fafc;margin-bottom:10px;font-size:12px;font-variant-numeric:tabular-nums;"></div>
+      <div id="emiSummaryBar" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);margin-bottom:10px;font-size:12px;font-variant-numeric:tabular-nums;"></div>
       <div id="emiRowsHost" style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
@@ -1157,10 +1157,12 @@ EduSaaS.registerModule({
           </div>
         </div>
 
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;">
-          <button class="btn ${feeSub === 'ledger' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.feeSubTab='ledger';EduSaaS.renderAll()">1. Student Fee Ledger (${allActive.length})</button>
-          <button class="btn ${feeSub === 'installments' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.feeSubTab='installments';EduSaaS.renderAll()">2. Installment / EMI Calendar (${allEmis.length})</button>
-          <button class="btn ${feeSub === 'receipts' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.feeSubTab='receipts';EduSaaS.renderAll()">3. Receipts History (${pays.length})</button>
+        <div style="margin-bottom:14px;">
+          <div class="seg-bar">
+            <button type="button" class="seg-pill ${feeSub === 'ledger' ? 'active' : ''}" onclick="AttFeeMod.feeSubTab='ledger';EduSaaS.renderAll()">Fee Ledger (${allActive.length})</button>
+            <button type="button" class="seg-pill ${feeSub === 'installments' ? 'active' : ''}" onclick="AttFeeMod.feeSubTab='installments';EduSaaS.renderAll()">Installments / EMI (${allEmis.length})</button>
+            <button type="button" class="seg-pill ${feeSub === 'receipts' ? 'active' : ''}" onclick="AttFeeMod.feeSubTab='receipts';EduSaaS.renderAll()">Receipts (${pays.length})</button>
+          </div>
         </div>
 
         ${feeSub === "ledger" ? `

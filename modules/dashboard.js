@@ -54,7 +54,7 @@ EduSaaS.registerModule({
 
   _renderCashflowSvg(months) {
     if (!months.length) {
-      return `<div style="padding:26px 12px;text-align:center;color:var(--muted);font-size:13px;">Abhi fee ya expense data record nahi hai.</div>`;
+      return `<div style="padding:28px 12px;text-align:center;color:var(--muted);font-size:13px;">No fee or expense records yet.</div>`;
     }
     const maxVal = Math.max(1000, ...months.map(m => Math.max(m.income, m.outflow)));
     const W = 520;
@@ -187,9 +187,9 @@ EduSaaS.registerModule({
 
     el.innerHTML = `
       ${needsOwnerPwd ? `
-        <div class="banner warn" style="margin-bottom:14px;">
-          <div><b>Security Recommendation:</b> Owner Login Password abhi set nahi hai. Fast Email + Password login ke liye apna strong password set karein.</div>
-          <button class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('settings')">Set Owner Password →</button>
+        <div class="banner warn" style="margin-bottom:16px;">
+          <div><b>Security Notice:</b> Owner login password is not set yet. Set a strong password to enable fast email sign-in.</div>
+          <button class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('settings')">Set Password</button>
         </div>
       ` : ""}
 
@@ -197,33 +197,33 @@ EduSaaS.registerModule({
         <div class="kpi-card">
           <div class="kpi-head"><span class="kpi-label">Active Students</span><span class="kpi-ico material-icons-round" style="background:var(--primary-soft);color:var(--primary);">groups</span></div>
           <div class="kpi-val">${activeStu} <span style="font-size:13px;font-weight:600;color:var(--muted);">/ ${limit}</span></div>
-          <div class="kpi-sub">${teachers.length} Faculty • ${batches.length} Batches • ${enquiries.length} Open Leads</div>
+          <div class="kpi-sub">${teachers.length} Faculty · ${batches.length} Batches · ${enquiries.length} Open Leads</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-head"><span class="kpi-label">Today Attendance</span><span class="kpi-ico material-icons-round" style="background:var(--success-bg);color:var(--success);">fact_check</span></div>
+          <div class="kpi-head"><span class="kpi-label">Today's Attendance</span><span class="kpi-ico material-icons-round" style="background:var(--success-bg);color:var(--success);">fact_check</span></div>
           <div class="kpi-val">${attPct}%</div>
-          <div class="kpi-sub">${todayPresent} Present / ${todayTotalMarked} Marked Today</div>
+          <div class="kpi-sub">${todayPresent} present of ${todayTotalMarked} marked today</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-head"><span class="kpi-label">Fees Collected</span><span class="kpi-ico material-icons-round" style="background:var(--success-bg);color:var(--success);">payments</span></div>
           <div class="kpi-val">₹${collected.toLocaleString("en-IN")}</div>
-          <div class="kpi-sub">${payments.length} Receipts • Net ₹${netProfit.toLocaleString("en-IN")}</div>
+          <div class="kpi-sub">${payments.length} Receipts · Net ₹${netProfit.toLocaleString("en-IN")}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-head"><span class="kpi-label">Pending Dues</span><span class="kpi-ico material-icons-round" style="background:var(--danger-bg);color:var(--danger);">pending_actions</span></div>
           <div class="kpi-val" style="color:${due > 0 ? 'var(--danger)' : 'var(--success)'};">₹${due.toLocaleString("en-IN")}</div>
-          <div class="kpi-sub">Overdue Today: ${overdueDisplayCount} student/EMI</div>
+          <div class="kpi-sub">${overdueDisplayCount} overdue account${overdueDisplayCount === 1 ? '' : 's'} today</div>
         </div>
       </div>
 
-      <div class="grid-2" style="margin-bottom:14px;">
+      <div class="grid-2" style="margin-bottom:16px;">
         <div class="card" style="margin-bottom:0;">
           <div class="card-header">
             <div>
-              <div class="card-title">6-Month Cashflow (Fees vs Outflow)</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Monthly collection aur institute expenses ka live comparison</div>
+              <div class="card-title">6-Month Cashflow</div>
+              <div class="card-sub">Monthly fee collection vs institute expenses</div>
             </div>
-            ${app.canAccessTab("expenses") ? `<button class="btn btn-outline btn-sm" onclick="BizExamMod.expSubTab='pnl';EduSaaS.switchTab('expenses')">Full P&amp;L →</button>` : ""}
+            ${app.canAccessTab("expenses") ? `<button class="btn btn-outline btn-sm" onclick="BizExamMod.expSubTab='pnl';EduSaaS.switchTab('expenses')">Full P&amp;L</button>` : ""}
           </div>
           ${this._renderCashflowSvg(cashflowMonths)}
         </div>
@@ -231,72 +231,72 @@ EduSaaS.registerModule({
         <div class="card" style="margin-bottom:0;">
           <div class="card-header">
             <div>
-              <div class="card-title">Today's Action Hub</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:2px;">${app.formatDMY(todayIso)} • Click any row to resolve directly</div>
+              <div class="card-title">Today's Action Queue</div>
+              <div class="card-sub">${app.formatDMY(todayIso)} · Click any item to resolve</div>
             </div>
-            <span class="badge ${totalPendingTasks > 0 ? 'b-warn' : 'b-active'}">${totalPendingTasks} Action${totalPendingTasks === 1 ? '' : 's'}</span>
+            <span style="font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:${totalPendingTasks > 0 ? 'var(--warning-text)' : 'var(--success-text)'};">${totalPendingTasks} pending</span>
           </div>
           <div class="dash-queue">
-            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("fees") ? "AttFeeMod.feeSubTab='ledger';AttFeeMod.feeFilter='OVERDUE';EduSaaS.switchTab('fees')" : "EduSaaS.toast('Fees module access nahi hai')"}">
+            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("fees") ? "AttFeeMod.feeSubTab='ledger';AttFeeMod.feeFilter='OVERDUE';EduSaaS.switchTab('fees')" : "EduSaaS.toast('Fees module access denied')"}">
               <div class="dash-q-left">
                 <span class="dash-q-ico" style="background:${overdueDisplayCount ? 'var(--danger-bg)' : 'var(--success-bg)'};color:${overdueDisplayCount ? 'var(--danger)' : 'var(--success)'};">
                   <span class="material-icons-round" style="font-size:18px;">account_balance_wallet</span>
                 </span>
                 <div>
                   <div class="dash-q-title">Overdue Fees &amp; EMI Installments</div>
-                  <div class="dash-q-sub">${overdueDisplayCount ? 'WhatsApp reminder bhejein ya fee collect karein' : 'Sabhi installments time par hain'}</div>
+                  <div class="dash-q-sub">${overdueDisplayCount ? 'Send reminders or record pending payments' : 'All installments are on schedule'}</div>
                 </div>
               </div>
               <span class="dash-q-val" style="color:${overdueDisplayCount ? 'var(--danger)' : 'var(--success)'};">${overdueDisplayCount}</span>
             </button>
 
-            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("enquiries") ? "BizExamMod.enqStatusFilter='TODAY_FOLLOWUP';EduSaaS.switchTab('enquiries')" : "EduSaaS.toast('Enquiries module access nahi hai')"}">
+            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("enquiries") ? "BizExamMod.enqStatusFilter='TODAY_FOLLOWUP';EduSaaS.switchTab('enquiries')" : "EduSaaS.toast('Enquiries module access denied')"}">
               <div class="dash-q-left">
                 <span class="dash-q-ico" style="background:${followUpsDue.length ? 'var(--warning-bg)' : 'var(--success-bg)'};color:${followUpsDue.length ? 'var(--warning)' : 'var(--success)'};">
                   <span class="material-icons-round" style="font-size:18px;">phone_in_talk</span>
                 </span>
                 <div>
                   <div class="dash-q-title">Enquiry Follow-up Calls Due</div>
-                  <div class="dash-q-sub">${followUpsDue.length ? 'Aaj ke hot leads ko counselor call karein' : 'Aaj koi pending follow-up call nahi'}</div>
+                  <div class="dash-q-sub">${followUpsDue.length ? 'Call scheduled prospective leads today' : 'No pending follow-up calls today'}</div>
                 </div>
               </div>
               <span class="dash-q-val" style="color:${followUpsDue.length ? 'var(--warning)' : 'var(--success)'};">${followUpsDue.length}</span>
             </button>
 
-            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("attendance") ? "AttFeeMod.attSubTab='leaves';EduSaaS.switchTab('attendance')" : "EduSaaS.toast('Attendance module access nahi hai')"}">
+            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("attendance") ? "AttFeeMod.attSubTab='leaves';EduSaaS.switchTab('attendance')" : "EduSaaS.toast('Attendance module access denied')"}">
               <div class="dash-q-left">
                 <span class="dash-q-ico" style="background:${pendingLeaves.length ? 'var(--warning-bg)' : 'var(--success-bg)'};color:${pendingLeaves.length ? 'var(--warning)' : 'var(--success)'};">
                   <span class="material-icons-round" style="font-size:18px;">event_busy</span>
                 </span>
                 <div>
                   <div class="dash-q-title">Teacher Leave Approvals</div>
-                  <div class="dash-q-sub">${pendingLeaves.length ? 'Faculty leave requests review karein' : 'Koi pending leave request nahi'}</div>
+                  <div class="dash-q-sub">${pendingLeaves.length ? 'Review pending faculty leave requests' : 'No pending leave requests'}</div>
                 </div>
               </div>
               <span class="dash-q-val" style="color:${pendingLeaves.length ? 'var(--warning)' : 'var(--success)'};">${pendingLeaves.length}</span>
             </button>
 
-            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("contentops") ? "ContentOpsMod.subTab='doubts';EduSaaS.switchTab('contentops')" : "EduSaaS.toast('Study Ops module access nahi hai')"}">
+            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("contentops") ? "ContentOpsMod.subTab='doubts';EduSaaS.switchTab('contentops')" : "EduSaaS.toast('Notices & Notes module access denied')"}">
               <div class="dash-q-left">
                 <span class="dash-q-ico" style="background:${pendingDoubts.length ? 'var(--primary-soft)' : 'var(--success-bg)'};color:${pendingDoubts.length ? 'var(--primary)' : 'var(--success)'};">
                   <span class="material-icons-round" style="font-size:18px;">live_help</span>
                 </span>
                 <div>
-                  <div class="dash-q-title">Pending Student Doubts</div>
-                  <div class="dash-q-sub">${pendingDoubts.length ? 'Open academic queries ko reply karein' : 'Sabhi student doubts solved hain'}</div>
+                  <div class="dash-q-title">Open Student Doubts</div>
+                  <div class="dash-q-sub">${pendingDoubts.length ? 'Reply to unresolved academic questions' : 'All student doubts are resolved'}</div>
                 </div>
               </div>
               <span class="dash-q-val" style="color:${pendingDoubts.length ? 'var(--primary)' : 'var(--success)'};">${pendingDoubts.length}</span>
             </button>
 
-            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("attendance") ? "EduSaaS.switchTab('attendance')" : "EduSaaS.toast('Attendance module access nahi hai')"}">
+            <button type="button" class="dash-q-row" onclick="${app.canAccessTab("attendance") ? "EduSaaS.switchTab('attendance')" : "EduSaaS.toast('Attendance module access denied')"}">
               <div class="dash-q-left">
                 <span class="dash-q-ico" style="background:${chronicAbsentees.length ? 'var(--danger-bg)' : 'var(--success-bg)'};color:${chronicAbsentees.length ? 'var(--danger)' : 'var(--success)'};">
                   <span class="material-icons-round" style="font-size:18px;">person_off</span>
                 </span>
                 <div>
-                  <div class="dash-q-title">Chronic Absentees (3+ Days)</div>
-                  <div class="dash-q-sub">${chronicAbsentees.length ? chronicAbsentees.slice(0, 3).map(s => app.esc(s.name)).join(", ") : 'Sabhi students regular hain'}</div>
+                  <div class="dash-q-title">Frequent Absentees (3+ Days)</div>
+                  <div class="dash-q-sub">${chronicAbsentees.length ? chronicAbsentees.slice(0, 3).map(s => app.esc(s.name)).join(", ") : 'All students have regular attendance'}</div>
                 </div>
               </div>
               <span class="dash-q-val" style="color:${chronicAbsentees.length ? 'var(--danger)' : 'var(--success)'};">${chronicAbsentees.length}</span>
@@ -306,14 +306,14 @@ EduSaaS.registerModule({
       </div>
 
       ${todayBirthdays.length ? `
-        <div class="card" style="background:var(--warning-bg);border-color:var(--warning);margin-bottom:14px;">
+        <div class="yn-callout yn-callout-warn" style="margin-bottom:16px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-            <div style="font-size:13px;color:var(--text);"><b>Today's Student Birthdays:</b> ${todayBirthdays.map(s => `${app.esc(s.name)} (Roll ${app.esc(s.admNo)})`).join(", ")}</div>
+            <div style="font-size:13px;"><b>Today's Student Birthdays:</b> ${todayBirthdays.map(s => `${app.esc(s.name)} (Roll ${app.esc(s.admNo)})`).join(", ")}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${todayBirthdays.map(s => {
                 const ph = (s.mobile || s.parentMobile || "").replace(/\D/g, "").slice(-10);
                 const msg = encodeURIComponent(`Happy Birthday ${s.name}! Wishing you a bright future and great success ahead. — ${app.tenantMeta.name}`);
-                return `<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(ph)}?text=${msg}">Wish ${app.esc(s.name)}</a>`;
+                return `<a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(ph)}?text=${msg}">Wish ${app.esc(s.name)}</a>`;
               }).join("")}
             </div>
           </div>
@@ -321,25 +321,12 @@ EduSaaS.registerModule({
       ` : ""}
 
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">Quick Actions (${app.esc(app.session.role)})</div>
-          <button class="btn btn-outline btn-sm" onclick="EduSaaS.openCommandPalette()">Search Anything (Ctrl+K)</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          ${app.canAccessTab("students") ? `<button class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('students');setTimeout(()=>StudentsMod.openAddModal(),80)">+ New Admission</button>` : ""}
-          ${app.canAccessTab("fees") ? `<button class="btn btn-success btn-sm" onclick="EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openCollectFeeModal(),80)">+ Collect Fee</button>` : ""}
-          ${app.canAccessTab("fullexam") ? `<button class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('fullexam')">OMR Exam Studio</button>` : ""}
-          ${app.canAccessTab("enquiries") ? `<button class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('enquiries');setTimeout(()=>BizExamMod.openShareAdmissionModal(),80)">Share Online Form QR</button>` : ""}
-          ${app.canAccessTab("attendance") ? `<button class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('attendance')">Mark Attendance</button>` : ""}
-          ${app.canAccessTab("printstudio") ? `<button class="btn btn-outline btn-sm" onclick="PrintStudioMod.subTab='admit';EduSaaS.switchTab('printstudio')">Print Admit Cards</button>` : ""}
-          ${app.canAccessTab("contentops") ? `<button class="btn btn-outline btn-sm" onclick="ContentOpsMod.subTab='syllabus';EduSaaS.switchTab('contentops')">Syllabus Tracker</button>` : ""}
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div class="card-title">Subscription Plan &amp; Capacity (${app.esc(app.tenantMeta.planName)})</div>
-          <span class="badge b-active">${pct}% Used • Expires ${app.esc(app.formatDMY(app.tenantMeta.expiry))}</span>
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <div class="card-title">Subscription &amp; Capacity</div>
+            <div class="card-sub">${app.esc(app.tenantMeta.planName)} Plan · ${activeStu} / ${limit} active students · Valid until ${app.esc(app.formatDMY(app.tenantMeta.expiry))}</div>
+          </div>
+          <span style="font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:${pct >= 90 ? 'var(--danger)' : pct >= 75 ? 'var(--warning-text)' : 'var(--text-soft)'};">${pct}% Used</span>
         </div>
         <div class="prog-track"><div class="prog-bar ${pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : ''}" style="width:${pct}%"></div></div>
       </div>

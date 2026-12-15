@@ -196,7 +196,7 @@ window.ContentOpsMod = {
     const d = this.resolveNoticeData(existingId);
     if (!d.heading || !d.body) return EduSaaS.toast("Preview ke liye Heading aur Matter dalein.");
     EduSaaS.modal("A4 Official Notice Preview", `
-      <div style="background:#f1f5f9;padding:12px;border-radius:10px;overflow-x:auto;">
+      <div style="background:var(--surface-2);padding:12px;border-radius:10px;overflow-x:auto;">
         <div style="max-width:680px;margin:0 auto;">
           ${this.buildA4NoticeHtml(d, m, true)}
         </div>
@@ -563,7 +563,7 @@ window.ContentOpsMod = {
     const d = (EduSaaS.data.doubts || {})[doubtId];
     if (!d) return;
     EduSaaS.modal(`Reply to Student Doubt — ${d.studentName || 'Student'}`, `
-      <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;margin-bottom:12px;">
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;margin-bottom:12px;">
         <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;"><b>${EduSaaS.esc(d.subject || 'General')}</b> • Batch: ${EduSaaS.esc(d.batch || '')}</div>
         <b>Question:</b> ${EduSaaS.esc(d.question || d.text || '')}
       </div>
@@ -621,7 +621,7 @@ window.ContentOpsMod = {
           </select>
         </div>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:9px;margin-bottom:12px;">
+      <div style="font-size:11.5px;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:9px;margin-bottom:12px;">
         <b>Role Permissions:</b> Branch Manager (All ops except Settings/Password) • Accountant (Fees, Expenses, Students, Enquiries) • Teacher (Batches, Attendance, Exams, MCQ, Notes & HW).
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -1106,10 +1106,10 @@ EduSaaS.registerModule({
           </div>
           <div class="form-group"><label>Notice Matter (Hindi / English) *</label><textarea id="ntBody" rows="4">${app.esc(d.body)}</textarea></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" onclick="ContentOpsMod.publishNotice()"><span class="material-icons-round" style="font-size:17px;">send</span> Publish to Student &amp; Teacher Apps</button>
-            <button class="btn btn-success" onclick="ContentOpsMod.openWhatsAppBroadcastModal()"><span class="material-icons-round" style="font-size:17px;">campaign</span> WhatsApp Batch Broadcast</button>
-            <button class="btn btn-outline" onclick="ContentOpsMod.previewA4Notice()"><span class="material-icons-round" style="font-size:17px;">visibility</span> Preview A4 Notice</button>
-            <button class="btn btn-outline" onclick="ContentOpsMod.printA4Notice()"><span class="material-icons-round" style="font-size:17px;">print</span> Print / Save A4 PDF</button>
+            <button class="btn btn-primary" onclick="ContentOpsMod.publishNotice()"><span class="material-icons-round" style="font-size:17px;">send</span> Publish Notice</button>
+            <button class="btn btn-outline" onclick="ContentOpsMod.openWhatsAppBroadcastModal()"><span class="material-icons-round" style="font-size:17px;">campaign</span> WhatsApp Broadcast</button>
+            <button class="btn btn-outline" onclick="ContentOpsMod.previewA4Notice()"><span class="material-icons-round" style="font-size:17px;">visibility</span> Preview A4</button>
+            <button class="btn btn-outline" onclick="ContentOpsMod.printA4Notice()"><span class="material-icons-round" style="font-size:17px;">print</span> Print A4 PDF</button>
           </div>
         </div>
         <div class="card">

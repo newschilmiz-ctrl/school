@@ -529,7 +529,7 @@ EduSaaS.registerModule({
             </p>
           </div>
 
-          <div style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;align-items:center;">
+          <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;align-items:center;">
             <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:10px;text-align:center;">
               Live Portrait Preview ${filteredIdStus.length ? `· Roll #${app.esc(previewStu.admNo)}` : "· Sample Student"}
             </div>

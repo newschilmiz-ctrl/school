@@ -91,16 +91,16 @@ window.StudentsMod = {
     infoEl.style.display = "block";
     if (!res.valid) {
       discEl.value = 0;
-      infoEl.style.background = "#fffbeb";
-      infoEl.style.borderColor = "#fde68a";
-      infoEl.style.color = "#92400e";
+      infoEl.style.background = "var(--warning-bg)";
+      infoEl.style.borderColor = "var(--warning-border)";
+      infoEl.style.color = "var(--warning-text)";
       infoEl.textContent = `${code}: ${res.reason}`;
       return;
     }
     discEl.value = res.discount;
-    infoEl.style.background = "#f0fdf4";
-    infoEl.style.borderColor = "#bbf7d0";
-    infoEl.style.color = "#166534";
+    infoEl.style.background = "var(--success-bg)";
+    infoEl.style.borderColor = "var(--success-border)";
+    infoEl.style.color = "var(--success-text)";
     infoEl.innerHTML = `Coupon <b>${EduSaaS.esc(code)}</b> applied: Course Fee ₹${baseFee.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = <b>Net Payable ₹${res.finalFee.toLocaleString("en-IN")}</b>`;
   },
 
@@ -202,7 +202,7 @@ window.StudentsMod = {
       <input type="hidden" id="smOnlineRefNo" value="${EduSaaS.esc(s ? (s.onlineRefNo || '') : (prefill?.refNo || ''))}" />
       <input type="hidden" id="smEmailVerFlag" value="${isEmailVerified ? '1' : '0'}" />
       ${isApprovingOnline ? `
-        <div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;font-size:12.5px;color:#1e3a8a;">
+        <div class="yn-callout yn-callout-info" style="margin-bottom:12px;">
           Review online application <b>${EduSaaS.esc(prefill.refNo)}</b>. Click <b>Approve &amp; Send Roll No Email</b> below to confirm admission and automatically email the student's Official Roll Number.
         </div>
       ` : ""}
@@ -255,7 +255,7 @@ window.StudentsMod = {
         </div>
         <div class="form-group"><label>Discount / Concession (₹)</label><input type="number" class="input" id="smDiscount" value="${defaultDiscount}" /></div>
         <div class="form-group"><label>Next Fee Due Date (Installment)</label><input type="date" class="input" id="smDueDate" value="${EduSaaS.esc(s ? (s.nextFeeDueDate || '') : '')}" /></div>
-        <div class="form-group full" id="smCouponInfo" style="display:none;padding:9px 12px;border:1px solid #bbf7d0;border-radius:8px;font-size:12.5px;"></div>
+        <div class="form-group full" id="smCouponInfo" style="display:none;padding:9px 12px;border:1px solid var(--success-border);border-radius:8px;font-size:12.5px;"></div>
         <div class="form-group full"><label>City / Address</label><input class="input" id="smAddress" value="${EduSaaS.esc(s ? (s.address || '') : (prefill?.address || ''))}" placeholder="Village / Locality, City" /></div>
         <div class="form-group"><label>Student App Access</label>
           <select id="smAppAccess">
@@ -267,8 +267,8 @@ window.StudentsMod = {
         ${branches.length ? `<div class="form-group"><label>Branch</label><select id="smBranch"><option value="Main Branch">Main Branch</option>${branches.map(br => `<option value="${EduSaaS.esc(br.name)}" ${s && s.branch === br.name ? 'selected' : ''}>${EduSaaS.esc(br.name)}</option>`).join("")}</select></div>` : `<input type="hidden" id="smBranch" value="${EduSaaS.esc(s ? (s.branch || 'Main Branch') : 'Main Branch')}" />`}
         <div class="form-group full"><label>Passport Photo (~35KB) ${(s && s.photoUrl) || prefill?.photoUrl ? '(Leave blank to keep existing)' : ''}</label><input type="file" id="smPhoto" accept="image/*" class="input" /></div>
         ${!s ? `
-          <div class="form-group full" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;color:#166534;font-weight:600;">
+          <div class="form-group full yn-callout yn-callout-success">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;color:var(--success-text);font-weight:600;">
               <input type="checkbox" id="smSendConfirmEmail" checked style="width:auto;min-height:auto;" />
               Auto-send Admission Confirmation Email + Official PDF Slip to Student
             </label>
@@ -1552,27 +1552,40 @@ EduSaaS.registerModule({
     el.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Students, Online Admissions &amp; Corrections</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" onclick="StudentsMod.openBulkImportModal()">Bulk Import CSV</button>
-            <button class="btn btn-outline btn-sm" onclick="StudentsMod.exportCSV()">Export CSV</button>
-            <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPromoteModal()">Promote Batch</button>
-            <button class="btn btn-outline btn-sm" onclick="StudentsMod.openDefaulterLockModal()">Auto-Lock Defaulters</button>
-            <button class="btn btn-outline btn-sm" onclick="StudentsMod.openRenumberModal()">Serial Roll (1,2,3...)</button>
+          <div>
+            <div class="card-title">Students &amp; Admissions</div>
+            <div class="card-sub">${Object.keys(app.data.students || {}).length} enrolled · ${pendingAdmCount} pending admission${pendingAdmCount === 1 ? '' : 's'}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <div class="row-act-wrap">
+              <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.toggleRowMenu(this, event)">
+                <span class="material-icons-round" style="font-size:16px;">tune</span> Batch Tools
+                <span class="material-icons-round" style="font-size:16px;">expand_more</span>
+              </button>
+              <div class="row-menu-pop">
+                <button type="button" class="row-menu-item" onclick="StudentsMod.openBulkImportModal()"><span class="material-icons-round" style="font-size:16px;">upload_file</span>Bulk Import CSV</button>
+                <button type="button" class="row-menu-item" onclick="StudentsMod.exportCSV()"><span class="material-icons-round" style="font-size:16px;">download</span>Export Students CSV</button>
+                <button type="button" class="row-menu-item" onclick="StudentsMod.openPromoteModal()"><span class="material-icons-round" style="font-size:16px;">upgrade</span>Promote Batch</button>
+                <button type="button" class="row-menu-item" onclick="StudentsMod.openDefaulterLockModal()"><span class="material-icons-round" style="font-size:16px;">lock</span>Auto-Lock Defaulters</button>
+                <button type="button" class="row-menu-item" onclick="StudentsMod.openRenumberModal()"><span class="material-icons-round" style="font-size:16px;">format_list_numbered</span>Serial Roll Numbers</button>
+              </div>
+            </div>
             <button class="btn btn-primary btn-sm" onclick="StudentsMod.openAddModal()">+ New Admission</button>
           </div>
         </div>
 
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;">
-          <button class="btn ${subTab === 'students' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.activeSubTab='students';EduSaaS.renderAll()">
-            All Students (${Object.keys(app.data.students || {}).length})
-          </button>
-          <button class="btn ${subTab === 'admissions' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.activeSubTab='admissions';EduSaaS.renderAll()">
-            Online Admissions ${pendingAdmCount > 0 ? `<span style="margin-left:5px;padding:1px 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;">${pendingAdmCount}</span>` : `(${Object.keys(app.data.onlineAdmissions || {}).length})`}
-          </button>
-          <button class="btn ${subTab === 'corrections' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="StudentsMod.activeSubTab='corrections';EduSaaS.renderAll()">
-            Form Corrections ${pendingCorCount > 0 ? `<span style="margin-left:5px;padding:1px 6px;border-radius:999px;background:#f59e0b;color:#fff;font-size:11px;">${pendingCorCount}</span>` : `(${Object.keys(app.data.correctionRequests || {}).length})`}
-          </button>
+        <div style="margin-bottom:14px;">
+          <div class="seg-bar">
+            <button type="button" class="seg-pill ${subTab === 'students' ? 'active' : ''}" onclick="StudentsMod.activeSubTab='students';EduSaaS.renderAll()">
+              All Students (${Object.keys(app.data.students || {}).length})
+            </button>
+            <button type="button" class="seg-pill ${subTab === 'admissions' ? 'active' : ''}" onclick="StudentsMod.activeSubTab='admissions';EduSaaS.renderAll()">
+              Online Admissions ${pendingAdmCount > 0 ? `<span style="margin-left:5px;padding:1px 6px;border-radius:4px;background:var(--danger);color:#fff;font-size:10.5px;">${pendingAdmCount}</span>` : `(${Object.keys(app.data.onlineAdmissions || {}).length})`}
+            </button>
+            <button type="button" class="seg-pill ${subTab === 'corrections' ? 'active' : ''}" onclick="StudentsMod.activeSubTab='corrections';EduSaaS.renderAll()">
+              Form Corrections ${pendingCorCount > 0 ? `<span style="margin-left:5px;padding:1px 6px;border-radius:4px;background:var(--warning);color:#fff;font-size:10.5px;">${pendingCorCount}</span>` : `(${Object.keys(app.data.correctionRequests || {}).length})`}
+            </button>
+          </div>
         </div>
 
         ${subTab === "admissions" ? StudentsMod.renderOnlineAdmissionsTab(app)

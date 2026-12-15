@@ -4988,7 +4988,7 @@ EduSaaS.registerModule({
     const showSubjFormNow = FullExamMod.showAddSubjForm || subjQs.length === 0;
     const mathSyms = window.YouNexPaperEngine?.MATH_SYMBOLS || [];
     const renderMathBar = (fallbackId, previewId) => `
-      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;background:#fff;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:8px;">
         <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:4px;">Math Bar:</span>
         ${mathSyms.map(m => `<button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px;font-size:12px;min-width:26px;" title="${app.esc(m.title)}" onmousedown="event.preventDefault()" onclick="FullExamMod.insertMathSymbol('${m.insert.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}','${fallbackId}','${previewId}')">${app.esc(m.label)}</button>`).join("")}
       </div>
@@ -5458,16 +5458,16 @@ EduSaaS.registerModule({
           </div>
 
           ${setsOutOfSync ? `
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;margin-bottom:10px;font-size:12px;color:#92400e;">
+            <div class="yn-callout yn-callout-warn" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;">
               <div>
-                <b>Sets &amp; OMR Answer Keys Sync Zaroori Hai:</b> Master bank (${masterQs.length}Q) ya paper settings badal gaye hain (${savedKeysCount}Q / ${savedSetList.length} sets saved). Print karne se pehle sync karein.
+                <b>Sets &amp; OMR Answer Keys Sync Needed:</b> Master bank (${masterQs.length}Q) or paper settings changed (${savedKeysCount}Q / ${savedSetList.length} sets saved). Sync before printing.
               </div>
               <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.autoGenerateAllStudentPapers()">Sync Sets &amp; Keys Now</button>
             </div>
           ` : ""}
 
           <!-- Template Switcher & Pro Upgrades Bar -->
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
             <div class="seg-bar" style="flex-wrap:wrap;">
               ${(window.YouNexPaperEngine?.TEMPLATES || []).map(t => `
                 <button type="button" class="seg-pill ${paperCfg.templateId === t.id ? "active" : ""}" style="white-space:nowrap;" title="${app.esc(t.desc)}" onclick="FullExamMod.quickUpdatePaperCfg('templateId','${t.id}')">${app.esc(t.label)}</button>
@@ -5491,16 +5491,16 @@ EduSaaS.registerModule({
           </div>
 
           <!-- Compact Print & Export Strip -->
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
             <div style="font-size:12px;color:var(--text);">
               <b>${app.esc(paperCfg.headerText)}</b>
-              ${generatedPaperCount > 0 ? ` · <span style="color:var(--success);font-weight:700;">${generatedPaperCount} Student Papers &amp; Keys Saved</span>` : ` · <span style="color:var(--muted);">Questions add karke Generate Sets dabayein</span>`}
+              ${generatedPaperCount > 0 ? ` · <span style="color:var(--success);font-weight:700;">${generatedPaperCount} Student Papers &amp; Keys Saved</span>` : ` · <span style="color:var(--muted);">Add questions then click Generate Sets</span>`}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>Live Preview</button>
               <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL','pdf')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>All Sets (${setRangeLabel}) HD PDF</button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf('pdf')" ${savedKeysCount ? '' : 'disabled'}>Answer Keys PDF</button>
-              ${generatedPaperCount > 0 ? `<button class="btn btn-success btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL','pdf')">Student Papers HD PDF (${split.all.length}${paperCfg.templateId === 'eco_2up' ? ' · 2-Up' : ''})</button>` : ""}
+              ${generatedPaperCount > 0 ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL','pdf')">Student Papers PDF (${split.all.length}${paperCfg.templateId === 'eco_2up' ? ' · 2-Up' : ''})</button>` : ""}
             </div>
           </div>
 
@@ -5530,7 +5530,7 @@ EduSaaS.registerModule({
             </div>
 
             ${showFormNow ? `
-              <div id="feAddMcqFormBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+              <div id="feAddMcqFormBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
                   <div style="font-size:13px;font-weight:800;">${editMasterQ ? `Edit Question #${FullExamMod.editingMcqIdx + 1}` : `Add Objective Question #${masterQs.length + 1}`}</div>
                   ${editMasterQ ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.editingMcqIdx=null;FullExamMod.showAddMcqForm=false;EduSaaS.renderAll()">Cancel Edit</button>` : ""}
@@ -5540,7 +5540,7 @@ EduSaaS.registerModule({
                   <div class="form-group full">
                     <label>Question Text * <span style="font-weight:400;color:var(--muted);">(Supports x^2, H_2O, \\frac{a}{b}, symbols)</span></label>
                     <textarea id="qbQText" rows="2" placeholder="Prashn likhein..." onfocus="FullExamMod.setActiveMathField('qbQText')" oninput="FullExamMod.updateMathPreview('qbQText','qbMathPreview')">${app.esc(editMasterQ?.q || "")}</textarea>
-                    <div id="qbMathPreview" style="display:${editMasterQ?.q ? "block" : "none"};margin-top:5px;padding:6px 9px;background:#fff;border:1px solid var(--border);border-radius:6px;font-size:12.5px;">${editMasterQ?.q && window.YouNexPaperEngine ? `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(editMasterQ.q)}` : ""}</div>
+                    <div id="qbMathPreview" style="display:${editMasterQ?.q ? "block" : "none"};margin-top:5px;padding:6px 9px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:12.5px;">${editMasterQ?.q && window.YouNexPaperEngine ? `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(editMasterQ.q)}` : ""}</div>
                   </div>
                   <div class="form-group"><label>Option (A) *</label><input class="input" id="qbOptA" value="${app.esc(editMasterQ?.A || "")}" onfocus="FullExamMod.setActiveMathField('qbOptA')" /></div>
                   <div class="form-group"><label>Option (B) *</label><input class="input" id="qbOptB" value="${app.esc(editMasterQ?.B || "")}" onfocus="FullExamMod.setActiveMathField('qbOptB')" /></div>
@@ -5561,7 +5561,7 @@ EduSaaS.registerModule({
                         <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleQuestionDiagramUpload(this,'qbImgUrl','qbImgPrev')" />
                       </label>
                     </div>
-                    <div id="qbImgPrev">${editMasterQ?.imageUrl ? `<div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;"><img src="${app.esc(editMasterQ.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" /><button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('qbImgUrl').value='';FullExamMod.refreshDiagramThumb('qbImgUrl','qbImgPrev')">Remove</button></div>` : ""}</div>
+                    <div id="qbImgPrev">${editMasterQ?.imageUrl ? `<div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);"><img src="${app.esc(editMasterQ.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" /><button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('qbImgUrl').value='';FullExamMod.refreshDiagramThumb('qbImgUrl','qbImgPrev')">Remove</button></div>` : ""}</div>
                   </div>
                   <div class="form-group full"><label>Solution / Explanation (Optional)</label><input class="input" id="qbExp" value="${app.esc(editMasterQ?.exp || "")}" placeholder="Short explanation / formula" onfocus="FullExamMod.setActiveMathField('qbExp')" /></div>
                 </div>
@@ -5591,7 +5591,7 @@ EduSaaS.registerModule({
             </table></div>
           ` : `
             <!-- SECTION-B SUBJECTIVE QUESTIONS MANAGER (MIXED BOARD EXAM) -->
-            <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+            <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
               <div style="font-size:12px;font-weight:800;margin-bottom:6px;">Section-B Attempt Instructions (Printed on Paper)</div>
               <div class="form-grid" style="margin-bottom:6px;">
                 <div class="form-group">
@@ -5618,7 +5618,7 @@ EduSaaS.registerModule({
             </div>
 
             ${showSubjFormNow ? `
-              <div id="feAddSubjFormBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
+              <div id="feAddSubjFormBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                   <div style="font-size:13px;font-weight:800;">${editSubjQ ? `Edit Subjective Q.${FullExamMod.editingSubjIdx + 1}` : `Add Subjective Question #${subjQs.length + 1}`}</div>
                   ${editSubjQ ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.editingSubjIdx=null;FullExamMod.showAddSubjForm=false;EduSaaS.renderAll()">Cancel Edit</button>` : ""}
@@ -5639,7 +5639,7 @@ EduSaaS.registerModule({
                   <div class="form-group full">
                     <label>Question Text *</label>
                     <textarea id="sqText" rows="2" placeholder="Subjective prashn likhein..." onfocus="FullExamMod.setActiveMathField('sqText')" oninput="FullExamMod.updateMathPreview('sqText','sqMathPreview')">${app.esc(editSubjQ?.q || "")}</textarea>
-                    <div id="sqMathPreview" style="display:${editSubjQ?.q ? "block" : "none"};margin-top:5px;padding:6px 9px;background:#fff;border:1px solid var(--border);border-radius:6px;font-size:12.5px;">${editSubjQ?.q && window.YouNexPaperEngine ? `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(editSubjQ.q)}` : ""}</div>
+                    <div id="sqMathPreview" style="display:${editSubjQ?.q ? "block" : "none"};margin-top:5px;padding:6px 9px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:12.5px;">${editSubjQ?.q && window.YouNexPaperEngine ? `<span style="color:var(--muted);font-size:11px;margin-right:6px;">Live Preview:</span>${window.YouNexPaperEngine.formatMathHtml(editSubjQ.q)}` : ""}</div>
                   </div>
                   <div class="form-group full">
                     <label>Optional OR / अथवा Alternative Question</label>
@@ -5654,7 +5654,7 @@ EduSaaS.registerModule({
                         <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleQuestionDiagramUpload(this,'sqImgUrl','sqImgPrev')" />
                       </label>
                     </div>
-                    <div id="sqImgPrev">${editSubjQ?.imageUrl ? `<div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;"><img src="${app.esc(editSubjQ.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" /><button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('sqImgUrl').value='';FullExamMod.refreshDiagramThumb('sqImgUrl','sqImgPrev')">Remove</button></div>` : ""}</div>
+                    <div id="sqImgPrev">${editSubjQ?.imageUrl ? `<div style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);"><img src="${app.esc(editSubjQ.imageUrl)}" alt="Diagram" referrerpolicy="no-referrer" style="height:44px;width:auto;border-radius:4px;" /><button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);padding:2px 8px;" onclick="document.getElementById('sqImgUrl').value='';FullExamMod.refreshDiagramThumb('sqImgUrl','sqImgPrev')">Remove</button></div>` : ""}</div>
                   </div>
                 </div>
                 <button class="btn btn-primary btn-sm" onclick="FullExamMod.addSubjectiveQuestion()">${editSubjQ ? `Update Subjective Q.${FullExamMod.editingSubjIdx + 1}` : "+ Add Subjective Question"}</button>
@@ -5694,7 +5694,7 @@ EduSaaS.registerModule({
             </div>
           </div>
 
-          <div class="form-grid" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;">
+          <div class="form-grid" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;">
             <div class="form-group">
               <label>Students per Room (Synced with Step 1)</label>
               <input type="number" class="input" min="5" max="200" value="${activeRoomCap}" onchange="FullExamMod.syncRoomCapacity(this.value)" />
@@ -5928,9 +5928,9 @@ EduSaaS.registerModule({
                     <div style="font-size:15px;font-weight:800;margin-top:6px;">Start Live उत्तरपुस्तिका Camera</div>
                     <div style="font-size:12px;color:#fce7f1;margin-top:4px;">Real-time QR + Code-39 Barcode + Part-2 Award-Sheet OMR Marks auto-read · Flashlight + Batch Mode</div>
                   </div>
-                  <label style="display:block;background:#fdf2f7;border:2px dashed #e11d74;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;">
-                    <span class="material-icons-round" style="font-size:40px;color:#b01c60;">document_scanner</span>
-                    <div style="font-size:15px;font-weight:800;margin-top:6px;color:#7a1041;">उत्तरपुस्तिका / Award-Sheet Photo Upload</div>
+                  <label class="yn-dropzone">
+                    <span class="material-icons-round" style="font-size:38px;color:var(--primary);">document_scanner</span>
+                    <div style="font-size:15px;font-weight:800;margin-top:6px;color:var(--text);">उत्तरपुस्तिका / Award-Sheet Photo Upload</div>
                     <div style="font-size:12px;color:var(--muted);margin-top:4px;">Full 3-part cover ya detached Part-2 Award-Sheet ka photo upload karein — auto barcode &amp; marks read</div>
                     <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleBookletImageInput(this)" />
                   </label>
@@ -5941,11 +5941,11 @@ EduSaaS.registerModule({
                 </div>
               ` : `
                 <!-- SCAN RESULT & VERIFICATION WORKBENCH -->
-                <div style="border:1.5px solid ${matchedStu ? '#10b981' : '#f59e0b'};background:${matchedStu ? '#f0fdf4' : '#fffbeb'};border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+                <div style="border:1.5px solid ${matchedStu ? 'var(--success-border)' : 'var(--warning-border)'};background:${matchedStu ? 'var(--success-bg)' : 'var(--warning-bg)'};border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
                   <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:240px;">
                     ${matchedStu && matchedStu.photoUrl
-                      ? `<img src="${app.esc(matchedStu.photoUrl)}" alt="Photo" style="width:46px;height:58px;object-fit:cover;border:1.5px solid #0f172a;background:#fff;" />`
-                      : `<div style="width:46px;height:58px;border:1.5px solid #94a3b8;background:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#64748b;text-align:center;">PHOTO</div>`}
+                      ? `<img src="${app.esc(matchedStu.photoUrl)}" alt="Photo" style="width:46px;height:58px;object-fit:cover;border:1.5px solid var(--border-strong);background:var(--surface);" />`
+                      : `<div style="width:46px;height:58px;border:1.5px solid var(--border-strong);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--muted);text-align:center;">PHOTO</div>`}
                     <div style="flex:1;min-width:0;">
                       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:4px;">
                         ${bRes.qrText ? `<span class="badge b-active">QR VERIFIED ✓</span>` : ""}
@@ -5955,10 +5955,10 @@ EduSaaS.registerModule({
                         <span style="font-size:11px;color:var(--muted);">${bRes.elapsedMs || 0}ms</span>
                       </div>
                       ${matchedStu ? `
-                        <div style="font-size:16px;font-weight:800;">${app.esc(matchedStu.name)}</div>
-                        <div style="font-size:12px;color:#334155;">Roll: <b>${app.esc(matchedStu.admNo)}</b> · Copy Sr: <b>${app.esc(bRes.serial || matchedStu._serialCode || "")}</b>${bRes.detectedSet ? ` · Set: <b>SET-${app.esc(bRes.detectedSet)}</b>` : ""}</div>
+                        <div style="font-size:16px;font-weight:800;color:var(--text);">${app.esc(matchedStu.name)}</div>
+                        <div style="font-size:12px;color:var(--text-soft);">Roll: <b>${app.esc(matchedStu.admNo)}</b> · Copy Sr: <b>${app.esc(bRes.serial || matchedStu._serialCode || "")}</b>${bRes.detectedSet ? ` · Set: <b>SET-${app.esc(bRes.detectedSet)}</b>` : ""}</div>
                       ` : `
-                        <div style="font-size:12px;font-weight:700;color:#b45309;">${bRes.serial ? `Code read (${app.esc(bRes.serial)}) — ` : ""}Student select / confirm karein:</div>
+                        <div style="font-size:12px;font-weight:700;color:var(--warning-text);">${bRes.serial ? `Code read (${app.esc(bRes.serial)}) — ` : ""}Student select / confirm karein:</div>
                         <select class="input" style="margin-top:4px;" onchange="FullExamMod.bookletScanState.selectedStuId=this.value;FullExamMod.bookletScanState.savedNotice='';EduSaaS.renderAll()">
                           <option value="">-- Select Student --</option>
                           ${split.all.map(s => `<option value="${s.id}" ${bs.selectedStuId === s.id ? 'selected' : ''}>${s._serialCode} | ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
@@ -5977,21 +5977,21 @@ EduSaaS.registerModule({
                   <div style="text-align:right;min-width:140px;">
                     <div style="font-size:11px;font-weight:700;color:var(--muted);">AWARD-SHEET MARKS</div>
                     <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:3px;">
-                      <input type="number" step="0.5" min="0" max="${bMax}" class="input" style="width:84px;font-size:20px;font-weight:900;text-align:center;color:#b01c60;padding:4px 6px;" value="${bs.marks !== '' && bs.marks !== null ? bs.marks : ''}" placeholder="00" oninput="FullExamMod.setBookletManualMarks(this.value)" />
+                      <input type="number" step="0.5" min="0" max="${bMax}" class="input" style="width:84px;font-size:20px;font-weight:900;text-align:center;color:var(--primary);padding:4px 6px;" value="${bs.marks !== '' && bs.marks !== null ? bs.marks : ''}" placeholder="00" oninput="FullExamMod.setBookletManualMarks(this.value)" />
                       <span style="font-size:16px;font-weight:800;color:var(--muted);">/ ${bMax}</span>
                     </div>
-                    <div style="font-size:11px;color:${bRes.marks !== null ? '#059669' : '#b45309'};margin-top:3px;font-weight:700;">
+                    <div style="font-size:11px;color:${bRes.marks !== null ? 'var(--success-text)' : 'var(--warning-text)'};margin-top:3px;font-weight:700;">
                       ${bRes.marks !== null ? `Optical OMR Auto-Read: ${bRes.marks} (10s=${bRes.tens ?? '-'}, 1s=${bRes.ones ?? '-'})` : `OMR bubbles blank/manual — neeche tap ya type karein`}
                     </div>
                   </div>
                 </div>
 
-                ${bs.savedNotice ? `<div class="banner" style="background:#ecfdf5;border-color:#10b981;color:#065f46;margin-bottom:10px;font-weight:700;">${app.esc(bs.savedNotice)}</div>` : ""}
+                ${bs.savedNotice ? `<div class="yn-callout yn-callout-success" style="margin-bottom:10px;font-weight:700;">${app.esc(bs.savedNotice)}</div>` : ""}
 
                 <!-- INTERACTIVE 10s / 1s OMR MARKS VERIFICATION PAD + PART-2 SENSITIVITY TUNER -->
                 <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;background:var(--surface-2);">
                   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                    <div style="font-size:12.5px;font-weight:800;color:#7a1041;">Part-2 OMR Marks Grid — Tap Bubble ya Re-Scan Tune Karein</div>
+                    <div style="font-size:12.5px;font-weight:800;color:var(--text);">Part-2 OMR Marks Grid — Tap Bubble ya Re-Scan Tune Karein</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                       <select class="input" style="padding:3px 6px;font-size:11px;width:auto;" onchange="FullExamMod.rescanBookletPart2Marks(this.value, FullExamMod.bookletScanState.sensitivity)">
                         <option value="auto" ${(bs.regionMode || 'auto') === 'auto' ? 'selected' : ''}>Area: Auto Detect</option>
@@ -6011,12 +6011,12 @@ EduSaaS.registerModule({
                   </div>
                   <div style="display:flex;flex-direction:column;gap:6px;">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <span style="width:74px;font-size:11.5px;font-weight:800;color:#7a1041;">दहाई (10s):</span>
-                      ${[0,1,2,3,4,5,6,7,8,9].map(d => `<button type="button" onclick="FullExamMod.setBookletOmrDigit('tens',${d})" style="width:30px;height:30px;border-radius:50%;border:1.5px solid ${bs.tens === d ? '#0f172a' : '#b82368'};background:${bs.tens === d ? '#0f172a' : '#fff'};color:${bs.tens === d ? '#fff' : '#b01c60'};font-weight:800;font-size:12px;cursor:pointer;">${d}</button>`).join("")}
+                      <span style="width:74px;font-size:11.5px;font-weight:800;color:var(--text-soft);">दहाई (10s):</span>
+                      ${[0,1,2,3,4,5,6,7,8,9].map(d => `<button type="button" onclick="FullExamMod.setBookletOmrDigit('tens',${d})" style="width:30px;height:30px;border-radius:50%;border:1.5px solid ${bs.tens === d ? 'var(--primary)' : 'var(--border-strong)'};background:${bs.tens === d ? 'var(--primary)' : 'var(--surface)'};color:${bs.tens === d ? '#fff' : 'var(--text)'};font-weight:800;font-size:12px;cursor:pointer;">${d}</button>`).join("")}
                     </div>
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <span style="width:74px;font-size:11.5px;font-weight:800;color:#7a1041;">इकाई (1s):</span>
-                      ${[0,1,2,3,4,5,6,7,8,9].map(d => `<button type="button" onclick="FullExamMod.setBookletOmrDigit('ones',${d})" style="width:30px;height:30px;border-radius:50%;border:1.5px solid ${bs.ones === d ? '#0f172a' : '#b82368'};background:${bs.ones === d ? '#0f172a' : '#fff'};color:${bs.ones === d ? '#fff' : '#b01c60'};font-weight:800;font-size:12px;cursor:pointer;">${d}</button>`).join("")}
+                      <span style="width:74px;font-size:11.5px;font-weight:800;color:var(--text-soft);">इकाई (1s):</span>
+                      ${[0,1,2,3,4,5,6,7,8,9].map(d => `<button type="button" onclick="FullExamMod.setBookletOmrDigit('ones',${d})" style="width:30px;height:30px;border-radius:50%;border:1.5px solid ${bs.ones === d ? 'var(--primary)' : 'var(--border-strong)'};background:${bs.ones === d ? 'var(--primary)' : 'var(--surface)'};color:${bs.ones === d ? '#fff' : 'var(--text)'};font-weight:800;font-size:12px;cursor:pointer;">${d}</button>`).join("")}
                     </div>
                   </div>
 
@@ -6027,9 +6027,9 @@ EduSaaS.registerModule({
                         ${Array.from({ length: 10 }, (_, idx) => {
                           const qn = idx + 1;
                           const val = (bs.qMarks && bs.qMarks[qn] !== undefined) ? bs.qMarks[qn] : "";
-                          return `<div style="display:flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);padding:3px 6px;">
-                            <span style="font-size:11px;font-weight:800;color:#7a1041;">Q.${qn}</span>
-                            <input type="number" step="0.5" min="0" max="${bMax}" style="width:100%;border:none;outline:none;font-size:12px;font-weight:700;text-align:right;" value="${val}" placeholder="0" onchange="FullExamMod.setBookletQuestionMark(${qn},this.value)" />
+                          return `<div style="display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:3px 6px;">
+                            <span style="font-size:11px;font-weight:800;color:var(--muted);">Q.${qn}</span>
+                            <input type="number" step="0.5" min="0" max="${bMax}" style="width:100%;border:none;outline:none;background:transparent;color:var(--text);font-size:12px;font-weight:700;text-align:right;" value="${val}" placeholder="0" onchange="FullExamMod.setBookletQuestionMark(${qn},this.value)" />
                           </div>`;
                         }).join("")}
                       </div>
@@ -6039,10 +6039,10 @@ EduSaaS.registerModule({
 
                 <!-- PRIMARY ACTION BAR -->
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-                  <button class="btn btn-primary" style="flex:1;background:#b01c60;border-color:#b01c60;" onclick="FullExamMod.saveScannedBookletScore()">
+                  <button class="btn btn-primary" style="flex:1;" onclick="FullExamMod.saveScannedBookletScore()">
                     <span class="material-icons-round">save</span> Save उत्तरपुस्तिका Marks
                   </button>
-                  <button class="btn btn-success" onclick="FullExamMod.openLiveBookletScanner(false)">
+                  <button class="btn btn-outline" onclick="FullExamMod.openLiveBookletScanner(false)">
                     <span class="material-icons-round">videocam</span> Scan Next Booklet
                   </button>
                   <label class="btn btn-outline" style="cursor:pointer;">
@@ -6055,15 +6055,15 @@ EduSaaS.registerModule({
                 <!-- OPTICAL DEBUG / VERIFICATION PREVIEWS -->
                 <div class="grid-2" style="gap:12px;">
                   ${bRes.annotatedUrl ? `
-                    <div style="border:1px solid var(--border);padding:8px;background:#fff;text-align:center;">
+                    <div style="border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--surface);text-align:center;">
                       <div style="font-size:11px;font-weight:800;color:var(--muted);margin-bottom:6px;">SCANNED SHEET (QR / CODE-39 DETECTION)</div>
-                      <img src="${bRes.annotatedUrl}" alt="Scanned Booklet" style="width:100%;max-height:360px;object-fit:contain;border:1px solid #e2e8f0;" />
+                      <img src="${bRes.annotatedUrl}" alt="Scanned Booklet" style="width:100%;max-height:360px;object-fit:contain;border:1px solid var(--border);" />
                     </div>
                   ` : ""}
                   ${bRes.warpedAwardUrl ? `
-                    <div style="border:1px solid var(--border);padding:8px;background:#fff;text-align:center;">
+                    <div style="border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--surface);text-align:center;">
                       <div style="font-size:11px;font-weight:800;color:var(--muted);margin-bottom:6px;">WARPED PART-2 AWARD-SHEET (OMR BUBBLE LOCK)</div>
-                      <img src="${bRes.warpedAwardUrl}" alt="Warped Award Sheet" style="width:100%;max-height:360px;object-fit:contain;border:1px solid #e2e8f0;" />
+                      <img src="${bRes.warpedAwardUrl}" alt="Warped Award Sheet" style="width:100%;max-height:360px;object-fit:contain;border:1px solid var(--border);" />
                     </div>
                   ` : ""}
                 </div>
@@ -6099,15 +6099,18 @@ EduSaaS.registerModule({
             const stdMarksOpts = [0.5, 1, 2, 4];
             return `
           <div class="card-header">
-            <div class="card-title">OMR Scanner (Live Camera · 3-Frame Lock · Bulk)</div>
+            <div>
+              <div class="card-title">OMR Scanner</div>
+              <div class="card-sub">Live camera · 3-frame lock · Registered sheets only</div>
+            </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" style="background:#059669;border-color:#059669;" onclick="FullExamMod.openLiveOmrScanner(false)">
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.openLiveOmrScanner(false)">
                 <span class="material-icons-round">videocam</span> Live Camera Scan
               </button>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.openLiveOmrScanner(true)">
-                <span class="material-icons-round">burst_mode</span> Live Rapid Batch
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.openLiveOmrScanner(true)">
+                <span class="material-icons-round">burst_mode</span> Rapid Batch
               </button>
-              <label class="btn btn-success btn-sm" style="cursor:pointer;">
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
                 <span class="material-icons-round">library_add</span> Bulk Upload
                 <input type="file" accept="image/*" multiple style="display:none;" onchange="FullExamMod.handleBulkOmrFiles(this)" />
               </label>
@@ -6133,9 +6136,9 @@ EduSaaS.registerModule({
           </div>
 
           ${FullExamMod.bulkQueue.length > 0 || FullExamMod.bulkRunning ? `
-            <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;margin-bottom:14px;">
+            <div class="yn-callout yn-callout-info" style="border-radius:10px;padding:12px;margin-bottom:14px;">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                <div style="font-weight:800;font-size:13px;color:#1e3a8a;">
+                <div style="font-weight:800;font-size:13px;color:var(--info-text);">
                   Bulk / Live Batch Queue (${FullExamMod.bulkQueue.filter(x => x.qrVerified && !x.rejected).length} registered valid / ${FullExamMod.bulkQueue.length} total${FullExamMod.bulkRunning ? ' — Scanning...' : ''})
                 </div>
                 <div style="display:flex;gap:6px;">
@@ -6143,15 +6146,15 @@ EduSaaS.registerModule({
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.clearBulkQueue()">Clear Queue</button>
                 </div>
               </div>
-              <div class="table-wrap"><table>
+              <div class="table-wrap" style="background:var(--surface);"><table>
                 <thead><tr><th>File</th><th>Registered Student (QR Verified)</th><th>Set</th><th>Score</th><th>Status</th></tr></thead>
                 <tbody>${FullExamMod.bulkQueue.map((item) => `<tr>
                   <td style="font-size:11.5px;">${app.esc(item.fileName)}</td>
                   <td>
                     ${item.qrVerified && item.stuId && !item.rejected
                       ? `<b>${app.esc(item.stuName)}</b> <span class="badge b-active">QR ✓</span><div style="font-size:11px;color:var(--muted);">Roll: ${app.esc(item.rollNo)}</div>`
-                      : `<div style="font-weight:800;color:#b91c1c;font-size:12px;">✕ ${app.esc(item.rejectTitle || 'Rejected / Unregistered OMR')}</div>
-                         <div style="font-size:11px;color:#7f1d1d;">${app.esc(item.rejectReason || 'Sirf registered aur aligned OMR sheet hi allow hai.')}</div>`}
+                      : `<div style="font-weight:800;color:var(--danger-text);font-size:12px;">✕ ${app.esc(item.rejectTitle || 'Rejected / Unregistered OMR')}</div>
+                         <div style="font-size:11px;color:var(--muted);">${app.esc(item.rejectReason || 'Sirf registered aur aligned OMR sheet hi allow hai.')}</div>`}
                   </td>
                   <td>${item.rejected || !item.qrVerified ? '—' : `SET-${app.esc(item.set)}`}</td>
                   <td>${item.rejected || !item.qrVerified ? '—' : `<b>${item.score}/${item.omrMaxMarks || omrScoring.omrMaxMarks}</b> <span style="font-size:11px;color:var(--muted);">(${item.correct}✓ ${item.wrong}✕)</span>`}</td>
@@ -6168,9 +6171,9 @@ EduSaaS.registerModule({
                 <div style="font-size:15px;font-weight:800;margin-top:6px;">Start Live Camera OMR Scan</div>
                 <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Strict 4-corner + L/R timing auto-lock · Registered OMR QR only · 3-Frame Verification</div>
               </div>
-              <label style="display:block;background:#f8fafc;border:2px dashed #93c5fd;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;">
+              <label class="yn-dropzone">
                 <span class="material-icons-round" style="font-size:40px;color:var(--primary);">qr_code_scanner</span>
-                <div style="font-size:15px;font-weight:800;margin-top:6px;">Registered OMR Photo Upload Karein</div>
+                <div style="font-size:15px;font-weight:800;margin-top:6px;color:var(--text);">Upload Registered OMR Photo</div>
                 <div style="font-size:12px;color:var(--muted);margin-top:4px;">Poori sheet (chaaron black corners + QR) dikhni chahiye — cut ya unregistered OMR auto-reject hoga</div>
                 <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
@@ -6179,19 +6182,19 @@ EduSaaS.registerModule({
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadSampleFilledPng()">Download Filled Test OMR PNG</button>
             </div>
           ` : st.rejected ? `
-            <div style="border:2px solid #dc2626;background:#fef2f2;border-radius:12px;padding:14px;margin-bottom:12px;">
+            <div class="yn-callout yn-callout-danger" style="border-width:1.5px;border-radius:12px;padding:14px;margin-bottom:12px;">
               <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-                ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:56px;height:56px;border-radius:6px;border:1.5px solid #fca5a5;background:#fff;flex-shrink:0;" />` : ""}
+                ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:56px;height:56px;border-radius:6px;border:1.5px solid var(--danger-border);background:#fff;flex-shrink:0;" />` : ""}
                 <div style="flex:1;min-width:220px;">
-                  <div style="font-size:11.5px;font-weight:900;color:#dc2626;letter-spacing:0.4px;">✕ SCAN REJECTED — SAVE BLOCKED</div>
-                  <div style="font-size:16px;font-weight:800;color:#7f1d1d;margin-top:2px;">${app.esc(st.rejectTitle || "Invalid / Misaligned OMR Sheet")}</div>
-                  <div style="font-size:12.5px;color:#991b1b;margin-top:4px;line-height:1.45;">${app.esc(st.rejectReason || "Poori Registered OMR sheet sidhe frame me rakhkar dobara scan karein.")}</div>
+                  <div style="font-size:11.5px;font-weight:900;color:var(--danger);letter-spacing:0.4px;">✕ SCAN REJECTED — SAVE BLOCKED</div>
+                  <div style="font-size:16px;font-weight:800;color:var(--danger-text);margin-top:2px;">${app.esc(st.rejectTitle || "Invalid / Misaligned OMR Sheet")}</div>
+                  <div style="font-size:12.5px;color:var(--text-soft);margin-top:4px;line-height:1.45;">${app.esc(st.rejectReason || "Poori Registered OMR sheet sidhe frame me rakhkar dobara scan karein.")}</div>
                   ${st.alignmentReport ? `
                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11px;font-weight:700;">
-                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.validCorners === 4 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Corners: ${st.alignmentReport.validCorners}/4</span>
-                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.leftBars >= 20 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Left Track: ${st.alignmentReport.leftBars}/44</span>
-                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.rightBars >= 20 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Right Track: ${st.alignmentReport.rightBars}/44</span>
-                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.gridCols >= 3 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Grid: ${st.alignmentReport.gridCols}/6</span>
+                      <span style="padding:3px 8px;border-radius:6px;border:1px solid ${st.alignmentReport.validCorners === 4 ? 'var(--success-border);background:var(--success-bg);color:var(--success-text)' : 'var(--danger-border);background:var(--surface);color:var(--danger-text)'};">Corners: ${st.alignmentReport.validCorners}/4</span>
+                      <span style="padding:3px 8px;border-radius:6px;border:1px solid ${st.alignmentReport.leftBars >= 20 ? 'var(--success-border);background:var(--success-bg);color:var(--success-text)' : 'var(--danger-border);background:var(--surface);color:var(--danger-text)'};">Left Track: ${st.alignmentReport.leftBars}/44</span>
+                      <span style="padding:3px 8px;border-radius:6px;border:1px solid ${st.alignmentReport.rightBars >= 20 ? 'var(--success-border);background:var(--success-bg);color:var(--success-text)' : 'var(--danger-border);background:var(--surface);color:var(--danger-text)'};">Right Track: ${st.alignmentReport.rightBars}/44</span>
+                      <span style="padding:3px 8px;border-radius:6px;border:1px solid ${st.alignmentReport.gridCols >= 3 ? 'var(--success-border);background:var(--success-bg);color:var(--success-text)' : 'var(--danger-border);background:var(--surface);color:var(--danger-text)'};">Grid: ${st.alignmentReport.gridCols}/6</span>
                     </div>
                   ` : ""}
                 </div>
@@ -6199,10 +6202,10 @@ EduSaaS.registerModule({
             </div>
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-              <button class="btn btn-success" style="flex:1;" onclick="FullExamMod.openLiveOmrScanner(false)">
+              <button class="btn btn-primary" style="flex:1;" onclick="FullExamMod.openLiveOmrScanner(false)">
                 <span class="material-icons-round">videocam</span> Live Camera Re-Scan
               </button>
-              <label class="btn btn-primary" style="flex:1;cursor:pointer;justify-content:center;">
+              <label class="btn btn-outline" style="flex:1;cursor:pointer;justify-content:center;">
                 <span class="material-icons-round">upload_file</span> Upload Clear OMR Photo
                 <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
@@ -6215,7 +6218,7 @@ EduSaaS.registerModule({
 
             ${st.warpedDataUrl ? `
               <div style="text-align:center;">
-                <img src="${st.warpedDataUrl}" style="width:100%;max-width:460px;border-radius:10px;border:2px solid #fca5a5;" />
+                <img src="${st.warpedDataUrl}" style="width:100%;max-width:460px;border-radius:10px;border:2px solid var(--danger-border);" />
               </div>
             ` : ""}
 
@@ -6230,25 +6233,25 @@ EduSaaS.registerModule({
               </div>
             ` : ""}
           ` : `
-            <div style="border:1.5px solid #10b981;background:#f0fdf4;border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <div class="yn-callout yn-callout-success" style="border-width:1.5px;border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
               <div style="display:flex;align-items:center;gap:10px;">
-                ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:52px;height:52px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;" />` : ""}
+                ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:52px;height:52px;border-radius:6px;border:1px solid var(--border);background:#fff;" />` : ""}
                 <div>
                   ${st.qrVerified && matchedStu ? `
-                    <div style="font-size:11px;font-weight:800;color:#059669;">✓ REGISTERED OMR VERIFIED — AUTO STUDENT MATCHED</div>
-                    <div style="font-size:16px;font-weight:800;">${app.esc(matchedStu.name)}</div>
-                    <div style="font-size:12px;color:#334155;">Roll: <b>${app.esc(matchedStu.admNo)}</b> · OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> · Set: <b>SET-${st.detectedSet}</b></div>
+                    <div style="font-size:11px;font-weight:800;color:var(--success-text);">✓ REGISTERED OMR VERIFIED — AUTO STUDENT MATCHED</div>
+                    <div style="font-size:16px;font-weight:800;color:var(--text);">${app.esc(matchedStu.name)}</div>
+                    <div style="font-size:12px;color:var(--text-soft);">Roll: <b>${app.esc(matchedStu.admNo)}</b> · OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> · Set: <b>SET-${st.detectedSet}</b></div>
                   ` : ""}
                   ${st.alreadyScannedScore !== null && st.alreadyScannedScore !== undefined ? `
-                    <div style="font-size:11px;font-weight:700;color:#b45309;margin-top:2px;">⚠ Already Scanned (Saved Score: ${st.alreadyScannedScore}) — Save karne par naya score update ho jayega</div>
+                    <div style="font-size:11px;font-weight:700;color:var(--warning-text);margin-top:2px;">⚠ Already Scanned (Saved Score: ${st.alreadyScannedScore}) — Save karne par naya score update ho jayega</div>
                   ` : ""}
                   ${st.alignInfo ? `
-                    <div style="font-size:11px;font-weight:700;margin-top:4px;color:#047857;">
+                    <div style="font-size:11px;font-weight:700;margin-top:4px;color:var(--success-text);">
                       ✓ Aligned: 4/4 Corners · L${st.alignInfo.leftLockedBars || 0}/R${st.alignInfo.rightLockedBars || 0} Timing${st.alignInfo.gridLockedCols >= 3 ? ` · ${st.alignInfo.gridLockedCols}/6 Grid Lock` : ''}${st.consensusInfo && st.consensusInfo.framesUsed > 1 ? ` · ${st.consensusInfo.framesUsed}-Frame Verified (${st.consensusInfo.consensusPct}%)` : ''}
                     </div>
                   ` : ""}
                   ${st.alignInfo && st.alignInfo.quality && !st.alignInfo.quality.ok ? `
-                    <div style="font-size:11px;font-weight:700;margin-top:2px;color:#d97706;">
+                    <div style="font-size:11px;font-weight:700;margin-top:2px;color:var(--warning-text);">
                       ⚠ Photo Quality Tip: ${app.esc(st.alignInfo.quality.hint || "Hold camera steady in clear light")}
                     </div>
                   ` : ""}
@@ -6258,11 +6261,11 @@ EduSaaS.registerModule({
               ${st.lastResult ? `
                 <div style="text-align:right;">
                   <div style="font-size:11px;color:var(--muted);">FINAL SCORE (SET-${st.lastResult.set} · +${st.lastResult.markPerQ || omrScoring.markPerQ}M/Q)</div>
-                  <div style="font-size:22px;font-weight:800;color:var(--primary);">${st.lastResult.finalScore} / ${st.lastResult.omrMaxMarks || omrScoring.omrMaxMarks}</div>
-                  <div style="font-size:11.5px;">
+                  <div style="font-size:22px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;">${st.lastResult.finalScore} / ${st.lastResult.omrMaxMarks || omrScoring.omrMaxMarks}</div>
+                  <div style="font-size:11.5px;font-variant-numeric:tabular-nums;">
                     <b style="color:var(--success);">${st.lastResult.correct} ✓</b> &nbsp;
                     <b style="color:var(--danger);">${st.lastResult.wrong} ✕</b> &nbsp;
-                    ${st.lastResult.multiCount ? `<b style="color:#d97706;">${st.lastResult.multiCount} Multi</b> &nbsp;` : ""}
+                    ${st.lastResult.multiCount ? `<b style="color:var(--warning-text);">${st.lastResult.multiCount} Multi</b> &nbsp;` : ""}
                     <span style="color:var(--muted);">${st.lastResult.detectedCount} Read</span>
                   </div>
                 </div>
@@ -6287,7 +6290,7 @@ EduSaaS.registerModule({
               <button class="btn btn-primary" style="flex:1;" onclick="FullExamMod.saveEvaluatedOmrScore()">
                 <span class="material-icons-round">save</span> Save Score
               </button>
-              <button class="btn btn-success" onclick="FullExamMod.openLiveOmrScanner(false)">
+              <button class="btn btn-outline" onclick="FullExamMod.openLiveOmrScanner(false)">
                 <span class="material-icons-round">videocam</span> Live Next
               </button>
               <label class="btn btn-outline" style="cursor:pointer;">
