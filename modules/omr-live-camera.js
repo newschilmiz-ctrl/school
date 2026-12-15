@@ -339,16 +339,16 @@ window.YouNexLiveOmr = {
     const focusTag = document.getElementById("ynLiveFocusTag");
     const steadyTag = document.getElementById("ynLiveSteadyTag");
 
-    if (det && det.locked) {
+    if (det && det.locked && det.bothTracksVerified) {
       const q = det.quality || { sharp: true, sharpness: 16, ok: true, hint: "Hold steady" };
       const jitter = this._computeCornerJitter(this._lastCorners, det.corners, video.videoWidth);
       this._lastCorners = det.corners;
 
       const isSteady = jitter < 0.016; // < 1.6% frame movement between ticks
-      const isGoodFrame = det.timingVerified !== false && q.ok && isSteady;
+      const isGoodFrame = det.timingVerified === true && det.bothTracksVerified === true && q.ok && isSteady;
 
       if (cornerTag) {
-        cornerTag.textContent = det.timingVerified ? "4/4 + Timing ✓" : "4/4 Corners ✓";
+        cornerTag.textContent = `4/4 + L${det.leftTrackRatio || 0}%/R${det.rightTrackRatio || 0}% ✓`;
         cornerTag.style.color = "#6ee7b7";
         cornerTag.style.borderColor = "#10b981";
       }
@@ -397,9 +397,11 @@ window.YouNexLiveOmr = {
       this._steadyFrames = [];
       this._lastCorners = null;
       if (cornerTag) {
-        cornerTag.textContent = "Corners: 0/4";
-        cornerTag.style.color = "#fde68a";
-        cornerTag.style.borderColor = "rgba(148,163,184,0.35)";
+        cornerTag.textContent = det && det.leftTrackRatio !== undefined && (det.leftTrackRatio > 0 || det.rightTrackRatio > 0)
+          ? `Cut! L:${det.leftTrackRatio}% R:${det.rightTrackRatio}%`
+          : "Corners: 0/4";
+        cornerTag.style.color = "#fca5a5";
+        cornerTag.style.borderColor = "#ef4444";
       }
       if (focusTag) {
         focusTag.textContent = "Focus: --";
@@ -411,7 +413,7 @@ window.YouNexLiveOmr = {
         steadyTag.style.color = "#cbd5e1";
         steadyTag.style.borderColor = "rgba(148,163,184,0.3)";
       }
-      this._setStatus("Puri OMR sheet (chaaron black corner boxes) frame ke andar rakhein", "#fde68a");
+      this._setStatus((det && det.quality && det.quality.hint) || "Puri Registered OMR sheet (chaaron black corners + Left/Right timing bars) frame me rakhein", "#fde68a");
       this._drawOverlay(canvas, video, null, false, false, 0);
     }
 
@@ -461,8 +463,8 @@ window.YouNexLiveOmr = {
       if (f < 2) await new Promise(r => setTimeout(r, 75));
     }
 
-    // Filter to frames with locked 4 corners; fallback to best frame if manual capture
-    const lockedFrames = frames.filter(fr => fr.det && fr.det.locked);
+    // Filter to frames with strict locked 4 corners + dual timing tracks; fallback to best frame if manual capture
+    const lockedFrames = frames.filter(fr => fr.det && fr.det.locked && fr.det.bothTracksVerified);
     const usableFrames = lockedFrames.length ? lockedFrames : [frames[0]];
 
     try {
@@ -471,6 +473,15 @@ window.YouNexLiveOmr = {
           frames: usableFrames,
           continuous: this.continuousMode
         });
+
+        if (res && res.rejected) {
+          this._playBeep(240, 0.22);
+          this._showContinuousResultCard(res);
+          this.cooldownUntil = Date.now() + 2600;
+          this.busyEvaluating = false;
+          this._scheduleNextFrame();
+          return;
+        }
 
         this._playBeep(1180, 0.12);
         this.scannedSessionCount++;
@@ -504,6 +515,23 @@ window.YouNexLiveOmr = {
   _showContinuousResultCard(res) {
     const card = document.getElementById("ynLiveResultCard");
     if (!card || !res) return;
+    if (res.rejected) {
+      card.style.borderColor = "#ef4444";
+      card.style.display = "block";
+      card.innerHTML = `
+        <div>
+          <div style="font-size:11.5px;font-weight:900;color:#f87171;">✕ SCAN REJECTED — SAVE BLOCKED</div>
+          <div style="font-size:14px;font-weight:800;color:#fff;margin-top:3px;">${this._esc(res.rejectTitle || "Invalid / Unregistered OMR")}</div>
+          <div style="font-size:11.5px;color:#fecaca;margin-top:4px;line-height:1.45;">${this._esc(res.rejectReason || "Sirf is exam ki QR-registered OMR sheet (chaaron black corners + dono side timing marks) hi scan hogi.")}</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button onclick="document.getElementById('ynLiveResultCard').style.display='none';YouNexLiveOmr.cooldownUntil=Date.now()+400;" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:8px;padding:8px;font-size:12px;font-weight:800;cursor:pointer;">Dobara Sahi Scan Karein</button>
+          <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Close</button>
+        </div>
+      `;
+      return;
+    }
+
     const ok = res.qrVerified && (res.reviewCount || 0) === 0;
     card.style.borderColor = ok ? "#10b981" : "#f59e0b";
     card.style.display = "block";
@@ -511,9 +539,9 @@ window.YouNexLiveOmr = {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
         <div>
           <div style="font-size:11px;font-weight:800;color:${ok ? '#34d399' : '#fbbf24'};">
-            ${res.qrVerified ? '✓ QR MATCHED' : '⚠ SELECT STUDENT LATER'} · ${res.framesUsed || 3}-FRAME CONSENSUS (${res.consensusPct || 100}%)
+            ✓ REGISTERED OMR VERIFIED · ${res.framesUsed || 3}-FRAME CONSENSUS (${res.consensusPct || 100}%)
           </div>
-          <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${this._esc(res.studentName || "Unmatched Sheet")}</div>
+          <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${this._esc(res.studentName || "Verified Student")}</div>
           <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">
             SET-${this._esc(res.set || "A")} · <b style="color:#34d399;">${res.correct || 0}✓</b> · <b style="color:#f87171;">${res.wrong || 0}✕</b>
             ${res.reviewCount ? `· <b style="color:#fbbf24;">${res.reviewCount} Flagged</b>` : '· <b style="color:#34d399;">0 Flagged</b>'}

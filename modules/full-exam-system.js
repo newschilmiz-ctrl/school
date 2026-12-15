@@ -69,7 +69,13 @@ window.FullExamMod = {
     alignInfo: null,
     flaggedQuestions: {},
     consensusInfo: null,
-    scanning: false
+    scanning: false,
+    rejected: false,
+    rejectCode: "",
+    rejectTitle: "",
+    rejectReason: "",
+    alignmentReport: null,
+    alreadyScannedScore: null
   },
 
   /* =========================================================================
@@ -593,7 +599,9 @@ window.FullExamMod = {
       detectedSet: "A", detectedAnswers: {}, selectedStuId: "",
       qrVerified: false, qrRawText: "", qrCropUrl: "",
       warpedDataUrl: "", lastResult: null, alignInfo: null,
-      flaggedQuestions: {}, consensusInfo: null, scanning: false
+      flaggedQuestions: {}, consensusInfo: null, scanning: false,
+      rejected: false, rejectCode: "", rejectTitle: "", rejectReason: "",
+      alignmentReport: null, alreadyScannedScore: null
     };
     this.resetBookletScanState();
   },
@@ -2790,9 +2798,17 @@ window.FullExamMod = {
     this.scanState.qrRawText = "";
     this.scanState.qrCropUrl = "";
     this.scanState.selectedStuId = "";
+    this.scanState.detectedAnswers = {};
+    this.scanState.flaggedQuestions = {};
     this.scanState.lastResult = null;
     this.scanState.alignInfo = null;
     this.scanState.warpedDataUrl = "";
+    this.scanState.rejected = false;
+    this.scanState.rejectCode = "";
+    this.scanState.rejectTitle = "";
+    this.scanState.rejectReason = "";
+    this.scanState.alignmentReport = null;
+    this.scanState.alreadyScannedScore = null;
     EduSaaS.renderAll();
 
     if (window.YouNexLoader) window.YouNexLoader.startTask("Scanning OMR Sheet & Reading QR...", { initialPct: 18 });
@@ -2885,40 +2901,96 @@ window.FullExamMod = {
     return { text: "", cropUrl };
   },
 
-  /* Parse QR Payload (Supports BSEB Pro B2 + Compact + Legacy Formats) & Match Exact Student */
+  /* Strict Registered-OMR QR Parser: Accepts ONLY Official OMR QR belonging to Active Exam & Registered Batch */
   parseAndMatchStudentFromQr(qrText, exam) {
-    if (!qrText) return null;
-    let stuId = "", serialCode = "", qrSet = "", rollHint = "", qrTemplate = "";
+    const raw = String(qrText || "").trim();
+    if (!raw) return null;
 
-    if (qrText.startsWith("Q|")) {
-      const parts = qrText.split("|");
-      stuId = parts[1] || "";
-      serialCode = parts[2] || "";
-      qrSet = parts[3] || "";
-      const tag = String(parts[5] || "").toUpperCase();
-      qrTemplate = tag === "B2" ? "bseb_pro" : "legacy";
-    } else if (qrText.includes("STU:") || qrText.includes("ROLL:")) {
-      qrText.split("|").forEach(p => {
-        const [k, v] = p.split(":");
+    let isOfficialOmrQr = false;
+    let stuId = "", serialCode = "", qrSet = "", qrExamId = "", qrTemplate = "";
+
+    if (raw.startsWith("Q|")) {
+      const parts = raw.split("|");
+      if (parts.length >= 4) {
+        isOfficialOmrQr = true;
+        stuId = String(parts[1] || "").trim();
+        serialCode = String(parts[2] || "").trim();
+        qrSet = String(parts[3] || "").trim().toUpperCase();
+        qrExamId = String(parts[4] || "").trim();
+        const tag = String(parts[5] || "").trim().toUpperCase();
+        qrTemplate = tag === "B2" ? "bseb_pro" : "legacy";
+      }
+    } else if (raw.includes("STU:")) {
+      isOfficialOmrQr = true;
+      raw.split("|").forEach(p => {
+        const idx = p.indexOf(":");
+        if (idx === -1) return;
+        const k = p.slice(0, idx).trim().toUpperCase();
+        const v = p.slice(idx + 1).trim();
         if (k === "STU") stuId = v;
         if (k === "SR") serialCode = v;
-        if (k === "SET") qrSet = v;
-        if (k === "ROLL") rollHint = v;
-        if (k === "T" && String(v).toUpperCase() === "B2") qrTemplate = "bseb_pro";
+        if (k === "SET") qrSet = v.toUpperCase();
+        if (k === "EXM" || k === "EXAM") qrExamId = v;
+        if (k === "T" && v.toUpperCase() === "B2") qrTemplate = "bseb_pro";
       });
-    } else {
-      rollHint = qrText.trim();
     }
 
-    const split = this.getEligibleStudentsSplit(exam);
-    let matched = split.all.find(s => s.id === stuId);
-    if (!matched && serialCode) matched = split.all.find(s => s._serialCode === serialCode);
-    if (!matched && rollHint) matched = split.all.find(s => String(s.admNo) === String(rollHint));
-    if (!matched && stuId && EduSaaS.data.students && EduSaaS.data.students[stuId]) {
-      matched = { ...EduSaaS.data.students[stuId], _serialCode: serialCode || "EXT", _autoSet: "" };
+    if (!isOfficialOmrQr) {
+      return {
+        isOfficialOmrQr: false,
+        isBlankSheet: false,
+        qrExamId: "",
+        examMismatch: false,
+        matchedExamName: "",
+        student: null,
+        otherBatchStudentName: "",
+        qrSet: "",
+        qrTemplate: "",
+        serialCode: "",
+        stuId: ""
+      };
     }
 
-    return matched ? { student: matched, qrSet: qrSet || "", qrTemplate } : (qrTemplate ? { student: null, qrSet: qrSet || "", qrTemplate } : null);
+    const isBlankSheet =
+      !stuId ||
+      stuId.toUpperCase() === "BLANK" ||
+      serialCode.toUpperCase() === "BLANK" ||
+      qrExamId.toUpperCase() === "QUICK";
+
+    let examMismatch = false;
+    let matchedExamName = "";
+    if (!isBlankSheet && qrExamId && qrExamId.toUpperCase() !== "OMR" && exam && exam.id && qrExamId !== exam.id) {
+      examMismatch = true;
+      const otherEx = (EduSaaS.data.fullExams || {})[qrExamId] || (EduSaaS.data.exams || {})[qrExamId];
+      matchedExamName = otherEx ? (otherEx.name || otherEx.title || qrExamId) : qrExamId;
+    }
+
+    let matched = null;
+    let otherBatchStudentName = "";
+    if (!isBlankSheet && !examMismatch && exam) {
+      const split = this.getEligibleStudentsSplit(exam);
+      matched = split.all.find(s => s.id === stuId) || null;
+      if (!matched && !stuId && serialCode) {
+        matched = split.all.find(s => s._serialCode === serialCode) || null;
+      }
+      if (!matched && stuId && EduSaaS.data.students && EduSaaS.data.students[stuId]) {
+        otherBatchStudentName = EduSaaS.data.students[stuId].name || stuId;
+      }
+    }
+
+    return {
+      isOfficialOmrQr: true,
+      isBlankSheet,
+      qrExamId,
+      examMismatch,
+      matchedExamName,
+      student: matched,
+      otherBatchStudentName,
+      qrSet: qrSet || "",
+      qrTemplate,
+      serialCode,
+      stuId
+    };
   },
 
   /* Industrial-Grade Adaptive Connected-Component 4-Corner Fiducial + Timing-Track Detector */
@@ -2929,19 +3001,28 @@ window.FullExamMod = {
         locked: det.locked,
         lockedCount: det.lockedCount,
         timingTrackRatio: det.timingTrackRatio,
+        leftTrackRatio: det.leftTrackRatio || 0,
+        rightTrackRatio: det.rightTrackRatio || 0,
+        bothTracksVerified: Boolean(det.bothTracksVerified),
         timingVerified: det.timingVerified,
         confidence: det.confidence,
         autoRotatedDeg: det.autoRotatedDeg || 0,
         quality: det.quality || null,
         method: det.method,
         lockedTimingBars: 0,
+        leftLockedBars: 0,
+        rightLockedBars: 0,
         gridLockedCols: 0
       };
       return det.corners;
     }
 
     // Minimal safe fallback if scanner engine script not loaded
-    this.scanState.alignInfo = { locked: false, lockedCount: 0, confidence: 30, method: "Fallback Margins", lockedTimingBars: 0, gridLockedCols: 0 };
+    this.scanState.alignInfo = {
+      locked: false, lockedCount: 0, leftTrackRatio: 0, rightTrackRatio: 0, bothTracksVerified: false,
+      timingVerified: false, confidence: 30, method: "Fallback Margins",
+      lockedTimingBars: 0, leftLockedBars: 0, rightLockedBars: 0, gridLockedCols: 0
+    };
     return [
       { x: img.width * 0.06, y: img.height * 0.045 },
       { x: img.width * 0.94, y: img.height * 0.045 },
@@ -3005,29 +3086,52 @@ window.FullExamMod = {
     this.scanState.qrRawText = "";
     this.scanState.qrCropUrl = "";
     this.scanState.selectedStuId = "";
+    this.scanState.rejected = false;
+    this.scanState.rejectCode = "";
+    this.scanState.rejectTitle = "";
+    this.scanState.rejectReason = "";
+    this.scanState.alignmentReport = null;
+    this.scanState.alreadyScannedScore = null;
     this.scanState.alignInfo = det ? {
       locked: det.locked,
       lockedCount: det.lockedCount,
       timingTrackRatio: det.timingTrackRatio,
+      leftTrackRatio: det.leftTrackRatio || 0,
+      rightTrackRatio: det.rightTrackRatio || 0,
+      bothTracksVerified: Boolean(det.bothTracksVerified),
       timingVerified: det.timingVerified,
       confidence: det.confidence,
       autoRotatedDeg: det.autoRotatedDeg || 0,
       quality: det.quality || null,
       method: det.method,
       lockedTimingBars: 0,
+      leftLockedBars: 0,
+      rightLockedBars: 0,
       gridLockedCols: 0
     } : null;
 
     // Run Full Optical Scan with Multi-Frame Temporal Consensus (passes all 3 captured frames!)
     await this.runOpticalOmrScan(null, frames);
 
-    const res = this.scanState.lastResult || { set: "A", correct: 0, wrong: 0, unattempted: 0, finalScore: 0, reviewCount: 0, framesUsed: frames.length, consensusPct: 100 };
-    const stuId = this.scanState.selectedStuId || "";
-    const stuObj = stuId ? (EduSaaS.data.students || {})[stuId] : null;
+    // STRICT GUARD: Never auto-save or accept rejected / cropped / unregistered OMR captures!
+    if (this.scanState.rejected || !this.scanState.qrVerified || !this.scanState.selectedStuId || !this.scanState.lastResult) {
+      return {
+        rejected: true,
+        rejectCode: this.scanState.rejectCode || "REJECTED",
+        rejectTitle: this.scanState.rejectTitle || "Scan Rejected",
+        rejectReason: this.scanState.rejectReason || "Sirf registered aur poori aligned OMR sheet hi scan ki ja sakti hai.",
+        qrVerified: false,
+        saved: false
+      };
+    }
+
+    const res = this.scanState.lastResult;
+    const stuId = this.scanState.selectedStuId;
+    const stuObj = (EduSaaS.data.students || {})[stuId] || null;
     let autoSaved = false;
 
     if (continuous) {
-      // Auto-save immediately if QR verified & 0 flagged review questions; otherwise add to queue for 1-click check
+      // Auto-save immediately if Registered QR verified, aligned & 0 flagged review questions
       if (this.scanState.qrVerified && stuId && (res.reviewCount || 0) === 0 && EduSaaS.canWrite()) {
         try {
           const tid = EduSaaS.session.tenantId;
@@ -3061,9 +3165,12 @@ window.FullExamMod = {
       this.bulkQueue.unshift({
         fileName: this.scanState.fileName,
         stuId,
-        stuName: stuObj ? stuObj.name : "Unmatched (Select Manually)",
+        stuName: stuObj ? stuObj.name : "Registered Student",
         rollNo: stuObj ? stuObj.admNo : "—",
-        qrVerified: this.scanState.qrVerified,
+        qrVerified: true,
+        rejected: false,
+        rejectTitle: "",
+        rejectReason: "",
         set: res.set,
         correct: res.correct,
         wrong: res.wrong,
@@ -3078,8 +3185,9 @@ window.FullExamMod = {
     }
 
     return {
-      studentName: stuObj ? `${stuObj.name} (Roll ${stuObj.admNo})` : "Unmatched Sheet",
-      qrVerified: this.scanState.qrVerified,
+      rejected: false,
+      studentName: stuObj ? `${stuObj.name} (Roll ${stuObj.admNo})` : "Registered Student",
+      qrVerified: true,
       set: res.set,
       correct: res.correct,
       wrong: res.wrong,
@@ -3123,6 +3231,17 @@ window.FullExamMod = {
     const img = this.scanState.img;
     const srcPts = this.scanState.corners;
     if (!exam || !img || !srcPts) return;
+
+    // Reset verification & rejection flags for a fresh strict evaluation
+    this.scanState.rejected = false;
+    this.scanState.rejectCode = "";
+    this.scanState.rejectTitle = "";
+    this.scanState.rejectReason = "";
+    this.scanState.alignmentReport = null;
+    this.scanState.alreadyScannedScore = null;
+    this.scanState.qrVerified = false;
+    this.scanState.selectedStuId = "";
+    this.scanState.qrRawText = "";
 
     const srcC = document.createElement("canvas");
     srcC.width = img.width; srcC.height = img.height;
@@ -3201,7 +3320,7 @@ window.FullExamMod = {
 
     let warped = warpForSpec(spec);
 
-    // ===== STEP A: 101% MULTI-LAYER QR DECODER (AUTO-DETECTS BSEB PRO vs LEGACY) =====
+    // ===== STEP A: 101% MULTI-LAYER REGISTERED QR DECODER =====
     let qrDecoded = "";
     const p1 = this.decodeQrFromCanvasRegion(warped.warpC, spec.qrCropPrimary.x, spec.qrCropPrimary.y, spec.qrCropPrimary.w, spec.qrCropPrimary.h, 2.6);
     this.scanState.qrCropUrl = p1.cropUrl;
@@ -3241,44 +3360,35 @@ window.FullExamMod = {
     }
 
     let qrAssignedSet = "";
+    let qrParsed = null;
     if (qrDecoded) {
       this.scanState.qrRawText = qrDecoded;
-      const found = this.parseAndMatchStudentFromQr(qrDecoded, exam);
-      if (found && found.qrTemplate && found.qrTemplate !== activeTemplate && window.YouNexOmrEngine) {
-        activeTemplate = found.qrTemplate;
+      qrParsed = this.parseAndMatchStudentFromQr(qrDecoded, exam);
+      if (qrParsed && qrParsed.qrTemplate && qrParsed.qrTemplate !== activeTemplate && window.YouNexOmrEngine) {
+        activeTemplate = qrParsed.qrTemplate;
         spec = window.YouNexOmrEngine.getLayoutSpec(activeTemplate, maxQ);
         warped = warpForSpec(spec);
       }
-      if (found && found.student) {
-        this.scanState.selectedStuId = found.student.id;
+      if (qrParsed && qrParsed.isOfficialOmrQr && !qrParsed.isBlankSheet && !qrParsed.examMismatch && qrParsed.student) {
+        this.scanState.selectedStuId = qrParsed.student.id;
         this.scanState.qrVerified = true;
-        qrAssignedSet = found.qrSet || "";
+        qrAssignedSet = qrParsed.qrSet || "";
       }
     }
 
     const { warpC, warpCtx, grayBuf, redBuf, inkBuf, detectedPinkInk } = warped;
     const sampleBuf = (activeTemplate === "bseb_pro" && detectedPinkInk) ? redBuf : (inkBuf || grayBuf);
 
-    // Draw subtle corner-lock confirmation brackets on the 4 fiducial squares
-    warpCtx.strokeStyle = "#10b981";
-    warpCtx.lineWidth = 3;
-    spec.corners.forEach(pt => {
-      warpCtx.strokeRect(pt.x - 21, pt.y - 21, 42, 42);
-    });
-
-    if (this.scanState.qrVerified && spec.qrBox) {
-      warpCtx.strokeStyle = "#10b981";
-      warpCtx.lineWidth = 4;
-      warpCtx.strokeRect(spec.qrBox.x - 6, spec.qrBox.y - 6, spec.qrBox.size + 12, spec.qrBox.size + 12);
-    }
-
-    // ===== STEP B: SHADOW-FLATTENED, TIMING-TRACK & GRID-LOCKED BUBBLE CLASSIFIER (+ 3-FRAME CONSENSUS) =====
+    // ===== STEP B: SHADOW-FLATTENED, DUAL-TIMING-TRACK & GRID-LOCKED BUBBLE CLASSIFIER =====
     const thresh = Number(this.scanState.threshold || 0.36);
     let finalSet = "A";
     let evalQuestions = [];
     let evalSetBubbles = [];
     let lockedTimingBars = 0;
+    let leftLockedBars = 0;
+    let rightLockedBars = 0;
     let gridLockedCols = 0;
+    let alignmentReport = null;
     let reviewCount = 0;
     let framesUsed = 1;
     let consensusPct = 100;
@@ -3320,7 +3430,10 @@ window.FullExamMod = {
       evalQuestions = ev.questions;
       evalSetBubbles = ev.setBubbles;
       lockedTimingBars = ev.lockedTimingBars || 0;
+      leftLockedBars = ev.leftLockedBars || 0;
+      rightLockedBars = ev.rightLockedBars || 0;
       gridLockedCols = ev.gridLockedCols || 0;
+      alignmentReport = ev.alignmentReport || primaryEv.alignmentReport || null;
       reviewCount = ev.reviewCount || 0;
       framesUsed = ev.framesUsed || 1;
       consensusPct = ev.consensusPct != null ? ev.consensusPct : 100;
@@ -3332,11 +3445,115 @@ window.FullExamMod = {
 
     if (this.scanState.alignInfo) {
       this.scanState.alignInfo.lockedTimingBars = lockedTimingBars;
+      this.scanState.alignInfo.leftLockedBars = leftLockedBars;
+      this.scanState.alignInfo.rightLockedBars = rightLockedBars;
       this.scanState.alignInfo.gridLockedCols = gridLockedCols;
-      if (lockedTimingBars >= 40) {
-        this.scanState.alignInfo.timingVerified = true;
-        this.scanState.alignInfo.confidence = Math.max(this.scanState.alignInfo.confidence || 80, framesUsed >= 3 ? 99 : 97);
+      this.scanState.alignInfo.alignmentReport = alignmentReport;
+      if (alignmentReport) {
+        this.scanState.alignInfo.locked = Boolean(alignmentReport.ok);
+        this.scanState.alignInfo.timingVerified = Boolean(alignmentReport.ok);
+        this.scanState.alignInfo.bothTracksVerified = Boolean(alignmentReport.leftBars >= 20 && alignmentReport.rightBars >= 20);
+        if (alignmentReport.ok) {
+          this.scanState.alignInfo.confidence = Math.max(this.scanState.alignInfo.confidence || 85, framesUsed >= 3 ? 99 : 97);
+        }
       }
+    }
+
+    // ===== STEP C: STRICT ZERO-ACCIDENTAL-SCAN & REGISTERED-OMR-ONLY VERIFICATION GATE =====
+    let rejectCode = "";
+    let rejectTitle = "";
+    let rejectReason = "";
+
+    if (alignmentReport && !alignmentReport.ok) {
+      rejectCode = "MISALIGNED";
+      rejectTitle = "OMR Sheet Cut / Misaligned — Scan Blocked";
+      rejectReason = alignmentReport.reason + (!qrDecoded ? " Saath hi Registered OMR QR code bhi readable nahi hai." : "");
+    } else if (!qrDecoded) {
+      rejectCode = "NO_QR";
+      rejectTitle = "Unregistered / Missing QR OMR Blocked";
+      rejectReason = "Is photo me Registered OMR QR code detect nahi hua. Sirf is exam ki Student-Wise Registered OMR sheet hi scan ki ja sakti hai.";
+    } else if (!qrParsed || !qrParsed.isOfficialOmrQr) {
+      rejectCode = "INVALID_QR";
+      rejectTitle = "Invalid / Non-OMR QR Code Blocked";
+      rejectReason = "Yeh official Registered OMR sheet ka QR nahi hai — galti se koi aur document ya random QR scan ho gaya hai.";
+    } else if (qrParsed.isBlankSheet) {
+      rejectCode = "BLANK_OMR";
+      rejectTitle = "Blank / Master OMR Sheet Blocked";
+      rejectReason = "Yeh Blank Master OMR template hai (koi student registered nahi hai). Sirf Registered Student OMR sheet hi scan karein.";
+    } else if (qrParsed.examMismatch) {
+      rejectCode = "WRONG_EXAM";
+      rejectTitle = "Dusre Exam Ki OMR Sheet Blocked";
+      rejectReason = `Yeh OMR sheet exam "${qrParsed.matchedExamName || qrParsed.qrExamId}" ki hai, current active exam "${exam.name || exam.id}" ki nahi. Sahi exam open karke scan karein.`;
+    } else if (!qrParsed.student) {
+      rejectCode = "UNREGISTERED_STUDENT";
+      rejectTitle = "Student Is Exam Me Registered Nahi Hai";
+      rejectReason = qrParsed.otherBatchStudentName
+        ? `Student "${qrParsed.otherBatchStudentName}" is exam ke registered batch me shamil nahi hai — scan blocked.`
+        : `QR me mila Student ID (${qrParsed.stuId || "Unknown"}) is exam ke registered students list me nahi mila.`;
+    }
+
+    if (rejectCode) {
+      // Draw corner status boxes (RED for missing/false corner, GREEN for valid corner) — NO misleading bubble circles!
+      const cornerNames = ["Top-Left", "Top-Right", "Bottom-Right", "Bottom-Left"];
+      const badSet = new Set((alignmentReport && alignmentReport.badCorners) || []);
+      spec.corners.forEach((pt, idx) => {
+        const isBad = badSet.has(cornerNames[idx]) || rejectCode === "MISALIGNED" && badSet.size === 0;
+        warpCtx.strokeStyle = isBad ? "#dc2626" : "#10b981";
+        warpCtx.lineWidth = isBad ? 5 : 3;
+        warpCtx.strokeRect(pt.x - 24, pt.y - 24, 48, 48);
+        if (isBad) {
+          warpCtx.beginPath();
+          warpCtx.moveTo(pt.x - 16, pt.y - 16); warpCtx.lineTo(pt.x + 16, pt.y + 16);
+          warpCtx.moveTo(pt.x + 16, pt.y - 16); warpCtx.lineTo(pt.x - 16, pt.y + 16);
+          warpCtx.stroke();
+        }
+      });
+
+      // Draw bold RED rejection banner across top of warped preview so operator immediately sees why scan was blocked
+      warpCtx.fillStyle = "rgba(185, 28, 28, 0.92)";
+      warpCtx.fillRect(0, 0, W, 118);
+      warpCtx.fillStyle = "#ffffff";
+      warpCtx.font = "bold 34px sans-serif";
+      warpCtx.textAlign = "center";
+      warpCtx.fillText("✕ SCAN REJECTED — SAVE BLOCKED", W / 2, 52);
+      warpCtx.font = "bold 22px sans-serif";
+      warpCtx.fillStyle = "#fecaca";
+      warpCtx.fillText(rejectTitle.slice(0, 62), W / 2, 92);
+
+      this.scanState.scanning = false;
+      this.scanState.rejected = true;
+      this.scanState.rejectCode = rejectCode;
+      this.scanState.rejectTitle = rejectTitle;
+      this.scanState.rejectReason = rejectReason;
+      this.scanState.alignmentReport = alignmentReport;
+      this.scanState.detectedAnswers = {};
+      this.scanState.flaggedQuestions = {};
+      this.scanState.lastResult = null;
+      this.scanState.consensusInfo = null;
+      this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.88);
+      if (rejectCode === "MISALIGNED") this.showAdvancedAdjust = true;
+
+      EduSaaS.toast(`Scan Blocked: ${rejectTitle}`);
+      EduSaaS.renderAll();
+      if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
+      return;
+    }
+
+    // ===== PASSED BOTH STRICT GATES: DRAW VERIFIED OVERLAYS & COMPUTE SCORE =====
+    const prevAttempt = ((EduSaaS.data.examAttempts || {})[exam.id] || {})[this.scanState.selectedStuId];
+    this.scanState.alreadyScannedScore = (prevAttempt && prevAttempt.score != null) ? prevAttempt.score : null;
+    this.scanState.alignmentReport = alignmentReport;
+
+    warpCtx.strokeStyle = "#10b981";
+    warpCtx.lineWidth = 3;
+    spec.corners.forEach(pt => {
+      warpCtx.strokeRect(pt.x - 21, pt.y - 21, 42, 42);
+    });
+
+    if (spec.qrBox) {
+      warpCtx.strokeStyle = "#10b981";
+      warpCtx.lineWidth = 4;
+      warpCtx.strokeRect(spec.qrBox.x - 6, spec.qrBox.y - 6, spec.qrBox.size + 12, spec.qrBox.size + 12);
     }
 
     this.scanState.detectedSet = finalSet;
@@ -3351,7 +3568,6 @@ window.FullExamMod = {
       warpCtx.stroke();
     }
 
-    // Compare evaluated bubbles with backend Saved Answer Key & draw exact visual overlays
     const keyMap = ((exam.answerKeys || {})[finalSet]) || {};
     const detectedAnswers = {};
     const flaggedQuestions = {};
@@ -3388,7 +3604,6 @@ window.FullExamMod = {
           warpCtx.restore();
         });
       } else if (qr.confidence === "REVIEW" && !chosen) {
-        // Highlight faint/borderline uncounted mark with amber dashed ring so teacher notices immediately
         const topOpt = [...qr.options].sort((a, b) => b.score - a.score)[0];
         if (topOpt) {
           warpCtx.save();
@@ -3438,17 +3653,11 @@ window.FullExamMod = {
       reviewCount: Object.keys(flaggedQuestions).length,
       framesUsed, consensusPct,
       totalKeyQs, markPerQ: scoring.markPerQ, neg: scoring.neg, omrMaxMarks: scoring.omrMaxMarks,
-      finalScore, lockedTimingBars, gridLockedCols
+      finalScore, lockedTimingBars, leftLockedBars, rightLockedBars, gridLockedCols
     };
 
-    const lockTxt = this.scanState.alignInfo?.locked
-      ? `4/4 Corners${lockedTimingBars >= 40 ? ` + ${lockedTimingBars} Timing Bars` : ""}${framesUsed > 1 ? ` · ${framesUsed}-Frame ${consensusPct}%` : ""}`
-      : "Check Corners in Adjust";
-
-    EduSaaS.toast(this.scanState.qrVerified
-      ? `QR Verified (${lockTxt}) · Score: ${finalScore}/${scoring.omrMaxMarks}`
-      : `OMR Scanned (${detectedCount} bubbles · ${lockTxt})`
-    );
+    const lockTxt = `4/4 Corners + L${leftLockedBars}/R${rightLockedBars} Timing${framesUsed > 1 ? ` · ${framesUsed}-Frame ${consensusPct}%` : ""}`;
+    EduSaaS.toast(`✓ Registered OMR Verified (${lockTxt}) · Score: ${finalScore}/${scoring.omrMaxMarks}`);
     EduSaaS.renderAll();
     if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
   },
@@ -3671,9 +3880,14 @@ window.FullExamMod = {
     if (!EduSaaS.canWrite()) return;
     const exam = this.getActiveExam();
     const stuId = this.scanState.selectedStuId;
-    if (!exam || !stuId) return EduSaaS.toast("Student verified nahi hai — list se select karein ya clear OMR upload karein");
+    if (this.scanState.rejected || !this.scanState.qrVerified || !this.scanState.lastResult || !exam || !stuId) {
+      return EduSaaS.toast("Save Blocked: Sirf verified & properly aligned Registered OMR hi save ho sakta hai.");
+    }
+    const split = this.getEligibleStudentsSplit(exam);
+    if (!split.all.some(s => s.id === stuId)) {
+      return EduSaaS.toast("Save Blocked: Student is exam ke registered batch me nahi hai.");
+    }
 
-    if (!this.scanState.lastResult) this.recalculateScannedScore();
     const res = this.scanState.lastResult;
     const scoring = this.getOmrScoringMeta(exam, res.totalKeyQs);
     const tid = EduSaaS.session.tenantId;
@@ -3690,7 +3904,7 @@ window.FullExamMod = {
         markPerQ: scoring.markPerQ,
         omrMaxMarks: scoring.omrMaxMarks,
         totalMarks: scoring.omrMaxMarks,
-        qrVerified: this.scanState.qrVerified, answers: this.scanState.detectedAnswers,
+        qrVerified: true, answers: this.scanState.detectedAnswers,
         evaluatedAt: EduSaaS.nowStamp()
       }),
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/examAttendance/${stuId}`).set("Present")
@@ -3748,17 +3962,23 @@ window.FullExamMod = {
         this.scanState.corners = this.autoDetectFourCorners(img);
         await this.runOpticalOmrScan(f);
 
-        const res = this.scanState.lastResult || { set: "A", correct: 0, wrong: 0, unattempted: 0, finalScore: 0, detectedCount: 0 };
-        const stuId = this.scanState.selectedStuId || "";
+        const isRejected = Boolean(this.scanState.rejected || !this.scanState.qrVerified || !this.scanState.selectedStuId || !this.scanState.lastResult);
+        const res = (!isRejected && this.scanState.lastResult)
+          ? this.scanState.lastResult
+          : { set: "A", correct: 0, wrong: 0, unattempted: 0, finalScore: 0, detectedCount: 0 };
+        const stuId = isRejected ? "" : (this.scanState.selectedStuId || "");
         const stuObj = stuId ? (EduSaaS.data.students || {})[stuId] : null;
         const scoringItem = this.getOmrScoringMeta(exam, res.totalKeyQs);
 
         this.bulkQueue.push({
           fileName: f.name,
           stuId,
-          stuName: stuObj ? stuObj.name : "Unmatched (Select Manually)",
+          stuName: isRejected ? (this.scanState.rejectTitle || "Rejected OMR") : (stuObj ? stuObj.name : "Registered Student"),
           rollNo: stuObj ? stuObj.admNo : "—",
-          qrVerified: this.scanState.qrVerified,
+          qrVerified: !isRejected,
+          rejected: isRejected,
+          rejectTitle: isRejected ? (this.scanState.rejectTitle || "Scan Blocked") : "",
+          rejectReason: isRejected ? (this.scanState.rejectReason || "Unregistered ya cut OMR sheet.") : "",
           set: res.set,
           correct: res.correct,
           wrong: res.wrong,
@@ -3766,13 +3986,14 @@ window.FullExamMod = {
           score: res.finalScore,
           markPerQ: scoringItem.markPerQ,
           omrMaxMarks: scoringItem.omrMaxMarks,
-          answers: { ...(this.scanState.detectedAnswers || {}) },
+          answers: isRejected ? {} : { ...(this.scanState.detectedAnswers || {}) },
           saved: false
         });
       } catch (err) {
         this.bulkQueue.push({
           fileName: f.name, stuId: "", stuName: "Scan Error", rollNo: "—",
-          qrVerified: false, set: "A", correct: 0, wrong: 0, unattempted: 0, score: 0, answers: {}, saved: false
+          qrVerified: false, rejected: true, rejectTitle: "Photo Read Error", rejectReason: "Clear photo dubara upload karein.",
+          set: "A", correct: 0, wrong: 0, unattempted: 0, score: 0, answers: {}, saved: false
         });
       }
       EduSaaS.renderAll();
@@ -3780,28 +4001,23 @@ window.FullExamMod = {
 
     this.bulkRunning = false;
     inp.value = "";
-    const verifiedCnt = this.bulkQueue.filter(q => q.stuId).length;
+    const verifiedCnt = this.bulkQueue.filter(q => q.stuId && q.qrVerified && !q.rejected).length;
+    const rejectedCnt = this.bulkQueue.length - verifiedCnt;
     if (window.YouNexLoader) window.YouNexLoader.endTask(`Scanned ${files.length} Sheets`);
-    EduSaaS.toast(`Bulk Scan Complete: ${verifiedCnt}/${files.length} sheets auto-matched!`);
+    EduSaaS.toast(`Bulk Scan Complete: ${verifiedCnt} registered valid${rejectedCnt ? `, ${rejectedCnt} blocked/rejected` : ""}!`);
     EduSaaS.renderAll();
   },
 
   updateBulkQueueStudent(idx, stuId) {
-    const item = this.bulkQueue[idx];
-    if (!item) return;
-    const stu = (EduSaaS.data.students || {})[stuId];
-    item.stuId = stuId;
-    item.stuName = stu ? stu.name : "Unmatched";
-    item.rollNo = stu ? stu.admNo : "—";
-    EduSaaS.renderAll();
+    EduSaaS.toast("Manual override disabled — sirf QR-verified Registered OMR hi save hoga.");
   },
 
   async saveAllBulkScores() {
     if (!EduSaaS.canWrite()) return;
     const exam = this.getActiveExam();
     if (!exam) return;
-    const ready = this.bulkQueue.filter(item => item.stuId && !item.saved);
-    if (!ready.length) return EduSaaS.toast("Save karne ke liye koi matched sheet nahi hai.");
+    const ready = this.bulkQueue.filter(item => item.stuId && item.qrVerified && !item.rejected && !item.saved);
+    if (!ready.length) return EduSaaS.toast("Save karne ke liye koi verified Registered OMR sheet nahi hai.");
 
     if (window.YouNexLoader) window.YouNexLoader.startTask(`Saving ${ready.length} OMR Scores...`, { initialPct: 22 });
     const tid = EduSaaS.session.tenantId;
@@ -5920,28 +6136,26 @@ EduSaaS.registerModule({
             <div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px;margin-bottom:14px;">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                 <div style="font-weight:800;font-size:13px;color:#1e3a8a;">
-                  Bulk / Live Batch Queue (${FullExamMod.bulkQueue.length} sheets scanned${FullExamMod.bulkRunning ? ' — Scanning...' : ''})
+                  Bulk / Live Batch Queue (${FullExamMod.bulkQueue.filter(x => x.qrVerified && !x.rejected).length} registered valid / ${FullExamMod.bulkQueue.length} total${FullExamMod.bulkRunning ? ' — Scanning...' : ''})
                 </div>
                 <div style="display:flex;gap:6px;">
-                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.saveAllBulkScores()" ${FullExamMod.bulkRunning ? 'disabled' : ''}>Save All Matched Scores</button>
+                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.saveAllBulkScores()" ${FullExamMod.bulkRunning ? 'disabled' : ''}>Save Registered Scores</button>
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.clearBulkQueue()">Clear Queue</button>
                 </div>
               </div>
               <div class="table-wrap"><table>
-                <thead><tr><th>File</th><th>Student (Auto QR / Manual)</th><th>Set</th><th>Score</th><th>Status</th></tr></thead>
-                <tbody>${FullExamMod.bulkQueue.map((item, idx) => `<tr>
+                <thead><tr><th>File</th><th>Registered Student (QR Verified)</th><th>Set</th><th>Score</th><th>Status</th></tr></thead>
+                <tbody>${FullExamMod.bulkQueue.map((item) => `<tr>
                   <td style="font-size:11.5px;">${app.esc(item.fileName)}</td>
                   <td>
-                    ${item.qrVerified && item.stuId
+                    ${item.qrVerified && item.stuId && !item.rejected
                       ? `<b>${app.esc(item.stuName)}</b> <span class="badge b-active">QR ✓</span><div style="font-size:11px;color:var(--muted);">Roll: ${app.esc(item.rollNo)}</div>`
-                      : `<select class="input" style="padding:4px;font-size:11.5px;" onchange="FullExamMod.updateBulkQueueStudent(${idx}, this.value)">
-                          <option value="">-- Select Student --</option>
-                          ${split.all.map(s => `<option value="${s.id}" ${item.stuId === s.id ? 'selected' : ''}>${s._serialCode} | ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
-                        </select>`}
+                      : `<div style="font-weight:800;color:#b91c1c;font-size:12px;">✕ ${app.esc(item.rejectTitle || 'Rejected / Unregistered OMR')}</div>
+                         <div style="font-size:11px;color:#7f1d1d;">${app.esc(item.rejectReason || 'Sirf registered aur aligned OMR sheet hi allow hai.')}</div>`}
                   </td>
-                  <td>SET-${app.esc(item.set)}</td>
-                  <td><b>${item.score}/${item.omrMaxMarks || omrScoring.omrMaxMarks}</b> <span style="font-size:11px;color:var(--muted);">(${item.correct}✓ ${item.wrong}✕)</span></td>
-                  <td><span class="badge ${item.saved ? 'b-active' : item.stuId ? 'b-info' : 'b-due'}">${item.saved ? 'Saved' : item.stuId ? 'Ready' : 'Match Needed'}</span></td>
+                  <td>${item.rejected || !item.qrVerified ? '—' : `SET-${app.esc(item.set)}`}</td>
+                  <td>${item.rejected || !item.qrVerified ? '—' : `<b>${item.score}/${item.omrMaxMarks || omrScoring.omrMaxMarks}</b> <span style="font-size:11px;color:var(--muted);">(${item.correct}✓ ${item.wrong}✕)</span>`}</td>
+                  <td><span class="badge ${item.rejected || !item.qrVerified ? 'b-due' : item.saved ? 'b-active' : 'b-info'}">${item.rejected || !item.qrVerified ? 'Blocked' : item.saved ? 'Saved' : 'Ready'}</span></td>
                 </tr>`).join("")}</tbody>
               </table></div>
             </div>
@@ -5952,39 +6166,85 @@ EduSaaS.registerModule({
               <div onclick="FullExamMod.openLiveOmrScanner(false)" style="background:linear-gradient(135deg,#064e3b,#047857);color:#fff;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;box-shadow:0 8px 20px rgba(5,150,105,0.22);">
                 <span class="material-icons-round" style="font-size:40px;color:#6ee7b7;">videocam</span>
                 <div style="font-size:15px;font-weight:800;margin-top:6px;">Start Live Camera OMR Scan</div>
-                <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Real-time 4-corner auto-lock + 3-Frame Consensus Verification + Flashlight + Rapid Batch Mode</div>
+                <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Strict 4-corner + L/R timing auto-lock · Registered OMR QR only · 3-Frame Verification</div>
               </div>
               <label style="display:block;background:#f8fafc;border:2px dashed #93c5fd;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;">
                 <span class="material-icons-round" style="font-size:40px;color:var(--primary);">qr_code_scanner</span>
-                <div style="font-size:15px;font-weight:800;margin-top:6px;">OMR Photo Upload Karein</div>
-                <div style="font-size:12px;color:var(--muted);margin-top:4px;">Gallery ya Camera photo se auto 4-corner + shadow-flat + QR student match &amp; instant score</div>
+                <div style="font-size:15px;font-weight:800;margin-top:6px;">Registered OMR Photo Upload Karein</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">Poori sheet (chaaron black corners + QR) dikhni chahiye — cut ya unregistered OMR auto-reject hoga</div>
                 <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
             </div>
             <div style="text-align:center;margin-top:10px;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadSampleFilledPng()">Download Filled Test OMR PNG</button>
             </div>
+          ` : st.rejected ? `
+            <div style="border:2px solid #dc2626;background:#fef2f2;border-radius:12px;padding:14px;margin-bottom:12px;">
+              <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:56px;height:56px;border-radius:6px;border:1.5px solid #fca5a5;background:#fff;flex-shrink:0;" />` : ""}
+                <div style="flex:1;min-width:220px;">
+                  <div style="font-size:11.5px;font-weight:900;color:#dc2626;letter-spacing:0.4px;">✕ SCAN REJECTED — SAVE BLOCKED</div>
+                  <div style="font-size:16px;font-weight:800;color:#7f1d1d;margin-top:2px;">${app.esc(st.rejectTitle || "Invalid / Misaligned OMR Sheet")}</div>
+                  <div style="font-size:12.5px;color:#991b1b;margin-top:4px;line-height:1.45;">${app.esc(st.rejectReason || "Poori Registered OMR sheet sidhe frame me rakhkar dobara scan karein.")}</div>
+                  ${st.alignmentReport ? `
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11px;font-weight:700;">
+                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.validCorners === 4 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Corners: ${st.alignmentReport.validCorners}/4</span>
+                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.leftBars >= 20 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Left Track: ${st.alignmentReport.leftBars}/44</span>
+                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.rightBars >= 20 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Right Track: ${st.alignmentReport.rightBars}/44</span>
+                      <span style="padding:3px 8px;border-radius:6px;background:${st.alignmentReport.gridCols >= 3 ? '#dcfce7;color:#166534' : '#fee2e2;color:#b91c1c'};">Grid: ${st.alignmentReport.gridCols}/6</span>
+                    </div>
+                  ` : ""}
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <button class="btn btn-success" style="flex:1;" onclick="FullExamMod.openLiveOmrScanner(false)">
+                <span class="material-icons-round">videocam</span> Live Camera Re-Scan
+              </button>
+              <label class="btn btn-primary" style="flex:1;cursor:pointer;justify-content:center;">
+                <span class="material-icons-round">upload_file</span> Upload Clear OMR Photo
+                <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
+              </label>
+              ${st.rejectCode === "MISALIGNED" ? `
+                <button class="btn btn-outline btn-sm" onclick="FullExamMod.showAdvancedAdjust=!FullExamMod.showAdvancedAdjust;EduSaaS.renderAll()">
+                  ${FullExamMod.showAdvancedAdjust ? 'Hide Corner Adjust' : 'Fix 4 Corners'}
+                </button>
+              ` : ""}
+            </div>
+
+            ${st.warpedDataUrl ? `
+              <div style="text-align:center;">
+                <img src="${st.warpedDataUrl}" style="width:100%;max-width:460px;border-radius:10px;border:2px solid #fca5a5;" />
+              </div>
+            ` : ""}
+
+            ${FullExamMod.showAdvancedAdjust && st.rejectCode === "MISALIGNED" ? `
+              <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);text-align:center;">
+                <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Drag 4 Green Dots onto All 4 Real Black Corner Squares, then Re-Scan</div>
+                <canvas id="omrCornerCanvas" style="max-width:100%;border-radius:8px;touch-action:none;cursor:crosshair;"></canvas>
+                <div style="display:flex;gap:6px;margin-top:8px;max-width:420px;margin-left:auto;margin-right:auto;">
+                  <button class="btn btn-outline btn-sm" style="flex:1;" onclick="FullExamMod.reAutoDetectCorners()">Auto Re-Detect</button>
+                  <button class="btn btn-primary btn-sm" style="flex:1;" onclick="FullExamMod.runOpticalOmrScan(null)">Re-Scan Sheet</button>
+                </div>
+              </div>
+            ` : ""}
           ` : `
-            <div style="border:1.5px solid ${st.qrVerified ? '#10b981' : '#f59e0b'};background:${st.qrVerified ? '#f0fdf4' : '#fffbeb'};border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <div style="border:1.5px solid #10b981;background:#f0fdf4;border-radius:12px;padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
               <div style="display:flex;align-items:center;gap:10px;">
                 ${st.qrCropUrl ? `<img src="${st.qrCropUrl}" style="width:52px;height:52px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;" />` : ""}
                 <div>
                   ${st.qrVerified && matchedStu ? `
-                    <div style="font-size:11px;font-weight:800;color:#059669;">✓ QR VERIFIED — AUTO STUDENT MATCHED</div>
+                    <div style="font-size:11px;font-weight:800;color:#059669;">✓ REGISTERED OMR VERIFIED — AUTO STUDENT MATCHED</div>
                     <div style="font-size:16px;font-weight:800;">${app.esc(matchedStu.name)}</div>
                     <div style="font-size:12px;color:#334155;">Roll: <b>${app.esc(matchedStu.admNo)}</b> · OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> · Set: <b>SET-${st.detectedSet}</b></div>
-                  ` : `
-                    <div style="font-size:12px;font-weight:700;color:#b45309;">QR blur ya cut hai — Student manually chunein:</div>
-                    <select class="input" style="margin-top:4px;" onchange="FullExamMod.scanState.selectedStuId=this.value;EduSaaS.renderAll()">
-                      <option value="">-- Select Student --</option>
-                      ${split.all.map(s => `<option value="${s.id}" ${st.selectedStuId === s.id ? 'selected' : ''}>${s._serialCode} | ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("")}
-                    </select>
-                  `}
+                  ` : ""}
+                  ${st.alreadyScannedScore !== null && st.alreadyScannedScore !== undefined ? `
+                    <div style="font-size:11px;font-weight:700;color:#b45309;margin-top:2px;">⚠ Already Scanned (Saved Score: ${st.alreadyScannedScore}) — Save karne par naya score update ho jayega</div>
+                  ` : ""}
                   ${st.alignInfo ? `
-                    <div style="font-size:11px;font-weight:700;margin-top:4px;color:${st.alignInfo.locked ? '#047857' : '#b45309'};">
-                      ${st.alignInfo.locked
-                        ? `✓ Aligned: 4/4 Corners${st.alignInfo.lockedTimingBars >= 40 ? ` · ${st.alignInfo.lockedTimingBars}/88 Timing Bars` : ''}${st.alignInfo.gridLockedCols >= 3 ? ` · ${st.alignInfo.gridLockedCols}/6 Grid Lock` : ''}${st.consensusInfo && st.consensusInfo.framesUsed > 1 ? ` · ${st.consensusInfo.framesUsed}-Frame Verified (${st.consensusInfo.consensusPct}%)` : ''}`
-                        : `⚠ Approximate Corners — Drag 4 Green Dots in Adjust for 100% accuracy`}
+                    <div style="font-size:11px;font-weight:700;margin-top:4px;color:#047857;">
+                      ✓ Aligned: 4/4 Corners · L${st.alignInfo.leftLockedBars || 0}/R${st.alignInfo.rightLockedBars || 0} Timing${st.alignInfo.gridLockedCols >= 3 ? ` · ${st.alignInfo.gridLockedCols}/6 Grid Lock` : ''}${st.consensusInfo && st.consensusInfo.framesUsed > 1 ? ` · ${st.consensusInfo.framesUsed}-Frame Verified (${st.consensusInfo.consensusPct}%)` : ''}
                     </div>
                   ` : ""}
                   ${st.alignInfo && st.alignInfo.quality && !st.alignInfo.quality.ok ? `

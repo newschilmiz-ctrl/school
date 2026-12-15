@@ -169,18 +169,35 @@ window.YouNexOmrScanner = {
           const bh = maxY - minY + 1;
           if (bw < minSide || bh < minSide || bw > maxSide || bh > maxSide) continue;
 
-          // Squareness filter: rejects timing bars (aspect ~2.6-3.4) and thin lines
+          // Squareness & solidity filter: fiducial is a SOLID filled SQUARE (rejects circular pen bubbles & timing bars)
           const aspect = bw / bh;
-          if (aspect < 0.60 || aspect > 1.66) continue;
+          if (aspect < 0.65 || aspect > 1.54) continue;
 
-          // Solidity filter: fiducial is a SOLID filled square
           const fillRatio = area / (bw * bh);
-          if (fillRatio < 0.64) continue;
+          if (fillRatio < 0.68) continue;
 
           const cx = sumX / area;
           const cy = sumY / area;
           const blobMean = sumGray / area;
           if (blobMean > 125) continue;
+
+          // 4-Corner BBox Squareness Proof: a solid square is dark at its 4 inner bbox corners; a circular pen bubble is white there!
+          const cInsetX = Math.max(1, Math.round(bw * 0.14));
+          const cInsetY = Math.max(1, Math.round(bh * 0.14));
+          const innerCornerPts = [
+            [minX + cInsetX, minY + cInsetY],
+            [maxX - cInsetX, minY + cInsetY],
+            [maxX - cInsetX, maxY - cInsetY],
+            [minX + cInsetX, maxY - cInsetY]
+          ];
+          let darkCorners = 0;
+          const cornerCut = Math.min(148, blobMean + 42);
+          for (let ci = 0; ci < 4; ci++) {
+            const icx = Math.max(0, Math.min(workW - 1, innerCornerPts[ci][0]));
+            const icy = Math.max(0, Math.min(workH - 1, innerCornerPts[ci][1]));
+            if (gray[icy * workW + icx] < cornerCut) darkCorners++;
+          }
+          if (darkCorners < 2 || (darkCorners < 3 && fillRatio < 0.76)) continue;
 
           // White-Paper Halo Verification: real corner squares sit on clean white paper
           const pad = Math.max(4, Math.round(Math.max(bw, bh) * 0.45));
@@ -229,16 +246,18 @@ window.YouNexOmrScanner = {
           if (paperPurity < 0.42) continue;
 
           const squareScore = 1 - Math.min(0.6, Math.abs(1 - aspect));
+          const cornerBonus = (darkCorners / 4) * 28;
           const score =
             fillRatio * 45 +
             squareScore * 35 +
+            cornerBonus +
             Math.min(1, contrast / 130) * 35 +
             brightFrac * 25 +
             paperPurity * 30;
 
           cands.push({
             cx, cy, bw, bh, size: (bw + bh) * 0.5, area,
-            fillRatio, aspect, blobMean, haloMean, contrast, paperPurity, score, cornerTag
+            fillRatio, aspect, darkCorners, blobMean, haloMean, contrast, paperPurity, score, cornerTag
           });
         }
       }
@@ -252,21 +271,25 @@ window.YouNexOmrScanner = {
     const brList = extractCandidates(workW - qW, workH - qH, workW - 2, workH - 2, "BR");
     const blList = extractCandidates(2, workH - qH, qW, workH - 2, "BL");
 
-    // Sample BSEB optical timing-track rhythm along left (TL->BL) and right (TR->BR) edges
+    // Sample BSEB optical timing-track rhythm INDEPENDENTLY along left (TL->BL) AND right (TR->BR) edges
     const scoreTimingTrack = (tl, tr, br, bl) => {
-      let darkHits = 0, totalSamples = 0;
       const sampleEdge = (p0, p1) => {
+        let darkHits = 0, totalSamples = 0;
         for (let i = 0; i < 22; i++) {
           const ySheet = 104 + (i * 2) * (1206 / 43);
           const t = (ySheet - 63) / 1288;
           const ex = p0.cx + (p1.cx - p0.cx) * t;
           const ey = p0.cy + (p1.cy - p0.cy) * t;
+          if (ex < 3 || ex >= workW - 3 || ey < 3 || ey >= workH - 3) {
+            totalSamples++;
+            continue;
+          }
           let minG = 255, maxG = 0;
-          for (let dy = -5; dy <= 5; dy++) {
+          for (let dy = -4; dy <= 4; dy++) {
             const py = Math.round(ey + dy);
             if (py < 0 || py >= workH) continue;
             const rOff = py * workW;
-            for (let dx = -5; dx <= 5; dx++) {
+            for (let dx = -4; dx <= 4; dx++) {
               const px = Math.round(ex + dx);
               if (px < 0 || px >= workW) continue;
               const v = gray[rOff + px];
@@ -277,10 +300,11 @@ window.YouNexOmrScanner = {
           totalSamples++;
           if (minG < 126 && (maxG - minG) > 38) darkHits++;
         }
+        return totalSamples ? (darkHits / totalSamples) : 0;
       };
-      sampleEdge(tl, bl);
-      sampleEdge(tr, br);
-      return totalSamples ? (darkHits / totalSamples) : 0;
+      const left = sampleEdge(tl, bl);
+      const right = sampleEdge(tr, br);
+      return { left, right, combined: (left + right) * 0.5, minSide: Math.min(left, right) };
     };
 
     const angleDeg = (a, b, c) => {
@@ -294,8 +318,9 @@ window.YouNexOmrScanner = {
     // Combinatorial Global 4-Corner Quad Solver (supports both Portrait and rotated Landscape A4!)
     let bestQuad = null;
     let bestQuadScore = -1e9;
-    let bestTrackRatio = 0;
+    let bestTrack = { left: 0, right: 0, combined: 0, minSide: 0 };
     let bestLandscape = false;
+    let usedInferredCorner = false;
 
     const topN = options.fast ? 5 : 7;
     const topTL = tlList.slice(0, topN);
@@ -323,15 +348,15 @@ window.YouNexOmrScanner = {
 
             const wSym = Math.min(topW, botW) / Math.max(topW, botW);
             const hSym = Math.min(leftH, rightH) / Math.max(leftH, rightH);
-            if (wSym < 0.66 || hSym < 0.66) continue;
+            if (wSym < 0.72 || hSym < 0.72) continue;
 
             const avgW = (topW + botW) * 0.5;
             const avgH = (leftH + rightH) * 0.5;
             const qAspect = avgW / avgH;
 
             // Portrait A4 fiducial frame = 0.6786 | Landscape rotated 90° = 1.4736
-            const isPortrait = qAspect >= 0.46 && qAspect <= 0.90;
-            const isLandscape = qAspect >= 1.15 && qAspect <= 1.88;
+            const isPortrait = qAspect >= 0.48 && qAspect <= 0.88;
+            const isLandscape = qAspect >= 1.16 && qAspect <= 1.85;
             if (!isPortrait && !isLandscape) continue;
 
             const aTL = angleDeg(bl, tl, tr);
@@ -339,22 +364,22 @@ window.YouNexOmrScanner = {
             const aBR = angleDeg(tr, br, bl);
             const aBL = angleDeg(br, bl, tl);
             if (
-              aTL < 62 || aTL > 118 ||
-              aTR < 62 || aTR > 118 ||
-              aBR < 62 || aBR > 118 ||
-              aBL < 62 || aBL > 118
+              aTL < 66 || aTL > 114 ||
+              aTR < 66 || aTR > 114 ||
+              aBR < 66 || aBR > 114 ||
+              aBL < 66 || aBL > 114
             ) continue;
 
             const sizes = [tl.size, tr.size, br.size, bl.size];
             const minSz = Math.min(...sizes);
             const maxSz = Math.max(...sizes);
             const szConsistency = minSz / Math.max(1, maxSz);
-            if (szConsistency < 0.52) continue;
+            if (szConsistency < 0.56) continue;
 
             const shortEdge = Math.min(avgW, avgH);
             const avgSz = (tl.size + tr.size + br.size + bl.size) * 0.25;
             const relSz = avgSz / shortEdge;
-            if (relSz < 0.019 || relSz > 0.075) continue;
+            if (relSz < 0.020 || relSz > 0.072) continue;
 
             const normAspect = isPortrait ? qAspect : (1 / qAspect);
             const aspectErr = Math.abs(normAspect - 0.680);
@@ -362,7 +387,7 @@ window.YouNexOmrScanner = {
             const angleErr = (Math.abs(aTL - 90) + Math.abs(aTR - 90) + Math.abs(aBR - 90) + Math.abs(aBL - 90)) / 4;
 
             // If landscape, timing tracks run along top (TL->TR) and bottom (BL->BR)
-            const trackRatio = isPortrait
+            const track = isPortrait
               ? scoreTimingTrack(tl, tr, br, bl)
               : scoreTimingTrack(bl, tl, tr, br);
 
@@ -373,16 +398,17 @@ window.YouNexOmrScanner = {
               (1 - Math.min(1, aspectErr / 0.20)) * 75 +
               (1 - Math.min(1, relSzErr / 0.03)) * 55 +
               szConsistency * 50 +
-              wSym * 30 +
-              hSym * 30 +
-              (1 - Math.min(1, angleErr / 25)) * 40 +
-              trackRatio * 145 +
+              wSym * 32 +
+              hSym * 32 +
+              (1 - Math.min(1, angleErr / 24)) * 42 +
+              track.minSide * 115 +
+              track.combined * 55 +
               areaBonus;
 
             if (qScore > bestQuadScore) {
               bestQuadScore = qScore;
               bestQuad = isPortrait ? [tl, tr, br, bl] : [bl, tl, tr, br];
-              bestTrackRatio = trackRatio;
+              bestTrack = track;
               bestLandscape = isLandscape;
             }
           }
@@ -390,19 +416,26 @@ window.YouNexOmrScanner = {
       }
     }
 
-    // 3-Corner Parallelogram Inference Fallback (if 1 corner is covered by thumb/shadow!)
+    // Strict 3-Corner Inference: ONLY permitted if inferred 4th corner is strictly INSIDE image bounds AND both timing tracks verify!
     if (!bestQuad) {
       const lists = [topTL, topTR, topBR, topBL];
       const bestSingles = lists.map(l => l[0] || null);
       const foundCount = bestSingles.filter(Boolean).length;
       if (foundCount === 3) {
         const [a, b, c, d] = bestSingles;
-        if (!a && b && c && d) bestQuad = [{ cx: b.cx + d.cx - c.cx, cy: b.cy + d.cy - c.cy, size: b.size }, b, c, d];
-        else if (!b && a && c && d) bestQuad = [a, { cx: a.cx + c.cx - d.cx, cy: a.cy + c.cy - d.cy, size: a.size }, c, d];
-        else if (!c && a && b && d) bestQuad = [a, b, { cx: b.cx + d.cx - a.cx, cy: b.cy + d.cy - a.cy, size: b.size }, d];
-        else if (!d && a && b && c) bestQuad = [a, b, c, { cx: a.cx + c.cx - b.cx, cy: a.cy + c.cy - b.cy, size: a.size }];
-        if (bestQuad) {
-          bestTrackRatio = scoreTimingTrack(bestQuad[0], bestQuad[1], bestQuad[2], bestQuad[3]);
+        let candQuad = null;
+        if (!a && b && c && d) candQuad = [{ cx: b.cx + d.cx - c.cx, cy: b.cy + d.cy - c.cy, size: b.size }, b, c, d];
+        else if (!b && a && c && d) candQuad = [a, { cx: a.cx + c.cx - d.cx, cy: a.cy + c.cy - d.cy, size: a.size }, c, d];
+        else if (!c && a && b && d) candQuad = [a, b, { cx: b.cx + d.cx - a.cx, cy: b.cy + d.cy - a.cy, size: b.size }, d];
+        else if (!d && a && b && c) candQuad = [a, b, c, { cx: a.cx + c.cx - b.cx, cy: a.cy + c.cy - b.cy, size: a.size }];
+        if (candQuad) {
+          const allInside = candQuad.every(p => p.cx >= 6 && p.cx <= workW - 7 && p.cy >= 6 && p.cy <= workH - 7);
+          const trk = allInside ? scoreTimingTrack(candQuad[0], candQuad[1], candQuad[2], candQuad[3]) : null;
+          if (allInside && trk && trk.left >= 0.48 && trk.right >= 0.48) {
+            bestQuad = candQuad;
+            bestTrack = trk;
+            usedInferredCorner = true;
+          }
         }
       }
     }
@@ -480,18 +513,30 @@ window.YouNexOmrScanner = {
       const quality = this.assessFrameQuality(gray, workW, workH, finalWork);
       const refined = finalWork.map(p => ({ x: p.x / ratio, y: p.y / ratio }));
 
-      const timingVerified = bestTrackRatio >= 0.45;
-      const confidence = Math.min(99, Math.round(62 + bestTrackRatio * 37));
+      const bothTracksVerified = bestTrack.left >= 0.42 && bestTrack.right >= 0.42;
+      const timingVerified = bothTracksVerified && bestTrack.combined >= 0.50;
+      const confidence = Math.min(99, Math.round(58 + bestTrack.minSide * 41));
+      const strictLocked = !usedInferredCorner && timingVerified;
+
+      if (!strictLocked && !bothTracksVerified) {
+        const missingSide = bestTrack.left < bestTrack.right ? "Left" : "Right";
+        quality.hint = `${missingSide} side timing marks / corner box cut hai — poora OMR frame me rakhein`;
+      }
+
       return {
         corners: refined,
-        locked: true,
-        lockedCount: 4,
-        timingTrackRatio: Math.round(bestTrackRatio * 100),
+        locked: timingVerified,
+        strictLocked,
+        lockedCount: timingVerified ? 4 : 3,
+        timingTrackRatio: Math.round(bestTrack.combined * 100),
+        leftTrackRatio: Math.round(bestTrack.left * 100),
+        rightTrackRatio: Math.round(bestTrack.right * 100),
+        bothTracksVerified,
         timingVerified,
         confidence,
         autoRotatedDeg,
         quality,
-        method: timingVerified ? "4-Corner + Timing Track Lock" : "4-Corner Fiducial Lock"
+        method: timingVerified ? "4-Corner + Dual Timing Track Lock" : "Incomplete Corners / Cropped Side"
       };
     }
 
@@ -499,13 +544,17 @@ window.YouNexOmrScanner = {
     return {
       corners: paperCorners,
       locked: false,
+      strictLocked: false,
       lockedCount: 0,
       timingTrackRatio: 0,
+      leftTrackRatio: 0,
+      rightTrackRatio: 0,
+      bothTracksVerified: false,
       timingVerified: false,
-      confidence: 35,
+      confidence: 30,
       autoRotatedDeg: 0,
-      quality: { sharp: false, sharpness: 0, glareRatio: 0, areaRatio: 0, ok: false, hint: "Align all 4 black corner boxes inside frame" },
-      method: "Fallback Paper Estimate (Please Verify Corners)"
+      quality: { sharp: false, sharpness: 0, glareRatio: 0, areaRatio: 0, ok: false, hint: "Chaaron black corner boxes + Left & Right timing marks frame me rakhein" },
+      method: "Corners Not Found (Sheet Cut / Misaligned)"
     };
   },
 
@@ -846,7 +895,13 @@ window.YouNexOmrScanner = {
     }
 
     if (leftPts.length < 14 || rightPts.length < 14) {
-      return { getOffset: identity, lockedBars: leftPts.length + rightPts.length, gridLockedCols: 0 };
+      return {
+        getOffset: identity,
+        lockedBars: leftPts.length + rightPts.length,
+        leftLockedBars: leftPts.length,
+        rightLockedBars: rightPts.length,
+        gridLockedCols: 0
+      };
     }
 
     const smoothTrack = (pts) => pts.map((p, idx) => {
@@ -919,6 +974,8 @@ window.YouNexOmrScanner = {
 
     return {
       lockedBars: leftPts.length + rightPts.length,
+      leftLockedBars: leftPts.length,
+      rightLockedBars: rightPts.length,
       gridLockedCols: dividerOffsets.length,
       getOffset: (cx, cy) => {
         const L = interpEdge(sLeft, cy);
@@ -929,6 +986,131 @@ window.YouNexOmrScanner = {
           dy: L.dy * (1 - u) + R.dy * u
         };
       }
+    };
+  },
+
+  /* =========================================================================
+     POST-WARP STRICT ALIGNMENT VERIFICATION GATE
+     Verifies all 4 real square corners + BOTH Left & Right timing tracks + Grid!
+     Blocks cropped, skewed, or false-bubble corner warps before scoring!
+     ========================================================================= */
+  verifyWarpedAlignment(flatGray, spec, W = 1000, H = 1414, curl = null) {
+    const isBseb = !spec || spec.templateId === "bseb_pro";
+    const corners = (spec && spec.corners) || (isBseb
+      ? [{ x: 63, y: 63 }, { x: 937, y: 63 }, { x: 937, y: 1351 }, { x: 63, y: 1351 }]
+      : [{ x: 50, y: 50 }, { x: 950, y: 50 }, { x: 950, y: 1364 }, { x: 50, y: 1364 }]);
+
+    const labels = ["Top-Left", "Top-Right", "Bottom-Right", "Bottom-Left"];
+    const badCorners = [];
+    let validCorners = 0;
+
+    for (let i = 0; i < 4; i++) {
+      const pt = corners[i];
+      // Core 16x16 must be solid black
+      let coreSum = 0, coreCnt = 0;
+      for (let dy = -8; dy <= 8; dy += 2) {
+        const py = Math.round(pt.y + dy);
+        if (py < 0 || py >= H) continue;
+        const rOff = py * W;
+        for (let dx = -8; dx <= 8; dx += 2) {
+          const px = Math.round(pt.x + dx);
+          if (px < 0 || px >= W) continue;
+          coreSum += flatGray[rOff + px];
+          coreCnt++;
+        }
+      }
+      const coreMean = coreCnt ? coreSum / coreCnt : 255;
+
+      // 4 Inner corners of the 34x34 square (±12px) must be dark — rejects circular pen bubbles!
+      const cOff = isBseb ? 11 : 13;
+      const squareOffsets = [[-cOff, -cOff], [cOff, -cOff], [cOff, cOff], [-cOff, cOff]];
+      let darkSqCorners = 0;
+      for (let s = 0; s < 4; s++) {
+        const px = Math.max(0, Math.min(W - 1, Math.round(pt.x + squareOffsets[s][0])));
+        const py = Math.max(0, Math.min(H - 1, Math.round(pt.y + squareOffsets[s][1])));
+        if (flatGray[py * W + px] < Math.min(155, coreMean + 55)) darkSqCorners++;
+      }
+
+      // Outer quiet white-paper halo (24..28px away, only in-bounds points)
+      const hRad = isBseb ? 24 : 28;
+      const haloOffsets = [[-hRad, 0], [hRad, 0], [0, -hRad], [0, hRad], [-hRad, -hRad], [hRad, -hRad], [hRad, hRad], [-hRad, hRad]];
+      let haloSum = 0, haloCnt = 0;
+      for (let h = 0; h < haloOffsets.length; h++) {
+        const px = Math.round(pt.x + haloOffsets[h][0]);
+        const py = Math.round(pt.y + haloOffsets[h][1]);
+        if (px >= 4 && px < W - 4 && py >= 4 && py < H - 4) {
+          haloSum += flatGray[py * W + px];
+          haloCnt++;
+        }
+      }
+      const haloMean = haloCnt ? haloSum / haloCnt : 240;
+      const contrast = haloMean - coreMean;
+
+      const isGoodCorner = coreMean < 130 && contrast >= 42 && darkSqCorners >= 2;
+      if (isGoodCorner) validCorners++;
+      else badCorners.push(labels[i]);
+    }
+
+    let leftBars = curl ? Number(curl.leftLockedBars || 0) : 0;
+    let rightBars = curl ? Number(curl.rightLockedBars || 0) : 0;
+    const gridCols = curl ? Number(curl.gridLockedCols || 0) : 0;
+
+    // For legacy sheets (where curl isn't run), sample left/right 48 timing bars directly
+    if (!isBseb) {
+      const sampleSide = (expX) => {
+        let hits = 0;
+        const stepY = (H - 200) / 47;
+        for (let i = 0; i < 48; i++) {
+          const cy = Math.round(100 + i * stepY);
+          let minG = 255, maxG = 0;
+          for (let dy = -5; dy <= 5; dy++) {
+            const py = cy + dy;
+            if (py < 2 || py >= H - 2) continue;
+            const rOff = py * W;
+            for (let dx = -12; dx <= 12; dx++) {
+              const px = expX + dx;
+              if (px < 2 || px >= W - 2) continue;
+              const v = flatGray[rOff + px];
+              if (v < minG) minG = v;
+              if (v > maxG) maxG = v;
+            }
+          }
+          if (minG < 125 && (maxG - minG) > 45) hits++;
+        }
+        return hits;
+      };
+      leftBars = sampleSide(50);
+      rightBars = sampleSide(W - 50);
+    }
+
+    const minSideBars = isBseb ? 20 : 20;
+    const bothTracksOk = leftBars >= minSideBars && rightBars >= minSideBars;
+    const gridOk = !isBseb || gridCols >= 2 || (leftBars >= 32 && rightBars >= 32);
+    const cornersOk = validCorners === 4;
+    const ok = cornersOk && bothTracksOk && gridOk;
+
+    let reason = "";
+    if (!cornersOk) {
+      reason = `OMR sheet ka ${badCorners.join(", ")} black corner box sahi lock nahi hua (photo me kat gaya ya bubble par lock ho gaya). Poori OMR sheet sidhe frame me rakhkar dobara scan karein.`;
+    } else if (!bothTracksOk) {
+      const sideMsg = leftBars < minSideBars && rightBars < minSideBars
+        ? `Left (${leftBars}/44) aur Right (${rightBars}/44)`
+        : leftBars < minSideBars
+          ? `Left side (${leftBars}/44)`
+          : `Right side (${rightBars}/44)`;
+      reason = `${sideMsg} timing marks cut ya misaligned hain — poori OMR sheet (chaaron black corners + dono taraf ke timing bars) frame me rakhkar scan karein.`;
+    } else if (!gridOk) {
+      reason = `Answer bubble grid lines misaligned hain (${gridCols}/6 columns locked) — sheet tedhi ya fold hai, sidha rakhkar dobara scan karein.`;
+    }
+
+    return {
+      ok,
+      validCorners,
+      badCorners,
+      leftBars,
+      rightBars,
+      gridCols,
+      reason
     };
   },
 
@@ -1103,13 +1285,18 @@ window.YouNexOmrScanner = {
       };
     });
 
+    const alignmentReport = this.verifyWarpedAlignment(flatGray, spec, W, H, curl);
+
     return {
       finalSet,
       detectedSetFromBubble,
       setBubbles: setScores,
       questions: questionResults,
       lockedTimingBars: curl.lockedBars,
+      leftLockedBars: curl.leftLockedBars || 0,
+      rightLockedBars: curl.rightLockedBars || 0,
       gridLockedCols: curl.gridLockedCols || 0,
+      alignmentReport,
       reviewCount
     };
   },
