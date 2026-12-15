@@ -951,8 +951,8 @@ window.OmrExamMod = {
     const exam = (EduSaaS.data.omrExams || {})[this.activeExamId];
     if (!exam || !this.evalStuId) return EduSaaS.toast("Exam aur Student select karein");
     const keyMap = ((exam.answerKeys || {})[this.evalSet]) || {};
-    const qCount = Number(exam.qCount || 100);
-    const markPerQ = Number(exam.totalMarks || 100) / qCount;
+    const qCount = Number(exam.qCount || Object.keys(keyMap).length || 100);
+    const markPerQ = Number(exam.marksPerQ) > 0 ? Number(exam.marksPerQ) : 1;
     const neg = Number(exam.negativeMark || 0);
 
     let correct = 0, wrong = 0, score = 0;

@@ -326,12 +326,12 @@ window.YouNexOmrEngine = {
     const examCenter = String(opts.examCenter || window.EduSaaS?.tenantMeta?.city || "").trim();
     const serialCode = String(opts.serialCode || student?._serialCode || (isBlank ? "BLANK" : "SR-001"));
     const genderLabel = String(opts.genderLabel || student?._genderLabel || student?.gender || "").trim();
-    const assignedSet = String(opts.assignedSet || student?._autoSet || "").trim();
+    const assignedSet = String(opts.assignedSet || "").trim();
     const roomSeat = String(opts.roomSeat || "").trim();
     const filledSet = String(opts.filledSet || "").trim().toUpperCase();
     const filledAnswers = opts.filledAnswers || null;
     const logoUrl = opts.logoUrl ?? (window.EduSaaS?.tenantMeta?.logoUrl || "");
-    const qrPayload = String(opts.qrPayload || `Q|${student?.id || "BLANK"}|${serialCode}|${assignedSet || "A"}|${opts.examId || "OMR"}|B2`);
+    const qrPayload = String(opts.qrPayload || `Q|${student?.id || "BLANK"}|${serialCode}|${assignedSet}|${opts.examId || "OMR"}|B2`);
     const footerCredit = String(
       opts.footerCredit || `${instName.toUpperCase()}  •  OFFICIAL OMR ANSWER SHEET  •  DO NOT FOLD, STAPLE OR USE WHITENER`
     ).trim();
