@@ -98,8 +98,8 @@ window.YouNexBsebBooklet = {
       medium: saved.medium || "Hindi (हिन्दी)",
       maxMarks: Math.max(10, Math.min(100, inferredMax)),
       autoFillSetBubble: false,
-      includeRuledPages: Boolean(saved.includeRuledPages),
-      ruledPagesCount: Math.max(1, Math.min(4, Number(saved.ruledPagesCount || 2))),
+      includeRuledPages: false,
+      ruledPagesCount: 0,
       examTitleHindi: saved.examTitleHindi || "वार्षिक / जांच परीक्षा — उत्तरपुस्तिका",
       examTitleEng: saved.examTitleEng || "SUBJECTIVE ANSWER BOOKLET"
     };
@@ -340,6 +340,7 @@ window.YouNexBsebBooklet = {
         @media print {
           html, body {
             width: ${isLand ? "297mm" : "210mm"} !important;
+            min-width: ${isLand ? "297mm" : "210mm"} !important;
             height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -351,6 +352,7 @@ window.YouNexBsebBooklet = {
             display: block !important;
             position: static !important;
             width: ${isLand ? "297mm" : "210mm"} !important;
+            min-width: ${isLand ? "297mm" : "210mm"} !important;
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
@@ -360,6 +362,10 @@ window.YouNexBsebBooklet = {
             box-shadow: none !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
+          }
+          .bsb-sheet:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
           }
         }
     `;
@@ -390,15 +396,15 @@ window.YouNexBsebBooklet = {
         }
 
         .bsb-sheet.is-land {
-          width: 297mm;
-          height: 209.2mm;
+          width: 296.6mm;
+          height: 209mm;
           padding: 3mm;
           display: flex;
           flex-direction: column;
         }
         .bsb-sheet.is-port {
-          width: 210mm;
-          height: 296.2mm;
+          width: 209.6mm;
+          height: 296mm;
           padding: 4mm;
           display: flex;
           flex-direction: column;
@@ -1204,7 +1210,7 @@ window.YouNexBsebBooklet = {
       : `YOUNEX-BSEB|SR:${copySerial}|ROLL:${cfg.rollCode}/${student.admNo || ""}|NAME:${String(student.name || "").slice(0, 28)}|SUB:${cfg.subjectCode}`;
 
     const themeVars = `--bsb-ink:${theme.ink};--bsb-ink-dark:${theme.inkDark};--bsb-soft-bg:${theme.softBg};--bsb-head-bg:${theme.headerBg};--bsb-border:${theme.border};--bsb-muted:${theme.muted};--bsb-margin:${theme.marginLine};`;
-    const breakCss = `page-break-after:${isLast && !cfg.includeRuledPages ? "auto" : "always"};break-after:${isLast && !cfg.includeRuledPages ? "auto" : "page"};`;
+    const breakCss = `page-break-after:${isLast ? "auto" : "always"};break-after:${isLast ? "auto" : "page"};`;
 
     let coverHtml = "";
     if (isLand) {
@@ -1605,22 +1611,7 @@ window.YouNexBsebBooklet = {
       `;
     }
 
-    if (cfg.includeRuledPages) {
-      const rCount = Math.max(1, Math.min(4, Number(cfg.ruledPagesCount || 2)));
-      for (let p = 1; p <= rCount; p++) {
-        const lastRuled = isLast && p === rCount;
-        coverHtml += this.buildRuledPageHtml({
-          pageNum: p + 1,
-          copySerial,
-          exam,
-          tenant,
-          cfg,
-          themeVars,
-          isLast: lastRuled
-        });
-      }
-    }
-
+    /* Cover-Only Output: only the उत्तरपुस्तिका cover page prints/exports */
     return coverHtml;
   },
 

@@ -211,42 +211,51 @@ window.EduSaaS = {
     const isLandscapeSheet = /data-bsb-layout="landscape"|bsb-sheet\s+is-land|bsb-ruled-sheet\s+is-land|yn-eco2-sheet|size:\s*(?:A4\s+landscape|297mm\s+210mm)/i.test(rawHtml);
     area.innerHTML = footer && !hasFooter && !isFullBleedA4 ? (rawHtml + footer) : rawHtml;
 
-    // Override style.css's global @page { size: A4 portrait; margin: 9mm } directly in <head>
+    // Always set explicit @page rule in <head> so landscape & full-bleed sheets never shrink onto portrait pages
     const prevPageStyle = document.getElementById("ynPrintPageOverride");
     if (prevPageStyle) prevPageStyle.remove();
-    let pageOverrideEl = null;
-    if (isLandscapeSheet || isFullBleedA4) {
-      pageOverrideEl = document.createElement("style");
-      pageOverrideEl.id = "ynPrintPageOverride";
-      if (isLandscapeSheet) {
-        pageOverrideEl.textContent = `
-          @page { size: 297mm 210mm; size: A4 landscape; margin: 0mm !important; }
-          @media print {
-            html, body, #printArea {
-              width: 297mm !important;
-              min-width: 297mm !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              background: #ffffff !important;
-            }
-          }
-        `;
-      } else {
-        pageOverrideEl.textContent = `
-          @page { size: 210mm 297mm; size: A4 portrait; margin: 0mm !important; }
-          @media print {
-            html, body, #printArea {
-              width: 210mm !important;
-              min-width: 210mm !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              background: #ffffff !important;
-            }
-          }
-        `;
-      }
-      document.head.appendChild(pageOverrideEl);
+    if (this._printRestoreTimer) {
+      clearTimeout(this._printRestoreTimer);
+      this._printRestoreTimer = null;
     }
+    const pageOverrideEl = document.createElement("style");
+    pageOverrideEl.id = "ynPrintPageOverride";
+    if (isLandscapeSheet) {
+      pageOverrideEl.textContent = `
+        @page { size: A4 landscape; margin: 0mm !important; }
+        @media print {
+          html, body, #printArea {
+            width: 297mm !important;
+            min-width: 297mm !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            overflow: visible !important;
+          }
+        }
+      `;
+    } else if (isFullBleedA4) {
+      pageOverrideEl.textContent = `
+        @page { size: A4 portrait; margin: 0mm !important; }
+        @media print {
+          html, body, #printArea {
+            width: 210mm !important;
+            min-width: 210mm !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            overflow: visible !important;
+          }
+        }
+      `;
+    } else {
+      pageOverrideEl.textContent = `
+        @page { size: A4 portrait; margin: 9mm; }
+      `;
+    }
+    document.head.appendChild(pageOverrideEl);
 
     const prevTitle = document.title;
     if (docTitle) {
@@ -256,6 +265,10 @@ window.EduSaaS = {
       document.title = prevTitle;
       const ov = document.getElementById("ynPrintPageOverride");
       if (ov) ov.remove();
+      if (this._printRestoreTimer) {
+        clearTimeout(this._printRestoreTimer);
+        this._printRestoreTimer = null;
+      }
       window.removeEventListener("afterprint", restore);
     };
     window.addEventListener("afterprint", restore);
@@ -282,7 +295,8 @@ window.EduSaaS = {
 
     setTimeout(() => {
       window.print();
-      setTimeout(restore, 2500);
+      // On Android Chrome window.print() returns asynchronously before spooler finishes; keep @page override alive until afterprint (with 120s safety fallback)
+      this._printRestoreTimer = setTimeout(restore, 120000);
     }, 150);
   },
 

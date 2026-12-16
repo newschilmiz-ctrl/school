@@ -1348,7 +1348,8 @@ window.FullExamMod = {
   updateBookletConfig(field, value) {
     const exam = this.getActiveExam();
     if (!exam) return;
-    const cfg = { ...this.getBookletConfig(exam), [field]: value };
+    if (field === "includeRuledPages" || field === "ruledPagesCount") return;
+    const cfg = { ...this.getBookletConfig(exam), [field]: value, includeRuledPages: false };
     exam.bookletConfig = cfg;
     if (EduSaaS.canWrite()) {
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/bookletConfig`).set(cfg);
@@ -1419,7 +1420,7 @@ window.FullExamMod = {
       items = targets.map(stu => ({ stu, isBlank: false }));
     }
 
-    const cfg = this.getBookletConfig(exam);
+    const cfg = { ...this.getBookletConfig(exam), includeRuledPages: false };
     const isLand = cfg.layout !== "portrait_classic";
     const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: false });
     const bodyHtml = items.map((it, idx) => window.YouNexBsebBooklet.buildCoverSheetHtml({
@@ -5316,11 +5317,9 @@ EduSaaS.registerModule({
               </div>
 
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);">
-                <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12.5px;font-weight:600;">
-                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-                    <input type="checkbox" ${bCfg.includeRuledPages ? 'checked' : ''} onchange="FullExamMod.updateBookletConfig('includeRuledPages',this.checked)" />
-                    Include 2 Ruled Answer Writing Pages in PDF/Print
-                  </label>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--text);">
+                  <span style="padding:3px 9px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;font-size:11.5px;font-weight:800;color:var(--primary);">Only Cover Print Mode</span>
+                  <span style="color:var(--muted);font-weight:600;">Sirf उत्तरपुस्तिका Cover Sheet (${isLand ? 'A4 Landscape 297×210mm' : 'A4 Portrait 210×297mm'}) print/export hogi</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <select class="input" style="width:auto;min-width:190px;padding:5px 8px;font-size:12px;" onchange="FullExamMod.bookletPreviewStuId=this.value;EduSaaS.renderAll()">
@@ -5328,7 +5327,8 @@ EduSaaS.registerModule({
                     ${split.all.map(s => `<option value="${s.id}" ${!showBlankLive && previewStu && previewStu.id === s.id ? 'selected' : ''}>Preview: ${app.esc(s._serialCode)} — ${app.esc(s.name)}</option>`).join("")}
                   </select>
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('${showBlankLive ? '__BLANK__' : previewStu.id}')">Full Screen Preview</button>
-                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('${showBlankLive ? 'blank' : 'single'}','${showBlankLive ? '' : previewStu.id}','print')">Direct Print</button>
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.printBookletGroup('${showBlankLive ? 'blank' : 'single'}','${showBlankLive ? '' : previewStu.id}','print')">Direct Print</button>
+                  <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('${showBlankLive ? 'blank' : 'single'}','${showBlankLive ? '' : previewStu.id}','pdf')">Download HD PDF</button>
                 </div>
               </div>
 
