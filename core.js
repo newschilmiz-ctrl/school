@@ -207,8 +207,9 @@ window.EduSaaS = {
     const rawHtml = String(html || "");
     const footer = this.getPrintBrandFooter();
     const hasFooter = /Powered by\s*(<[^>]+>)?\s*You Nex/i.test(rawHtml);
-    const isFullBleedA4 = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet|bsb-sheet/i.test(rawHtml);
-    const isLandscapeSheet = /data-bsb-layout="landscape"|bsb-sheet\s+is-land|bsb-ruled-sheet\s+is-land|yn-eco2-sheet|size:\s*(?:A4\s+landscape|297mm\s+210mm)/i.test(rawHtml);
+    const isFullBleedA4 = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet|bsb-sheet|bsb-port-rot-page/i.test(rawHtml);
+    const isPortraitRotated = /bsb-port-rot-page|data-bsb-print="portrait-rotated"/i.test(rawHtml);
+    const isLandscapeSheet = !isPortraitRotated && /data-bsb-layout="landscape"|bsb-sheet\s+is-land|bsb-ruled-sheet\s+is-land|yn-eco2-sheet|size:\s*(?:A4\s+landscape|297mm\s+210mm)/i.test(rawHtml);
     area.innerHTML = footer && !hasFooter && !isFullBleedA4 ? (rawHtml + footer) : rawHtml;
 
     // Always set explicit @page rule in <head> so landscape & full-bleed sheets never shrink onto portrait pages

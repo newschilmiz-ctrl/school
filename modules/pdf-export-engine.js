@@ -175,6 +175,7 @@ window.YouNexPdfEngine = {
     bodyHtml = "",
     filename = "Question_Paper_HD.pdf",
     orientation = "portrait",
+    rotateLandscapeToPortrait = false,
     sheetSelector = ".yn-qp-sheet, .yn-eco2-sheet, .yn-pdf-sheet",
     marginMm = 3.5,
     scale = null,
@@ -197,9 +198,11 @@ window.YouNexPdfEngine = {
       window.YouNexLoader.startTask(loaderLabel, { initialPct: 8 });
     }
 
-    const isLand = orientation === "landscape";
-    const pageW = isLand ? 297 : 210;
-    const pageH = isLand ? 210 : 297;
+    const effectiveOrientation = rotateLandscapeToPortrait ? "portrait" : orientation;
+    const isLandPdf = effectiveOrientation === "landscape";
+    const isLandStage = rotateLandscapeToPortrait || orientation === "landscape";
+    const pageW = isLandPdf ? 297 : 210;
+    const pageH = isLandPdf ? 210 : 297;
 
     // Isolated offscreen render stage (exact A4 layout width, crisp white background)
     const stage = document.createElement("div");
@@ -208,7 +211,7 @@ window.YouNexPdfEngine = {
       "position:fixed",
       "left:-24000px",
       "top:0",
-      `width:${isLand ? "305mm" : "215mm"}`,
+      `width:${isLandStage ? "305mm" : "215mm"}`,
       "background:#ffffff",
       "color:#000000",
       "padding:0",
@@ -246,7 +249,7 @@ window.YouNexPdfEngine = {
 
       // Adaptive HD scale: 3.0x (~300 DPI) for up to 24 pages, 2.5x (~250 DPI) for huge multi-student packs to keep RAM stable
       const captureScale = Number(scale || (sheets.length > 24 ? 2.5 : this.PAPER_HD_SCALE));
-      const pdf = new JsPDF({ orientation, unit: "mm", format: "a4", compress: true });
+      const pdf = new JsPDF({ orientation: effectiveOrientation, unit: "mm", format: "a4", compress: true });
 
       for (let i = 0; i < sheets.length; i++) {
         const el = sheets[i];
@@ -272,15 +275,34 @@ window.YouNexPdfEngine = {
           scrollY: 0
         });
 
-        const pngDataUrl = canvas.toDataURL("image/png");
-        if (i > 0) pdf.addPage("a4", orientation);
+        let outCanvas = canvas;
+        let rotCanvas = null;
+        if (rotateLandscapeToPortrait) {
+          rotCanvas = document.createElement("canvas");
+          rotCanvas.width = canvas.height;
+          rotCanvas.height = canvas.width;
+          const rctx = rotCanvas.getContext("2d");
+          rctx.fillStyle = "#ffffff";
+          rctx.fillRect(0, 0, rotCanvas.width, rotCanvas.height);
+          rctx.translate(rotCanvas.width, 0);
+          rctx.rotate(Math.PI / 2);
+          rctx.drawImage(canvas, 0, 0);
+          outCanvas = rotCanvas;
+        }
 
-        const box = this.fitBoxInPage(canvas.width, canvas.height, pageW, pageH, marginMm);
+        const pngDataUrl = outCanvas.toDataURL("image/png");
+        if (i > 0) pdf.addPage("a4", effectiveOrientation);
+
+        const box = this.fitBoxInPage(outCanvas.width, outCanvas.height, pageW, pageH, marginMm);
         pdf.addImage(pngDataUrl, "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
 
         // Free canvas backing store immediately
         canvas.width = 1;
         canvas.height = 1;
+        if (rotCanvas) {
+          rotCanvas.width = 1;
+          rotCanvas.height = 1;
+        }
         await this.yieldFrame();
       }
 

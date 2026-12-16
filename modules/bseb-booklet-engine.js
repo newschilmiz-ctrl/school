@@ -332,15 +332,17 @@ window.YouNexBsebBooklet = {
   getPrintStyles(layout = "landscape_3part", opts = {}) {
     const isLand = layout !== "portrait_classic";
     const previewOnly = Boolean(opts && opts.previewOnly);
+    const portraitRotatedPrint = isLand && Boolean(opts && opts.portraitRotatedPrint);
+    const printPageLand = isLand && !portraitRotatedPrint;
     const pageRules = previewOnly ? "" : `
         @page {
-          size: A4 ${isLand ? "landscape" : "portrait"};
+          size: A4 ${printPageLand ? "landscape" : "portrait"};
           margin: 0mm !important;
         }
         @media print {
           html, body {
-            width: ${isLand ? "297mm" : "210mm"} !important;
-            min-width: ${isLand ? "297mm" : "210mm"} !important;
+            width: ${printPageLand ? "297mm" : "210mm"} !important;
+            min-width: ${printPageLand ? "297mm" : "210mm"} !important;
             height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -351,27 +353,52 @@ window.YouNexBsebBooklet = {
           #printArea {
             display: block !important;
             position: static !important;
-            width: ${isLand ? "297mm" : "210mm"} !important;
-            min-width: ${isLand ? "297mm" : "210mm"} !important;
+            width: ${printPageLand ? "297mm" : "210mm"} !important;
+            min-width: ${printPageLand ? "297mm" : "210mm"} !important;
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
           }
-          .bsb-sheet, .bsb-ruled-sheet {
+          .bsb-sheet, .bsb-ruled-sheet, .bsb-port-rot-page {
             margin: 0 !important;
             box-shadow: none !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
           }
-          .bsb-sheet:last-child {
+          .bsb-sheet:last-child, .bsb-port-rot-page:last-child {
             page-break-after: auto !important;
             break-after: auto !important;
           }
         }
     `;
     return `
-      <style data-bsb-layout="${isLand ? "landscape" : "portrait"}">
+      <style data-bsb-layout="${printPageLand ? "landscape" : "portrait"}" data-bsb-print="${portraitRotatedPrint ? "portrait-rotated" : (isLand ? "landscape" : "portrait")}">
         ${pageRules}
+
+        /* PORTRAIT A4 90deg-ROTATED SAFE PRINT WRAPPER (PREVENTS PRINTER EDGE CUTS) */
+        .bsb-port-rot-page {
+          width: 210mm;
+          height: 296mm;
+          padding: 7mm;
+          box-sizing: border-box;
+          background: #ffffff;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: relative;
+          overflow: hidden;
+          margin: 0 auto;
+        }
+        .bsb-port-rot-inner {
+          width: 296.6mm;
+          height: 209mm;
+          flex-shrink: 0;
+          transform: rotate(90deg) scale(0.935);
+          transform-origin: center center;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
 
         .bsb-sheet {
           box-sizing: border-box;
@@ -405,7 +432,7 @@ window.YouNexBsebBooklet = {
         .bsb-sheet.is-port {
           width: 209.6mm;
           height: 296mm;
-          padding: 4mm;
+          padding: 7mm;
           display: flex;
           flex-direction: column;
         }
@@ -1191,10 +1218,11 @@ window.YouNexBsebBooklet = {
     `;
   },
 
-  buildCoverSheetHtml({ exam = {}, student = null, tenant = {}, config = null, isBlank = false, isLast = true }) {
+  buildCoverSheetHtml({ exam = {}, student = null, tenant = {}, config = null, isBlank = false, isLast = true, portraitRotatedPrint = false }) {
     const cfg = config || this.getDefaultConfig(exam, tenant);
     const theme = this.getTheme(cfg.theme);
     const isLand = cfg.layout !== "portrait_classic";
+    const useRotPort = isLand && Boolean(portraitRotatedPrint);
     const copySerial = this.buildCopySerial(exam, student, isBlank);
     const instName = tenant.name || "COACHING INSTITUTE";
     const instLogo = tenant.logoUrl || tenant.logo || "";
@@ -1211,6 +1239,7 @@ window.YouNexBsebBooklet = {
 
     const themeVars = `--bsb-ink:${theme.ink};--bsb-ink-dark:${theme.inkDark};--bsb-soft-bg:${theme.softBg};--bsb-head-bg:${theme.headerBg};--bsb-border:${theme.border};--bsb-muted:${theme.muted};--bsb-margin:${theme.marginLine};`;
     const breakCss = `page-break-after:${isLast ? "auto" : "always"};break-after:${isLast ? "auto" : "page"};`;
+    const sheetBreakCss = useRotPort ? "" : breakCss;
 
     let coverHtml = "";
     if (isLand) {
@@ -1440,8 +1469,8 @@ window.YouNexBsebBooklet = {
         </div>
       `;
 
-      coverHtml = `
-        <div class="yn-pdf-sheet bsb-sheet is-land" style="${themeVars}${breakCss}">
+      const innerSheet = `
+        <div class="${useRotPort ? "bsb-sheet is-land" : "yn-pdf-sheet bsb-sheet is-land"}" style="${themeVars}${sheetBreakCss}">
           <div class="bsb-3sep-grid">
             ${section1}
             ${cutStrip1}
@@ -1451,6 +1480,9 @@ window.YouNexBsebBooklet = {
           </div>
         </div>
       `;
+      coverHtml = useRotPort
+        ? `<div class="yn-pdf-sheet bsb-port-rot-page" style="${breakCss}"><div class="bsb-port-rot-inner">${innerSheet}</div></div>`
+        : innerSheet;
     } else {
       /* ======================================================================
          PORTRAIT A4 LAYOUT (210mm × 297mm) — 3 SEPARATE SECTIONS WITH CUTTING STRIPS

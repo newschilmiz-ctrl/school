@@ -1390,7 +1390,7 @@ window.FullExamMod = {
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;">
-          <div style="font-size:12px;color:var(--muted);">Tip: Mobile/Desktop par 100% full-page A4 ${isLand ? "Landscape" : "Portrait"} print ke liye <b>Download HD PDF</b> ya Direct Print (Orientation: ${isLand ? "Landscape" : "Portrait"}, Margins: None) use karein.</div>
+          <div style="font-size:12px;color:var(--muted);">Print-Safe Portrait A4: ${isLand ? "Download HD PDF / Direct Print me ye 3-part cover automatically <b>90° ghumkar Portrait A4 (7mm safe margin)</b> par set hota hai taki printer se bilkul na kate." : "Standard A4 Portrait (7mm safe margin)."}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
             <button class="btn btn-outline" onclick="EduSaaS.closeModal();FullExamMod.printBookletGroup('${isBlank ? "blank" : "single"}','${isBlank ? "" : stu.id}','print')">Direct Print</button>
@@ -1422,15 +1422,6 @@ window.FullExamMod = {
 
     const cfg = { ...this.getBookletConfig(exam), includeRuledPages: false };
     const isLand = cfg.layout !== "portrait_classic";
-    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: false });
-    const bodyHtml = items.map((it, idx) => window.YouNexBsebBooklet.buildCoverSheetHtml({
-      exam,
-      student: it.stu,
-      tenant: EduSaaS.tenantMeta || {},
-      config: cfg,
-      isBlank: it.isBlank,
-      isLast: idx === items.length - 1
-    })).join("");
 
     const tag = groupType === "single" && items[0]?.stu
       ? `${items[0].stu._serialCode || items[0].stu.admNo}_${items[0].stu.name}`
@@ -1438,20 +1429,43 @@ window.FullExamMod = {
     const fileTitle = `${exam.name}_BSEB_Uttarpustika_Cover_${tag}`;
 
     if (outputMode !== "print" && window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      // Capture crisp unrotated 3-part sheet on stage, then rotate +90deg onto Portrait A4 with 7mm safe printer margin
+      const pdfStyleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: true });
+      const pdfBodyHtml = items.map((it, idx) => window.YouNexBsebBooklet.buildCoverSheetHtml({
+        exam,
+        student: it.stu,
+        tenant: EduSaaS.tenantMeta || {},
+        config: cfg,
+        isBlank: it.isBlank,
+        isLast: idx === items.length - 1,
+        portraitRotatedPrint: false
+      })).join("");
       await window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
-        styleHtml,
-        bodyHtml,
+        styleHtml: pdfStyleHtml,
+        bodyHtml: pdfBodyHtml,
         filename: `${fileTitle}.pdf`,
-        orientation: isLand ? "landscape" : "portrait",
+        orientation: "portrait",
+        rotateLandscapeToPortrait: isLand,
         sheetSelector: ".yn-pdf-sheet",
-        marginMm: 0,
-        loaderLabel: `Generating BSEB उत्तरपुस्तिका Cover PDF (${items.length} cop${items.length > 1 ? "ies" : "y"})...`,
-        fallbackPrint: true
+        marginMm: 7,
+        loaderLabel: `Generating Print-Safe Portrait A4 Cover PDF (${items.length} cop${items.length > 1 ? "ies" : "y"})...`,
+        fallbackPrint: false
       });
       return;
     }
 
-    await EduSaaS.printA4(styleHtml + bodyHtml, fileTitle);
+    // Direct Print: wrap 3-part sheet inside 90deg-rotated Portrait A4 (210x297mm) with 7mm safe margins so printers never clip
+    const printStyleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: false, portraitRotatedPrint: isLand });
+    const printBodyHtml = items.map((it, idx) => window.YouNexBsebBooklet.buildCoverSheetHtml({
+      exam,
+      student: it.stu,
+      tenant: EduSaaS.tenantMeta || {},
+      config: cfg,
+      isBlank: it.isBlank,
+      isLast: idx === items.length - 1,
+      portraitRotatedPrint: isLand
+    })).join("");
+    await EduSaaS.printA4(printStyleHtml + printBodyHtml, fileTitle);
   },
 
   /* =========================================================================
@@ -5274,10 +5288,10 @@ EduSaaS.registerModule({
                   </select>
                 </div>
                 <div class="form-group">
-                  <label>Sheet Layout &amp; Orientation</label>
+                  <label>Sheet Layout &amp; Print Format</label>
                   <select class="input" onchange="FullExamMod.updateBookletConfig('layout',this.value)">
-                    <option value="landscape_3part" ${bCfg.layout !== 'portrait_classic' ? 'selected' : ''}>3-Part Horizontal (Real BSEB A4 Landscape)</option>
-                    <option value="portrait_classic" ${bCfg.layout === 'portrait_classic' ? 'selected' : ''}>Standard A4 Portrait Copy Cover</option>
+                    <option value="landscape_3part" ${bCfg.layout !== 'portrait_classic' ? 'selected' : ''}>3-Part BSEB Official (Portrait A4 Print-Safe · 90° Rotated)</option>
+                    <option value="portrait_classic" ${bCfg.layout === 'portrait_classic' ? 'selected' : ''}>Standard Upright Portrait Copy Cover</option>
                   </select>
                 </div>
                 <div class="form-group">
@@ -5318,8 +5332,8 @@ EduSaaS.registerModule({
 
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:var(--text);">
-                  <span style="padding:3px 9px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;font-size:11.5px;font-weight:800;color:var(--primary);">Only Cover Print Mode</span>
-                  <span style="color:var(--muted);font-weight:600;">Sirf उत्तरपुस्तिका Cover Sheet (${isLand ? 'A4 Landscape 297×210mm' : 'A4 Portrait 210×297mm'}) print/export hogi</span>
+                  <span style="padding:3px 9px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;font-size:11.5px;font-weight:800;color:var(--primary);">Only Cover · Print-Safe Portrait A4</span>
+                  <span style="color:var(--muted);font-weight:600;">${isLand ? '3-Part Cover Print/PDF me 90° ghumkar Portrait A4 (7mm safe margin) par aayega' : 'Standard Upright Portrait A4 (7mm safe margin)'}</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <select class="input" style="width:auto;min-width:190px;padding:5px 8px;font-size:12px;" onchange="FullExamMod.bookletPreviewStuId=this.value;EduSaaS.renderAll()">
