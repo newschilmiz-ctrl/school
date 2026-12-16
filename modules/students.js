@@ -275,9 +275,12 @@ window.StudentsMod = {
           </div>
         ` : ""}
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-        <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="StudentsMod.save()">${s ? 'Update Student' : (isApprovingOnline ? 'Approve & Send Roll No Email' : 'Save Admission')}</button>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        ${s
+          ? `<button type="button" class="btn btn-outline" onclick="StudentsMod.downloadPhysicalFormPdf('${EduSaaS.esc(s.id)}')"><span class="material-icons-round" style="font-size:16px;">download</span> Download Form PDF</button>`
+          : `<button type="button" class="btn btn-outline" onclick="StudentsMod.save({ downloadForm: true })"><span class="material-icons-round" style="font-size:16px;">download</span> Save &amp; Download Form</button>`}
+        <button type="button" class="btn btn-primary" onclick="StudentsMod.save()">${s ? 'Update Student' : (isApprovingOnline ? 'Approve & Send Roll No Email' : 'Save Admission')}</button>
       </div>
     `, "650px");
     if ((s && s.couponCode) || prefill?.couponCode) {
@@ -285,7 +288,23 @@ window.StudentsMod = {
     }
   },
 
-  async save() {
+  openPhysicalFormModal(recordOrId = "") {
+    if (window.AdmissionFormPdf && typeof window.AdmissionFormPdf.openModal === "function") {
+      window.AdmissionFormPdf.openModal(recordOrId);
+    } else {
+      EduSaaS.toast("Admission Form module load ho raha hai...");
+    }
+  },
+
+  async downloadPhysicalFormPdf(recordOrId = "") {
+    if (window.AdmissionFormPdf && typeof window.AdmissionFormPdf.downloadPdf === "function") {
+      return await window.AdmissionFormPdf.downloadPdf(recordOrId);
+    }
+    EduSaaS.toast("Admission Form PDF engine ready nahi hai");
+    return false;
+  },
+
+  async save(options = {}) {
     if (!EduSaaS.canWrite()) return;
     const editId = document.getElementById("smId").value.trim();
     const existingStu = editId ? (EduSaaS.data.students || {})[editId] : null;
@@ -342,7 +361,7 @@ window.StudentsMod = {
     const dobVal = document.getElementById("smDob")?.value || "";
     const parentMobVal = document.getElementById("smParentMob").value.trim();
 
-    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set({
+    const savedStudentRecord = {
       ...(existingStu || {}),
       id,
       admNo,
@@ -370,7 +389,9 @@ window.StudentsMod = {
       appAccess: appAccessVal,
       passwordHash,
       photoUrl
-    });
+    };
+
+    await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set(savedStudentRecord);
 
     if (window.YouNexAuth) {
       const prevEmail = existingStu && existingStu.email ? String(existingStu.email).trim().toLowerCase() : "";
@@ -490,6 +511,9 @@ window.StudentsMod = {
     EduSaaS.log(editId ? "STUDENT_UPDATED" : (onlineRefNo ? "ONLINE_ADMISSION_APPROVED" : "STUDENT_ADMITTED"), `${name} (Roll No: ${admNo})`);
     EduSaaS.closeModal();
     EduSaaS.toast((editId ? `Updated ${name} (Roll No: ${admNo})` : `Admitted with Roll No: ${admNo}`) + emailToast);
+    if (options && options.downloadForm) {
+      await this.downloadPhysicalFormPdf(savedStudentRecord);
+    }
   },
 
   async resendRollNoEmail(refNo) {
@@ -1162,8 +1186,10 @@ window.StudentsMod = {
                   <td style="white-space:nowrap;">
                     ${st === "Pending Approval" ? `
                       <button class="btn btn-primary btn-sm" onclick="StudentsMod.openApproveOnlineAdmissionModal('${app.esc(refNo)}')">Approve &amp; Roll No</button>
+                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('ADM:${app.esc(refNo)}')">Form PDF</button>
                       <button class="btn btn-danger btn-sm" onclick="StudentsMod.openRejectAdmissionModal('${app.esc(refNo)}')">Reject</button>
                     ` : st === "Approved" ? `
+                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('${app.esc(a.studentId || ('ADM:' + refNo))}')">Form PDF</button>
                       <button class="btn btn-outline btn-sm" onclick="StudentsMod.resendRollNoEmail('${app.esc(refNo)}')">Resend Roll Email</button>
                     ` : `<span style="font-size:11.5px;color:var(--muted);">Closed</span>`}
                   </td>
@@ -1420,6 +1446,7 @@ window.StudentsMod = {
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${pPhone ? `<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${EduSaaS.esc(pPhone)}">WhatsApp Parent</a>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('${stu.id}')">Admission Form</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${stu.id}')">Edit Profile</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openCollectFeeModal('${stu.id}'),80)">Collect Fee</button>
         </div>
@@ -1563,6 +1590,7 @@ EduSaaS.registerModule({
                 <span class="material-icons-round" style="font-size:16px;">expand_more</span>
               </button>
               <div class="row-menu-pop">
+                <button type="button" class="row-menu-item" onclick="StudentsMod.openPhysicalFormModal()"><span class="material-icons-round" style="font-size:16px;">description</span>Blank Physical Form PDF</button>
                 <button type="button" class="row-menu-item" onclick="StudentsMod.openBulkImportModal()"><span class="material-icons-round" style="font-size:16px;">upload_file</span>Bulk Import CSV</button>
                 <button type="button" class="row-menu-item" onclick="StudentsMod.exportCSV()"><span class="material-icons-round" style="font-size:16px;">download</span>Export Students CSV</button>
                 <button type="button" class="row-menu-item" onclick="StudentsMod.openPromoteModal()"><span class="material-icons-round" style="font-size:16px;">upgrade</span>Promote Batch</button>
@@ -1570,6 +1598,9 @@ EduSaaS.registerModule({
                 <button type="button" class="row-menu-item" onclick="StudentsMod.openRenumberModal()"><span class="material-icons-round" style="font-size:16px;">format_list_numbered</span>Serial Roll Numbers</button>
               </div>
             </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal()">
+              <span class="material-icons-round" style="font-size:16px;">description</span> Physical Form
+            </button>
             <button class="btn btn-primary btn-sm" onclick="StudentsMod.openAddModal()">+ New Admission</button>
           </div>
         </div>
@@ -1637,6 +1668,7 @@ EduSaaS.registerModule({
                           <span class="material-icons-round" style="font-size:18px;">more_vert</span>
                         </button>
                         <div class="row-menu-pop">
+                          <button type="button" class="row-menu-item" onclick="StudentsMod.openPhysicalFormModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">description</span>Admission Form PDF</button>
                           ${app.canAccessTab("fees") ? `<button type="button" class="row-menu-item" onclick="AttFeeMod.openCollectFeeModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">payments</span>Collect Fee</button>` : ""}
                           <button type="button" class="row-menu-item" onclick="StudentsMod.openAddModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">edit</span>Edit Student</button>
                           <button type="button" class="row-menu-item" onclick="StudentsMod.toggleAppAccess('${s.id}','${locked ? 'Enabled' : 'Disabled'}')"><span class="material-icons-round" style="font-size:16px;">${locked ? 'lock_open' : 'lock'}</span>${locked ? 'Enable App Access' : 'Lock App Access'}</button>
@@ -1677,6 +1709,7 @@ EduSaaS.registerModule({
                   </div>
                   <div class="erp-mcard-acts">
                     <button class="btn btn-primary btn-sm" onclick="StudentsMod.openStudentProfile360('${s.id}')">360° Profile</button>
+                    <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('${s.id}')">Form PDF</button>
                     ${app.canAccessTab("fees") ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>` : ""}
                     <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
                   </div>
