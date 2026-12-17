@@ -2106,6 +2106,10 @@ window.YouNexBsebScanner = {
     if (typeof this.cam.options.onClose === "function") {
       try { this.cam.options.onClose(this.cam.sessionCount); } catch (_) {}
     }
+    if (window.EduSaaS && window.EduSaaS._deferredRender) {
+      window.EduSaaS._deferredRender = false;
+      window.EduSaaS.scheduleRender();
+    }
   },
 
   _stopCameraStream() {

@@ -198,6 +198,27 @@
     return Math.max(0.22, Math.min(Number(maxScale || 1.0), raw));
   }
 
+  function stripEphemeralTenantKeys(rawObj) {
+    if (!rawObj || typeof rawObj !== "object") return {};
+    const out = {};
+    const keys = Object.keys(rawObj);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k === "omrLiveSessions" || k === "liveSignaling") continue;
+      out[k] = rawObj[k];
+    }
+    return out;
+  }
+
+  function computeTenantDataSignature(rawObj) {
+    const clean = stripEphemeralTenantKeys(rawObj);
+    try {
+      return JSON.stringify(clean);
+    } catch (_) {
+      return String(Date.now());
+    }
+  }
+
   return {
     computeOptimalPdfScale,
     computePreviewFitScale,
@@ -210,6 +231,8 @@
     computeLiveMonitorStats,
     csvCell,
     buildMarksEntryCsv,
-    isFreshSignalingPacket
+    isFreshSignalingPacket,
+    stripEphemeralTenantKeys,
+    computeTenantDataSignature
   };
 });

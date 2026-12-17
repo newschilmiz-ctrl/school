@@ -39,6 +39,7 @@ window.YouNexLiveMonitor = {
   // Viewer state (Laptop Live Monitor side)
   _viewerPc: null,
   _viewerOfferCreatedAt: 0,
+  _lastAutoOfferAt: 0,
   _viewerIceCursor: 0,
   remoteStream: null,
   remoteRelayUrl: "",
@@ -330,6 +331,27 @@ window.YouNexLiveMonitor = {
     const tick = () => {
       if (!this.isBroadcasting) return;
       const vid = document.getElementById("ynLiveVideo") || document.getElementById("ynBsebVideo");
+      const hasConnectedPeer = Object.values(this._broadcasterPeers).some(
+        (p) => p && p.pc && p.pc.connectionState === "connected"
+      );
+
+      if (hasConnectedPeer) {
+        const now = Date.now();
+        if (now - this._lastRtdbFrameAt > 20000) {
+          this._lastRtdbFrameAt = now;
+          const db = window.EduSaaS?.db;
+          if (db && typeof db.ref === "function" && this._activeTenantId) {
+            db.ref(`${this._getSessionPath(this._activeTenantId, this._activeExamId)}/broadcaster`).update({
+              active: true,
+              previewFrame: "",
+              updatedAt: now
+            }).catch(() => {});
+          }
+        }
+        this._relayTimer = setTimeout(tick, 1000);
+        return;
+      }
+
       if (vid && vid.readyState >= 2 && vid.videoWidth > 0 && vid.videoHeight > 0) {
         try {
           if (!this._relayCanvas) this._relayCanvas = document.createElement("canvas");
@@ -346,7 +368,7 @@ window.YouNexLiveMonitor = {
           const now = Date.now();
           this._postBc("PREVIEW_FRAME", { frameUrl, updatedAt: now, telemetry: this.telemetry });
 
-          if (now - this._lastRtdbFrameAt > 1200) {
+          if (now - this._lastRtdbFrameAt > 1400) {
             this._lastRtdbFrameAt = now;
             const db = window.EduSaaS?.db;
             if (db && typeof db.ref === "function" && this._activeTenantId) {
@@ -462,7 +484,24 @@ window.YouNexLiveMonitor = {
     } catch (_) {}
   },
 
-  async connectViewer(examId, tenantId) {
+  needsViewerConnect(examId, tenantId) {
+    const tid = String(tenantId || window.EduSaaS?.session?.tenantId || "TEN-DEMO");
+    const eid = String(examId || window.FullExamMod?.activeExamId || "DEFAULT_EXAM");
+    if (this._activeTenantId !== tid || this._activeExamId !== eid) return true;
+    if (!this._viewerPc) return true;
+    const st = this._viewerPc.connectionState;
+    if (st === "connected") return false;
+    if ((st === "new" || st === "connecting") && (Date.now() - Number(this._viewerOfferCreatedAt || 0)) < 12000) {
+      return false;
+    }
+    return true;
+  },
+
+  async connectViewer(examId, tenantId, force = false) {
+    if (!force && !this.needsViewerConnect(examId, tenantId)) {
+      this.attachMonitorVideo();
+      return;
+    }
     this.ensureConnected(tenantId, examId);
     this.connState = "connecting";
     this._updateMonitorStatusDom();
@@ -579,6 +618,11 @@ window.YouNexLiveMonitor = {
     target[cursorField] = candList.length;
   },
 
+  _hasPlayingMonitorVideo() {
+    const vid = document.getElementById("ynLiveMonitorVideo");
+    return Boolean(vid && vid.srcObject && vid.readyState >= 2 && vid.videoWidth > 0);
+  },
+
   _onRemoteBroadcasterMeta(val) {
     if (!val) return;
     if (val.active && this._isFresh(val.updatedAt, 95000)) {
@@ -594,10 +638,16 @@ window.YouNexLiveMonitor = {
       } else if (this.connState === "idle" || this.connState === "waiting") {
         this.connState = "connecting";
       }
-      if (!this.isBroadcasting && (!this._viewerPc || this._viewerPc.connectionState === "closed")) {
+      const now = Date.now();
+      const pcSt = this._viewerPc ? this._viewerPc.connectionState : "";
+      const canOffer = !this._viewerPc || pcSt === "closed" || pcSt === "failed";
+      if (!this.isBroadcasting && canOffer && (now - Number(this._lastAutoOfferAt || 0)) > 6000) {
+        this._lastAutoOfferAt = now;
         this._initiateViewerOffer();
       }
-      this._syncMonitorVideoDom();
+      if (!this._hasPlayingMonitorVideo()) {
+        this._syncMonitorVideoDom();
+      }
       this._updateMonitorStatusDom();
     } else if (val.active === false) {
       this.remoteRelayUrl = "";
@@ -642,9 +692,11 @@ window.YouNexLiveMonitor = {
         this._refreshAllUiViews();
       }
       if (!this.isBroadcasting) {
-        this.connState = "connecting";
-        this._updateMonitorStatusDom();
-        this._initiateViewerOffer();
+        if (this.needsViewerConnect(this._activeExamId, this._activeTenantId)) {
+          this.connState = "connecting";
+          this._updateMonitorStatusDom();
+          this._initiateViewerOffer();
+        }
       }
     } else if (msg.type === "BROADCASTER_OFFLINE") {
       this.remoteStream = null;
@@ -660,9 +712,11 @@ window.YouNexLiveMonitor = {
       if (msg.senderId === this._viewerId && this.isBroadcasting) return;
       this.remoteRelayUrl = msg.frameUrl || "";
       if (msg.telemetry) this.telemetry = { ...this.telemetry, ...msg.telemetry };
-      if (this.connState !== "connected") this.connState = "relay";
-      this._syncMonitorVideoDom();
-      this._updateMonitorStatusDom();
+      if (!this._hasPlayingMonitorVideo()) {
+        if (this.connState !== "connected") this.connState = "relay";
+        this._syncMonitorVideoDom();
+        this._updateMonitorStatusDom();
+      }
       this._updateMonitorHudDom();
     } else if (msg.type === "TELEMETRY") {
       if (msg.telemetry) {
@@ -1040,10 +1094,16 @@ window.YouNexLiveMonitor = {
       if (activeStream) {
         if (vid.srcObject !== activeStream) {
           vid.srcObject = activeStream;
-          vid.onloadedmetadata = () => {
-            vid.play().catch(() => {});
+          const onReady = () => {
+            this._syncMonitorVideoDom();
             this._updateMonitorStatusDom();
           };
+          vid.onloadedmetadata = () => {
+            vid.play().catch(() => {});
+            onReady();
+          };
+          vid.onloadeddata = onReady;
+          vid.onplaying = onReady;
           vid.play().catch(() => {});
         }
       } else if (vid.srcObject) {
@@ -1052,11 +1112,17 @@ window.YouNexLiveMonitor = {
     }
 
     const hasPlayingVideo = Boolean(vid && vid.srcObject && vid.readyState >= 2 && vid.videoWidth > 0);
-    if (vid) vid.style.display = hasPlayingVideo ? "block" : "none";
+    if (vid) {
+      vid.style.display = "block";
+      vid.style.opacity = hasPlayingVideo ? "1" : "0";
+      vid.style.pointerEvents = hasPlayingVideo ? "auto" : "none";
+    }
 
     if (relayImg) {
       if (!hasPlayingVideo && this.remoteRelayUrl) {
-        relayImg.src = this.remoteRelayUrl;
+        if (relayImg.getAttribute("src") !== this.remoteRelayUrl) {
+          relayImg.src = this.remoteRelayUrl;
+        }
         relayImg.style.display = "block";
       } else {
         relayImg.style.display = "none";
@@ -1122,12 +1188,15 @@ window.YouNexLiveMonitor = {
   _refreshAllUiViews() {
     this._refreshScannerLiveIndicators();
 
-    // Update open scanner drawers cleanly
+    // Update open scanner drawers cleanly without stealing focus from an active marks input
     ["ynOmrLiveDrawer", "ynBsebLiveDrawer"].forEach((id) => {
       const drawer = document.getElementById(id);
       if (!drawer) return;
       const body = drawer.querySelector(".yn-scan-drawer-body");
-      if (body) body.innerHTML = this.renderMarksTableHtml({ compact: true });
+      const ae = document.activeElement;
+      if (body && (!ae || !body.contains(ae))) {
+        body.innerHTML = this.renderMarksTableHtml({ compact: true });
+      }
       const headTitle = drawer.querySelector(".yn-scan-drawer-head span:last-child");
       if (headTitle) headTitle.textContent = `Live Marks (${this.entries.length})`;
       const pulse = drawer.querySelector(".yn-scan-drawer-head .yn-mon-pulse");
@@ -1139,9 +1208,14 @@ window.YouNexLiveMonitor = {
       }
     });
 
-    // Update Step 7 Live Monitor Table & Stats if mounted
+    // Update Step 7 Live Monitor Table & Stats if mounted (preserve active input focus)
     const host = document.getElementById("ynMonitorMarksTableHost");
-    if (host) host.innerHTML = this.renderMarksTableHtml({ compact: false });
+    if (host) {
+      const ae = document.activeElement;
+      if (!ae || !host.contains(ae)) {
+        host.innerHTML = this.renderMarksTableHtml({ compact: false });
+      }
+    }
 
     const statsHost = document.getElementById("ynMonitorStatsHost");
     if (statsHost) {

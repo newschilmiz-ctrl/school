@@ -65,6 +65,10 @@ window.YouNexLiveOmr = {
     if (typeof this.options.onClose === "function") {
       try { this.options.onClose(this.scannedSessionCount); } catch (_) {}
     }
+    if (window.EduSaaS && window.EduSaaS._deferredRender) {
+      window.EduSaaS._deferredRender = false;
+      window.EduSaaS.scheduleRender();
+    }
   },
 
   _stopStream() {

@@ -117,3 +117,30 @@ test('isFreshSignalingPacket accepts fresh timestamps and rejects stale or inval
   assert.equal(utils.isFreshSignalingPacket(null, 100000, 10000), false);
   assert.equal(utils.isFreshSignalingPacket({}, 100000, 10000), false);
 });
+
+test('stripEphemeralTenantKeys and computeTenantDataSignature ignore omrLiveSessions signaling churn', () => {
+  const baseTenant = {
+    students: { STU1: { name: 'Rishabh', status: 'Active' } },
+    fullExams: { EX1: { title: 'Physics Test' } },
+    omrLiveSessions: { EX1: { broadcaster: { updatedAt: 1000, previewFrame: 'data:image/jpeg;base64,AAA' } } }
+  };
+  const updatedSignalingOnly = {
+    ...baseTenant,
+    omrLiveSessions: { EX1: { broadcaster: { updatedAt: 2200, previewFrame: 'data:image/jpeg;base64,BBB' }, viewers: { V1: { offer: { sdp: 'x' } } } } }
+  };
+  const stripped = utils.stripEphemeralTenantKeys(updatedSignalingOnly);
+  assert.equal(stripped.omrLiveSessions, undefined);
+  assert.equal(
+    utils.computeTenantDataSignature(baseTenant),
+    utils.computeTenantDataSignature(updatedSignalingOnly)
+  );
+
+  const realExamUpdate = {
+    ...updatedSignalingOnly,
+    fullExams: { EX1: { title: 'Physics Test', resultPublished: true } }
+  };
+  assert.notEqual(
+    utils.computeTenantDataSignature(baseTenant),
+    utils.computeTenantDataSignature(realExamUpdate)
+  );
+});

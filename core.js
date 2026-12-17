@@ -885,36 +885,66 @@ window.EduSaaS = {
 
     this.db.ref(`${this.SAAS_ROOT}/coachings/${this.session.tenantId}`).on("value", s => {
       if (s.exists()) {
-        this.tenantMeta = s.val();
+        const val = s.val();
+        let nextSig = "";
+        try { nextSig = JSON.stringify(val); } catch (_) { nextSig = String(Date.now()); }
+        this.tenantMeta = val;
         metaReady = true;
         maybeSyncDirectory();
+        if (nextSig === this._lastMetaSig) return;
+        this._lastMetaSig = nextSig;
+        this.scheduleRender();
       }
-      this.scheduleRender();
     });
     this.db.ref(`${this.SAAS_ROOT}/plans`).on("value", s => {
-      this.saasPlans = s.val() || {};
+      const val = s.val() || {};
+      let nextSig = "";
+      try { nextSig = JSON.stringify(val); } catch (_) { nextSig = String(Date.now()); }
+      if (nextSig === this._lastPlansSig) return;
+      this._lastPlansSig = nextSig;
+      this.saasPlans = val;
       this.scheduleRender();
     });
     this.db.ref(`${this.TENANT_ROOT}/${this.session.tenantId}`).on("value", s => {
-      const incoming = s.val() || {};
-      this.data = {
+      const rawIncoming = s.val() || {};
+      const utils = window.YouNexLiveMonitorUtils;
+      const cleanIncoming = (utils && typeof utils.stripEphemeralTenantKeys === "function")
+        ? utils.stripEphemeralTenantKeys(rawIncoming)
+        : (() => {
+            const { omrLiveSessions: _liveA, liveSignaling: _liveB, ...rest } = rawIncoming;
+            return rest;
+          })();
+      const nextData = {
         students: {}, teachers: {}, courses: {}, batches: {}, timetable: {},
         attendance: {}, teacherAttendance: {}, teacherLeaves: {}, feePayments: {}, feeInstallments: {}, enquiries: {}, expenses: {},
         exams: {}, fullExams: {}, mcqTests: {}, questionBank: {}, examKeys: {}, examAttempts: {}, examMonitoring: {}, results: {},
         notices: {}, notifications: {}, materials: {}, liveClasses: {}, recordedLectures: {},
         homework: {}, doubts: {}, lessonPlans: {}, holidays: {}, salaryPayments: {}, branches: {}, staff: {}, coupons: {}, settings: {}, logs: {},
-        ...incoming
+        ...cleanIncoming
       };
-      this.scheduleRender();
+      this.data = nextData;
+      const nextSig = (utils && typeof utils.computeTenantDataSignature === "function")
+        ? utils.computeTenantDataSignature(cleanIncoming)
+        : (() => { try { return JSON.stringify(nextData); } catch (_) { return String(Date.now()); } })();
+
       if (!initialSynced) {
         initialSynced = true;
+        this._lastTenantDataSig = nextSig;
         maybeSyncDirectory();
         if (window.YouNexLoader) window.YouNexLoader.endTask("Workspace Ready");
+        this.scheduleRender();
+        return;
       }
+      if (nextSig === this._lastTenantDataSig) return;
+      this._lastTenantDataSig = nextSig;
+      this.scheduleRender();
     });
   },
 
   _isEditingActiveSection() {
+    if (window.YouNexLiveOmr?.isOpen || window.YouNexBsebScanner?.cam?.isOpen) {
+      return true;
+    }
     const activeSec = document.getElementById("sec-" + this.activeTab);
     const ae = document.activeElement;
     if (!activeSec || !ae || !activeSec.contains(ae)) return false;
@@ -928,7 +958,7 @@ window.EduSaaS = {
       if (this._isEditingActiveSection()) {
         this._deferredRender = true;
         const ae = document.activeElement;
-        if (ae && !ae.dataset.ynBlurFlush) {
+        if (ae && !ae.dataset.ynBlurFlush && !window.YouNexLiveOmr?.isOpen && !window.YouNexBsebScanner?.cam?.isOpen) {
           ae.dataset.ynBlurFlush = "1";
           ae.addEventListener("blur", () => {
             delete ae.dataset.ynBlurFlush;
@@ -982,7 +1012,8 @@ window.EduSaaS = {
     const brandLogoEl = document.getElementById("brandLogoBox");
     if (brandNameEl) brandNameEl.textContent = c.name || "Coaching ERP";
     if (brandMetaEl) brandMetaEl.textContent = `${c.id} · ${c.planName || "Launch"}`;
-    if (c.logoUrl && brandLogoEl) {
+    if (c.logoUrl && brandLogoEl && brandLogoEl.dataset.logoUrl !== String(c.logoUrl)) {
+      brandLogoEl.dataset.logoUrl = String(c.logoUrl);
       brandLogoEl.innerHTML = `<img src="${this.esc(c.logoUrl)}" alt="${this.esc(c.name || "Logo")}" />`;
     }
 
@@ -1051,25 +1082,38 @@ window.EduSaaS = {
     }
 
     const navEl = document.getElementById("dynamicSidebarNav");
-    if (navEl) navEl.innerHTML = navHtml;
+    if (navEl && navEl.innerHTML !== navHtml) navEl.innerHTML = navHtml;
 
     const quickIds = ["dashboard", "students", "attendance", "fees"];
     const quick4 = quickIds.map(id => visibleModules.find(m => m.id === id)).filter(Boolean);
     const bottomList = quick4.length >= 3 ? quick4 : visibleModules.slice(0, 4);
     const bNavEl = document.getElementById("dynamicBottomNav");
-    if (bNavEl) {
-      bNavEl.innerHTML = bottomList.map(m => `
+    const bottomHtml = bottomList.map(m => `
         <div class="bnav-item ${m.id === this.activeTab ? 'active' : ''}" data-btab="${m.id}" onclick="EduSaaS.switchTab('${m.id}')">
           <span class="material-icons-round">${m.icon}</span><span>${this.esc(m.shortTitle || m.title)}</span>
         </div>
       `).join("") + `<div class="bnav-item" onclick="EduSaaS.toggleSidebar(true)"><span class="material-icons-round">menu</span><span>More</span></div>`;
-    }
+    if (bNavEl && bNavEl.innerHTML !== bottomHtml) bNavEl.innerHTML = bottomHtml;
 
-    // Render ONLY the active section, preserving scroll position on same-tab updates
+    // Render ONLY the active section, preserving live video streams and scroll position on same-tab updates
     if (activeMod) {
       const el = document.getElementById("sec-" + activeMod.id);
       if (el) {
         const isTabSwitch = this._lastRenderedTab !== activeMod.id;
+        const canPatchLiveMonitorInPlace = !isTabSwitch
+          && activeMod.id === "fullexam"
+          && window.FullExamMod
+          && window.FullExamMod.view === "workspace"
+          && window.FullExamMod.workspaceTab === "monitor"
+          && document.getElementById("ynLiveMonitorVideo")
+          && el.dataset.monExamId === String(window.FullExamMod.activeExamId || "")
+          && typeof window.FullExamMod._patchMonitorChromeInPlace === "function";
+
+        if (canPatchLiveMonitorInPlace && this.hasFeature(activeMod.featureKey)) {
+          window.FullExamMod._patchMonitorChromeInPlace(el, this);
+          return;
+        }
+
         const prevWinY = isTabSwitch ? 0 : (window.scrollY || 0);
         const prevCanvas = !isTabSwitch ? el.querySelector(".fe-studio-canvas") : null;
         const prevCanvasY = prevCanvas ? prevCanvas.scrollTop : 0;

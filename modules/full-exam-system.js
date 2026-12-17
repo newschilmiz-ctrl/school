@@ -604,6 +604,35 @@ window.FullExamMod = {
     if (next) this.setWorkspaceTab(next);
   },
 
+  _patchMonitorChromeInPlace(el, app) {
+    if (!el || !app) return;
+    if (window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor._refreshAllUiViews();
+      window.YouNexLiveMonitor.attachMonitorVideo();
+    }
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const merit = this.buildMeritList(exam);
+    const split = this.getEligibleStudentsSplit(exam);
+    const attMap = exam.examAttendance || {};
+    const presentCnt = split.all.filter(s => attMap[s.id] === "Present").length;
+    const absentCnt = split.all.filter(s => attMap[s.id] === "Absent").length;
+    const statusPill = el.querySelector(".fe-dtb-status");
+    if (statusPill) {
+      statusPill.className = `fe-dtb-status ${exam.resultPublished ? "is-live" : "is-draft"}`;
+      statusPill.textContent = exam.resultPublished ? "Result Live" : "Draft";
+    }
+    const dmCells = el.querySelectorAll(".fe-dm-cell");
+    if (dmCells && dmCells.length >= 4) {
+      const valAtt = dmCells[2].querySelector(".fe-dm-val");
+      if (valAtt) valAtt.textContent = `${presentCnt} / ${split.all.length}`;
+      const subAtt = dmCells[2].querySelector(".fe-dm-sub");
+      if (subAtt) subAtt.textContent = `Absent: ${absentCnt} · Unmarked: ${Math.max(0, split.all.length - presentCnt - absentCnt)}`;
+      const valEval = dmCells[3].querySelector(".fe-dm-val");
+      if (valEval) valEval.textContent = `${merit.length} Scanned`;
+    }
+  },
+
   _fitBookletLivePreview() {
     const frame = document.getElementById("bsbLivePreviewFrame");
     const scaler = document.getElementById("bsbLivePreviewScaler");
@@ -6841,14 +6870,14 @@ EduSaaS.registerModule({
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <span id="ynMonitorConnPill" class="yn-mon-pill is-wait">Waiting for Mobile Scanner</span>
-                  <button type="button" class="yn-drawer-pill-btn" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.connectViewer('${exam.id}','${app.esc(EduSaaS.session?.tenantId || '')}')">Reconnect</button>
+                  <button type="button" class="yn-drawer-pill-btn" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.connectViewer('${exam.id}','${app.esc(EduSaaS.session?.tenantId || '')}',true)">Reconnect</button>
                   <button type="button" class="yn-drawer-pill-btn" title="Fullscreen Stream" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleMonitorFullscreen()">
                     <span class="material-icons-round" style="font-size:14px;vertical-align:middle;">fullscreen</span>
                   </button>
                 </div>
               </div>
               <div id="ynMonitorVideoStage" class="yn-mon-video-stage">
-                <video id="ynLiveMonitorVideo" autoplay playsinline muted style="display:none;"></video>
+                <video id="ynLiveMonitorVideo" autoplay playsinline muted style="opacity:0;pointer-events:none;"></video>
                 <img id="ynMonitorRelayImg" alt="Live Mobile Camera Relay" style="display:none;" />
                 <div id="ynMonitorVideoEmpty" class="yn-mon-video-empty">
                   <span class="material-icons-round" style="font-size:42px;color:#38bdf8;">cast_connected</span>
@@ -6857,7 +6886,7 @@ EduSaaS.registerModule({
                     Mobile me same Coaching Admin account se login karke <b>OMR Scanner → Live Camera Scan</b> chalu karein — video feed aur live marks seedhe yahan aayenge.
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
-                    <button type="button" class="yn-mon-empty-btn" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.connectViewer('${exam.id}','${app.esc(EduSaaS.session?.tenantId || '')}')">Check Mobile Feed</button>
+                    <button type="button" class="yn-mon-empty-btn" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.connectViewer('${exam.id}','${app.esc(EduSaaS.session?.tenantId || '')}',true)">Check Mobile Feed</button>
                     <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.setWorkspaceTab('scanner')">Open Scanner on This Device</button>
                   </div>
                 </div>
@@ -7065,12 +7094,18 @@ EduSaaS.registerModule({
       setTimeout(() => FullExamMod._fitBookletLivePreview(), 25);
     }
     if (FullExamMod.workspaceTab === "monitor") {
+      el.dataset.monExamId = String(exam.id || "");
       setTimeout(() => {
         if (window.YouNexLiveMonitor) {
-          window.YouNexLiveMonitor.connectViewer(exam.id, EduSaaS.session?.tenantId);
-          window.YouNexLiveMonitor.attachMonitorVideo();
+          if (window.YouNexLiveMonitor.needsViewerConnect(exam.id, EduSaaS.session?.tenantId)) {
+            window.YouNexLiveMonitor.connectViewer(exam.id, EduSaaS.session?.tenantId, false);
+          } else {
+            window.YouNexLiveMonitor.attachMonitorVideo();
+          }
         }
       }, 25);
+    } else {
+      el.dataset.monExamId = "";
     }
     if (FullExamMod.workspaceTab === "scanner" && FullExamMod.showAdvancedAdjust && FullExamMod.scanState.img) {
       setTimeout(() => {
