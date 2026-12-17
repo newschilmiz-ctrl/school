@@ -1059,10 +1059,10 @@ EduSaaS.registerModule({
     el.innerHTML = `
       <div class="att-shell-top">
         <div class="seg-bar">
-          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'daily' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='daily';EduSaaS.renderAll()">Daily Student</button>
-          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'monthly' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='monthly';EduSaaS.renderAll()">Monthly Reports</button>
-          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'teacher' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='teacher';EduSaaS.renderAll()">Teacher</button>
-          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'leaves' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='leaves';EduSaaS.renderAll()">Leaves ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'daily' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='daily';EduSaaS.renderAll()"><span class="material-icons-round">fact_check</span> Daily Student</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'monthly' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='monthly';EduSaaS.renderAll()"><span class="material-icons-round">bar_chart</span> Monthly Reports</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'teacher' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='teacher';EduSaaS.renderAll()"><span class="material-icons-round">co_present</span> Teacher</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'leaves' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='leaves';EduSaaS.renderAll()"><span class="material-icons-round">event_busy</span> Leaves ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
         </div>
       </div>
 
@@ -1092,40 +1092,49 @@ EduSaaS.registerModule({
           </div>
 
           <div class="att-controls">
-            <select aria-label="Select Batch" onchange="AttFeeMod.attBatch=this.value;AttFeeMod.attStatusFilter='ALL';EduSaaS.renderAll()">
-              ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
-            </select>
-            <input type="date" aria-label="Select Date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
-            <select title="Attendance Auto-Email Alert Mode" aria-label="Attendance Auto-Email Mode" onchange="AttFeeMod.setAttAutoEmailMode(this.value)">
-              <option value="all" ${AttFeeMod.attAutoEmailMode === 'all' ? 'selected' : ''}>Auto-Email: All Status</option>
-              <option value="absent_late" ${AttFeeMod.attAutoEmailMode === 'absent_late' ? 'selected' : ''}>Auto-Email: Absent &amp; Late</option>
-              <option value="off" ${AttFeeMod.attAutoEmailMode === 'off' ? 'selected' : ''}>Auto-Email: Off</option>
-            </select>
+            <div class="att-ctrl-field">
+              <span class="material-icons-round att-ctrl-ico" aria-hidden="true">groups</span>
+              <select aria-label="Select Batch" onchange="AttFeeMod.attBatch=this.value;AttFeeMod.attStatusFilter='ALL';EduSaaS.renderAll()">
+                ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
+              </select>
+            </div>
+            <div class="att-ctrl-field">
+              <span class="material-icons-round att-ctrl-ico" aria-hidden="true">calendar_today</span>
+              <input type="date" aria-label="Select Date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
+            </div>
+            <div class="att-ctrl-field">
+              <span class="material-icons-round att-ctrl-ico" aria-hidden="true">mark_email_read</span>
+              <select title="Attendance Auto-Email Alert Mode" aria-label="Attendance Auto-Email Mode" onchange="AttFeeMod.setAttAutoEmailMode(this.value)">
+                <option value="all" ${AttFeeMod.attAutoEmailMode === 'all' ? 'selected' : ''}>Auto-Email: All Status</option>
+                <option value="absent_late" ${AttFeeMod.attAutoEmailMode === 'absent_late' ? 'selected' : ''}>Auto-Email: Absent &amp; Late</option>
+                <option value="off" ${AttFeeMod.attAutoEmailMode === 'off' ? 'selected' : ''}>Auto-Email: Off</option>
+              </select>
+            </div>
           </div>
 
           <div class="att-summary-grid" role="group" aria-label="Attendance Status Summary">
             <button type="button" class="att-kpi is-present ${activeFilter === 'Present' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Present'?'ALL':'Present';EduSaaS.renderAll()">
               <div class="att-kpi-val" data-att-count="present">${summary.present}</div>
-              <div class="att-kpi-lbl">Present</div>
+              <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">check_circle</span>Present</div>
             </button>
             <button type="button" class="att-kpi is-absent ${activeFilter === 'Absent' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Absent'?'ALL':'Absent';EduSaaS.renderAll()">
               <div class="att-kpi-val" data-att-count="absent">${summary.absent}</div>
-              <div class="att-kpi-lbl">Absent</div>
+              <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">cancel</span>Absent</div>
             </button>
             <button type="button" class="att-kpi is-late ${activeFilter === 'Late' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Late'?'ALL':'Late';EduSaaS.renderAll()">
               <div class="att-kpi-val" data-att-count="late">${summary.late}</div>
-              <div class="att-kpi-lbl">Late</div>
+              <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">schedule</span>Late</div>
             </button>
             <button type="button" class="att-kpi is-holiday ${activeFilter === 'Holiday' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Holiday'?'ALL':'Holiday';EduSaaS.renderAll()">
               <div class="att-kpi-val" data-att-count="holiday">${summary.holiday}</div>
-              <div class="att-kpi-lbl">Holiday</div>
+              <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">event_available</span>Holiday</div>
             </button>
           </div>
 
           ${activeFilter !== "ALL" ? `
             <div class="att-filter-chip">
               <span>Showing <b>${app.esc(activeFilter)}</b> (${visibleStus.length})</span>
-              <button type="button" class="att-chip-clear" onclick="AttFeeMod.attStatusFilter='ALL';EduSaaS.renderAll()">Show All (${stus.length})</button>
+              <button type="button" class="att-chip-clear" onclick="AttFeeMod.attStatusFilter='ALL';EduSaaS.renderAll()"><span class="material-icons-round">filter_alt_off</span> Show All (${stus.length})</button>
             </div>
           ` : ""}
 
@@ -1148,7 +1157,7 @@ EduSaaS.registerModule({
                       <div class="att-stu-name">${app.esc(s.name)}</div>
                       <div class="att-stu-meta">
                         <span>Roll ${app.esc(s.admNo)}</span>
-                        ${st === "Absent" && pMob ? `<a class="att-wa-link" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(pMob)}?text=${absMsg}">Parent Alert</a>` : ""}
+                        ${st === "Absent" && pMob ? `<a class="att-wa-link" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(pMob)}?text=${absMsg}"><span class="material-icons-round" aria-hidden="true">chat</span>Parent Alert</a>` : ""}
                       </div>
                     </div>
                   </div>
@@ -1160,21 +1169,21 @@ EduSaaS.registerModule({
                   </div>
                 </div>
               `;
-            }).join("") || `<div class="att-empty">${stus.length ? `No students marked ${app.esc(activeFilter)} yet.` : "No active students in this batch"}</div>`}
+            }).join("") || `<div class="att-empty"><span class="material-icons-round" aria-hidden="true">group_off</span><span>${stus.length ? `No students marked ${app.esc(activeFilter)} yet.` : "No active students in this batch"}</span></div>`}
           </div>
 
           <div class="att-footer-bar">
-            <button type="button" class="att-mark-all-btn" onclick="AttFeeMod.markAllPresent()">Mark all present</button>
+            <button type="button" class="att-mark-all-btn" onclick="AttFeeMod.markAllPresent()"><span class="material-icons-round">done_all</span> Mark all present</button>
             <button type="button" class="att-save-btn" onclick="AttFeeMod.saveDailyAttendance()">
-              <span>Save</span>${hasChanges ? `<span class="att-save-badge"></span>` : ""}
+              <span class="material-icons-round">save</span><span>Save</span>${hasChanges ? `<span class="att-save-badge"></span>` : ""}
             </button>
           </div>
         </div>
       ` : AttFeeMod.attSubTab === "monthly" ? `
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Monthly Attendance Report</div>
-            <button class="btn btn-primary btn-sm" onclick="AttFeeMod.exportMonthlyAttCSV()">Export Monthly CSV</button>
+            <div class="card-title"><span class="material-icons-round" style="color:var(--primary);font-size:19px;">bar_chart</span> Monthly Attendance Report</div>
+            <button class="btn btn-primary btn-sm" onclick="AttFeeMod.exportMonthlyAttCSV()"><span class="material-icons-round">download</span> Export Monthly CSV</button>
           </div>
           <div class="toolbar">
             <select onchange="AttFeeMod.attBatch=this.value;EduSaaS.renderAll()">
@@ -1198,7 +1207,7 @@ EduSaaS.registerModule({
       ` : AttFeeMod.attSubTab === "teacher" ? `
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Faculty / Teacher Attendance</div>
+            <div class="card-title"><span class="material-icons-round" style="color:var(--primary);font-size:19px;">co_present</span> Faculty / Teacher Attendance</div>
             <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
           </div>
           <div class="table-wrap"><table>
@@ -1210,9 +1219,9 @@ EduSaaS.registerModule({
                 <td><b>${app.esc(t.name)}</b></td><td>${app.esc(t.mobile)}</td><td>${app.esc(t.subjects || '—')}</td>
                 <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
                 <td style="white-space:nowrap;">
-                  <button class="btn btn-success btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Present')">Present</button>
-                  <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Leave')">Leave</button>
-                  <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Absent')">Absent</button>
+                  <button class="btn btn-success btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Present')"><span class="material-icons-round">check</span> Present</button>
+                  <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Leave')"><span class="material-icons-round">event_busy</span> Leave</button>
+                  <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Absent')"><span class="material-icons-round">close</span> Absent</button>
                 </td>
               </tr>`;
             }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No active teachers</td></tr>`}</tbody>
@@ -1221,7 +1230,7 @@ EduSaaS.registerModule({
       ` : `
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Teacher Leave Requests</div>
+            <div class="card-title"><span class="material-icons-round" style="color:var(--primary);font-size:19px;">event_note</span> Teacher Leave Requests</div>
           </div>
           <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Teacher App se bheji gayi leave applications yaha Approve/Reject karein. Approve karne par un dates par Teacher Attendance me automatically "Leave" mark ho jayega.</p>
           <div class="table-wrap"><table>
@@ -1237,8 +1246,8 @@ EduSaaS.registerModule({
                 <td><span class="badge ${st === 'Approved' ? 'b-paid' : st === 'Rejected' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
                 <td style="white-space:nowrap;">
                   ${st === 'Pending' ? `
-                    <button class="btn btn-success btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Approved')">Approve</button>
-                    <button class="btn btn-danger btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Rejected')">Reject</button>
+                    <button class="btn btn-success btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Approved')"><span class="material-icons-round">check</span> Approve</button>
+                    <button class="btn btn-danger btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Rejected')"><span class="material-icons-round">close</span> Reject</button>
                   ` : `<span style="font-size:11.5px;color:var(--muted);">By ${app.esc(lv.decidedBy || 'Admin')}</span>`}
                 </td>
               </tr>`;

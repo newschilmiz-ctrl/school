@@ -76,15 +76,27 @@ StudentApp.registerModule({
     const att = app.getMyAttendanceStats();
     el.innerHTML = `
       <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Attendance %</div><div class="kpi-val" style="color:${att.pct < 75 ? 'var(--danger)' : 'var(--success)'};">${att.pct}%</div></div>
-        <div class="kpi-card"><div class="kpi-label">Present Days</div><div class="kpi-val">${att.present}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Absent Days</div><div class="kpi-val" style="color:var(--danger);">${att.absent}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Total Sessions</div><div class="kpi-val">${att.total}</div></div>
+        <div class="kpi-card">
+          <div class="kpi-head"><div class="kpi-label">Attendance %</div><span class="kpi-ico material-icons-round" style="background:var(--primary-soft);color:var(--primary);">fact_check</span></div>
+          <div class="kpi-val" style="color:${att.pct < 75 ? 'var(--danger)' : 'var(--success)'};">${att.pct}%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head"><div class="kpi-label">Present Days</div><span class="kpi-ico material-icons-round" style="background:var(--success-bg);color:var(--success);">check_circle</span></div>
+          <div class="kpi-val">${att.present}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head"><div class="kpi-label">Absent Days</div><span class="kpi-ico material-icons-round" style="background:var(--danger-bg);color:var(--danger);">cancel</span></div>
+          <div class="kpi-val" style="color:var(--danger);">${att.absent}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head"><div class="kpi-label">Total Sessions</div><span class="kpi-ico material-icons-round" style="background:var(--warning-bg);color:var(--warning);">event_note</span></div>
+          <div class="kpi-val">${att.total}</div>
+        </div>
       </div>
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Date-wise Attendance Register</div>
-          <button class="btn btn-outline btn-sm" onclick="StuCampusMod.openAttCorrectionModal()">Request Correction</button>
+          <div class="card-title"><span class="material-icons-round" style="color:var(--primary);font-size:19px;">calendar_month</span> Date-wise Attendance Register</div>
+          <button class="btn btn-outline btn-sm" onclick="StuCampusMod.openAttCorrectionModal()"><span class="material-icons-round">edit_calendar</span> Request Correction</button>
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Date</th><th>Batch</th><th>Status</th></tr></thead>

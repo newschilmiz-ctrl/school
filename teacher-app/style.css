@@ -327,8 +327,27 @@ tr:hover td { background: #fafcff; }
   gap: 8px;
   margin-bottom: 14px;
 }
-.att-controls select, .att-controls .input {
+.att-ctrl-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.att-ctrl-ico {
+  position: absolute;
+  left: 10px;
+  font-size: 16px;
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 1;
+}
+.att-ctrl-field select, .att-ctrl-field .input {
   width: 100%; min-width: 0; height: 38px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+  padding-left: 32px;
+}
+.att-ctrl-field select {
+  padding-right: 24px;
+  text-overflow: ellipsis;
 }
 
 .att-summary-grid {
@@ -351,14 +370,22 @@ tr:hover td { background: #fafcff; }
 .att-kpi.is-selected.is-late    { border-color: #d97706; }
 .att-kpi.is-selected.is-holiday { border-color: #2563eb; }
 .att-kpi-val { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800; line-height: 1.15; }
-.att-kpi-lbl { font-size: 11.5px; font-weight: 600; }
+.att-kpi-lbl {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.att-kpi-lbl .material-icons-round { font-size: 13px; }
 
 .att-filter-chip {
   display: flex; align-items: center; justify-content: space-between;
   padding: 7px 12px; margin-bottom: 10px; border-radius: 10px;
   background: #f8fafc; border: 1px solid var(--border); font-size: 12px; color: #334155;
 }
-.att-chip-clear { border: none; background: transparent; color: var(--primary); font-size: 12px; font-weight: 700; cursor: pointer; }
+.att-chip-clear {
+  border: none; background: transparent; color: var(--primary); font-size: 12px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.att-chip-clear .material-icons-round { font-size: 14px; }
 
 .att-list { display: flex; flex-direction: column; gap: 8px; }
 .att-stu-card {
@@ -401,7 +428,9 @@ tr:hover td { background: #fafcff; }
 .att-empty {
   text-align: center; padding: 26px 14px; font-size: 13px; color: var(--muted);
   border: 1px dashed var(--border); border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
+.att-empty .material-icons-round { font-size: 28px; opacity: 0.65; }
 
 .att-footer-bar {
   position: sticky; bottom: 0; z-index: 35; margin: 14px -16px 0; padding: 12px 16px;
@@ -409,22 +438,25 @@ tr:hover td { background: #fafcff; }
   display: flex; align-items: center; gap: 10px;
 }
 .att-mark-all-btn {
-  height: 44px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #cbd5e1;
+  height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid #cbd5e1;
   background: #ffffff; color: #15803d; font-size: 13px; font-weight: 700;
   cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
+.att-mark-all-btn .material-icons-round { font-size: 17px; }
 .att-save-btn {
   flex: 1; height: 44px; border-radius: 12px; border: none; background: #1e293b;
   color: #ffffff; font-size: 14px; font-weight: 700; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
 }
+.att-save-btn .material-icons-round { font-size: 17px; }
 .att-save-btn:hover { background: #0f172a; }
 .att-save-badge { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
 
 @media (max-width: 900px) {
   .att-sheet { border-radius: 16px; padding: 14px 12px 0; }
   .att-controls { grid-template-columns: 1fr 1fr; }
-  .att-controls .input { grid-column: 1 / -1; }
+  .att-controls .att-ctrl-field:last-child { grid-column: 1 / -1; }
   .att-footer-bar {
     bottom: 60px; margin: 12px -12px 0; padding: 10px 12px;
     border-radius: 0 0 16px 16px; box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.06);
@@ -434,7 +466,8 @@ tr:hover td { background: #fafcff; }
   .att-summary-grid { gap: 7px; }
   .att-kpi { padding: 9px 4px; border-radius: 11px; }
   .att-kpi-val { font-size: 18px; }
-  .att-kpi-lbl { font-size: 10.5px; }
+  .att-kpi-lbl { font-size: 10.5px; gap: 2.5px; }
+  .att-kpi-lbl .material-icons-round { font-size: 11.5px; }
   .att-stu-card { padding: 9px 10px; gap: 8px; }
   .att-avatar { width: 34px; height: 34px; font-size: 11.5px; }
   .att-stu-name { font-size: 13.5px; }

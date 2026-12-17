@@ -1484,6 +1484,12 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   scrollbar-width: none;
 }
 .att-shell-top .seg-bar::-webkit-scrollbar { display: none; }
+.att-shell-top .seg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.att-shell-top .seg-pill .material-icons-round { font-size: 15px; }
 
 .att-sheet {
   max-width: 760px;
@@ -1566,14 +1572,33 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   gap: 8px;
   margin-bottom: 14px;
 }
-.att-controls select,
-.att-controls .input {
+.att-ctrl-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.att-ctrl-ico {
+  position: absolute;
+  left: 10px;
+  font-size: 16px;
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 1;
+}
+.att-ctrl-field select,
+.att-ctrl-field .input {
   width: 100%;
   min-width: 0;
   height: 38px;
   border-radius: 10px;
   font-size: 12.5px;
   font-weight: 600;
+  padding-left: 32px;
+}
+.att-ctrl-field select {
+  padding-right: 24px;
+  text-overflow: ellipsis;
 }
 
 /* 4 Pastel Summary KPI Cards */
@@ -1614,9 +1639,17 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   line-height: 1.15;
 }
 .att-kpi-lbl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   font-size: 11.5px;
   font-weight: 600;
   opacity: 0.92;
+  white-space: nowrap;
+}
+.att-kpi-lbl .material-icons-round {
+  font-size: 13px;
 }
 
 .att-filter-chip {
@@ -1638,7 +1671,11 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
+.att-chip-clear .material-icons-round { font-size: 14px; }
 
 /* Student Row Cards */
 .att-list {
@@ -1709,12 +1746,16 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
 .att-wa-link {
   color: #15803d;
   background: #eaf7ee;
-  padding: 1px 6px;
+  padding: 1.5px 6px;
   border-radius: 5px;
   font-size: 10.5px;
   font-weight: 700;
   text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
+.att-wa-link .material-icons-round { font-size: 12px; }
 .att-wa-link:hover { text-decoration: underline; }
 
 .att-palh-group {
@@ -1752,6 +1793,14 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   color: var(--muted);
   border: 1px dashed var(--border);
   border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.att-empty .material-icons-round {
+  font-size: 28px;
+  opacity: 0.65;
 }
 
 /* Sticky Bottom Action Bar */
@@ -1770,7 +1819,7 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
 }
 .att-mark-all-btn {
   height: 44px;
-  padding: 0 18px;
+  padding: 0 16px;
   border-radius: 999px;
   border: 1.5px solid #cbd5e1;
   background: var(--surface);
@@ -1780,8 +1829,13 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   transition: border-color 0.14s, background 0.14s;
 }
+.att-mark-all-btn .material-icons-round { font-size: 17px; }
 .att-mark-all-btn:hover { border-color: #16a34a; background: #f0fdf4; }
 .att-save-btn {
   flex: 1;
@@ -1799,6 +1853,7 @@ html.dark .fe-mob-stage-tab.done:not(.active) { background: var(--success-bg); b
   gap: 7px;
   transition: background 0.14s;
 }
+.att-save-btn .material-icons-round { font-size: 17px; }
 .att-save-btn:hover { background: #0f172a; }
 .att-save-badge {
   width: 7px;
@@ -1818,6 +1873,7 @@ html.dark .att-mark-all-btn { border-color: #334155; color: #4ade80; }
 html.dark .att-mark-all-btn:hover { background: rgba(22, 163, 74, 0.12); border-color: #22c55e; }
 html.dark .att-save-btn { background: var(--primary); }
 html.dark .att-save-btn:hover { background: var(--primary-dark); }
+html.dark .att-wa-link { background: rgba(22, 163, 74, 0.18); color: #4ade80; }
 
 @media (max-width: 900px) {
   .att-sheet {
@@ -1827,7 +1883,7 @@ html.dark .att-save-btn:hover { background: var(--primary-dark); }
   .att-controls {
     grid-template-columns: 1fr 1fr;
   }
-  .att-controls select:last-child {
+  .att-controls .att-ctrl-field:last-child {
     grid-column: 1 / -1;
   }
   .att-footer-bar {
@@ -1846,7 +1902,8 @@ html.dark .att-save-btn:hover { background: var(--primary-dark); }
   .att-summary-grid { gap: 7px; }
   .att-kpi { padding: 9px 4px; border-radius: 11px; }
   .att-kpi-val { font-size: 18px; }
-  .att-kpi-lbl { font-size: 10.5px; }
+  .att-kpi-lbl { font-size: 10.5px; gap: 2.5px; }
+  .att-kpi-lbl .material-icons-round { font-size: 11.5px; }
   .att-stu-card { padding: 9px 10px; gap: 8px; }
   .att-avatar { width: 34px; height: 34px; font-size: 11.5px; }
   .att-stu-name { font-size: 13.5px; }

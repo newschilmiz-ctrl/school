@@ -411,41 +411,50 @@ TeacherApp.registerModule({
           </div>
         </div>
 
-        ${lowAttCount > 0 ? `<div class="banner danger" style="margin-bottom:10px;"><div><b>Low Attendance Alert:</b> इस बैच में ${lowAttCount} छात्रों की उपस्थिति 75% से कम है।</div></div>` : ""}
+        ${lowAttCount > 0 ? `<div class="banner danger" style="margin-bottom:10px;justify-content:flex-start;flex-wrap:nowrap;align-items:center;gap:9px;"><span class="material-icons-round" style="font-size:19px;flex-shrink:0;">warning_amber</span><div><b>Low Attendance Alert:</b> इस बैच में ${lowAttCount} छात्रों की उपस्थिति 75% से कम है।</div></div>` : ""}
 
         <div class="att-controls">
-          <select aria-label="Select Batch" onchange="TeaClassMod.attBatch=this.value;TeaClassMod.attStatusFilter='ALL';TeacherApp.renderAll()">
-            ${batches.map(b => `<option value="${app.esc(b)}" ${b === batch ? 'selected' : ''}>${app.esc(b)}</option>`).join("")}
-          </select>
-          <select aria-label="Select Subject" onchange="TeaClassMod.attSubject=this.value">
-            ${app.getMySubjects().map(sub => `<option value="${app.esc(sub)}" ${sub === TeaClassMod.attSubject ? 'selected' : ''}>${app.esc(sub)}</option>`).join("")}
-          </select>
-          <input type="date" aria-label="Select Date" class="input" value="${TeaClassMod.attDate}" onchange="TeaClassMod.attDate=this.value;TeacherApp.renderAll()" />
+          <div class="att-ctrl-field">
+            <span class="material-icons-round att-ctrl-ico" aria-hidden="true">groups</span>
+            <select aria-label="Select Batch" onchange="TeaClassMod.attBatch=this.value;TeaClassMod.attStatusFilter='ALL';TeacherApp.renderAll()">
+              ${batches.map(b => `<option value="${app.esc(b)}" ${b === batch ? 'selected' : ''}>${app.esc(b)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="att-ctrl-field">
+            <span class="material-icons-round att-ctrl-ico" aria-hidden="true">menu_book</span>
+            <select aria-label="Select Subject" onchange="TeaClassMod.attSubject=this.value">
+              ${app.getMySubjects().map(sub => `<option value="${app.esc(sub)}" ${sub === TeaClassMod.attSubject ? 'selected' : ''}>${app.esc(sub)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="att-ctrl-field">
+            <span class="material-icons-round att-ctrl-ico" aria-hidden="true">calendar_today</span>
+            <input type="date" aria-label="Select Date" class="input" value="${TeaClassMod.attDate}" onchange="TeaClassMod.attDate=this.value;TeacherApp.renderAll()" />
+          </div>
         </div>
 
         <div class="att-summary-grid" role="group" aria-label="Attendance Status Summary">
           <button type="button" class="att-kpi is-present ${activeFilter === 'Present' ? 'is-selected' : ''}" onclick="TeaClassMod.attStatusFilter=TeaClassMod.attStatusFilter==='Present'?'ALL':'Present';TeacherApp.renderAll()">
             <div class="att-kpi-val" data-att-count="present">${summary.present}</div>
-            <div class="att-kpi-lbl">Present</div>
+            <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">check_circle</span>Present</div>
           </button>
           <button type="button" class="att-kpi is-absent ${activeFilter === 'Absent' ? 'is-selected' : ''}" onclick="TeaClassMod.attStatusFilter=TeaClassMod.attStatusFilter==='Absent'?'ALL':'Absent';TeacherApp.renderAll()">
             <div class="att-kpi-val" data-att-count="absent">${summary.absent}</div>
-            <div class="att-kpi-lbl">Absent</div>
+            <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">cancel</span>Absent</div>
           </button>
           <button type="button" class="att-kpi is-late ${activeFilter === 'Late' ? 'is-selected' : ''}" onclick="TeaClassMod.attStatusFilter=TeaClassMod.attStatusFilter==='Late'?'ALL':'Late';TeacherApp.renderAll()">
             <div class="att-kpi-val" data-att-count="late">${summary.late}</div>
-            <div class="att-kpi-lbl">Late</div>
+            <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">schedule</span>Late</div>
           </button>
           <button type="button" class="att-kpi is-holiday ${activeFilter === 'Holiday' ? 'is-selected' : ''}" onclick="TeaClassMod.attStatusFilter=TeaClassMod.attStatusFilter==='Holiday'?'ALL':'Holiday';TeacherApp.renderAll()">
             <div class="att-kpi-val" data-att-count="holiday">${summary.holiday}</div>
-            <div class="att-kpi-lbl">Holiday</div>
+            <div class="att-kpi-lbl"><span class="material-icons-round" aria-hidden="true">event_available</span>Holiday</div>
           </button>
         </div>
 
         ${activeFilter !== "ALL" ? `
           <div class="att-filter-chip">
             <span>Showing <b>${app.esc(activeFilter)}</b> (${visibleStus.length})</span>
-            <button type="button" class="att-chip-clear" onclick="TeaClassMod.attStatusFilter='ALL';TeacherApp.renderAll()">Show All (${stus.length})</button>
+            <button type="button" class="att-chip-clear" onclick="TeaClassMod.attStatusFilter='ALL';TeacherApp.renderAll()"><span class="material-icons-round">filter_alt_off</span> Show All (${stus.length})</button>
           </div>
         ` : ""}
 
@@ -479,13 +488,13 @@ TeacherApp.registerModule({
                 </div>
               </div>
             `;
-          }).join("") || `<div class="att-empty">${stus.length ? `No students marked ${app.esc(activeFilter)} yet.` : `No active students in ${app.esc(batch)}`}</div>`}
+          }).join("") || `<div class="att-empty"><span class="material-icons-round" aria-hidden="true">group_off</span><span>${stus.length ? `No students marked ${app.esc(activeFilter)} yet.` : `No active students in ${app.esc(batch)}`}</span></div>`}
         </div>
 
         <div class="att-footer-bar">
-          <button type="button" class="att-mark-all-btn" onclick="TeaClassMod.markAllPresent()">Mark all present</button>
+          <button type="button" class="att-mark-all-btn" onclick="TeaClassMod.markAllPresent()"><span class="material-icons-round">done_all</span> Mark all present</button>
           <button type="button" class="att-save-btn" onclick="TeaClassMod.saveDailyAttendance()">
-            <span>Save</span>${hasChanges ? `<span class="att-save-badge"></span>` : ""}
+            <span class="material-icons-round">save</span><span>Save</span>${hasChanges ? `<span class="att-save-badge"></span>` : ""}
           </button>
         </div>
       </div>
