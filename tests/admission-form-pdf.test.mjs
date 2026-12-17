@@ -54,6 +54,8 @@ test("blank walk-in physical form renders uploaded-image layout and empty checkb
   assert.match(bodyHtml, /data-subject-cell="Physics" data-checked="0"/);
   assert.doesNotMatch(bodyHtml, /data-checked="1"/);
   assert.doesNotMatch(bodyHtml, /Reasoning/);
+  assert.doesNotMatch(bodyHtml, /class="yn-adm-dbox[^"]*">[DMY]<\/span>/);
+  assert.match(bodyHtml, /data-dob-boxes="1"/);
 });
 
 test("filled student physical form populates 10-digit boxes, DOB boxes, gender, and selective course subjects", () => {

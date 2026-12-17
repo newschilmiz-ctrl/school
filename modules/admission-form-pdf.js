@@ -668,21 +668,21 @@
   function renderDobBoxes(dobVal) {
     const { dd, mm, yyyy } = splitDobParts(dobVal);
     return `
-      <span class="yn-adm-digit-row">
-        <span class="yn-adm-dbox">${esc(dd[0] || "D")}</span>
-        <span class="yn-adm-dbox gap-after">${esc(dd[1] || "D")}</span>
+      <span class="yn-adm-digit-row" data-dob-boxes="1">
+        <span class="yn-adm-dbox">${esc(dd[0] || "")}</span>
+        <span class="yn-adm-dbox gap-after">${esc(dd[1] || "")}</span>
       </span>
       <span style="margin:0 4px;font-weight:700;">/</span>
       <span class="yn-adm-digit-row">
-        <span class="yn-adm-dbox">${esc(mm[0] || "M")}</span>
-        <span class="yn-adm-dbox gap-after">${esc(mm[1] || "M")}</span>
+        <span class="yn-adm-dbox">${esc(mm[0] || "")}</span>
+        <span class="yn-adm-dbox gap-after">${esc(mm[1] || "")}</span>
       </span>
       <span style="margin:0 4px;font-weight:700;">/</span>
       <span class="yn-adm-digit-row">
-        <span class="yn-adm-dbox">${esc(yyyy[0] || "Y")}</span>
-        <span class="yn-adm-dbox">${esc(yyyy[1] || "Y")}</span>
-        <span class="yn-adm-dbox">${esc(yyyy[2] || "Y")}</span>
-        <span class="yn-adm-dbox">${esc(yyyy[3] || "Y")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[0] || "")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[1] || "")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[2] || "")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[3] || "")}</span>
       </span>
     `;
   }
@@ -821,7 +821,7 @@
               <div class="yn-adm-line-row" style="align-items:center;">
                 <span class="yn-adm-lbl">8 &nbsp;DOB :</span>
                 ${renderDobBoxes(d.dob)}
-                <span class="yn-adm-hint">(Date of Birth)</span>
+                <span class="yn-adm-hint">(DD / MM / YYYY)</span>
               </div>
               <div class="yn-adm-addr-wrap">
                 <div class="yn-adm-line-row">

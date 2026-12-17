@@ -356,13 +356,10 @@
               <a href="#plans" class="btn-link">Explore Plans →</a>
             </div>
             <div class="studio-trust-row" aria-label="You Nex Suite">
-              <span>Admin ERP</span>
-              <span class="trust-sep" aria-hidden="true">/</span>
-              <span>A4 OMR Studio</span>
-              <span class="trust-sep" aria-hidden="true">/</span>
-              <span>Teacher App</span>
-              <span class="trust-sep" aria-hidden="true">/</span>
-              <span>Student App</span>
+              <span class="studio-suite-item">Admin ERP</span>
+              <span class="studio-suite-item">A4 OMR Studio</span>
+              <span class="studio-suite-item">Teacher App</span>
+              <span class="studio-suite-item">Student App</span>
             </div>
           </div>
         </div>
@@ -415,13 +412,18 @@
 
           <!-- Interactive Workspace Preview (Executive Obsidian Frame) -->
           <div class="preview-shell" aria-label="Interactive You Nex Platform Preview">
+            <div class="preview-chrome-bar" aria-hidden="true">
+              <div class="preview-chrome-dots"><span></span><span></span><span></span></div>
+              <span class="preview-chrome-address">app.younex.in/workspace</span>
+              <span class="preview-tenant-meta tabular">TEN-7060</span>
+            </div>
             <div class="preview-topbar">
               <div class="segmented" role="tablist" aria-label="Portal preview switch">
                 <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-preview="admin" onclick="YouNexLanding.setPreview('admin')">Admin ERP</button>
                 <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preview="omr" onclick="YouNexLanding.setPreview('omr')">OMR &amp; CBT</button>
                 <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preview="student" onclick="YouNexLanding.setPreview('student')">Student App</button>
               </div>
-              <span class="preview-tenant-meta tabular">TEN-7060 · Cloud Sync</span>
+              <span class="preview-tenant-meta tabular">Multi-Tenant Cloud Sync</span>
             </div>
 
             <div class="preview-canvas">
@@ -563,8 +565,12 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <!-- 4-Column Architectural Proof Strip -->
+    <!-- 4-Column Architectural Proof Band -->
+    <section class="proof-band" id="platformProofBand" aria-label="You Nex Platform Scale">
+      <div class="container">
         <div class="proof-strip">
           <div class="proof-item">
             <span class="proof-val tabular">04</span>
@@ -1237,16 +1243,16 @@
           : `${formatINR(activeBanner.value)} OFF`;
         banner.style.display = "flex";
         banner.innerHTML = `
-          <div style="font-size:14px;color:#0f172a;line-height:1.5;">
-            <strong style="color:#1d4ed8;">${esc(activeBanner.title)}</strong>
+          <div class="offer-banner-copy">
+            <strong class="offer-banner-title">${esc(activeBanner.title)}</strong>
             <span aria-hidden="true"> · </span>
             <span class="tabular" style="font-weight:700;">${esc(discText)}</span>
             ${activeBanner.applicableCycle && activeBanner.applicableCycle !== "ALL" ? ` on ${esc(activeBanner.applicableCycle)} plans` : ""}
-            ${activeBanner.expiry ? ` <span style="color:#475569;font-size:13px;">(Valid till ${esc(activeBanner.expiry)})</span>` : ""}
+            ${activeBanner.expiry ? ` <span class="offer-banner-expiry">(Valid till ${esc(activeBanner.expiry)})</span>` : ""}
           </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <code style="padding:5px 10px;border-radius:6px;background:#ffffff;border:1px dashed #1d4ed8;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;color:#1d4ed8;">${esc(activeBanner.code)}</code>
-            <button type="button" class="btn btn-accent" style="min-height:36px;padding:6px 14px;font-size:13px;" onclick="YouNexLanding.applyCoupon('${esc(activeBanner.code)}')">Apply Code</button>
+          <div class="offer-banner-actions">
+            <code class="offer-code-chip">${esc(activeBanner.code)}</code>
+            <button type="button" class="btn btn-accent offer-apply-btn" onclick="YouNexLanding.applyCoupon('${esc(activeBanner.code)}')">Apply Code</button>
           </div>
         `;
       }
@@ -1284,6 +1290,7 @@
 
         renderLiveOfferBanner();
         const list = getPlansForCycle(state.billing);
+        grid.dataset.count = String(list.length);
         const suffix = state.billing === "Monthly" ? "/ month" : "/ year";
 
         grid.innerHTML = list.map(p => {
@@ -2298,6 +2305,8 @@
           });
         }
 
+        const proofBand = document.getElementById("platformProofBand");
+
         if (!items.length) {
           stopBackdropAnimation();
           _backdropSig = "";
@@ -2305,6 +2314,7 @@
           sec.style.display = "none";
           grid.innerHTML = "";
           if (defaultHero) defaultHero.classList.remove("hero-preview-only");
+          if (proofBand && defaultHero) defaultHero.after(proofBand);
           if (previewBandHeader) previewBandHeader.style.display = "none";
           if (navLink) navLink.style.display = "none";
           if (mobileNavLink) mobileNavLink.style.display = "none";
@@ -2325,6 +2335,7 @@
           studioBio.textContent = primary.bio || "Helping Indian coaching institutes automate admissions, fees, QR attendance, and A4 OMR exams.";
         }
         studioHero.style.display = "block";
+        if (proofBand) studioHero.after(proofBand);
         document.body.classList.add("has-studio-hero");
         if (defaultHero) defaultHero.classList.add("hero-preview-only");
         if (previewBandHeader) previewBandHeader.style.display = "flex";
