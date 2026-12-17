@@ -67,7 +67,7 @@
       },
       courses: {
         CRS1: { id: "CRS1", name: "SSC CGL & GD Target", fee: 8500, duration: "6 Months", subjects: "General Intelligence, General Awareness, Quantitative Aptitude, English", status: "Active" },
-        CRS2: { id: "CRS2", name: "Class 12th Science (BSEB)", fee: 12000, duration: "12 Months", subjects: "Physics, Chemistry, Mathematics, Hindi, English", status: "Active" }
+        CRS2: { id: "CRS2", name: "Class 12th Science (BSEB)", fee: 12000, duration: "12 Months", subjects: "Physics, Chemistry, Mathematics, Biology, Hindi, English", status: "Active" }
       },
       batches: {
         BAT1: { id: "BAT1", name: "SSC Morning 7AM", course: "SSC CGL & GD Target", timing: "07:00 AM - 10:00 AM", capacity: 80, branch: "Main Branch" },
@@ -80,12 +80,37 @@
         TEA3: { id: "TEA3", name: "Rohan Raj", mobile: "9876500003", email: "rohan@apex.demo", subjects: "General Intelligence, English", subjectsList: ["General Intelligence", "English"], assignedBatches: ["SSC Morning 7AM", "SSC GD Foundation"], monthlySalary: 22000, branch: "Bazar Samiti Branch", status: "Active", pin: "1234" }
       },
       students: {
-        STU1: { id: "STU1", admNo: "101", name: "Aarav Kumar", father: "Manoj Kumar", gender: "Male", mobile: "9876511111", parentMobile: "9876511110", course: "SSC CGL & GD Target", batch: "SSC Morning 7AM", branch: "Main Branch", totalFee: 8500, discount: 500, paidFee: 8000, admDate: isoDate(-45), status: "Active", appAccess: "Enabled", pin: "1111" },
-        STU2: { id: "STU2", admNo: "102", name: "Ananya Kumari", father: "Sanjay Prasad", gender: "Female", mobile: "9876522222", parentMobile: "9876522220", course: "SSC CGL & GD Target", batch: "SSC Morning 7AM", branch: "Main Branch", totalFee: 8500, discount: 0, paidFee: 6000, nextFeeDueDate: isoDate(5), admDate: isoDate(-40), status: "Active", appAccess: "Enabled", pin: "2222" },
-        STU3: { id: "STU3", admNo: "103", name: "Rishabh Raj", father: "Dinesh Singh", gender: "Male", mobile: "9876533333", parentMobile: "9876533330", course: "Class 12th Science (BSEB)", batch: "12th Science Evening", branch: "Kankarbagh Branch", totalFee: 12000, discount: 1000, paidFee: 9000, nextFeeDueDate: isoDate(-2), admDate: isoDate(-35), status: "Active", appAccess: "Enabled", pin: "3333" },
-        STU4: { id: "STU4", admNo: "104", name: "Sneha Bharti", father: "Pramod Bharti", gender: "Female", mobile: "9876544444", parentMobile: "9876544440", course: "Class 12th Science (BSEB)", batch: "12th Science Evening", branch: "Kankarbagh Branch", totalFee: 12000, discount: 0, paidFee: 12000, admDate: isoDate(-30), status: "Active", appAccess: "Enabled", pin: "4444" },
-        STU5: { id: "STU5", admNo: "105", name: "Vikash Yadav", father: "Ramesh Yadav", gender: "Male", mobile: "9876555555", parentMobile: "9876555550", course: "SSC CGL & GD Target", batch: "SSC GD Foundation", branch: "Bazar Samiti Branch", totalFee: 8500, discount: 500, paidFee: 5000, nextFeeDueDate: isoDate(10), admDate: isoDate(-20), status: "Active", appAccess: "Enabled", pin: "5555" },
-        STU6: { id: "STU6", admNo: "106", name: "Pooja Tiwari", father: "Alok Tiwari", gender: "Female", mobile: "9876566666", parentMobile: "9876566660", course: "SSC CGL & GD Target", batch: "SSC GD Foundation", branch: "Bazar Samiti Branch", totalFee: 8500, discount: 0, paidFee: 8500, admDate: isoDate(-15), status: "Active", appAccess: "Enabled", pin: "6666" }
+        STU1: { id: "STU1", admNo: "101", name: "Aarav Kumar", father: "Manoj Kumar", mother: "Sunita Devi", dob: "2006-05-14", email: "aarav@apex.demo", address: "Boring Road, Patna", gender: "Male", mobile: "9876511111", parentMobile: "9876511110", course: "SSC CGL & GD Target", batch: "SSC Morning 7AM", selectedSubjects: ["General Intelligence", "General Awareness", "Quantitative Aptitude", "English"], subjects: "General Intelligence, General Awareness, Quantitative Aptitude, English", branch: "Main Branch", totalFee: 8500, discount: 500, paidFee: 8000, admDate: isoDate(-45), status: "Active", appAccess: "Enabled", pin: "1111" },
+        STU2: { id: "STU2", admNo: "102", name: "Ananya Kumari", father: "Sanjay Prasad", gender: "Female", mobile: "9876522222", parentMobile: "9876522220", course: "SSC CGL & GD Target", batch: "SSC Morning 7AM", selectedSubjects: ["General Intelligence", "General Awareness", "English"], subjects: "General Intelligence, General Awareness, English", branch: "Main Branch", totalFee: 8500, discount: 0, paidFee: 6000, nextFeeDueDate: isoDate(5), admDate: isoDate(-40), status: "Active", appAccess: "Enabled", pin: "2222" },
+        STU3: { id: "STU3", admNo: "103", name: "Rishabh Raj", father: "Dinesh Singh", gender: "Male", mobile: "9876533333", parentMobile: "9876533330", course: "Class 12th Science (BSEB)", batch: "12th Science Evening", selectedSubjects: ["Physics", "Chemistry", "Mathematics", "English"], subjects: "Physics, Chemistry, Mathematics, English", branch: "Kankarbagh Branch", totalFee: 12000, discount: 1000, paidFee: 9000, nextFeeDueDate: isoDate(-2), admDate: isoDate(-35), status: "Active", appAccess: "Enabled", pin: "3333" },
+        STU4: { id: "STU4", admNo: "104", name: "Sneha Bharti", father: "Pramod Bharti", gender: "Female", mobile: "9876544444", parentMobile: "9876544440", course: "Class 12th Science (BSEB)", batch: "12th Science Evening", selectedSubjects: ["Physics", "Chemistry", "Biology", "Hindi", "English"], subjects: "Physics, Chemistry, Biology, Hindi, English", branch: "Kankarbagh Branch", totalFee: 12000, discount: 0, paidFee: 12000, admDate: isoDate(-30), status: "Active", appAccess: "Enabled", pin: "4444" },
+        STU5: { id: "STU5", admNo: "105", name: "Vikash Yadav", father: "Ramesh Yadav", gender: "Male", mobile: "9876555555", parentMobile: "9876555550", course: "SSC CGL & GD Target", batch: "SSC GD Foundation", selectedSubjects: ["General Intelligence", "General Awareness", "Quantitative Aptitude", "English"], subjects: "General Intelligence, General Awareness, Quantitative Aptitude, English", branch: "Bazar Samiti Branch", totalFee: 8500, discount: 500, paidFee: 5000, nextFeeDueDate: isoDate(10), admDate: isoDate(-20), status: "Active", appAccess: "Enabled", pin: "5555" },
+        STU6: { id: "STU6", admNo: "106", name: "Pooja Tiwari", father: "Alok Tiwari", gender: "Female", mobile: "9876566666", parentMobile: "9876566660", course: "SSC CGL & GD Target", batch: "SSC GD Foundation", selectedSubjects: ["General Awareness", "Quantitative Aptitude", "English"], subjects: "General Awareness, Quantitative Aptitude, English", branch: "Bazar Samiti Branch", totalFee: 8500, discount: 0, paidFee: 8500, admDate: isoDate(-15), status: "Active", appAccess: "Enabled", pin: "6666" }
+      },
+      onlineAdmissions: {
+        "ADM-2026-1024": {
+          refNo: "ADM-2026-1024",
+          id: "ADM-2026-1024",
+          name: "Priya Sharma",
+          mobile: "9835099881",
+          parentMobile: "9835099880",
+          email: "priya.sharma@apex.demo",
+          emailVerified: true,
+          father: "Mahesh Sharma",
+          mother: "Kavita Sharma",
+          gender: "Female",
+          dob: "2008-08-19",
+          course: "Class 12th Science (BSEB)",
+          preferredBatch: "12th Science Evening",
+          selectedSubjects: ["Physics", "Chemistry", "Biology", "English"],
+          subjects: "Physics, Chemistry, Biology, English",
+          address: "Kankarbagh Colony, Patna",
+          city: "Kankarbagh Colony, Patna",
+          status: "Pending Approval",
+          date: today,
+          submittedAt: Date.now() - 7200000,
+          ts: Date.now() - 7200000
+        }
       },
       feePayments: {
         REC101: { id: "REC101", studentId: "STU1", studentName: "Aarav Kumar", admNo: "101", amount: 8000, mode: "UPI", date: isoDate(-40), note: "Full Course Fee", status: "Paid" },

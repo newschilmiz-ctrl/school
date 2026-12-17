@@ -17,8 +17,82 @@ window.StudentsMod = {
     dob: "Date of Birth",
     course: "Course",
     batch: "Batch",
+    subjects: "Selected Subjects",
     address: "City / Address",
     photoUrl: "Passport Photo"
+  },
+
+  getSubjectsForCourse(courseName) {
+    if (window.AdmissionFormPdf && typeof window.AdmissionFormPdf.getSubjectsForCourse === "function") {
+      return window.AdmissionFormPdf.getSubjectsForCourse(courseName, EduSaaS.data.courses || {}, EduSaaS.data.batches || {});
+    }
+    const courses = Object.values(EduSaaS.data.courses || {});
+    const c = courses.find(x => String(x.name || "").trim().toLowerCase() === String(courseName || "").trim().toLowerCase());
+    const raw = c ? (Array.isArray(c.subjectsList) && c.subjectsList.length ? c.subjectsList : c.subjects) : "";
+    const list = Array.isArray(raw) ? raw : String(raw || "").split(",").map(x => x.trim()).filter(Boolean);
+    return list;
+  },
+
+  parseSelectedSubjects(raw) {
+    if (window.AdmissionFormPdf && typeof window.AdmissionFormPdf.parseSelectedSubjects === "function") {
+      return window.AdmissionFormPdf.parseSelectedSubjects(raw);
+    }
+    const arr = Array.isArray(raw) ? raw : String(raw || "").split(",");
+    return Array.from(new Set(arr.map(x => String(x || "").trim()).filter(Boolean)));
+  },
+
+  buildModalSubjectsHtml(courseName, selectedRaw = []) {
+    const courseSubs = this.getSubjectsForCourse(courseName);
+    const chosen = this.parseSelectedSubjects(selectedRaw);
+    const pool = [...courseSubs];
+    chosen.forEach(s => {
+      if (!pool.some(x => x.toLowerCase() === s.toLowerCase())) pool.push(s);
+    });
+    if (!pool.length) {
+      return `<div style="font-size:12px;color:var(--muted);">Is course me koi subject configure nahi hai.</div>`;
+    }
+    const chosenSet = new Set(chosen.map(s => s.toLowerCase()));
+    return `
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;">
+        ${pool.map(sub => {
+          const checked = chosenSet.has(sub.toLowerCase());
+          return `
+            <label style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid ${checked ? "var(--primary)" : "var(--border)"};border-radius:7px;background:${checked ? "var(--primary-soft, #eff6ff)" : "#fff"};font-size:12px;font-weight:${checked ? "700" : "500"};cursor:pointer;">
+              <input type="checkbox" class="sm-sub-chk" value="${EduSaaS.esc(sub)}" ${checked ? "checked" : ""}
+                onchange="StudentsMod.toggleAllSubjectsHint()" style="width:auto;min-height:auto;" />
+              <span>${EduSaaS.esc(sub)}</span>
+            </label>
+          `;
+        }).join("")}
+      </div>
+    `;
+  },
+
+  toggleAllSubjectsHint(forceState = null) {
+    const box = document.getElementById("smSubjectsGrid");
+    if (!box) return;
+    const boxes = Array.from(box.querySelectorAll("input.sm-sub-chk"));
+    if (forceState === true || forceState === false) {
+      boxes.forEach(ch => { ch.checked = forceState; });
+    }
+    boxes.forEach(ch => {
+      const lbl = ch.closest("label");
+      if (lbl) {
+        lbl.style.borderColor = ch.checked ? "var(--primary)" : "var(--border)";
+        lbl.style.background = ch.checked ? "var(--primary-soft, #eff6ff)" : "#fff";
+        lbl.style.fontWeight = ch.checked ? "700" : "500";
+      }
+    });
+    const cntEl = document.getElementById("smSubCount");
+    if (cntEl) cntEl.textContent = `${boxes.filter(b => b.checked).length} selected`;
+  },
+
+  getModalSelectedSubjects() {
+    const box = document.getElementById("smSubjectsGrid");
+    if (!box) return [];
+    return Array.from(box.querySelectorAll("input.sm-sub-chk:checked"))
+      .map(el => String(el.value || "").trim())
+      .filter(Boolean);
   },
 
   getCourseFee(courseName) {
@@ -124,6 +198,7 @@ window.StudentsMod = {
       dob: adm.dob || "",
       course: adm.course || "",
       batch: adm.preferredBatch || "",
+      selectedSubjects: Array.isArray(adm.selectedSubjects) && adm.selectedSubjects.length ? adm.selectedSubjects : (adm.subjects || []),
       address: adm.address || adm.city || "",
       photoUrl: adm.photoUrl || "",
       couponCode: adm.couponCode || "",
@@ -164,6 +239,12 @@ window.StudentsMod = {
       const nextVal = keepCurrent ? currentVal : (matching[0]?.name || currentVal);
       batchSel.innerHTML = this.buildBatchOptionsHtml(courseName, nextVal);
     }
+    const subGrid = document.getElementById("smSubjectsGrid");
+    if (subGrid) {
+      const courseSubs = this.getSubjectsForCourse(courseName);
+      subGrid.innerHTML = this.buildModalSubjectsHtml(courseName, courseSubs);
+      this.toggleAllSubjectsHint();
+    }
     this.applyAdmissionCoupon();
   },
 
@@ -192,6 +273,12 @@ window.StudentsMod = {
     const defaultEmail = s ? (s.email || "") : (prefill?.email || "");
     const isEmailVerified = s ? Boolean(s.emailVerified) : Boolean(prefill?.emailVerified);
     const isApprovingOnline = Boolean(!s && prefill?.refNo);
+    const courseSubjects = this.getSubjectsForCourse(defaultCourse);
+    const rawPreSubs = s
+      ? (Array.isArray(s.selectedSubjects) && s.selectedSubjects.length ? s.selectedSubjects : (s.subjects || ""))
+      : (prefill?.selectedSubjects || prefill?.subjects || "");
+    const parsedPreSubs = this.parseSelectedSubjects(rawPreSubs);
+    const initialSelectedSubs = parsedPreSubs.length ? parsedPreSubs : courseSubjects;
 
     EduSaaS.modal(
       s ? `Edit Student — ${s.name}` : (isApprovingOnline ? `Approve Online Admission — ${prefill.refNo}` : "New Student Admission (Serial Roll No)"),
@@ -241,6 +328,18 @@ window.StudentsMod = {
           <select id="smBatch">
             ${this.buildBatchOptionsHtml(defaultCourse, defaultBatch)}
           </select>
+        </div>
+        <div class="form-group full">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <label style="margin:0;">Student Subjects (Fetched from Course) · <span id="smSubCount" style="color:var(--primary);font-weight:700;">${initialSelectedSubs.length} selected</span></label>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" style="min-height:24px;padding:2px 8px;font-size:11px;" onclick="StudentsMod.toggleAllSubjectsHint(true)">Select All</button>
+              <button type="button" class="btn btn-outline btn-sm" style="min-height:24px;padding:2px 8px;font-size:11px;" onclick="StudentsMod.toggleAllSubjectsHint(false)">Clear</button>
+            </div>
+          </div>
+          <div id="smSubjectsGrid" style="padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2, #f8fafc);">
+            ${this.buildModalSubjectsHtml(defaultCourse, initialSelectedSubs)}
+          </div>
         </div>
         <div class="form-group"><label>Total Fees (₹)</label><input type="number" class="input" id="smFee" value="${defaultFee}" oninput="StudentsMod.applyAdmissionCoupon()" /></div>
         <div class="form-group"><label>Apply Offer Coupon (Auto Discount)</label>
@@ -360,6 +459,8 @@ window.StudentsMod = {
     const genderVal = document.getElementById("smGender").value;
     const dobVal = document.getElementById("smDob")?.value || "";
     const parentMobVal = document.getElementById("smParentMob").value.trim();
+    const selectedSubjects = this.getModalSelectedSubjects();
+    const subjectsStr = selectedSubjects.join(", ");
 
     const savedStudentRecord = {
       ...(existingStu || {}),
@@ -377,6 +478,8 @@ window.StudentsMod = {
       gender: genderVal,
       course,
       batch,
+      selectedSubjects,
+      subjects: subjectsStr,
       branch: document.getElementById("smBranch")?.value || "Main Branch",
       admDate: existingStu?.admDate || today,
       totalFee,
@@ -434,6 +537,8 @@ window.StudentsMod = {
         assignedRollNo: admNo,
         assignedBatch: batch,
         course,
+        selectedSubjects,
+        subjects: subjectsStr,
         studentId: id,
         approvedDate: today,
         approvedAt: Date.now(),
@@ -624,12 +729,17 @@ window.StudentsMod = {
     const stuUpdates = {};
     const admUpdates = {};
 
-    const allowedFields = ["name", "mobile", "email", "parentMobile", "father", "mother", "gender", "dob", "course", "batch", "address", "photoUrl"];
+    const allowedFields = ["name", "mobile", "email", "parentMobile", "father", "mother", "gender", "dob", "course", "batch", "subjects", "address", "photoUrl"];
     allowedFields.forEach((key) => {
       if (changes[key] && typeof changes[key].next !== "undefined") {
         const val = String(changes[key].next);
         stuUpdates[key] = val;
-        if (key === "batch") {
+        if (key === "subjects") {
+          const parsedSubs = this.parseSelectedSubjects(val);
+          stuUpdates.selectedSubjects = parsedSubs;
+          admUpdates.subjects = val;
+          admUpdates.selectedSubjects = parsedSubs;
+        } else if (key === "batch") {
           admUpdates.preferredBatch = val;
           admUpdates.assignedBatch = val;
         } else if (key === "address") {
@@ -1176,6 +1286,7 @@ window.StudentsMod = {
                   <td>
                     <b>${app.esc(a.course || "-")}</b>
                     <div style="font-size:11px;color:var(--muted);">${app.esc(a.assignedBatch || a.preferredBatch || "-")}</div>
+                    ${(Array.isArray(a.selectedSubjects) && a.selectedSubjects.length) || a.subjects ? `<div style="font-size:11px;color:var(--primary);font-weight:600;margin-top:2px;">Subjects: ${app.esc(Array.isArray(a.selectedSubjects) ? a.selectedSubjects.join(", ") : a.subjects)}</div>` : ""}
                     ${a.couponCode ? `<div style="font-size:11px;color:#15803d;font-weight:600;">Coupon: ${app.esc(a.couponCode)}</div>` : ""}
                   </td>
                   <td>
@@ -1474,7 +1585,8 @@ window.StudentsMod = {
             <div style="line-height:1.75;color:var(--muted);">
               Email: <b style="color:var(--text);">${EduSaaS.esc(stu.email || "Not set")}</b><br/>
               Gender / DOB: <b style="color:var(--text);">${EduSaaS.esc(stu.gender || "M")} · ${stu.dob ? EduSaaS.formatDMY(stu.dob) : "-"}</b><br/>
-              Admission Date: <b style="color:var(--text);">${stu.admissionDate ? EduSaaS.formatDMY(stu.admissionDate) : "-"}</b><br/>
+              Subjects: <b style="color:var(--text);">${EduSaaS.esc((Array.isArray(stu.selectedSubjects) && stu.selectedSubjects.length ? stu.selectedSubjects.join(", ") : stu.subjects) || "All Course Subjects")}</b><br/>
+              Admission Date: <b style="color:var(--text);">${stu.admissionDate || stu.admDate ? EduSaaS.formatDMY(stu.admissionDate || stu.admDate) : "-"}</b><br/>
               Address: <b style="color:var(--text);">${EduSaaS.esc(stu.address || "-")}</b>
             </div>
           </div>
@@ -1655,7 +1767,7 @@ EduSaaS.registerModule({
                         </div>
                       </div>
                     </td>
-                    <td>${app.esc(s.course)}<div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div></td>
+                    <td>${app.esc(s.course)}<div style="font-size:11px;color:var(--muted);">${app.esc(s.batch)}</div>${(Array.isArray(s.selectedSubjects) && s.selectedSubjects.length) || s.subjects ? `<div style="font-size:10.5px;color:var(--primary);font-weight:600;max-width:210px;white-space:normal;">${app.esc(Array.isArray(s.selectedSubjects) ? s.selectedSubjects.join(", ") : s.subjects)}</div>` : ""}</td>
                     <td style="font-variant-numeric:tabular-nums;">₹${Number(s.paidFee || 0).toLocaleString("en-IN")} / ₹${netFee.toLocaleString("en-IN")} <span style="font-size:11.5px;font-weight:700;color:${due > 0 ? 'var(--danger)' : 'var(--success)'};margin-left:4px;">${due > 0 ? 'Due ₹' + due.toLocaleString("en-IN") : 'Paid'}</span></td>
                     <td>
                       <span class="badge ${locked ? 'b-danger' : 'b-active'}">${locked ? 'Locked' : 'Enabled'}</span>

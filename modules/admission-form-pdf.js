@@ -2,12 +2,23 @@
    SIMPLE A4 PHYSICAL ADMISSION FORM GENERATOR & PDF DOWNLOADER
    (modules/admission-form-pdf.js)
    - Available to EVERY Coaching Admin (Core Admissions feature)
-   - Clean, ink-friendly, simple single-page A4 Portrait design
-   - Supports Blank Walk-in Forms (with optional Course/Batch) & Pre-filled Student Forms
-   - Direct 1-click HD PDF download via YouNexPdfEngine + A4 Print fallback
+   - Ink-friendly, single-page A4 Portrait design matching physical application form:
+     * Outer dark-slate frame + Coaching header + ADMISSION / REGISTRATION APPLICATION FORM
+     * Form No & Date + Fields 1–4 alongside PASSPORT photo box
+     * 10-digit Mobile & Parents Mobile boxes + DD/MM/YYYY DOB boxes + underline Father/Mother/Address
+     * Course-synced 3-column Subjects Select checkbox grid (dynamic per Course!)
+     * Declaration, Date/Place, Applicant & Parent Signatures, FOR OFFICE USE ONLY bar
    ============================================================================ */
 (function (root) {
   "use strict";
+
+  const DEFAULT_SUBJECT_FALLBACK = [
+    "Physics", "Mathematics", "Chemistry",
+    "Biology", "Computer Science", "English",
+    "Hindi", "History", "Economics",
+    "Geography", "Political Science", "Accountancy",
+    "Business Studies", "Environmental Sci.", "General Studies"
+  ];
 
   function esc(str) {
     return String(str ?? "").replace(/[&<>"']/g, function (m) {
@@ -31,17 +42,103 @@
 
   function getDefaultSession() {
     const yr = new Date().getFullYear();
-    return `${yr}-${String(yr + 1).slice(-2)}`;
+    return `${yr} - ${yr + 1}`;
+  }
+
+  function parseSelectedSubjects(raw) {
+    const list = Array.isArray(raw)
+      ? raw
+      : String(raw || "").split(",");
+    const seen = new Set();
+    const out = [];
+    list.forEach((item) => {
+      const clean = String(item || "").trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    });
+    return out;
+  }
+
+  function getSubjectsForCourse(courseName = "", coursesSource = {}, batchesSource = {}) {
+    const courses = Array.isArray(coursesSource) ? coursesSource : Object.values(coursesSource || {});
+    const batches = Array.isArray(batchesSource) ? batchesSource : Object.values(batchesSource || {});
+    const targetName = String(courseName || "").trim().toLowerCase();
+
+    const seen = new Set();
+    const collected = [];
+    const addList = (arr) => {
+      parseSelectedSubjects(arr).forEach((s) => {
+        const key = s.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          collected.push(s);
+        }
+      });
+    };
+
+    if (targetName) {
+      const matchedCourse = courses.find(c => String(c?.name || "").trim().toLowerCase() === targetName);
+      if (matchedCourse) {
+        addList(Array.isArray(matchedCourse.subjectsList) && matchedCourse.subjectsList.length ? matchedCourse.subjectsList : matchedCourse.subjects);
+      }
+      // If course doesn't list subjects, check matching batches for that course
+      if (!collected.length) {
+        batches
+          .filter(b => String(b?.course || "").trim().toLowerCase() === targetName)
+          .forEach(b => addList(Array.isArray(b?.subjectsList) && b.subjectsList.length ? b.subjectsList : b?.subjects));
+      }
+    }
+
+    // If blank general form (no specific course chosen) or course has no configured subjects, pool institute subjects
+    if (!collected.length) {
+      courses.forEach(c => addList(Array.isArray(c?.subjectsList) && c.subjectsList.length ? c.subjectsList : c?.subjects));
+      batches.forEach(b => addList(Array.isArray(b?.subjectsList) && b.subjectsList.length ? b.subjectsList : b?.subjects));
+    }
+
+    return collected.length ? collected : DEFAULT_SUBJECT_FALLBACK.slice();
+  }
+
+  function splitDigits(value, length = 10) {
+    const digits = String(value || "").replace(/\D/g, "");
+    const sliced = digits.length > length ? digits.slice(-length) : digits;
+    const arr = new Array(length).fill("");
+    for (let i = 0; i < sliced.length && i < length; i++) {
+      arr[i] = sliced[i];
+    }
+    return arr;
+  }
+
+  function splitDobParts(isoOrStr) {
+    const formatted = formatDMY(isoOrStr);
+    const digits = formatted.replace(/\D/g, "");
+    if (digits.length === 8) {
+      return {
+        dd: [digits[0], digits[1]],
+        mm: [digits[2], digits[3]],
+        yyyy: [digits[4], digits[5], digits[6], digits[7]]
+      };
+    }
+    return {
+      dd: ["", ""],
+      mm: ["", ""],
+      yyyy: ["", "", "", ""]
+    };
   }
 
   function buildFormData({
     student = null,
     tenantMeta = {},
+    courses = {},
+    batches = {},
     session = "",
     presetCourse = "",
     presetBatch = "",
     presetBatchTiming = "",
     presetFee = null,
+    presetSubjects = null,
     mode = null,
     showBrandFooter = true
   } = {}) {
@@ -56,8 +153,18 @@
     const instLogo = String(tenantMeta.logoUrl || "").trim();
 
     if (isBlank) {
+      const courseStr = String(presetCourse || "").trim();
+      const courseSubjects = getSubjectsForCourse(courseStr, courses, batches);
+      const selectedSubjects = presetSubjects !== null
+        ? parseSelectedSubjects(presetSubjects)
+        : [];
+      const unionSubjects = [...courseSubjects];
+      selectedSubjects.forEach((s) => {
+        if (!unionSubjects.some(x => x.toLowerCase() === s.toLowerCase())) unionSubjects.push(s);
+      });
       const hasFee = presetFee !== null && presetFee !== "" && Number(presetFee) > 0;
       const totalFeeNum = hasFee ? Math.max(0, Number(presetFee)) : null;
+
       return {
         mode: "blank",
         isBlank: true,
@@ -75,16 +182,12 @@
         email: "",
         address: "",
         branch: "",
-        course: String(presetCourse || "").trim(),
+        course: courseStr,
         batch: String(presetBatch || "").trim(),
         batchTiming: String(presetBatchTiming || "").trim(),
+        availableSubjects: unionSubjects,
+        selectedSubjects,
         totalFee: totalFeeNum,
-        discount: null,
-        netFee: totalFeeNum,
-        paidFee: null,
-        dueFee: null,
-        nextFeeDueDate: "",
-        photoUrl: "",
         showBrandFooter: Boolean(showBrandFooter),
         institute: {
           name: instName,
@@ -98,17 +201,32 @@
 
     const rollNo = String(student.admNo || student.assignedRollNo || "").trim();
     const refNo = String(student.onlineRefNo || student.refNo || "").trim();
+    const courseStr = String(student.course || presetCourse || "").trim();
+    const courseSubjects = getSubjectsForCourse(courseStr, courses, batches);
+
+    let studentSelected = [];
+    if (Array.isArray(student.selectedSubjects) && student.selectedSubjects.length) {
+      studentSelected = parseSelectedSubjects(student.selectedSubjects);
+    } else if (Array.isArray(student.subjectsList) && student.subjectsList.length) {
+      studentSelected = parseSelectedSubjects(student.subjectsList);
+    } else if (typeof student.subjects === "string" && student.subjects.trim()) {
+      studentSelected = parseSelectedSubjects(student.subjects);
+    } else if (Array.isArray(presetSubjects) && presetSubjects.length) {
+      studentSelected = parseSelectedSubjects(presetSubjects);
+    } else {
+      // Legacy student without explicit subject selection defaults to all subjects of their enrolled course
+      studentSelected = courseSubjects.slice();
+    }
+
+    const unionSubjects = [...courseSubjects];
+    studentSelected.forEach((s) => {
+      if (!unionSubjects.some(x => x.toLowerCase() === s.toLowerCase())) unionSubjects.push(s);
+    });
+
     const rawTotal = student.totalFee !== undefined && student.totalFee !== ""
       ? Number(student.totalFee)
       : (student.finalFee !== undefined ? Number(student.finalFee) : 0);
     const totalFee = Math.max(0, Number.isFinite(rawTotal) ? rawTotal : 0);
-    const rawDiscount = student.discount !== undefined
-      ? Number(student.discount)
-      : Number(student.discountAmount || 0);
-    const discount = Math.max(0, Number.isFinite(rawDiscount) ? rawDiscount : 0);
-    const netFee = Math.max(0, totalFee - discount);
-    const paidFee = Math.max(0, Number(student.paidFee || 0));
-    const dueFee = Math.max(0, netFee - paidFee);
 
     return {
       mode: "filled",
@@ -120,23 +238,19 @@
       name: String(student.name || "").trim(),
       father: String(student.father || "").trim(),
       mother: String(student.mother || "").trim(),
-      dob: formatDMY(student.dob || ""),
+      dob: student.dob || "",
       gender: String(student.gender || "").trim(),
       mobile: String(student.mobile || "").trim(),
       parentMobile: String(student.parentMobile || "").trim(),
       email: String(student.email || "").trim(),
       address: String(student.address || student.city || "").trim(),
       branch: String(student.branch || "Main Branch").trim(),
-      course: String(student.course || "").trim(),
+      course: courseStr,
       batch: String(student.batch || student.assignedBatch || student.preferredBatch || "").trim(),
       batchTiming: String(student.batchTiming || presetBatchTiming || "").trim(),
+      availableSubjects: unionSubjects,
+      selectedSubjects: studentSelected,
       totalFee,
-      discount,
-      netFee,
-      paidFee,
-      dueFee,
-      nextFeeDueDate: formatDMY(student.nextFeeDueDate || ""),
-      photoUrl: String(student.photoUrl || "").trim(),
       showBrandFooter: Boolean(showBrandFooter),
       institute: {
         name: instName,
@@ -171,141 +285,203 @@
           min-height: 295mm;
           background: #ffffff;
           color: #0f172a;
-          padding: 11mm 13mm 10mm;
+          padding: 8mm 10mm 8mm;
           margin: 0 auto;
           box-sizing: border-box;
           font-family: 'DM Sans', 'Plus Jakarta Sans', 'Noto Sans Devanagari', Arial, sans-serif;
-          font-size: 10.5px;
-          line-height: 1.42;
+          font-size: 11px;
+          line-height: 1.38;
           position: relative;
         }
         .yn-adm-sheet * { box-sizing: border-box; }
         .yn-adm-frame {
-          border: 1.4px solid #0f172a;
-          padding: 9mm 9.5mm 8mm;
-          min-height: 273mm;
+          border: 1.8px solid #1e293b;
+          padding: 7mm 8.5mm 6.5mm;
+          min-height: 278mm;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
+          background: #ffffff;
         }
-        .yn-adm-head {
+        .yn-adm-brand-strip {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          padding-bottom: 10px;
-          border-bottom: 1.5px solid #0f172a;
+          gap: 10px;
+          padding-bottom: 6px;
+          margin-bottom: 7px;
+          border-bottom: 1px solid #cbd5e1;
         }
-        .yn-adm-head-left {
+        .yn-adm-brand-left {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
           min-width: 0;
-          flex: 1;
         }
         .yn-adm-logo {
-          width: 48px;
-          height: 48px;
+          width: 34px;
+          height: 34px;
           border: 1px solid #cbd5e1;
-          border-radius: 6px;
+          border-radius: 5px;
           object-fit: cover;
           background: #ffffff;
           flex-shrink: 0;
         }
         .yn-adm-logo-fallback {
-          width: 48px;
-          height: 48px;
-          border: 1.4px solid #0f172a;
-          border-radius: 6px;
+          width: 34px;
+          height: 34px;
+          border: 1.4px solid #1e293b;
+          border-radius: 5px;
           display: flex;
           align-items: center;
           justify-content: center;
           font-weight: 800;
-          font-size: 16px;
-          color: #0f172a;
+          font-size: 13px;
+          color: #1e293b;
           background: #f8fafc;
           flex-shrink: 0;
         }
         .yn-adm-inst-name {
-          font-size: 18px;
-          font-weight: 800;
-          color: #0f172a;
-          text-transform: uppercase;
-          letter-spacing: 0.02em;
-          line-height: 1.18;
-        }
-        .yn-adm-inst-sub {
-          font-size: 10px;
-          color: #475569;
-          margin-top: 2px;
-        }
-        .yn-adm-head-meta {
-          text-align: right;
-          font-size: 9.8px;
-          color: #334155;
-          flex-shrink: 0;
-          border: 1px solid #cbd5e1;
-          padding: 5px 9px;
-          background: #f8fafc;
-          min-width: 148px;
-        }
-        .yn-adm-head-meta div {
-          line-height: 1.5;
-          font-variant-numeric: tabular-nums;
-        }
-        .yn-adm-titlebar {
-          margin: 9px 0 10px;
-          padding: 5px 10px;
-          border-top: 1px solid #0f172a;
-          border-bottom: 1px solid #0f172a;
-          background: #f8fafc;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-        .yn-adm-title-en {
           font-size: 13px;
           font-weight: 800;
-          letter-spacing: 0.08em;
+          color: #0f172a;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
+          line-height: 1.15;
+        }
+        .yn-adm-inst-sub {
+          font-size: 9.2px;
+          color: #475569;
+          margin-top: 1px;
+        }
+        .yn-adm-course-badge {
+          font-size: 9.5px;
+          font-weight: 700;
+          color: #1e293b;
+          border: 1px solid #94a3b8;
+          padding: 3px 8px;
+          background: #f8fafc;
+          white-space: nowrap;
+        }
+        .yn-adm-title-block {
+          text-align: center;
+          margin: 2px 0 8px;
+        }
+        .yn-adm-main-title {
+          font-size: 16.5px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
           text-transform: uppercase;
           color: #0f172a;
+          line-height: 1.2;
         }
-        .yn-adm-title-hi {
+        .yn-adm-acad-year {
+          font-size: 12px;
+          font-weight: 600;
+          color: #1e293b;
+          margin-top: 2px;
+        }
+        .yn-adm-meta-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
           font-size: 11px;
-          font-weight: 700;
-          color: #334155;
+          font-weight: 600;
+          color: #0f172a;
+          margin: 6px 0 10px;
+          font-variant-numeric: tabular-nums;
         }
         .yn-adm-top-grid {
           display: flex;
-          gap: 12px;
-          align-items: stretch;
+          gap: 14px;
+          align-items: flex-start;
           margin-bottom: 10px;
         }
         .yn-adm-top-fields {
           flex: 1;
           min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+        }
+        .yn-adm-field-row {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          min-height: 24px;
+        }
+        .yn-adm-lbl {
+          font-size: 11.2px;
+          font-weight: 700;
+          color: #0f172a;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+        .yn-adm-input-box {
+          flex: 1;
+          min-height: 23px;
+          border: 1.1px solid #475569;
+          background: #ffffff;
+          padding: 3px 8px;
+          font-size: 11.2px;
+          font-weight: 600;
+          color: #0f172a;
+          display: flex;
+          align-items: center;
+        }
+        .yn-adm-digit-row {
+          display: inline-flex;
+          align-items: center;
+          gap: 0;
+          flex-wrap: nowrap;
+        }
+        .yn-adm-dbox {
+          width: 21px;
+          height: 23px;
+          border: 1.1px solid #475569;
+          border-right: none;
+          background: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 11.2px;
+          font-weight: 700;
+          color: #0f172a;
+          font-variant-numeric: tabular-nums;
+        }
+        .yn-adm-dbox:last-child {
+          border-right: 1.1px solid #475569;
+        }
+        .yn-adm-dbox.gap-after {
+          border-right: 1.1px solid #475569;
+        }
+        .yn-adm-hint {
+          font-size: 10px;
+          color: #334155;
+          margin-left: 6px;
+          white-space: nowrap;
         }
         .yn-adm-photo-box {
           width: 34mm;
-          height: 43mm;
+          height: 41mm;
           border: 1.2px dashed #475569;
           background: #f8fafc;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 3px;
+          gap: 4px;
           text-align: center;
-          font-size: 8.8px;
+          font-size: 9.5px;
           line-height: 1.3;
-          color: #475569;
-          padding: 4px;
+          color: #334155;
+          padding: 6px;
           flex-shrink: 0;
           overflow: hidden;
         }
         .yn-adm-photo-box.has-img {
           border-style: solid;
-          border-color: #0f172a;
+          border-color: #1e293b;
           padding: 0;
           background: #ffffff;
         }
@@ -315,95 +491,156 @@
           object-fit: cover;
           display: block;
         }
-        .yn-adm-sec-title {
-          font-size: 10.4px;
-          font-weight: 800;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: #0f172a;
-          border-bottom: 1.2px solid #64748b;
-          padding-bottom: 4px;
-          margin: 14px 0 8px;
+        .yn-adm-line-stack {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          margin-bottom: 12px;
         }
-        .yn-adm-tbl {
+        .yn-adm-line-row {
+          display: flex;
+          align-items: flex-end;
+          gap: 8px;
+          min-height: 22px;
+        }
+        .yn-adm-underline {
+          flex: 1;
+          border-bottom: 1.15px solid #1e293b;
+          min-height: 19px;
+          padding: 0 4px 2px;
+          font-size: 11.2px;
+          font-weight: 600;
+          color: #0f172a;
+        }
+        .yn-adm-gender-wrap {
+          display: inline-flex;
+          align-items: center;
+          gap: 18px;
+          font-size: 11.2px;
+          color: #0f172a;
+          padding-bottom: 1px;
+        }
+        .yn-adm-chk-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-weight: 600;
+        }
+        .yn-adm-sq {
+          width: 13px;
+          height: 13px;
+          border: 1.25px solid #1e293b;
+          background: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 10px;
+          font-weight: 800;
+          line-height: 1;
+          color: #0f172a;
+          flex-shrink: 0;
+        }
+        .yn-adm-sq.checked {
+          background: #0f172a;
+          color: #ffffff;
+        }
+        .yn-adm-addr-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+        }
+        .yn-adm-sub-section {
+          margin-top: 8px;
+        }
+        .yn-adm-sub-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-bottom: 5px;
+        }
+        .yn-adm-sub-title {
+          font-size: 12.5px;
+          font-weight: 800;
+          color: #0f172a;
+        }
+        .yn-adm-sub-caption {
+          font-size: 10.2px;
+          color: #334155;
+          margin-bottom: 5px;
+        }
+        .yn-adm-sub-table {
           width: 100%;
           border-collapse: collapse;
-          font-variant-numeric: tabular-nums;
+          table-layout: fixed;
         }
-        .yn-adm-tbl th,
-        .yn-adm-tbl td {
-          border: 1px solid #cbd5e1;
-          padding: 8.5px 9px;
-          vertical-align: middle;
-          text-align: left;
-          font-size: 10.4px;
-        }
-        .yn-adm-tbl th {
-          background: #f8fafc;
-          color: #334155;
-          font-weight: 700;
-          width: 23%;
-          white-space: nowrap;
-        }
-        .yn-adm-tbl td {
+        .yn-adm-sub-table td {
+          width: 33.333%;
+          border: 1.1px solid #475569;
+          padding: 5.5px 8px;
+          font-size: 10.6px;
           color: #0f172a;
-          font-weight: 600;
-          width: 27%;
+          vertical-align: middle;
+          background: #ffffff;
         }
-        .yn-adm-blank-line {
-          display: inline-block;
-          min-width: 100%;
+        .yn-adm-sub-cell {
+          display: flex;
+          align-items: center;
+          gap: 7px;
           min-height: 15px;
-          color: #64748b;
-          font-weight: 400;
+        }
+        .yn-adm-sub-name {
+          font-weight: 600;
+          line-height: 1.25;
+          word-break: break-word;
         }
         .yn-adm-decl {
+          margin-top: 10px;
+          font-size: 10px;
+          color: #1e293b;
+          line-height: 1.42;
+        }
+        .yn-adm-sign-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 16px 26px;
           margin-top: 14px;
-          padding: 9px 11px;
-          border: 1px solid #cbd5e1;
-          background: #f8fafc;
-          font-size: 9.8px;
-          color: #334155;
-          line-height: 1.58;
-        }
-        .yn-adm-sigs {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-end;
-          gap: 18px;
-          margin-top: 22px;
-          padding-top: 14px;
-        }
-        .yn-adm-sig-col {
-          flex: 1;
-          text-align: center;
-        }
-        .yn-adm-sig-line {
-          border-top: 1px solid #0f172a;
-          padding-top: 4px;
-          font-size: 9.6px;
-          font-weight: 700;
+          font-size: 10.5px;
+          font-weight: 600;
           color: #0f172a;
         }
-        .yn-adm-office {
-          margin-top: 10px;
-          padding-top: 7px;
-          border-top: 1px dashed #64748b;
-          font-size: 9.3px;
-          color: #334155;
-        }
-        .yn-adm-office-row {
+        .yn-adm-sign-row {
           display: flex;
+          align-items: flex-end;
+          gap: 6px;
+        }
+        .yn-adm-sign-line {
+          flex: 1;
+          border-bottom: 1.1px solid #1e293b;
+          min-height: 16px;
+          padding: 0 3px 1px;
+          font-size: 10.2px;
+          font-weight: 600;
+        }
+        .yn-adm-office {
+          margin-top: 12px;
+          padding-top: 7px;
+          border-top: 1px solid #cbd5e1;
+          display: flex;
+          align-items: center;
           justify-content: space-between;
+          gap: 8px;
           flex-wrap: wrap;
-          gap: 10px;
-          margin-top: 4px;
+          font-size: 10px;
+          color: #0f172a;
+          font-weight: 600;
         }
         .yn-adm-foot {
-          margin-top: 6px;
+          margin-top: 5px;
           display: flex;
           justify-content: space-between;
-          font-size: 8.6px;
+          font-size: 8.5px;
           color: #64748b;
         }
         @media print {
@@ -411,7 +648,7 @@
             width: 210mm !important;
             min-height: 295mm !important;
             margin: 0 !important;
-            padding: 10mm 12mm 9mm !important;
+            padding: 8mm 10mm !important;
             box-shadow: none !important;
           }
         }
@@ -419,19 +656,74 @@
     `;
   }
 
-  function cellVal(val, blankPlaceholder = "") {
-    const s = String(val ?? "").trim();
-    if (s) return esc(s);
-    return `<span class="yn-adm-blank-line">${esc(blankPlaceholder)}</span>`;
+  function renderCheckboxSquare(checked) {
+    return `<span class="yn-adm-sq ${checked ? "checked" : ""}">${checked ? "✓" : ""}</span>`;
   }
 
-  function genderCheckboxes(genderVal) {
-    const g = String(genderVal || "").trim().toLowerCase();
-    const box = (label, key) => {
-      const checked = g === key;
-      return `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:10px;font-weight:${checked ? "700" : "500"};">${checked ? "☑" : "☐"} ${label}</span>`;
-    };
-    return `${box("Male", "male")}${box("Female", "female")}${box("Other", "other")}`;
+  function renderDigitBoxes(value, count = 10) {
+    const digits = splitDigits(value, count);
+    return `<div class="yn-adm-digit-row">${digits.map(d => `<span class="yn-adm-dbox">${esc(d)}</span>`).join("")}</div>`;
+  }
+
+  function renderDobBoxes(dobVal) {
+    const { dd, mm, yyyy } = splitDobParts(dobVal);
+    return `
+      <span class="yn-adm-digit-row">
+        <span class="yn-adm-dbox">${esc(dd[0] || "D")}</span>
+        <span class="yn-adm-dbox gap-after">${esc(dd[1] || "D")}</span>
+      </span>
+      <span style="margin:0 4px;font-weight:700;">/</span>
+      <span class="yn-adm-digit-row">
+        <span class="yn-adm-dbox">${esc(mm[0] || "M")}</span>
+        <span class="yn-adm-dbox gap-after">${esc(mm[1] || "M")}</span>
+      </span>
+      <span style="margin:0 4px;font-weight:700;">/</span>
+      <span class="yn-adm-digit-row">
+        <span class="yn-adm-dbox">${esc(yyyy[0] || "Y")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[1] || "Y")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[2] || "Y")}</span>
+        <span class="yn-adm-dbox">${esc(yyyy[3] || "Y")}</span>
+      </span>
+    `;
+  }
+
+  function splitAddressTwoLines(addr) {
+    const text = String(addr || "").trim();
+    if (!text) return ["", ""];
+    if (text.length <= 54) return [text, ""];
+    const breakIdx = text.lastIndexOf(" ", 54);
+    const splitAt = breakIdx > 24 ? breakIdx : 54;
+    return [text.slice(0, splitAt).trim(), text.slice(splitAt).trim()];
+  }
+
+  function buildSubjectsGridHtml(availableSubjects = [], selectedSubjects = []) {
+    const list = Array.isArray(availableSubjects) && availableSubjects.length
+      ? availableSubjects
+      : DEFAULT_SUBJECT_FALLBACK;
+    const selectedSet = new Set(parseSelectedSubjects(selectedSubjects).map(s => s.toLowerCase()));
+
+    const rows = [];
+    for (let i = 0; i < list.length; i += 3) {
+      const cells = [];
+      for (let col = 0; col < 3; col++) {
+        const subName = list[i + col];
+        if (subName) {
+          const isChecked = selectedSet.has(subName.toLowerCase());
+          cells.push(`
+            <td>
+              <div class="yn-adm-sub-cell" data-subject-cell="${esc(subName)}" data-checked="${isChecked ? "1" : "0"}">
+                ${renderCheckboxSquare(isChecked)}
+                <span class="yn-adm-sub-name">${esc(subName)}</span>
+              </div>
+            </td>
+          `);
+        } else {
+          cells.push(`<td></td>`);
+        }
+      }
+      rows.push(`<tr>${cells.join("")}</tr>`);
+    }
+    return `<table class="yn-adm-sub-table"><tbody>${rows.join("")}</tbody></table>`;
   }
 
   function buildAdmissionFormHtml(formData) {
@@ -445,162 +737,158 @@
     const metaParts = [inst.city, inst.mobile ? `Mob: ${inst.mobile}` : "", inst.email].filter(Boolean);
     const hasPhoto = Boolean(!d.isBlank && d.photoUrl);
     const photoBlock = hasPhoto
-      ? `<div class="yn-adm-photo-box has-img"><img src="${esc(d.photoUrl)}" alt="${esc(d.name || "Student")}" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="this.parentElement.classList.remove('has-img');this.parentElement.innerHTML='Paste Recent Passport Photo';" /></div>`
-      : `<div class="yn-adm-photo-box">Paste Recent<br/>Passport Size<br/>Photo<br/><span style="font-size:8px;color:#64748b;">(3.5 × 4.5 cm)</span></div>`;
+      ? `<div class="yn-adm-photo-box has-img"><img src="${esc(d.photoUrl)}" alt="${esc(d.name || "Student")}" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="this.parentElement.classList.remove('has-img');this.parentElement.innerHTML='<b>PASSPORT</b><br/>Affix Recent<br/>Passport Size<br/>Photograph Here';" /></div>`
+      : `<div class="yn-adm-photo-box"><b style="font-size:10.5px;color:#0f172a;letter-spacing:0.04em;">PASSPORT</b><span>Affix Recent<br/>Passport Size<br/>Photograph Here</span></div>`;
 
-    const batchDisplay = d.batch
-      ? `${d.batch}${d.batchTiming ? ` (${d.batchTiming})` : ""}`
-      : "";
+    const gLower = String(d.gender || "").trim().toLowerCase();
+    const [addrLine1, addrLine2] = splitAddressTwoLines(d.address);
+    const batchLabel = d.batch ? `${d.batch}${d.batchTiming ? ` (${d.batchTiming})` : ""}` : "";
 
     const styleHtml = getFormStyles();
     const bodyHtml = `
-      <div class="yn-pdf-sheet yn-adm-sheet" data-form-mode="${esc(d.mode)}">
+      <div class="yn-pdf-sheet yn-adm-sheet" data-form-mode="${esc(d.mode)}" data-course="${esc(d.course || "")}">
         <div class="yn-adm-frame">
           <div>
-            <!-- 1. Institute Header -->
-            <div class="yn-adm-head">
-              <div class="yn-adm-head-left">
+            <!-- Coaching Brand Strip -->
+            <div class="yn-adm-brand-strip">
+              <div class="yn-adm-brand-left">
                 ${logoHtml}
                 <div style="min-width:0;">
                   <div class="yn-adm-inst-name">${esc(inst.name || "Coaching Institute")}</div>
                   ${metaParts.length ? `<div class="yn-adm-inst-sub">${esc(metaParts.join(" · "))}</div>` : ""}
                 </div>
               </div>
-              <div class="yn-adm-head-meta">
-                <div><b>Session:</b> ${esc(d.session)}</div>
-                <div><b>Roll / Form No:</b> ${d.rollNo ? esc(d.rollNo) : "____________"}</div>
-                <div><b>Adm. Date:</b> ${d.admDate ? esc(d.admDate) : "___ / ___ / 20___"}</div>
+              <div class="yn-adm-course-badge">
+                ${d.course ? `Course: ${esc(d.course)}` : "All Courses Walk-in Form"}
               </div>
             </div>
 
-            <!-- 2. Simple Form Title Strip -->
-            <div class="yn-adm-titlebar">
-              <span class="yn-adm-title-en">Student Admission Form</span>
-              <span class="yn-adm-title-hi">प्रवेश आवेदन पत्र</span>
+            <!-- Main Form Heading -->
+            <div class="yn-adm-title-block">
+              <div class="yn-adm-main-title">Admission / Registration Application Form</div>
+              <div class="yn-adm-acad-year">Academic Year: ${esc(d.session || getDefaultSession())}</div>
             </div>
 
-            <!-- 3. Student Identity & Photo Box -->
+            <!-- Form No & Date -->
+            <div class="yn-adm-meta-row">
+              <div>Form No: <span style="font-weight:700;">${d.formNo ? esc(d.formNo) : "__________________"}</span>${d.rollNo ? ` &nbsp;·&nbsp; Roll No: <b>${esc(d.rollNo)}</b>` : ""}</div>
+              <div>Date: ${d.admDate ? esc(d.admDate) : "____ / ____ / ________"}</div>
+            </div>
+
+            <!-- Fields 1 to 4 + Passport Photo Box -->
             <div class="yn-adm-top-grid">
               <div class="yn-adm-top-fields">
-                <table class="yn-adm-tbl">
-                  <tbody>
-                    <tr>
-                      <th style="width:28%;">1. Student Name</th>
-                      <td colspan="3">${cellVal(d.name)}</td>
-                    </tr>
-                    <tr>
-                      <th>2. Father's Name</th>
-                      <td colspan="3">${cellVal(d.father)}</td>
-                    </tr>
-                    <tr>
-                      <th>3. Mother's Name</th>
-                      <td colspan="3">${cellVal(d.mother)}</td>
-                    </tr>
-                    <tr>
-                      <th>4. Date of Birth</th>
-                      <td style="width:24%;">${cellVal(d.dob, "DD / MM / YYYY")}</td>
-                      <th style="width:16%;">5. Gender</th>
-                      <td style="width:32%;">${genderCheckboxes(d.gender)}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div class="yn-adm-field-row">
+                  <span class="yn-adm-lbl">1 &nbsp;Name:</span>
+                  <div class="yn-adm-input-box">${esc(d.name)}</div>
+                </div>
+                <div class="yn-adm-field-row">
+                  <span class="yn-adm-lbl">2 &nbsp;Mobile No:</span>
+                  ${renderDigitBoxes(d.mobile, 10)}
+                  <span class="yn-adm-hint">(10 Digits)</span>
+                </div>
+                <div class="yn-adm-field-row">
+                  <span class="yn-adm-lbl">3 &nbsp;Parents Mo No:</span>
+                  ${renderDigitBoxes(d.parentMobile, 10)}
+                  <span class="yn-adm-hint">(10 Digits)</span>
+                </div>
+                <div class="yn-adm-field-row">
+                  <span class="yn-adm-lbl">4 &nbsp;Email ID:</span>
+                  <div class="yn-adm-input-box">${esc(d.email)}</div>
+                </div>
               </div>
               ${photoBlock}
             </div>
 
-            <!-- 4. Contact & Address Details -->
-            <div class="yn-adm-sec-title">Contact &amp; Residential Details</div>
-            <table class="yn-adm-tbl">
-              <tbody>
-                <tr>
-                  <th>6. Student Mobile</th>
-                  <td>${cellVal(d.mobile)}</td>
-                  <th>7. Parent Mobile</th>
-                  <td>${cellVal(d.parentMobile)}</td>
-                </tr>
-                <tr>
-                  <th>8. Email Address</th>
-                  <td>${cellVal(d.email)}</td>
-                  <th>9. Branch / Center</th>
-                  <td>${cellVal(d.isBlank ? "" : d.branch)}</td>
-                </tr>
-                <tr>
-                  <th>10. Full Address</th>
-                  <td colspan="3" style="height:48px;vertical-align:top;">${cellVal(d.address)}</td>
-                </tr>
-              </tbody>
-            </table>
+            <!-- Fields 5 to 9 -->
+            <div class="yn-adm-line-stack">
+              <div class="yn-adm-line-row">
+                <span class="yn-adm-lbl">5 &nbsp;Father Name:</span>
+                <div class="yn-adm-underline">${esc(d.father)}</div>
+              </div>
+              <div class="yn-adm-line-row">
+                <span class="yn-adm-lbl">6 &nbsp;Mother Name:</span>
+                <div class="yn-adm-underline">${esc(d.mother)}</div>
+              </div>
+              <div class="yn-adm-line-row" style="align-items:center;">
+                <span class="yn-adm-lbl">7 &nbsp;Gender:</span>
+                <div class="yn-adm-gender-wrap">
+                  <span class="yn-adm-chk-item">${renderCheckboxSquare(gLower === "male")} Male</span>
+                  <span class="yn-adm-chk-item">${renderCheckboxSquare(gLower === "female")} Female</span>
+                  <span class="yn-adm-chk-item">${renderCheckboxSquare(gLower === "other")} Other</span>
+                </div>
+              </div>
+              <div class="yn-adm-line-row" style="align-items:center;">
+                <span class="yn-adm-lbl">8 &nbsp;DOB :</span>
+                ${renderDobBoxes(d.dob)}
+                <span class="yn-adm-hint">(Date of Birth)</span>
+              </div>
+              <div class="yn-adm-addr-wrap">
+                <div class="yn-adm-line-row">
+                  <span class="yn-adm-lbl">9 &nbsp;City Village/Address:</span>
+                  <div class="yn-adm-underline">${esc(addrLine1)}</div>
+                </div>
+                <div class="yn-adm-line-row">
+                  <div class="yn-adm-underline">${esc(addrLine2)}</div>
+                </div>
+              </div>
+            </div>
 
-            <!-- 5. Course, Batch & Fee Structure -->
-            <div class="yn-adm-sec-title">Course, Batch &amp; Fee Particulars</div>
-            <table class="yn-adm-tbl">
-              <tbody>
-                <tr>
-                  <th>11. Course / Class</th>
-                  <td>${cellVal(d.course)}</td>
-                  <th>12. Batch / Timing</th>
-                  <td>${cellVal(batchDisplay)}</td>
-                </tr>
-                <tr>
-                  <th>13. Total Course Fee</th>
-                  <td>${d.totalFee !== null ? formatINR(d.totalFee) : cellVal("", "₹")}</td>
-                  <th>14. Discount / Concession</th>
-                  <td>${d.discount !== null ? formatINR(d.discount) : cellVal("", "₹")}</td>
-                </tr>
-                <tr>
-                  <th>15. Net Payable Fee</th>
-                  <td>${d.netFee !== null ? formatINR(d.netFee) : cellVal("", "₹")}</td>
-                  <th>16. Amount Paid</th>
-                  <td>${d.paidFee !== null ? formatINR(d.paidFee) : cellVal("", "₹")}</td>
-                </tr>
-                <tr>
-                  <th>17. Balance Due</th>
-                  <td>${d.dueFee !== null ? formatINR(d.dueFee) : cellVal("", "₹")}</td>
-                  <th>18. Next Due Date</th>
-                  <td>${cellVal(d.nextFeeDueDate, "DD / MM / YYYY")}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <!-- 6. Simple Declaration -->
-            <div class="yn-adm-decl">
-              <b>Declaration:</b> I hereby declare that all information given above is true and correct to the best of my knowledge. I agree to follow the rules, attendance discipline, and fee schedule of <b>${esc(inst.name || "the institute")}</b>.
+            <!-- Course-linked Subjects Select -->
+            <div class="yn-adm-sub-section">
+              <div class="yn-adm-sub-head">
+                <span class="yn-adm-sub-title">Subjects Select</span>
+                <span style="font-size:10.2px;color:#334155;font-weight:600;">
+                  ${d.course ? `Course: <b>${esc(d.course)}</b>` : "Course: ________________"}${batchLabel ? ` &nbsp;·&nbsp; Batch: <b>${esc(batchLabel)}</b>` : ""}
+                </span>
+              </div>
+              <div class="yn-adm-sub-caption">Auto-fetch Selected Course / Subject (Select Checkbox):</div>
+              ${buildSubjectsGridHtml(d.availableSubjects, d.selectedSubjects)}
             </div>
           </div>
 
           <div>
-            <!-- 7. Signatures -->
-            <div class="yn-adm-sigs">
-              <div class="yn-adm-sig-col">
-                <div class="yn-adm-sig-line">Signature of Student</div>
+            <!-- Declaration & Signatures -->
+            <div class="yn-adm-decl">
+              <b>Declaration:</b> I hereby declare that the particulars furnished above are true, complete, and correct.
+            </div>
+
+            <div class="yn-adm-sign-grid">
+              <div class="yn-adm-sign-row">
+                <span>Date:</span>
+                <span class="yn-adm-sign-line">${esc(d.admDate || "")}</span>
               </div>
-              <div class="yn-adm-sig-col">
-                <div class="yn-adm-sig-line">Signature of Parent / Guardian</div>
+              <div class="yn-adm-sign-row">
+                <span>Place:</span>
+                <span class="yn-adm-sign-line">${esc(!d.isBlank ? (inst.city || "") : "")}</span>
               </div>
-              <div class="yn-adm-sig-col">
-                <div class="yn-adm-sig-line">Director / Authorised Signatory</div>
+              <div class="yn-adm-sign-row">
+                <span>Signature of Applicant:</span>
+                <span class="yn-adm-sign-line"></span>
+              </div>
+              <div class="yn-adm-sign-row">
+                <span>Signature of Parent/Guardian:</span>
+                <span class="yn-adm-sign-line"></span>
               </div>
             </div>
 
-            <!-- 8. For Office Use Only -->
+            <!-- Office Use Bar -->
             <div class="yn-adm-office">
-              <div><b>FOR OFFICE USE ONLY:</b></div>
-              <div class="yn-adm-office-row">
-                <span>Documents Attached: ☐ Aadhaar / ID Proof &nbsp;&nbsp; ☐ 2 Passport Photos &nbsp;&nbsp; ☐ Marksheet Copy</span>
-                <span>Receipt No.: ________________</span>
-              </div>
-              <div class="yn-adm-office-row" style="margin-top:7px;">
-                <span>Admitted By: ________________________</span>
-                <span>Form Ref: ${d.formNo ? esc(d.formNo) : "________________"}</span>
-                <span>Office Seal &amp; Date: ________________</span>
-              </div>
-              ${d.showBrandFooter ? `
-                <div class="yn-adm-foot">
-                  <span>Official Admission Record · ${esc(inst.name || "Coaching Institute")}</span>
-                  <span>Powered by You Nex</span>
-                </div>
-              ` : ""}
+              <span>FOR OFFICE USE ONLY — Received Date: ______________</span>
+              <span>Verified by: ______________</span>
+              <span style="display:inline-flex;align-items:center;gap:8px;">
+                Approved:
+                <span class="yn-adm-chk-item">${renderCheckboxSquare(false)} Yes</span>
+                <span class="yn-adm-chk-item">${renderCheckboxSquare(false)} No</span>
+              </span>
             </div>
+
+            ${d.showBrandFooter ? `
+              <div class="yn-adm-foot">
+                <span>Official Admission Record · ${esc(inst.name || "Coaching Institute")}</span>
+                <span>Powered by You Nex</span>
+              </div>
+            ` : ""}
           </div>
         </div>
       </div>
@@ -617,6 +905,10 @@
     formatDMY,
     formatINR,
     getDefaultSession,
+    parseSelectedSubjects,
+    getSubjectsForCourse,
+    splitDigits,
+    splitDobParts,
     buildFormData,
     buildPdfFilename,
     buildAdmissionFormHtml,
@@ -626,7 +918,8 @@
       selectedId: "",      // student id or "ADM:<refNo>"
       session: getDefaultSession(),
       presetCourse: "",
-      presetBatch: ""
+      presetBatch: "",
+      blankPrecheckedSubjects: []
     },
 
     _resolveRecord(recordOrId) {
@@ -646,14 +939,18 @@
       if (!app) return buildFormData({});
       const tenantMeta = app.tenantMeta || {};
       const showBrandFooter = !(window.YouNexDB && window.YouNexDB.isWhiteLabelTenant(tenantMeta));
-      const batches = Object.values(app.data?.batches || {});
-      const courses = Object.values(app.data?.courses || {});
+      const coursesMap = app.data?.courses || {};
+      const batchesMap = app.data?.batches || {};
+      const batches = Object.values(batchesMap);
+      const courses = Object.values(coursesMap);
 
       if (overrideRecord) {
         const bObj = batches.find(b => b.name === (overrideRecord.batch || overrideRecord.assignedBatch || overrideRecord.preferredBatch));
         return buildFormData({
           student: overrideRecord,
           tenantMeta,
+          courses: coursesMap,
+          batches: batchesMap,
           session: this._state.session,
           presetBatchTiming: bObj?.timing || "",
           mode: "filled",
@@ -668,6 +965,8 @@
           return buildFormData({
             student: rec,
             tenantMeta,
+            courses: coursesMap,
+            batches: batchesMap,
             session: this._state.session,
             presetBatchTiming: bObj?.timing || "",
             mode: "filled",
@@ -681,14 +980,39 @@
       return buildFormData({
         student: null,
         tenantMeta,
+        courses: coursesMap,
+        batches: batchesMap,
         session: this._state.session,
         presetCourse: this._state.presetCourse,
         presetBatch: this._state.presetBatch,
         presetBatchTiming: batchObj?.timing || "",
         presetFee: courseObj ? Number(courseObj.fee || 0) : null,
+        presetSubjects: this._state.blankPrecheckedSubjects || [],
         mode: "blank",
         showBrandFooter
       });
+    },
+
+    onBlankCourseChange(courseName) {
+      this._state.presetCourse = courseName;
+      this._state.blankPrecheckedSubjects = [];
+      const batches = Object.values(window.EduSaaS?.data?.batches || {});
+      if (this._state.presetBatch) {
+        const curB = batches.find(b => b.name === this._state.presetBatch);
+        if (curB && courseName && curB.course !== courseName) {
+          this._state.presetBatch = "";
+        }
+      }
+      this._renderModal();
+    },
+
+    toggleBlankSubject(subName) {
+      const list = Array.isArray(this._state.blankPrecheckedSubjects) ? [...this._state.blankPrecheckedSubjects] : [];
+      const idx = list.findIndex(s => s.toLowerCase() === String(subName || "").toLowerCase());
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(subName);
+      this._state.blankPrecheckedSubjects = list;
+      this._renderModal();
     },
 
     async downloadPdf(recordOrId = null) {
@@ -705,7 +1029,7 @@
           orientation: "portrait",
           sheetSelector: ".yn-adm-sheet",
           marginMm: 0,
-          scale: 2.8,
+          scale: 2.6,
           loaderLabel: formData.isBlank
             ? "Generating Blank Physical Admission Form PDF..."
             : `Generating Admission Form PDF (${formData.name || "Student"})...`,
@@ -742,6 +1066,11 @@
       } else {
         this._state.mode = "blank";
         this._state.selectedId = "";
+        this._state.blankPrecheckedSubjects = [];
+        const courses = Object.values(app.data?.courses || {});
+        if (!this._state.presetCourse && courses.length === 1) {
+          this._state.presetCourse = courses[0].name;
+        }
       }
 
       this._renderModal();
@@ -766,6 +1095,7 @@
 
       const formData = this._collectFormDataFromState();
       const { styleHtml, bodyHtml } = buildAdmissionFormHtml(formData);
+      const selectedSet = new Set((formData.selectedSubjects || []).map(s => s.toLowerCase()));
 
       const modalBody = `
         <div style="display:flex;flex-direction:column;gap:12px;">
@@ -805,9 +1135,9 @@
               </div>
             ` : `
               <div class="form-group" style="margin-bottom:0;">
-                <label>Pre-fill Course (Optional)</label>
-                <select id="admPdfCourseSelect" onchange="AdmissionFormPdf._state.presetCourse=this.value;AdmissionFormPdf._renderModal()">
-                  <option value="">-- Completely Blank (Handwrite) --</option>
+                <label>Select Course (Auto-fetches Subjects)</label>
+                <select id="admPdfCourseSelect" onchange="AdmissionFormPdf.onBlankCourseChange(this.value)">
+                  <option value="">-- All Institute Subjects (Blank) --</option>
                   ${courses.map(c => `<option value="${esc(c.name)}" ${this._state.presetCourse === c.name ? "selected" : ""}>${esc(c.name)} (₹${Number(c.fee || 0).toLocaleString("en-IN")})</option>`).join("")}
                 </select>
               </div>
@@ -820,16 +1150,35 @@
               </div>
             `}
             <div class="form-group" style="margin-bottom:0;">
-              <label>Academic Session</label>
+              <label>Academic Year / Session</label>
               <input class="input" id="admPdfSessionInput" value="${esc(this._state.session)}"
                 onchange="AdmissionFormPdf._state.session=this.value.trim()||AdmissionFormPdf.getDefaultSession();AdmissionFormPdf._renderModal()" />
             </div>
           </div>
 
+          ${this._state.mode === "blank" && formData.availableSubjects.length ? `
+            <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2, #f8fafc);font-size:12px;">
+              <div style="font-weight:700;color:var(--text);margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                <span>Subjects Auto-Fetched ${formData.course ? `for "${esc(formData.course)}"` : "(All Courses)"} — Optional Pre-Tick:</span>
+                ${this._state.blankPrecheckedSubjects.length ? `<button type="button" class="btn btn-outline btn-sm" style="min-height:24px;padding:2px 8px;font-size:11px;" onclick="AdmissionFormPdf._state.blankPrecheckedSubjects=[];AdmissionFormPdf._renderModal()">Clear Ticks</button>` : `<span style="font-size:11px;color:var(--muted);">Leave unticked for handwritten walk-in forms</span>`}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${formData.availableSubjects.map(sub => {
+                  const chk = selectedSet.has(sub.toLowerCase());
+                  const safeSub = esc(sub).replace(/'/g, "\\'");
+                  return `<label style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid ${chk ? "var(--primary, #2563eb)" : "var(--border)"};border-radius:6px;background:#fff;cursor:pointer;font-size:11.5px;font-weight:${chk ? "700" : "500"};">
+                    <input type="checkbox" ${chk ? "checked" : ""} onchange="AdmissionFormPdf.toggleBlankSubject('${safeSub}')" style="width:auto;min-height:auto;" />
+                    ${esc(sub)}
+                  </label>`;
+                }).join("")}
+              </div>
+            </div>
+          ` : ""}
+
           <div style="background:#f1f5f9;border:1px solid var(--border);border-radius:10px;padding:12px;max-height:60vh;overflow:auto;">
             <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <span>A4 Physical Admission Form Preview (1 Page · Simple Ink-Friendly Layout)</span>
-              <span>${formData.isBlank ? "Ready for Walk-in Distribution" : `Student: ${esc(formData.name || "-")}`}</span>
+              <span>A4 Physical Admission Form Preview (1 Page · ${formData.availableSubjects.length} Course Subjects)</span>
+              <span>${formData.isBlank ? "Ready for Walk-in Distribution" : `Student: ${esc(formData.name || "-")} (${formData.selectedSubjects.length} subjects)`}</span>
             </div>
             <div id="admFormPreviewStage" style="overflow-x:auto;">
               ${styleHtml}
@@ -850,10 +1199,15 @@
   }
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
+      DEFAULT_SUBJECT_FALLBACK,
       esc,
       formatDMY,
       formatINR,
       getDefaultSession,
+      parseSelectedSubjects,
+      getSubjectsForCourse,
+      splitDigits,
+      splitDobParts,
       buildFormData,
       buildPdfFilename,
       buildAdmissionFormHtml,

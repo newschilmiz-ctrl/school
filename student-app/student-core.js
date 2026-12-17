@@ -76,6 +76,13 @@ window.StudentApp = {
   },
 
   getMySubjects() {
+    if (Array.isArray(this.me?.selectedSubjects) && this.me.selectedSubjects.length) {
+      return this.me.selectedSubjects.map(x => String(x || "").trim()).filter(Boolean);
+    }
+    if (typeof this.me?.subjects === "string" && this.me.subjects.trim()) {
+      const own = this.me.subjects.split(",").map(x => x.trim()).filter(Boolean);
+      if (own.length) return own;
+    }
     const courses = Object.values(this.data.courses || {});
     const matched = courses.find(c => c.name === this.me.course);
     if (matched && matched.subjects) {

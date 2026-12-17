@@ -1691,6 +1691,17 @@
                     <label for="admBatch">Preferred Batch</label>
                     <select class="input" id="admBatch"></select>
                   </div>
+                  <div class="field full" id="admSubjectsWrap" style="display:none;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                      <label style="margin:0;">Select Subjects * <span style="font-weight:500;color:var(--muted);">(Auto-fetched from Course)</span></label>
+                      <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+                        <span id="admSubCount" style="font-weight:700;color:var(--accent);">0 selected</span>
+                        <button type="button" onclick="toggleOnlineSubjectsAll('admSubjectsGrid','adm-sub-chk',true)" style="border:1px solid var(--rule);background:#fff;padding:2px 8px;border-radius:6px;cursor:pointer;font-size:11.5px;font-weight:600;">Select All</button>
+                        <button type="button" onclick="toggleOnlineSubjectsAll('admSubjectsGrid','adm-sub-chk',false)" style="border:1px solid var(--rule);background:#fff;padding:2px 8px;border-radius:6px;cursor:pointer;font-size:11.5px;">Clear</button>
+                      </div>
+                    </div>
+                    <div id="admSubjectsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;padding:10px;border:1px solid var(--rule);border-radius:10px;background:#f8fafc;"></div>
+                  </div>
                   <div class="field">
                     <label for="admCity">City / Full Address</label>
                     <input class="input" id="admCity" placeholder="Village / Locality, City" />
@@ -1846,11 +1857,15 @@
                   </div>
                   <div class="field">
                     <label for="corCourse">Course</label>
-                    <select class="input" id="corCourse" onchange="renderCorrectionDiffPreview()"></select>
+                    <select class="input" id="corCourse" onchange="onCorCourseChanged()"></select>
                   </div>
                   <div class="field">
                     <label for="corBatch">Batch</label>
                     <select class="input" id="corBatch" onchange="renderCorrectionDiffPreview()"></select>
+                  </div>
+                  <div class="field full" id="corSubjectsWrap" style="display:none;">
+                    <label>Subjects (Select Course Subjects)</label>
+                    <div id="corSubjectsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;padding:10px;border:1px solid var(--rule);border-radius:10px;background:#f8fafc;"></div>
                   </div>
                   <div class="field full">
                     <label for="corAddress">City / Full Address</label>
@@ -2116,6 +2131,133 @@
       return (q || "").trim().toUpperCase();
     }
 
+    function parseSubjectsList(raw) {
+      const arr = Array.isArray(raw) ? raw : String(raw || "").split(",");
+      const seen = new Set();
+      const out = [];
+      arr.forEach((s) => {
+        const clean = String(s || "").trim();
+        const key = clean.toLowerCase();
+        if (clean && !seen.has(key)) {
+          seen.add(key);
+          out.push(clean);
+        }
+      });
+      return out;
+    }
+
+    function getCourseSubjectsForInstitute(courseName) {
+      const target = String(courseName || "").trim().toLowerCase();
+      const cObj = state.courses.find(c => String(c.name || "").trim().toLowerCase() === target);
+      if (cObj) {
+        const subs = parseSubjectsList(Array.isArray(cObj.subjectsList) && cObj.subjectsList.length ? cObj.subjectsList : cObj.subjects);
+        if (subs.length) return subs;
+      }
+      const bSubs = [];
+      state.batches
+        .filter(b => String(b.course || "").trim().toLowerCase() === target)
+        .forEach(b => parseSubjectsList(Array.isArray(b.subjectsList) && b.subjectsList.length ? b.subjectsList : b.subjects).forEach(s => bSubs.push(s)));
+      return parseSubjectsList(bSubs);
+    }
+
+    function renderSubjectsCheckboxGrid(wrapId, gridId, chkClass, courseName, selectedRaw, onChangeExpr, countSpanId) {
+      const wrap = document.getElementById(wrapId);
+      const grid = document.getElementById(gridId);
+      if (!wrap || !grid) return [];
+      const courseSubs = getCourseSubjectsForInstitute(courseName);
+      const chosen = parseSubjectsList(selectedRaw);
+      const pool = [...courseSubs];
+      chosen.forEach(s => {
+        if (!pool.some(x => x.toLowerCase() === s.toLowerCase())) pool.push(s);
+      });
+      if (!pool.length) {
+        wrap.style.display = "none";
+        grid.innerHTML = "";
+        return [];
+      }
+      wrap.style.display = "block";
+      const chosenSet = new Set(chosen.map(s => s.toLowerCase()));
+      grid.innerHTML = pool.map(sub => {
+        const chk = chosenSet.has(sub.toLowerCase());
+        return `
+          <label style="display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid ${chk ? "var(--accent)" : "var(--rule)"};border-radius:8px;background:${chk ? "#eff6ff" : "#ffffff"};font-size:13px;font-weight:${chk ? "700" : "500"};color:var(--ink);cursor:pointer;">
+            <input type="checkbox" class="${chkClass}" value="${esc(sub)}" ${chk ? "checked" : ""}
+              onchange="${onChangeExpr}" style="width:16px;height:16px;accent-color:var(--accent);flex-shrink:0;" />
+            <span>${esc(sub)}</span>
+          </label>
+        `;
+      }).join("");
+      updateSubjectGridStyles(gridId, chkClass, countSpanId);
+      return pool;
+    }
+
+    function updateSubjectGridStyles(gridId, chkClass, countSpanId) {
+      const grid = document.getElementById(gridId);
+      if (!grid) return;
+      const boxes = Array.from(grid.querySelectorAll(`input.${chkClass}`));
+      boxes.forEach(ch => {
+        const lbl = ch.closest("label");
+        if (lbl) {
+          lbl.style.borderColor = ch.checked ? "var(--accent)" : "var(--rule)";
+          lbl.style.background = ch.checked ? "#eff6ff" : "#ffffff";
+          lbl.style.fontWeight = ch.checked ? "700" : "500";
+        }
+      });
+      if (countSpanId) {
+        const el = document.getElementById(countSpanId);
+        if (el) el.textContent = `${boxes.filter(b => b.checked).length} selected`;
+      }
+    }
+
+    function getCheckedSubjectsFromGrid(gridId, chkClass) {
+      const grid = document.getElementById(gridId);
+      if (!grid) return [];
+      return Array.from(grid.querySelectorAll(`input.${chkClass}:checked`))
+        .map(el => String(el.value || "").trim())
+        .filter(Boolean);
+    }
+
+    function toggleOnlineSubjectsAll(gridId, chkClass, flag) {
+      const grid = document.getElementById(gridId);
+      if (!grid) return;
+      grid.querySelectorAll(`input.${chkClass}`).forEach(ch => { ch.checked = Boolean(flag); });
+      updateSubjectGridStyles(gridId, chkClass, gridId === "admSubjectsGrid" ? "admSubCount" : "");
+    }
+
+    function onAdmCourseChanged(preserveSelection = false) {
+      const sel = document.getElementById("admCourse");
+      const courseName = sel ? sel.value : "";
+      const courseSubs = getCourseSubjectsForInstitute(courseName);
+      const prev = preserveSelection ? getCheckedSubjectsFromGrid("admSubjectsGrid", "adm-sub-chk") : [];
+      const matching = prev.filter(p => courseSubs.some(cs => cs.toLowerCase() === p.toLowerCase()));
+      const initialSelected = matching.length ? matching : (courseSubs.length === 1 ? courseSubs : []);
+      renderSubjectsCheckboxGrid(
+        "admSubjectsWrap",
+        "admSubjectsGrid",
+        "adm-sub-chk",
+        courseName,
+        initialSelected,
+        "updateSubjectGridStyles('admSubjectsGrid','adm-sub-chk','admSubCount')",
+        "admSubCount"
+      );
+      updateAdmissionCouponSummary();
+    }
+
+    function onCorCourseChanged() {
+      const cSel = document.getElementById("corCourse");
+      const courseName = cSel ? cSel.value : "";
+      const courseSubs = getCourseSubjectsForInstitute(courseName);
+      renderSubjectsCheckboxGrid(
+        "corSubjectsWrap",
+        "corSubjectsGrid",
+        "cor-sub-chk",
+        courseName,
+        courseSubs,
+        "updateSubjectGridStyles('corSubjectsGrid','cor-sub-chk');renderCorrectionDiffPreview();"
+      );
+      renderCorrectionDiffPreview();
+    }
+
     function selectProgramForAdmission(courseName, batchName) {
       const cSel = document.getElementById("admCourse");
       const bSel = document.getElementById("admBatch");
@@ -2134,7 +2276,7 @@
         }
       }
       resetAdmissionForm(true);
-      updateAdmissionCouponSummary();
+      onAdmCourseChanged();
       const sec = document.getElementById("admission");
       if (sec) sec.scrollIntoView({ behavior: "smooth" });
       const nameInp = document.getElementById("admName");
@@ -2473,15 +2615,19 @@
         : `<option value="General Program">General Program</option>`;
       const admCourseEl = document.getElementById("admCourse");
       admCourseEl.innerHTML = courseOptionsHtml;
-      admCourseEl.onchange = updateAdmissionCouponSummary;
+      admCourseEl.onchange = () => onAdmCourseChanged(false);
 
       const batchOptionsHtml = `<option value="Any Available Batch">Any Available Batch</option>` +
         state.batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)}${b.timing ? " (" + esc(b.timing) + ")" : ""}</option>`).join("");
       document.getElementById("admBatch").innerHTML = batchOptionsHtml;
+      onAdmCourseChanged(false);
 
       const corCourseEl = document.getElementById("corCourse");
       const corBatchEl = document.getElementById("corBatch");
-      if (corCourseEl) corCourseEl.innerHTML = courseOptionsHtml;
+      if (corCourseEl) {
+        corCourseEl.innerHTML = courseOptionsHtml;
+        corCourseEl.onchange = onCorCourseChanged;
+      }
       if (corBatchEl) corBatchEl.innerHTML = batchOptionsHtml;
 
       renderInstituteOfferUI();
@@ -2655,6 +2801,9 @@
       const dob = document.getElementById("admDob")?.value || "";
       const course = document.getElementById("admCourse").value;
       const batch = document.getElementById("admBatch").value;
+      const courseSubjectsPool = getCourseSubjectsForInstitute(course);
+      const selectedSubjects = getCheckedSubjectsFromGrid("admSubjectsGrid", "adm-sub-chk");
+      const subjectsStr = selectedSubjects.join(", ");
       const address = document.getElementById("admCity").value.trim();
       const note = document.getElementById("admNote").value.trim();
 
@@ -2680,6 +2829,12 @@
         errEl.textContent = "Please enter Father / Guardian's full name.";
         errEl.style.display = "block";
         document.getElementById("admFather").focus();
+        return;
+      }
+      if (courseSubjectsPool.length && !selectedSubjects.length) {
+        errEl.textContent = `Please select at least 1 subject for ${course}.`;
+        errEl.style.display = "block";
+        document.getElementById("admSubjectsWrap")?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
       if (!state.tenantId) return;
@@ -2747,6 +2902,8 @@
         dob,
         course,
         preferredBatch: batch,
+        selectedSubjects,
+        subjects: subjectsStr,
         address,
         city: address,
         photoUrl,
@@ -2777,6 +2934,8 @@
         city: address,
         course,
         preferredBatch: batch,
+        selectedSubjects,
+        subjects: subjectsStr,
         couponCode: usedCoupon,
         originalFee: origFee,
         discountAmount: discAmt,
@@ -2786,6 +2945,7 @@
         note: [
           `Ref: ${refNo}`,
           batch ? `Batch: ${batch}` : "",
+          subjectsStr ? `Subjects: ${subjectsStr}` : "",
           email ? `Email: ${email}${emailVerified ? " (Verified)" : ""}` : "",
           usedCoupon ? `Coupon: ${usedCoupon}${discAmt > 0 ? ` (-₹${discAmt}, Final ₹${finalFee})` : ""}` : "",
           note
@@ -2812,6 +2972,7 @@
               father,
               course,
               batch,
+              subjects: subjectsStr,
               mobile: mobileRaw,
               feeSummary: finalFee > 0 ? `₹${finalFee.toLocaleString("en-IN")}${usedCoupon ? ` (Coupon: ${usedCoupon})` : ""}` : "",
               trackerUrl: buildTrackerDeepLink(refNo)
@@ -2835,6 +2996,7 @@
           <div><span>Father's Name</span><strong>${esc(father)}</strong></div>
           <div><span>Selected Course</span><strong>${esc(course)}</strong></div>
           <div><span>Preferred Batch</span><strong>${esc(batch)}</strong></div>
+          ${subjectsStr ? `<div><span>Selected Subjects</span><strong>${esc(subjectsStr)}</strong></div>` : ""}
           <div><span>Current Status</span><strong style="color:#92400e;">Pending Coaching Admin Approval</strong></div>
           ${usedCoupon ? `<div><span>Applied Coupon</span><strong style="color:#15803d;">${esc(usedCoupon)}${discAmt > 0 ? ` (−₹${discAmt.toLocaleString("en-IN")}, Final ₹${finalFee.toLocaleString("en-IN")})` : ""}</strong></div>` : ""}
         `;
@@ -2915,6 +3077,7 @@
             <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Email ID</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.email || "-")}${rec.emailVerified ? " (Verified)" : ""}</td></tr>
             <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Course</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-weight:700;">${esc(rec.course || "-")}</td></tr>
             <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Batch</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.assignedBatch || rec.preferredBatch || "-")}</td></tr>
+            ${(Array.isArray(rec.selectedSubjects) && rec.selectedSubjects.length) || rec.subjects ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Subjects</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(Array.isArray(rec.selectedSubjects) ? rec.selectedSubjects.join(", ") : rec.subjects)}</td></tr>` : ""}
             <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Address</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;">${esc(rec.address || rec.city || "-")}</td></tr>
             <tr><td style="padding:8px 0;color:#64748b;">Application Date</td><td style="padding:8px 0;">${esc(rec.date || "-")}</td></tr>
           </table>
@@ -3123,6 +3286,8 @@
           email: matchedStu?.email || matchedAdm.email,
           course: matchedStu?.course || matchedAdm.course,
           assignedBatch: matchedStu?.batch || matchedAdm.assignedBatch || matchedAdm.preferredBatch,
+          selectedSubjects: (matchedStu?.selectedSubjects?.length ? matchedStu.selectedSubjects : matchedAdm.selectedSubjects) || [],
+          subjects: matchedStu?.subjects || matchedAdm.subjects || "",
           assignedRollNo: matchedStu?.admNo || matchedAdm.assignedRollNo || "",
           address: matchedStu?.address || matchedAdm.address || matchedAdm.city || "",
           dob: matchedStu?.dob || matchedAdm.dob || "",
@@ -3140,6 +3305,8 @@
           course: matchedStu.course || "",
           preferredBatch: matchedStu.batch || "",
           assignedBatch: matchedStu.batch || "",
+          selectedSubjects: matchedStu.selectedSubjects || [],
+          subjects: matchedStu.subjects || "",
           assignedRollNo: matchedStu.admNo || "",
           studentId: matchedStu.id,
           address: matchedStu.address || "",
@@ -3250,6 +3417,7 @@
               <div><span>Email ID</span><strong>${esc(rec.email || "-")}</strong></div>
               <div><span>Mobile</span><strong class="tabular">${esc(rec.mobile || "-")}</strong></div>
               <div><span>Course &amp; Batch</span><strong>${esc(rec.course || "-")} (${esc(rec.assignedBatch || rec.preferredBatch || "-")})</strong></div>
+              ${(Array.isArray(rec.selectedSubjects) && rec.selectedSubjects.length) || rec.subjects ? `<div><span>Selected Subjects</span><strong>${esc(Array.isArray(rec.selectedSubjects) ? rec.selectedSubjects.join(", ") : rec.subjects)}</strong></div>` : ""}
             </div>
 
             <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;">
@@ -3289,6 +3457,7 @@
       dob: "Date of Birth",
       course: "Course",
       batch: "Batch",
+      subjects: "Selected Subjects",
       address: "City / Address",
       photoUrl: "Passport Photo"
     };
@@ -3396,6 +3565,7 @@
           dob: matchedStu?.dob || matchedAdm?.dob || "",
           course: matchedStu?.course || matchedAdm?.course || (state.courses[0]?.name || "General Program"),
           batch: matchedStu?.batch || matchedAdm?.assignedBatch || matchedAdm?.preferredBatch || "Any Available Batch",
+          subjects: parseSubjectsList((matchedStu?.selectedSubjects?.length ? matchedStu.selectedSubjects : matchedStu?.subjects) || (matchedAdm?.selectedSubjects?.length ? matchedAdm.selectedSubjects : matchedAdm?.subjects)).join(", "),
           address: (matchedStu?.address ?? matchedAdm?.address ?? matchedAdm?.city ?? "").trim(),
           photoUrl: matchedStu?.photoUrl || matchedAdm?.photoUrl || ""
         };
@@ -3440,6 +3610,17 @@
           }
           bSel.value = current.batch;
         }
+        const initialCorSubs = parseSubjectsList(current.subjects);
+        const corSubPool = getCourseSubjectsForInstitute(current.course);
+        renderSubjectsCheckboxGrid(
+          "corSubjectsWrap",
+          "corSubjectsGrid",
+          "cor-sub-chk",
+          current.course,
+          initialCorSubs.length ? initialCorSubs : corSubPool,
+          "updateSubjectGridStyles('corSubjectsGrid','cor-sub-chk');renderCorrectionDiffPreview();"
+        );
+        current.subjects = getCheckedSubjectsFromGrid("corSubjectsGrid", "cor-sub-chk").join(", ");
 
         const labelBits = [
           current.name,
@@ -3474,6 +3655,7 @@
         dob: document.getElementById("corDob").value,
         course: document.getElementById("corCourse").value,
         batch: document.getElementById("corBatch").value,
+        subjects: getCheckedSubjectsFromGrid("corSubjectsGrid", "cor-sub-chk").join(", "),
         address: document.getElementById("corAddress").value.trim()
       };
       const changes = {};
