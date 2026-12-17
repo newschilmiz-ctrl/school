@@ -1397,7 +1397,7 @@ window.StudentsMod = {
     if (!stu) return null;
 
     // 1. Attendance Summary + Monthly Breakdown
-    let attPresent = 0, attLate = 0, attAbsent = 0;
+    let attPresent = 0, attLate = 0, attAbsent = 0, attHoliday = 0;
     const monthlyMap = {};
     const recentAtt = [];
     Object.entries(app.data.attendance || {}).forEach(([dt, dayObj]) => {
@@ -1405,11 +1405,11 @@ window.StudentsMod = {
         if (bObj && bObj[stuId]) {
           const st = bObj[stuId];
           const ym = String(dt).slice(0, 7);
-          if (!monthlyMap[ym]) monthlyMap[ym] = { month: ym, present: 0, late: 0, absent: 0, total: 0 };
-          monthlyMap[ym].total++;
-          if (st === "Present") { attPresent++; monthlyMap[ym].present++; }
-          else if (st === "Late") { attLate++; monthlyMap[ym].late++; }
-          else if (st === "Absent") { attAbsent++; monthlyMap[ym].absent++; }
+          if (!monthlyMap[ym]) monthlyMap[ym] = { month: ym, present: 0, late: 0, absent: 0, holiday: 0, total: 0 };
+          if (st === "Present") { attPresent++; monthlyMap[ym].present++; monthlyMap[ym].total++; }
+          else if (st === "Late") { attLate++; monthlyMap[ym].late++; monthlyMap[ym].total++; }
+          else if (st === "Absent") { attAbsent++; monthlyMap[ym].absent++; monthlyMap[ym].total++; }
+          else if (st === "Holiday") { attHoliday++; monthlyMap[ym].holiday++; }
           recentAtt.push({ date: dt, batch: bName, status: st });
         }
       });
@@ -1629,7 +1629,7 @@ window.StudentsMod = {
         </table></div>
         <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Recent Attendance Log (Last 15 Days)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px;">
-          ${d.recentAtt.slice(0, 15).map(r => `<span style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-variant-numeric:tabular-nums;">${EduSaaS.formatDMY(r.date)} · <b style="color:${r.status === 'Present' ? '#16a34a' : r.status === 'Absent' ? '#dc2626' : '#d97706'};">${EduSaaS.esc(r.status)}</b></span>`).join("") || `<span style="color:var(--muted);">No recent entries</span>`}
+          ${d.recentAtt.slice(0, 15).map(r => `<span style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-variant-numeric:tabular-nums;">${EduSaaS.formatDMY(r.date)} · <b style="color:${r.status === 'Present' ? '#16a34a' : r.status === 'Absent' ? '#dc2626' : r.status === 'Holiday' ? '#2563eb' : '#d97706'};">${EduSaaS.esc(r.status)}</b></span>`).join("") || `<span style="color:var(--muted);">No recent entries</span>`}
         </div>
       ` : `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">

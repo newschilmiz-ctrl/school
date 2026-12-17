@@ -7,6 +7,8 @@ window.AttFeeMod = {
   attDate: EduSaaS.today(),
   attMonth: EduSaaS.today().slice(0, 7),
   attAutoEmailMode: (typeof localStorage !== "undefined" && localStorage.getItem("yn_att_auto_email")) || "all",
+  attStatusFilter: "ALL", // ALL | Present | Absent | Late | Holiday
+  _attDrafts: {}, // { "YYYY-MM-DD__BatchName": { [stuId]: "Present" | "Absent" | "Late" | "Holiday" } }
   _qrLastScan: {},
   qrScanner: null,
 
@@ -320,18 +322,24 @@ window.AttFeeMod = {
   },
 
   shouldEmailAttendance(status) {
+    if (status === "Holiday") return false;
     if (this.attAutoEmailMode === "off") return false;
     if (this.attAutoEmailMode === "absent_late") return status === "Absent" || status === "Late" || status === "Leave";
     return true;
   },
 
   getStudentOverallAttPct(stuId) {
+    if (window.AttendanceUtils) {
+      return window.AttendanceUtils.computeStudentOverallStats(EduSaaS.data.attendance || {}, stuId).pct;
+    }
     let total = 0, present = 0;
     Object.values(EduSaaS.data.attendance || {}).forEach(dayObj => {
       Object.values(dayObj || {}).forEach(bObj => {
         if (bObj && bObj[stuId]) {
-          total++;
-          if (bObj[stuId] === "Present" || bObj[stuId] === "Late") present++;
+          const st = bObj[stuId];
+          if (st === "Holiday") return;
+          if (st === "Present" || st === "Late" || st === "Absent") total++;
+          if (st === "Present" || st === "Late") present++;
         }
       });
     });
@@ -449,40 +457,100 @@ window.AttFeeMod = {
     if (resEl) { resEl.style.color = "var(--success)"; resEl.textContent = `✓ PRESENT: ${stu.name} (Roll ${stu.admNo})${stu.email && this.shouldEmailAttendance("Present") && !alreadyPresent ? " • Email Alert Sent" : ""}`; }
   },
 
+  _getAttDraftKey(dt = this.attDate, batch = "") {
+    const batches = Object.values(EduSaaS.data.batches || {});
+    const b = batch || this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
+    return `${dt}__${b}`;
+  },
+
+  _getCurrentBatchName() {
+    const batches = Object.values(EduSaaS.data.batches || {});
+    return this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
+  },
+
+  getWorkingAttMap(dt = this.attDate, batch = this._getCurrentBatchName()) {
+    const saved = (((EduSaaS.data.attendance || {})[dt] || {})[batch]) || {};
+    const draft = this._attDrafts[this._getAttDraftKey(dt, batch)];
+    return draft ? { ...saved, ...draft } : { ...saved };
+  },
+
+  hasUnsavedAttChanges(dt = this.attDate, batch = this._getCurrentBatchName(), stus = null) {
+    const saved = (((EduSaaS.data.attendance || {})[dt] || {})[batch]) || {};
+    const draft = this._attDrafts[this._getAttDraftKey(dt, batch)];
+    if (!draft) return false;
+    const list = stus || Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && s.status === "Active");
+    return list.some(s => (draft[s.id] || "") !== (saved[s.id] || "")) ||
+      Object.keys(draft).some(id => (draft[id] || "") !== (saved[id] || ""));
+  },
+
   setManualAtt(stuId, status) {
     if (!EduSaaS.canWrite()) return;
-    const batches = Object.values(EduSaaS.data.batches || {});
-    const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
-    const prevStatus = (((EduSaaS.data.attendance || {})[this.attDate] || {})[batch] || {})[stuId];
-    const stu = (EduSaaS.data.students || {})[stuId];
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}/${stuId}`).set(status)
-      .then(() => {
-        if (prevStatus !== status && stu) {
-          this.sendAttendanceEmail(stu, batch, this.attDate, status, EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin");
-        }
-      });
+    const batch = this._getCurrentBatchName();
+    const dt = this.attDate;
+    const key = this._getAttDraftKey(dt, batch);
+    if (!this._attDrafts[key]) {
+      const saved = (((EduSaaS.data.attendance || {})[dt] || {})[batch]) || {};
+      this._attDrafts[key] = { ...saved };
+    }
+    this._attDrafts[key][stuId] = status;
+    EduSaaS.renderAll();
   },
 
   markAllPresent() {
     if (!EduSaaS.canWrite()) return;
-    const batches = Object.values(EduSaaS.data.batches || {});
-    const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
+    const batch = this._getCurrentBatchName();
+    const dt = this.attDate;
     const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && s.status === "Active");
-    const prevMap = ((EduSaaS.data.attendance || {})[this.attDate] || {})[batch] || {};
-    const map = {};
-    stus.forEach(s => { map[s.id] = "Present"; });
-    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${this.attDate}/${batch}`).set(map)
+    if (!stus.length) return EduSaaS.toast("Iss batch me koi active student nahi hai.");
+    const key = this._getAttDraftKey(dt, batch);
+    const nextDraft = { ...(this._attDrafts[key] || (((EduSaaS.data.attendance || {})[dt] || {})[batch]) || {}) };
+    stus.forEach(s => { nextDraft[s.id] = "Present"; });
+    this._attDrafts[key] = nextDraft;
+    EduSaaS.renderAll();
+    EduSaaS.toast(`${stus.length} students marked Present — Save dabakar confirm karein.`);
+  },
+
+  saveDailyAttendance() {
+    if (!EduSaaS.canWrite()) return;
+    const batch = this._getCurrentBatchName();
+    const dt = this.attDate;
+    const stus = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && s.status === "Active");
+    if (!stus.length) return EduSaaS.toast("Iss batch me koi active student nahi hai.");
+    const prevMap = (((EduSaaS.data.attendance || {})[dt] || {})[batch]) || {};
+    const workingMap = this.getWorkingAttMap(dt, batch);
+
+    const payload = {};
+    stus.forEach(s => {
+      if (workingMap[s.id]) payload[s.id] = workingMap[s.id];
+    });
+    // Keep any historical keys already saved for non-listed students on that date
+    Object.entries(workingMap).forEach(([id, st]) => {
+      if (st && !payload[id]) payload[id] = st;
+    });
+
+    if (!Object.keys(payload).length) {
+      return EduSaaS.toast("Pehle kam se kam ek student ki attendance mark karein.");
+    }
+
+    const key = this._getAttDraftKey(dt, batch);
+    EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/attendance/${dt}/${batch}`).set(payload)
       .then(() => {
-        EduSaaS.log("ATTENDANCE_ALL_PRESENT", `${batch} (${this.attDate})`);
-        const newlyMarked = stus.filter(s => prevMap[s.id] !== "Present");
-        const toNotify = newlyMarked.filter(s => String(s.email || "").trim());
-        const noEmailCnt = newlyMarked.length - toNotify.length;
-        if (toNotify.length && this.shouldEmailAttendance("Present") && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
+        delete this._attDrafts[key];
+        const summary = window.AttendanceUtils
+          ? window.AttendanceUtils.computeDailySummary(stus, payload)
+          : { present: 0, absent: 0, late: 0, holiday: 0 };
+        EduSaaS.log("ATTENDANCE_SAVED", `${batch} (${dt}) · P:${summary.present} A:${summary.absent} L:${summary.late} H:${summary.holiday}`);
+
+        const newlyChanged = stus.filter(s => payload[s.id] && prevMap[s.id] !== payload[s.id] && this.shouldEmailAttendance(payload[s.id]));
+        const toNotify = newlyChanged.filter(s => String(s.email || "").trim());
+        const noEmailCnt = newlyChanged.length - toNotify.length;
+
+        if (toNotify.length && window.YouNexOtp && typeof window.YouNexOtp.sendBatchNotifications === "function") {
           const instName = EduSaaS.session?.coachingName || EduSaaS.tenantMeta?.name || "Coaching Institute";
           const markedBy = EduSaaS.session?.staffName || EduSaaS.session?.role || "Coaching Admin";
-          const dmy = EduSaaS.formatDMY(this.attDate);
+          const dmy = EduSaaS.formatDMY(dt);
           const loginUrl = this.buildStudentAppUrl();
-          EduSaaS.toast(`All Present marked! ${toNotify.length} students ko attendance email bheja ja raha hai...`);
+          EduSaaS.toast(`Attendance saved! ${toNotify.length} students ko email bheja ja raha hai...`);
           window.YouNexOtp.sendBatchNotifications(toNotify.map(s => ({
             email: s.email,
             template: "attendance_marked",
@@ -492,24 +560,25 @@ window.AttFeeMod = {
               rollNo: s.admNo || "",
               batch,
               date: dmy,
-              status: "Present",
+              status: payload[s.id],
               markedBy,
               overallPct: String(this.getStudentOverallAttPct(s.id)),
               loginUrl
             }
           }))).then(r => {
-            const parts = [`Attendance Emails Sent: ${r.sentCount}/${r.total}`];
+            const parts = [`Saved · Emails Sent: ${r.sentCount}/${r.total}`];
             if (r.failedCount) parts.push(`Failed: ${r.failedCount}${r.error ? ` (${r.error})` : ""}`);
-            if (noEmailCnt) parts.push(`${noEmailCnt} students ka Email ID save nahi hai`);
+            if (noEmailCnt) parts.push(`${noEmailCnt} ka Email missing`);
             EduSaaS.toast(parts.join(" · "));
           }).catch(err => {
-            EduSaaS.toast(`Attendance marked, par batch email fail: ${(err && err.message) || "Network error"}`);
+            EduSaaS.toast(`Attendance saved, par batch email fail: ${(err && err.message) || "Network error"}`);
           });
-        } else if (noEmailCnt > 0 && this.shouldEmailAttendance("Present")) {
-          EduSaaS.toast(`All Present marked! (${noEmailCnt} students ka Email ID save nahi hai, isliye email skip hua)`);
+        } else if (noEmailCnt > 0) {
+          EduSaaS.toast(`Attendance saved! (${noEmailCnt} students ka Email ID save nahi hai)`);
         } else {
-          EduSaaS.toast("All students marked Present!");
+          EduSaaS.toast("Attendance saved successfully!");
         }
+        EduSaaS.renderAll();
       });
   },
 
@@ -608,6 +677,9 @@ window.AttFeeMod = {
   },
 
   getMonthlyStats(batch, monthPrefix) {
+    if (window.AttendanceUtils) {
+      return window.AttendanceUtils.computeMonthlyBatchStats(EduSaaS.data.attendance || {}, EduSaaS.data.students || {}, batch, monthPrefix);
+    }
     const allAtt = EduSaaS.data.attendance || {};
     const stus = Object.values(EduSaaS.data.students || {})
       .filter(s => s.batch === batch && s.status === "Active")
@@ -615,16 +687,17 @@ window.AttFeeMod = {
 
     const dates = Object.keys(allAtt).filter(dt => dt.startsWith(monthPrefix) && allAtt[dt] && allAtt[dt][batch]);
     return stus.map(s => {
-      let present = 0, absent = 0, late = 0;
+      let present = 0, absent = 0, late = 0, holiday = 0;
       dates.forEach(dt => {
         const st = allAtt[dt][batch][s.id];
         if (st === "Present") present++;
         else if (st === "Absent") absent++;
         else if (st === "Late") late++;
+        else if (st === "Holiday") holiday++;
       });
       const total = present + absent + late;
       const pct = total ? Math.round(((present + late) / total) * 100) : 0;
-      return { stu: s, present, absent, late, total, pct };
+      return { stu: s, present, absent, late, holiday, total, pct };
     });
   },
 
@@ -632,16 +705,16 @@ window.AttFeeMod = {
     const batches = Object.values(EduSaaS.data.batches || {});
     const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
     const rows = this.getMonthlyStats(batch, this.attMonth).map(r => [
-      r.stu.admNo, r.stu.name, batch, this.attMonth, r.present, r.late, r.absent, r.total, r.pct + "%"
+      r.stu.admNo, r.stu.name, batch, this.attMonth, r.present, r.late, r.absent, r.holiday || 0, r.total, r.pct + "%"
     ]);
-    EduSaaS.downloadCSV(`attendance_${batch}_${this.attMonth}.csv`, ["Roll No","Student","Batch","Month","Present","Late","Absent","Total Days","Attendance %"], rows);
+    EduSaaS.downloadCSV(`attendance_${batch}_${this.attMonth}.csv`, ["Roll No","Student","Batch","Month","Present","Late","Absent","Holiday","Total Days","Attendance %"], rows);
   },
 
   sendAbsentWhatsApp() {
     const batches = Object.values(EduSaaS.data.batches || {});
     const batch = this.attBatch || (batches[0] ? batches[0].name : "Morning Batch");
-    const rec = ((EduSaaS.data.attendance || {})[this.attDate] || {})[batch] || {};
-    const abs = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && rec[s.id] === "Absent");
+    const rec = this.getWorkingAttMap(this.attDate, batch);
+    const abs = Object.values(EduSaaS.data.students || {}).filter(s => s.batch === batch && s.status === "Active" && rec[s.id] === "Absent");
     if (!abs.length) return EduSaaS.toast("Koi bhi student Absent nahi hai!");
     const names = abs.map(s => `${s.name} (Roll ${s.admNo})`).join(", ");
     EduSaaS.openExternalUrl(`https://wa.me/?text=${encodeURIComponent(`*${EduSaaS.tenantMeta.name} — Absent Alert (${EduSaaS.formatDMY(this.attDate)})*\nBatch: ${batch}\nAbsent Students: ${names}`)}`);
@@ -963,7 +1036,7 @@ EduSaaS.registerModule({
     const batches = Object.values(app.data.batches || {});
     if (!AttFeeMod.attBatch && batches[0]) AttFeeMod.attBatch = batches[0].name;
     const batch = AttFeeMod.attBatch || "Morning Batch";
-    const saved = ((app.data.attendance || {})[AttFeeMod.attDate] || {})[batch] || {};
+    const workingMap = AttFeeMod.getWorkingAttMap(AttFeeMod.attDate, batch);
     const stus = Object.values(app.data.students || {})
       .filter(s => s.batch === batch && s.status === "Active")
       .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
@@ -972,121 +1045,208 @@ EduSaaS.registerModule({
     const allLeaves = Object.values(app.data.teacherLeaves || {}).reverse();
     const pendingLeaves = allLeaves.filter(l => (l.status || "Pending") === "Pending").length;
 
-    el.innerHTML = `<div class="card">
-      <div class="card-header">
-        <div class="card-title">Attendance & Teacher Leave Manager</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn ${AttFeeMod.attSubTab === 'daily' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='daily';EduSaaS.renderAll()">1. Daily Student</button>
-          <button class="btn ${AttFeeMod.attSubTab === 'monthly' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='monthly';EduSaaS.renderAll()">2. Monthly Report</button>
-          <button class="btn ${AttFeeMod.attSubTab === 'teacher' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='teacher';EduSaaS.renderAll()">3. Teacher Attendance</button>
-          <button class="btn ${AttFeeMod.attSubTab === 'leaves' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="AttFeeMod.attSubTab='leaves';EduSaaS.renderAll()">4. Leave Requests ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
+    const Utils = window.AttendanceUtils;
+    const summary = Utils
+      ? Utils.computeDailySummary(stus, workingMap)
+      : { present: 0, absent: 0, late: 0, holiday: 0, unmarked: stus.length, totalStudents: stus.length };
+    const headerDate = Utils ? Utils.formatHeaderDate(AttFeeMod.attDate) : app.formatDMY(AttFeeMod.attDate);
+    const hasChanges = AttFeeMod.hasUnsavedAttChanges(AttFeeMod.attDate, batch, stus);
+    const activeFilter = AttFeeMod.attStatusFilter || "ALL";
+    const visibleStus = activeFilter === "ALL"
+      ? stus
+      : stus.filter(s => (workingMap[s.id] || "") === activeFilter);
+
+    el.innerHTML = `
+      <div class="att-shell-top">
+        <div class="seg-bar">
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'daily' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='daily';EduSaaS.renderAll()">Daily Student</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'monthly' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='monthly';EduSaaS.renderAll()">Monthly Reports</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'teacher' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='teacher';EduSaaS.renderAll()">Teacher</button>
+          <button type="button" class="seg-pill ${AttFeeMod.attSubTab === 'leaves' ? 'active' : ''}" onclick="AttFeeMod.attSubTab='leaves';EduSaaS.renderAll()">Leaves ${pendingLeaves ? `(${pendingLeaves})` : ''}</button>
         </div>
       </div>
 
       ${AttFeeMod.attSubTab === "daily" ? `
-        <div class="toolbar">
-          <select onchange="AttFeeMod.attBatch=this.value;EduSaaS.renderAll()">
-            ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
-          </select>
-          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
-          <button class="btn ${qrUnlocked ? 'btn-primary' : 'btn-warning'} btn-sm" onclick="AttFeeMod.startQrGateScanner()">
-            <span class="material-icons-round">qr_code_scanner</span> ${qrUnlocked ? 'Scan QR ID' : 'QR Scan (Growth)'}
-          </button>
-          <button class="btn btn-success btn-sm" onclick="AttFeeMod.markAllPresent()">All Present</button>
-          <button class="btn btn-outline btn-sm" onclick="AttFeeMod.sendAbsentWhatsApp()">WhatsApp Absent List</button>
-          <select title="Attendance Auto-Email Alert Mode" onchange="AttFeeMod.setAttAutoEmailMode(this.value)" style="min-width:170px;">
-            <option value="all" ${AttFeeMod.attAutoEmailMode === 'all' ? 'selected' : ''}>Auto-Email: All Status</option>
-            <option value="absent_late" ${AttFeeMod.attAutoEmailMode === 'absent_late' ? 'selected' : ''}>Auto-Email: Absent &amp; Late</option>
-            <option value="off" ${AttFeeMod.attAutoEmailMode === 'off' ? 'selected' : ''}>Auto-Email: Off</option>
-          </select>
+        <div class="att-sheet" data-att-screen="admin">
+          <div class="att-sheet-head">
+            <div class="att-head-left">
+              <button type="button" class="att-back-btn" aria-label="Back to Dashboard" onclick="EduSaaS.switchTab('dashboard')">
+                <span class="material-icons-round">chevron_left</span>
+              </button>
+              <div class="att-head-titles">
+                <div class="att-title-row">
+                  <h2 class="att-title">Mark Attendance</h2>
+                  ${hasChanges ? `<span class="att-unsaved-dot" title="Unsaved changes">Unsaved</span>` : ""}
+                </div>
+                <div class="att-subtitle">${app.esc(batch)} &middot; ${app.esc(headerDate)}</div>
+              </div>
+            </div>
+            <div class="att-head-acts">
+              <button type="button" class="btn ${qrUnlocked ? 'btn-primary' : 'btn-warning'} btn-sm" onclick="AttFeeMod.startQrGateScanner()">
+                <span class="material-icons-round">qr_code_scanner</span> ${qrUnlocked ? 'Scan QR' : 'QR (Growth)'}
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="AttFeeMod.sendAbsentWhatsApp()" title="Send Absent Alert on WhatsApp">
+                <span class="material-icons-round">chat</span> WhatsApp
+              </button>
+            </div>
+          </div>
+
+          <div class="att-controls">
+            <select aria-label="Select Batch" onchange="AttFeeMod.attBatch=this.value;AttFeeMod.attStatusFilter='ALL';EduSaaS.renderAll()">
+              ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
+            </select>
+            <input type="date" aria-label="Select Date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
+            <select title="Attendance Auto-Email Alert Mode" aria-label="Attendance Auto-Email Mode" onchange="AttFeeMod.setAttAutoEmailMode(this.value)">
+              <option value="all" ${AttFeeMod.attAutoEmailMode === 'all' ? 'selected' : ''}>Auto-Email: All Status</option>
+              <option value="absent_late" ${AttFeeMod.attAutoEmailMode === 'absent_late' ? 'selected' : ''}>Auto-Email: Absent &amp; Late</option>
+              <option value="off" ${AttFeeMod.attAutoEmailMode === 'off' ? 'selected' : ''}>Auto-Email: Off</option>
+            </select>
+          </div>
+
+          <div class="att-summary-grid" role="group" aria-label="Attendance Status Summary">
+            <button type="button" class="att-kpi is-present ${activeFilter === 'Present' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Present'?'ALL':'Present';EduSaaS.renderAll()">
+              <div class="att-kpi-val" data-att-count="present">${summary.present}</div>
+              <div class="att-kpi-lbl">Present</div>
+            </button>
+            <button type="button" class="att-kpi is-absent ${activeFilter === 'Absent' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Absent'?'ALL':'Absent';EduSaaS.renderAll()">
+              <div class="att-kpi-val" data-att-count="absent">${summary.absent}</div>
+              <div class="att-kpi-lbl">Absent</div>
+            </button>
+            <button type="button" class="att-kpi is-late ${activeFilter === 'Late' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Late'?'ALL':'Late';EduSaaS.renderAll()">
+              <div class="att-kpi-val" data-att-count="late">${summary.late}</div>
+              <div class="att-kpi-lbl">Late</div>
+            </button>
+            <button type="button" class="att-kpi is-holiday ${activeFilter === 'Holiday' ? 'is-selected' : ''}" onclick="AttFeeMod.attStatusFilter=AttFeeMod.attStatusFilter==='Holiday'?'ALL':'Holiday';EduSaaS.renderAll()">
+              <div class="att-kpi-val" data-att-count="holiday">${summary.holiday}</div>
+              <div class="att-kpi-lbl">Holiday</div>
+            </button>
+          </div>
+
+          ${activeFilter !== "ALL" ? `
+            <div class="att-filter-chip">
+              <span>Showing <b>${app.esc(activeFilter)}</b> (${visibleStus.length})</span>
+              <button type="button" class="att-chip-clear" onclick="AttFeeMod.attStatusFilter='ALL';EduSaaS.renderAll()">Show All (${stus.length})</button>
+            </div>
+          ` : ""}
+
+          <div class="att-list">
+            ${visibleStus.map(s => {
+              const st = workingMap[s.id] || "";
+              const initials = Utils ? Utils.getInitials(s.name) : String(s.name || "ST").slice(0, 2).toUpperCase();
+              const tone = Utils ? Utils.getAvatarTone(`${s.id || ""}_${s.admNo || ""}_${s.name || ""}`) : 0;
+              const pMob = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
+              const absMsg = encodeURIComponent(`Namaste, *${app.tenantMeta.name}* se suchna: Aapka ward *${s.name}* (Roll ${s.admNo}, Batch: ${batch}) aaj (${app.formatDMY(AttFeeMod.attDate)}) class me ABSENT raha. Kripya dhyan dein.`);
+              const avatarHtml = s.photoUrl
+                ? `<div class="att-avatar tone-${tone}"><img src="${app.esc(s.photoUrl)}" alt="" onerror="this.remove();" /></div>`
+                : `<div class="att-avatar tone-${tone}">${app.esc(initials)}</div>`;
+
+              return `
+                <div class="att-stu-card" data-stu-id="${app.esc(s.id)}">
+                  <div class="att-stu-left">
+                    ${avatarHtml}
+                    <div class="att-stu-info">
+                      <div class="att-stu-name">${app.esc(s.name)}</div>
+                      <div class="att-stu-meta">
+                        <span>Roll ${app.esc(s.admNo)}</span>
+                        ${st === "Absent" && pMob ? `<a class="att-wa-link" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(pMob)}?text=${absMsg}">Parent Alert</a>` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="att-palh-group" role="group" aria-label="Attendance for ${app.esc(s.name)}">
+                    <button type="button" class="att-opt-btn ${st === 'Present' ? 'is-p' : ''}" onclick="AttFeeMod.setManualAtt('${s.id}','Present')" title="Present">P</button>
+                    <button type="button" class="att-opt-btn ${st === 'Absent' ? 'is-a' : ''}" onclick="AttFeeMod.setManualAtt('${s.id}','Absent')" title="Absent">A</button>
+                    <button type="button" class="att-opt-btn ${st === 'Late' ? 'is-l' : ''}" onclick="AttFeeMod.setManualAtt('${s.id}','Late')" title="Late">L</button>
+                    <button type="button" class="att-opt-btn ${st === 'Holiday' ? 'is-h' : ''}" onclick="AttFeeMod.setManualAtt('${s.id}','Holiday')" title="Holiday">H</button>
+                  </div>
+                </div>
+              `;
+            }).join("") || `<div class="att-empty">${stus.length ? `No students marked ${app.esc(activeFilter)} yet.` : "No active students in this batch"}</div>`}
+          </div>
+
+          <div class="att-footer-bar">
+            <button type="button" class="att-mark-all-btn" onclick="AttFeeMod.markAllPresent()">Mark all present</button>
+            <button type="button" class="att-save-btn" onclick="AttFeeMod.saveDailyAttendance()">
+              <span>Save</span>${hasChanges ? `<span class="att-save-badge"></span>` : ""}
+            </button>
+          </div>
         </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Roll No</th><th>Student</th><th>Status</th><th>Mark Today & Parent Alert</th></tr></thead>
-          <tbody>${stus.map(s => {
-            const st = saved[s.id] || "Not Marked";
-            const pMob = (s.parentMobile || s.mobile || "").replace(/\D/g, "").slice(-10);
-            const absMsg = encodeURIComponent(`Namaste, *${app.tenantMeta.name}* se suchna: Aapka ward *${s.name}* (Roll ${s.admNo}, Batch: ${batch}) aaj (${app.formatDMY(AttFeeMod.attDate)}) class me ABSENT raha. Kripya dhyan dein.`);
-            return `<tr>
-              <td><b>${app.esc(s.admNo)}</b></td>
-              <td>
-                <b>${app.esc(s.name)}</b>
-                ${String(s.email || "").trim()
-                  ? `<div style="font-size:11px;color:var(--muted);">${app.esc(s.email)}</div>`
-                  : `<div style="font-size:11px;color:#b45309;font-weight:600;">No Email ID (Edit Student me email dalein)</div>`}
-              </td>
-              <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${st}</span></td>
-              <td style="white-space:nowrap;">
-                <button class="btn btn-success btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Present')">Present</button>
-                <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Absent')">Absent</button>
-                <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setManualAtt('${s.id}','Late')">Late</button>
-                ${st === 'Absent' && pMob ? `<a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${app.esc(pMob)}?text=${absMsg}">Parent Alert</a>` : ''}
-              </td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No active students in this batch</td></tr>`}</tbody>
-        </table></div>
       ` : AttFeeMod.attSubTab === "monthly" ? `
-        <div class="toolbar">
-          <select onchange="AttFeeMod.attBatch=this.value;EduSaaS.renderAll()">
-            ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
-          </select>
-          <input type="month" class="input" value="${AttFeeMod.attMonth}" onchange="AttFeeMod.attMonth=this.value;EduSaaS.renderAll()" />
-          <button class="btn btn-primary btn-sm" onclick="AttFeeMod.exportMonthlyAttCSV()">Export Monthly CSV</button>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Monthly Attendance Report</div>
+            <button class="btn btn-primary btn-sm" onclick="AttFeeMod.exportMonthlyAttCSV()">Export Monthly CSV</button>
+          </div>
+          <div class="toolbar">
+            <select onchange="AttFeeMod.attBatch=this.value;EduSaaS.renderAll()">
+              ${batches.map(b => `<option value="${app.esc(b.name)}" ${b.name === batch ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("") || '<option value="Morning Batch">Morning Batch</option>'}
+            </select>
+            <input type="month" class="input" value="${AttFeeMod.attMonth}" onchange="AttFeeMod.attMonth=this.value;EduSaaS.renderAll()" />
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Roll</th><th>Student</th><th>Present</th><th>Late</th><th>Absent</th><th>Holiday</th><th>Working Days</th><th>Attendance %</th></tr></thead>
+            <tbody>${AttFeeMod.getMonthlyStats(batch, AttFeeMod.attMonth).map(r => `<tr>
+              <td><b>${app.esc(r.stu.admNo)}</b></td><td>${app.esc(r.stu.name)}</td>
+              <td style="color:var(--success);font-weight:700;">${r.present}</td>
+              <td>${r.late}</td>
+              <td style="color:var(--danger);font-weight:700;">${r.absent}</td>
+              <td style="color:var(--primary);font-weight:700;">${r.holiday || 0}</td>
+              <td>${r.total}</td>
+              <td><span class="badge ${r.pct >= 75 ? 'b-paid' : 'b-due'}">${r.pct}%</span></td>
+            </tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No students in this batch</td></tr>`}</tbody>
+          </table></div>
         </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Roll</th><th>Student</th><th>Present</th><th>Late</th><th>Absent</th><th>Total Days</th><th>Attendance %</th></tr></thead>
-          <tbody>${AttFeeMod.getMonthlyStats(batch, AttFeeMod.attMonth).map(r => `<tr>
-            <td><b>${app.esc(r.stu.admNo)}</b></td><td>${app.esc(r.stu.name)}</td>
-            <td style="color:var(--success);font-weight:700;">${r.present}</td>
-            <td>${r.late}</td>
-            <td style="color:var(--danger);font-weight:700;">${r.absent}</td>
-            <td>${r.total}</td>
-            <td><span class="badge ${r.pct >= 75 ? 'b-paid' : 'b-due'}">${r.pct}%</span></td>
-          </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No students in this batch</td></tr>`}</tbody>
-        </table></div>
       ` : AttFeeMod.attSubTab === "teacher" ? `
-        <div class="toolbar">
-          <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Faculty / Teacher Attendance</div>
+            <input type="date" class="input" value="${AttFeeMod.attDate}" onchange="AttFeeMod.attDate=this.value;EduSaaS.renderAll()" />
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Status (${app.formatDMY(AttFeeMod.attDate)})</th><th>Mark</th></tr></thead>
+            <tbody>${teachers.map(t => {
+              const rec = ((app.data.teacherAttendance || {})[t.id] || {})[AttFeeMod.attDate] || {};
+              const st = rec.status || "Not Marked";
+              return `<tr>
+                <td><b>${app.esc(t.name)}</b></td><td>${app.esc(t.mobile)}</td><td>${app.esc(t.subjects || '—')}</td>
+                <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-success btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Present')">Present</button>
+                  <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Leave')">Leave</button>
+                  <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Absent')">Absent</button>
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No active teachers</td></tr>`}</tbody>
+          </table></div>
         </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Teacher</th><th>Mobile</th><th>Subjects</th><th>Status (${app.formatDMY(AttFeeMod.attDate)})</th><th>Mark</th></tr></thead>
-          <tbody>${teachers.map(t => {
-            const rec = ((app.data.teacherAttendance || {})[t.id] || {})[AttFeeMod.attDate] || {};
-            const st = rec.status || "Not Marked";
-            return `<tr>
-              <td><b>${app.esc(t.name)}</b></td><td>${app.esc(t.mobile)}</td><td>${app.esc(t.subjects || '—')}</td>
-              <td><span class="badge ${st === 'Present' ? 'b-paid' : st === 'Absent' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
-              <td style="white-space:nowrap;">
-                <button class="btn btn-success btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Present')">Present</button>
-                <button class="btn btn-warning btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Leave')">Leave</button>
-                <button class="btn btn-danger btn-sm" onclick="AttFeeMod.setTeacherAtt('${t.id}','Absent')">Absent</button>
-              </td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No active teachers</td></tr>`}</tbody>
-        </table></div>
       ` : `
-        <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Teacher App se bheji gayi leave applications yaha Approve/Reject karein. Approve karne par un dates par Teacher Attendance me automatically "Leave" mark ho jayega.</p>
-        <div class="table-wrap"><table>
-          <thead><tr><th>Teacher</th><th>Leave Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>${allLeaves.map(lv => {
-            const st = lv.status || "Pending";
-            const tName = lv.teacherName || ((app.data.teachers || {})[lv.teacherId]?.name) || "Teacher";
-            return `<tr>
-              <td><b>${app.esc(tName)}</b></td>
-              <td><span class="badge b-blue">${app.esc(lv.type || 'Leave')}</span></td>
-              <td>${app.formatDMY(lv.fromDate)}${lv.toDate && lv.toDate !== lv.fromDate ? ' → ' + app.formatDMY(lv.toDate) : ''}</td>
-              <td style="max-width:240px;white-space:normal;">${app.esc(lv.reason || '—')}</td>
-              <td><span class="badge ${st === 'Approved' ? 'b-paid' : st === 'Rejected' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
-              <td style="white-space:nowrap;">
-                ${st === 'Pending' ? `
-                  <button class="btn btn-success btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Approved')">Approve</button>
-                  <button class="btn btn-danger btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Rejected')">Reject</button>
-                ` : `<span style="font-size:11.5px;color:var(--muted);">By ${app.esc(lv.decidedBy || 'Admin')}</span>`}
-              </td>
-            </tr>`;
-          }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi teacher leave request nahi hai.</td></tr>`}</tbody>
-        </table></div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Teacher Leave Requests</div>
+          </div>
+          <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Teacher App se bheji gayi leave applications yaha Approve/Reject karein. Approve karne par un dates par Teacher Attendance me automatically "Leave" mark ho jayega.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Teacher</th><th>Leave Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>${allLeaves.map(lv => {
+              const st = lv.status || "Pending";
+              const tName = lv.teacherName || ((app.data.teachers || {})[lv.teacherId]?.name) || "Teacher";
+              return `<tr>
+                <td><b>${app.esc(tName)}</b></td>
+                <td><span class="badge b-blue">${app.esc(lv.type || 'Leave')}</span></td>
+                <td>${app.formatDMY(lv.fromDate)}${lv.toDate && lv.toDate !== lv.fromDate ? ' → ' + app.formatDMY(lv.toDate) : ''}</td>
+                <td style="max-width:240px;white-space:normal;">${app.esc(lv.reason || '—')}</td>
+                <td><span class="badge ${st === 'Approved' ? 'b-paid' : st === 'Rejected' ? 'b-due' : 'b-info'}">${app.esc(st)}</span></td>
+                <td style="white-space:nowrap;">
+                  ${st === 'Pending' ? `
+                    <button class="btn btn-success btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Approved')">Approve</button>
+                    <button class="btn btn-danger btn-sm" onclick="AttFeeMod.decideTeacherLeave('${lv.id}','Rejected')">Reject</button>
+                  ` : `<span style="font-size:11.5px;color:var(--muted);">By ${app.esc(lv.decidedBy || 'Admin')}</span>`}
+                </td>
+              </tr>`;
+            }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Abhi koi teacher leave request nahi hai.</td></tr>`}</tbody>
+          </table></div>
+        </div>
       `}
-    </div>`;
+    `;
   }
 });
 

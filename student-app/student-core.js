@@ -92,16 +92,20 @@ window.StudentApp = {
   },
 
   getMyAttendanceStats() {
-    let total = 0, present = 0, absent = 0, late = 0, leave = 0;
+    if (window.AttendanceUtils) {
+      const s = window.AttendanceUtils.computeStudentOverallStats(this.data.attendance || {}, this.me.id);
+      return { total: s.total, present: s.attendedDays, absent: s.absent, late: s.late, holiday: s.holiday, leave: s.leave, pct: s.pct, history: s.history };
+    }
+    let total = 0, present = 0, absent = 0, late = 0, holiday = 0, leave = 0;
     const history = [];
     Object.entries(this.data.attendance || {}).forEach(([dt, batchesObj]) => {
       Object.entries(batchesObj || {}).forEach(([batchName, stuMap]) => {
         if (stuMap && stuMap[this.me.id]) {
           const st = stuMap[this.me.id];
-          total++;
-          if (st === "Present") present++;
-          else if (st === "Absent") absent++;
-          else if (st === "Late") { late++; present++; }
+          if (st === "Present") { present++; total++; }
+          else if (st === "Absent") { absent++; total++; }
+          else if (st === "Late") { late++; present++; total++; }
+          else if (st === "Holiday") holiday++;
           else if (st === "Leave") leave++;
           history.push({ date: dt, batch: batchName, status: st });
         }
@@ -109,7 +113,7 @@ window.StudentApp = {
     });
     history.sort((a, b) => b.date.localeCompare(a.date));
     const pct = total ? Math.round((present / total) * 100) : 100;
-    return { total, present, absent, late, leave, pct, history };
+    return { total, present, absent, late, holiday, leave, pct, history };
   },
 
   esc(s) {

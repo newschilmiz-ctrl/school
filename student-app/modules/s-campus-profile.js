@@ -89,7 +89,7 @@ StudentApp.registerModule({
         <div class="table-wrap"><table>
           <thead><tr><th>Date</th><th>Batch</th><th>Status</th></tr></thead>
           <tbody>${att.history.map(h => `<tr><td><b>${app.formatDMY(h.date)}</b></td><td>${app.esc(h.batch)}</td>
-          <td><span class="badge ${h.status === 'Present' ? 'b-green' : h.status === 'Absent' ? 'b-red' : 'b-amber'}">${app.esc(h.status)}</span></td></tr>`).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--muted);">No attendance records yet.</td></tr>`}</tbody>
+          <td><span class="badge ${h.status === 'Present' ? 'b-green' : h.status === 'Absent' ? 'b-red' : h.status === 'Holiday' ? 'b-blue' : 'b-amber'}">${app.esc(h.status)}</span></td></tr>`).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--muted);">No attendance records yet.</td></tr>`}</tbody>
         </table></div>
       </div>
     `;
