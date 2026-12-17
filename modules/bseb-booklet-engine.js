@@ -186,13 +186,13 @@ window.YouNexBsebBooklet = {
 
     if (typeof window !== "undefined" && typeof window.QRCode === "function" && typeof document !== "undefined" && document.body) {
       const holder = document.createElement("div");
-      holder.style.cssText = "position:fixed;left:-12000px;top:-12000px;width:240px;height:240px;pointer-events:none;opacity:0;";
+      holder.style.cssText = "position:fixed;left:-12000px;top:-12000px;width:600px;height:600px;pointer-events:none;opacity:0;";
       document.body.appendChild(holder);
       try {
         new window.QRCode(holder, {
           text,
-          width: 240,
-          height: 240,
+          width: 600,
+          height: 600,
           colorDark: "#000000",
           colorLight: "#ffffff",
           correctLevel: (window.QRCode.CorrectLevel && window.QRCode.CorrectLevel.M) || 0
@@ -443,9 +443,10 @@ window.YouNexBsebBooklet = {
         .bsb-3sep-grid {
           flex: 1;
           display: grid;
-          grid-template-columns: 92mm 6mm 95mm 6mm 92mm;
+          grid-template-columns: minmax(0, 91.5mm) 5.5mm minmax(0, 95mm) 5.5mm minmax(0, 91.5mm);
           min-height: 0;
           width: 100%;
+          max-width: 100%;
         }
 
         /* VERTICAL CUTTING / TEAR STRIP (INSPIRED BY REAL BSEB "यहाँ पर फाड़ें") */
@@ -666,12 +667,18 @@ window.YouNexBsebBooklet = {
           background: #ffffff !important;
           padding: 2.5px 4px 1.5px;
           flex-shrink: 0;
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
         }
         .bsb-bc-wrap {
           width: 100%;
+          max-width: 100%;
+          min-width: 0;
           display: flex;
           flex-direction: column;
           align-items: center;
+          overflow: hidden;
         }
         .bsb-bc-lbl {
           width: 100%;
@@ -686,6 +693,8 @@ window.YouNexBsebBooklet = {
         }
         .bsb-bc-bars {
           width: 100%;
+          max-width: 100%;
+          min-width: 0;
           display: flex;
           align-items: stretch;
           background: #ffffff !important;
@@ -698,10 +707,13 @@ window.YouNexBsebBooklet = {
         }
         .bsb-bc-track {
           flex: 1;
+          min-width: 0;
+          max-width: 100%;
           display: flex;
           align-items: stretch;
           height: 100%;
           background: #ffffff !important;
+          overflow: hidden;
         }
         .bsb-bseg {
           display: block;
@@ -954,7 +966,10 @@ window.YouNexBsebBooklet = {
           display: flex;
           align-items: stretch;
           justify-content: space-between;
-          gap: 4.5px;
+          gap: 4px;
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
         }
         .bsb-stu-meta-col {
           flex: 1;
@@ -977,10 +992,10 @@ window.YouNexBsebBooklet = {
           justify-content: center;
           flex-shrink: 0;
         }
-        /* TRUE PASSPORT RATIO 35:45 -> 30mm × 38mm */
+        /* TRUE PASSPORT RATIO 35:45 -> 28.5mm × 36.5mm */
         .bsb-passport-photo {
-          width: 30mm;
-          height: 38mm;
+          width: 28.5mm;
+          height: 36.5mm;
           border: 1.3px solid #000000;
           background: #ffffff;
           padding: 0.7mm;

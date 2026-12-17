@@ -579,6 +579,9 @@ window.FullExamMod = {
     this.mergeRoomCapacity = Number(ex?.seatsPerRoom || 30);
     this.resetScanState();
     this.ensureJsQR();
+    if (window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor.ensureConnected(EduSaaS.session?.tenantId, examId);
+    }
     this._syncStudioMode(true);
     EduSaaS.renderAll();
   },
@@ -586,16 +589,59 @@ window.FullExamMod = {
   setWorkspaceTab(tabId) {
     this.workspaceTab = tabId;
     this.mobileSheetOpen = false;
+    if ((tabId === "scanner" || tabId === "monitor") && window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor.ensureConnected(EduSaaS.session?.tenantId, this.activeExamId);
+    }
     EduSaaS.renderAll();
     const canvas = document.querySelector(".fe-studio-canvas");
     if (canvas) canvas.scrollTop = 0;
   },
 
   stepBy(delta) {
-    const order = ["seating", "omr", "paper", "merge", "attendance", "scanner", "results"];
+    const order = ["seating", "omr", "paper", "merge", "attendance", "scanner", "monitor", "results"];
     const idx = order.indexOf(this.workspaceTab);
     const next = order[idx + delta];
     if (next) this.setWorkspaceTab(next);
+  },
+
+  _fitBookletLivePreview() {
+    const frame = document.getElementById("bsbLivePreviewFrame");
+    const scaler = document.getElementById("bsbLivePreviewScaler");
+    const wrap = document.getElementById("bsbLivePreviewWrap");
+    if (!frame || !scaler) return;
+    const isPortrait = scaler.dataset.baseMm === "210";
+    const baseW = isPortrait ? (210 * 96) / 25.4 : (297 * 96) / 25.4;
+    const baseH = isPortrait ? (297 * 96) / 25.4 : (210 * 96) / 25.4;
+    const availW = Math.max(250, frame.clientWidth - 24);
+    const zoom = window.YouNexLiveMonitorUtils
+      ? window.YouNexLiveMonitorUtils.computePreviewFitScale(availW, baseW, 1.0)
+      : Math.min(1, availW / baseW);
+    scaler.style.width = `${Math.round(baseW)}px`;
+    scaler.style.height = `${Math.round(baseH)}px`;
+    scaler.style.transformOrigin = "top left";
+    scaler.style.transform = `scale(${zoom.toFixed(4)})`;
+    if (wrap) {
+      wrap.style.width = `${Math.round(baseW * zoom)}px`;
+      wrap.style.height = `${Math.round(baseH * zoom)}px`;
+      wrap.style.margin = "0 auto";
+    }
+  },
+
+  _publishLiveScanEntry(kind, extra = {}) {
+    if (!window.YouNexLiveMonitor) return null;
+    const exam = this.getActiveExam();
+    const examId = extra.examId || exam?.id || this.activeExamId || "DEFAULT_EXAM";
+    const split = exam ? this.getEligibleStudentsSplit(exam) : { all: [] };
+    const stuObj = extra.stuObj || (extra.stuId ? (split.all.find(s => s.id === extra.stuId) || (EduSaaS.data?.students || {})[extra.stuId]) : null);
+    return window.YouNexLiveMonitor.publishScanEntry(examId, {
+      ...extra,
+      kind: kind === "booklet" ? "booklet" : "omr",
+      examId,
+      stuId: extra.stuId || stuObj?.id || "",
+      stuName: extra.stuName || (extra.rejected ? (extra.rejectTitle || "Blocked Sheet") : (stuObj?.name || "Registered Student")),
+      rollNo: extra.rollNo || stuObj?.admNo || stuObj?.rollNo || "—",
+      serial: extra.serial || stuObj?._serialCode || ""
+    });
   },
 
   toggleMobileSheet(open) {
@@ -921,7 +967,7 @@ window.FullExamMod = {
       const serialCode = stu?._serialCode || options.serialCode || (isBlank ? "BLANK" : "M-001");
       const assignedSet = String(options.assignedSet || "").trim();
       return window.YouNexOmrEngine.renderBsebProOmr(canvas, {
-        scale: options.scale || 3.0,
+        scale: options.scale || 4.0,
         theme: themeId,
         numQuestions: exam?.qCount || 100,
         student: isBlank ? null : stu,
@@ -950,7 +996,7 @@ window.FullExamMod = {
 
     const W = this.SHEET_WIDTH;
     const H = this.SHEET_HEIGHT;
-    const scale = options.scale || 3.0;
+    const scale = options.scale || 4.0;
     canvas.width = Math.round(W * scale);
     canvas.height = Math.round(H * scale);
 
@@ -1270,7 +1316,7 @@ window.FullExamMod = {
 
     const c = document.createElement("canvas");
     await this.renderExactOmrCanvas(c, exam, stu, {
-      scale: 3.0,
+      scale: 4.0,
       omrTemplate: exam.omrTemplate || "bseb_pro",
       omrTheme: exam.omrTheme || "bseb_pink",
       filledSet: setCode,
@@ -1308,7 +1354,7 @@ window.FullExamMod = {
       const pages = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        await this.renderExactOmrCanvas(offscreen, exam, it.stu, { isBlank: it.isBlank, scale: 3.0 });
+        await this.renderExactOmrCanvas(offscreen, exam, it.stu, { isBlank: it.isBlank, scale: 4.0 });
         const dataUrl = offscreen.toDataURL("image/png");
         const isLast = i === items.length - 1;
         pages.push(
@@ -1332,7 +1378,7 @@ window.FullExamMod = {
         filename: `${exam.name}_OMR_${tag}_HD.pdf`,
         orientation: "portrait",
         marginMm: 0,
-        loaderLabel: `Generating 360-DPI OMR PDF (${items.length} sheet${items.length > 1 ? "s" : ""})...`,
+        loaderLabel: `Generating Ultra-HD 480-DPI OMR PDF (${items.length} sheet${items.length > 1 ? "s" : ""})...`,
         renderItem: async (canvas, idx, scale) => {
           const it = items[idx];
           await this.renderExactOmrCanvas(canvas, exam, it.stu, { isBlank: it.isBlank, scale });
@@ -1415,12 +1461,46 @@ window.FullExamMod = {
           <div style="font-size:12px;color:var(--muted);">Print-Safe Portrait A4: ${isLand ? "Download HD PDF / Direct Print me ye 3-part cover automatically <b>90° ghumkar Portrait A4 (7mm safe margin)</b> par set hota hai taki printer se bilkul na kate." : "Standard A4 Portrait (7mm safe margin)."}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Close</button>
+            <button class="btn btn-success" onclick="FullExamMod.downloadBookletCoverPng('${isBlank ? "__BLANK__" : stu.id}')">Download Ultra-HD PNG</button>
             <button class="btn btn-outline" onclick="EduSaaS.closeModal();FullExamMod.printBookletGroup('${isBlank ? "blank" : "single"}','${isBlank ? "" : stu.id}','print')">Direct Print</button>
             <button class="btn btn-primary" onclick="EduSaaS.closeModal();FullExamMod.printBookletGroup('${isBlank ? "blank" : "single"}','${isBlank ? "" : stu.id}','pdf')">Download HD PDF</button>
           </div>
         </div>
       </div>
     `, "980px");
+  },
+
+  async downloadBookletCoverPng(stuId = "__BLANK__") {
+    const exam = this.getActiveExam();
+    if (!exam || !window.YouNexBsebBooklet || !window.YouNexPdfEngine?.downloadHtmlAsHighResPng) {
+      return EduSaaS.toast("HD PNG engine unavailable.");
+    }
+    const isBlank = !stuId || stuId === "__BLANK__";
+    const split = this.getEligibleStudentsSplit(exam);
+    const stu = isBlank ? null : split.all.find(s => s.id === stuId);
+    const cfg = { ...this.getBookletConfig(exam), includeRuledPages: false };
+    const isLand = cfg.layout !== "portrait_classic";
+    const styleHtml = window.YouNexBsebBooklet.getPrintStyles(cfg.layout, { previewOnly: true });
+    const bodyHtml = window.YouNexBsebBooklet.buildCoverSheetHtml({
+      exam,
+      student: stu,
+      tenant: EduSaaS.tenantMeta || {},
+      config: cfg,
+      isBlank,
+      isLast: true,
+      portraitRotatedPrint: false
+    });
+    const tag = isBlank ? "BLANK" : `${stu?._serialCode || stu?.admNo || "STU"}_${stu?.name || ""}`;
+    await window.YouNexPdfEngine.downloadHtmlAsHighResPng({
+      styleHtml,
+      bodyHtml,
+      sheetSelector: ".yn-pdf-sheet",
+      filename: `${exam.name}_BSEB_Uttarpustika_${tag}_UltraHD.png`,
+      rotate90: false,
+      widthMm: isLand ? 297 : 210,
+      scale: 4.0,
+      loaderLabel: "Rendering 400+ DPI Ultra-HD उत्तरपुस्तिका PNG..."
+    });
   },
 
   async printBookletGroup(groupType = "all", singleStuId = "", outputMode = "pdf") {
@@ -2778,7 +2858,7 @@ window.FullExamMod = {
             const pct = Math.min(92, Math.round(15 + ((i + 1) / targets.length) * 77));
             window.YouNexLoader.updateTask(pct, `Rendering OMR ${i + 1} / ${targets.length}...`);
           }
-          await this.renderExactOmrCanvas(offscreen, exam, targets[i], { scale: 3.0 });
+          await this.renderExactOmrCanvas(offscreen, exam, targets[i], { scale: 4.0 });
           const dataUrl = offscreen.toDataURL("image/png");
           const isLast = i === targets.length - 1;
           omrPages.push(
@@ -3152,6 +3232,12 @@ window.FullExamMod = {
 
     // STRICT GUARD: Never auto-save or accept rejected / cropped / unregistered OMR captures!
     if (this.scanState.rejected || !this.scanState.qrVerified || !this.scanState.selectedStuId || !this.scanState.lastResult) {
+      this._publishLiveScanEntry("omr", {
+        rejected: true,
+        rejectTitle: this.scanState.rejectTitle || "Scan Rejected",
+        rejectReason: this.scanState.rejectReason || "Sirf registered aur poori aligned OMR sheet hi scan ki ja sakti hai.",
+        saved: false
+      });
       return {
         rejected: true,
         rejectCode: this.scanState.rejectCode || "REJECTED",
@@ -3221,6 +3307,22 @@ window.FullExamMod = {
       EduSaaS.renderAll();
     }
 
+    const omrMaxM = res.omrMaxMarks || this.getOmrScoringMeta(exam, res.totalKeyQs).omrMaxMarks;
+    this._publishLiveScanEntry("omr", {
+      stuId,
+      stuObj,
+      qrVerified: true,
+      rejected: false,
+      set: res.set,
+      correct: res.correct,
+      wrong: res.wrong,
+      unattempted: res.unattempted,
+      score: res.finalScore,
+      maxMarks: omrMaxM,
+      answers: { ...(this.scanState.detectedAnswers || {}) },
+      saved: autoSaved
+    });
+
     return {
       rejected: false,
       studentName: stuObj ? `${stuObj.name} (Roll ${stuObj.admNo})` : "Registered Student",
@@ -3229,7 +3331,7 @@ window.FullExamMod = {
       correct: res.correct,
       wrong: res.wrong,
       finalScore: res.finalScore,
-      totalMarks: res.omrMaxMarks || this.getOmrScoringMeta(exam, res.totalKeyQs).omrMaxMarks,
+      totalMarks: omrMaxM,
       reviewCount: res.reviewCount || 0,
       framesUsed: res.framesUsed || frames.length,
       consensusPct: res.consensusPct || 100,
@@ -3694,6 +3796,21 @@ window.FullExamMod = {
     };
 
     const lockTxt = `4/4 Corners + L${leftLockedBars}/R${rightLockedBars} Timing${framesUsed > 1 ? ` · ${framesUsed}-Frame ${consensusPct}%` : ""}`;
+    if (!frames || !frames.length) {
+      this._publishLiveScanEntry("omr", {
+        stuId: this.scanState.selectedStuId,
+        qrVerified: true,
+        rejected: false,
+        set: finalSet,
+        correct,
+        wrong,
+        unattempted,
+        score: finalScore,
+        maxMarks: scoring.omrMaxMarks,
+        answers: { ...detectedAnswers },
+        saved: false
+      });
+    }
     EduSaaS.toast(`✓ Registered OMR Verified (${lockTxt}) · Score: ${finalScore}/${scoring.omrMaxMarks}`);
     EduSaaS.renderAll();
     if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
@@ -3951,6 +4068,19 @@ window.FullExamMod = {
     }
 
     Promise.all(tasks).then(() => {
+      this._publishLiveScanEntry("omr", {
+        stuId,
+        qrVerified: true,
+        rejected: false,
+        set: res.set,
+        correct: res.correct,
+        wrong: res.wrong,
+        unattempted: res.unattempted,
+        score: res.finalScore,
+        maxMarks: scoring.omrMaxMarks,
+        answers: { ...(this.scanState.detectedAnswers || {}) },
+        saved: true
+      });
       EduSaaS.log("OMR_EVALUATED", `${exam.name} | ${stuId} | Score: ${res.finalScore}/${scoring.omrMaxMarks}`);
       EduSaaS.toast(`Score Saved (${res.finalScore}/${scoring.omrMaxMarks})! Next OMR upload kar sakte hain.`);
     });
@@ -4305,9 +4435,35 @@ window.FullExamMod = {
             saved: autoSaved
           });
           EduSaaS.renderAll();
+          this._publishLiveScanEntry("booklet", {
+            stuId: isRejected ? "" : (res.stuId || ""),
+            stuObj: res.student || null,
+            stuName: isRejected ? (res.rejectTitle || "Rejected Booklet") : (res.student ? res.student.name : ""),
+            serial: res.serial || "",
+            qrVerified: Boolean(!isRejected && res.qrText),
+            barcodeVerified: Boolean(!isRejected && res.barcodeText),
+            rejected: isRejected,
+            rejectTitle: res.rejectTitle || "",
+            score: (!isRejected && res.marks !== null && res.marks !== undefined) ? res.marks : 0,
+            maxMarks,
+            saved: autoSaved
+          });
           return { autoSaved, saved: autoSaved };
         } else {
           this._applyBookletScanResult(res);
+          this._publishLiveScanEntry("booklet", {
+            stuId: res.rejected ? "" : (res.stuId || ""),
+            stuObj: res.student || null,
+            stuName: res.rejected ? (res.rejectTitle || "Rejected Booklet") : (res.student ? res.student.name : ""),
+            serial: res.serial || "",
+            qrVerified: Boolean(!res.rejected && res.qrText),
+            barcodeVerified: Boolean(!res.rejected && res.barcodeText),
+            rejected: Boolean(res.rejected),
+            rejectTitle: res.rejectTitle || "",
+            score: (!res.rejected && res.marks !== null && res.marks !== undefined) ? res.marks : 0,
+            maxMarks,
+            saved: false
+          });
           EduSaaS.toast(res.rejected
             ? `✕ ${res.rejectTitle || "Scan Rejected"}`
             : (res.student
@@ -4340,6 +4496,19 @@ window.FullExamMod = {
         maxMarks
       });
       this._applyBookletScanResult(res);
+      this._publishLiveScanEntry("booklet", {
+        stuId: res.rejected ? "" : (res.stuId || ""),
+        stuObj: res.student || null,
+        stuName: res.rejected ? (res.rejectTitle || "Rejected Booklet") : (res.student ? res.student.name : ""),
+        serial: res.serial || "",
+        qrVerified: Boolean(!res.rejected && res.qrText),
+        barcodeVerified: Boolean(!res.rejected && res.barcodeText),
+        rejected: Boolean(res.rejected),
+        rejectTitle: res.rejectTitle || "",
+        score: (!res.rejected && res.marks !== null && res.marks !== undefined) ? res.marks : 0,
+        maxMarks,
+        saved: false
+      });
       window.YouNexBsebScanner.playBeep(!res.rejected && res.ok);
       if (res.rejected) {
         EduSaaS.toast(`✕ Scan Blocked: ${res.rejectTitle || "Invalid / Unregistered उत्तरपुस्तिका"}`);
@@ -4456,6 +4625,17 @@ window.FullExamMod = {
       });
       res.fileName = `TestAwardSheet_${gen.serial}_${sampleMarks}M.png`;
       this._applyBookletScanResult(res);
+      this._publishLiveScanEntry("booklet", {
+        stuId: res.stuId || sampleStu?.id || "",
+        stuObj: res.student || sampleStu || null,
+        serial: res.serial || gen.serial || "",
+        qrVerified: Boolean(res.qrText),
+        barcodeVerified: Boolean(res.barcodeText),
+        rejected: Boolean(res.rejected),
+        score: res.marks != null ? res.marks : sampleMarks,
+        maxMarks,
+        saved: false
+      });
       window.YouNexBsebScanner.playBeep(res.ok);
       EduSaaS.toast(`Self-Test Passed! Code-39: ${res.barcodeText || "—"} · QR: ${res.qrText ? "OK" : "—"} · OMR Marks: ${res.marks}/${maxMarks}`);
     } catch (err) {
@@ -4607,6 +4787,17 @@ window.FullExamMod = {
       const stu = split.all.find(s => s.id === stuId);
       bs.alreadyScannedScore = clamped;
       bs.savedNotice = `✓ Saved ${clamped}/${maxMarks} for ${stu ? stu.name : stuId} (Attendance: Present)`;
+      this._publishLiveScanEntry("booklet", {
+        stuId,
+        stuObj: stu || null,
+        serial: scanRecord.serial || "",
+        qrVerified: scanRecord.qrVerified,
+        barcodeVerified: scanRecord.barcodeVerified,
+        rejected: false,
+        score: clamped,
+        maxMarks,
+        saved: true
+      });
       EduSaaS.log("BOOKLET_EVALUATED", `${exam.name} | ${stuId} | Marks: ${clamped}/${maxMarks}`);
       EduSaaS.toast(`उत्तरपुस्तिका Marks Saved: ${stu ? stu.name : ""} — ${clamped}/${maxMarks}`);
       EduSaaS.renderAll();
@@ -5158,7 +5349,8 @@ EduSaaS.registerModule({
       { id: "merge", num: 4, group: "prep", icon: "print", label: "Print Pack", desc: "Room-wise merged PDF packets combining OMR and question booklets.", meta: "PDF", done: seatedCount > 0 && split.all.length > 0 },
       { id: "attendance", num: 5, group: "eval", icon: "fact_check", label: "Attendance", desc: "Mark hall presence, absentees, and send parent WhatsApp alerts.", meta: `${presentStus.length}/${split.all.length}`, done: presentStus.length + absentStus.length > 0 },
       { id: "scanner", num: 6, group: "eval", icon: "document_scanner", label: "OMR Scanner", desc: "Scan bubble sheets via camera or upload with QR student auto-match.", meta: `${merit.length}`, done: merit.length > 0 },
-      { id: "results", num: 7, group: "eval", icon: "emoji_events", label: "Results & Merit", desc: "Review rankings, enter subjective scores, print marksheets & publish.", meta: exam.resultPublished ? "Live" : `${merit.length}`, done: Boolean(exam.resultPublished) }
+      { id: "monitor", num: 7, group: "eval", icon: "cast_connected", label: "Live Monitor", desc: "Real-time WebRTC camera stream from mobile scanner & live marks entry table.", meta: window.YouNexLiveMonitor?.isBroadcasting ? "LIVE" : `${window.YouNexLiveMonitor?.entries?.length || 0}`, done: Boolean(window.YouNexLiveMonitor?.isBroadcasting || (window.YouNexLiveMonitor?.entries?.length || 0) > 0) },
+      { id: "results", num: 8, group: "eval", icon: "emoji_events", label: "Results & Merit", desc: "Review rankings, enter subjective scores, print marksheets & publish.", meta: exam.resultPublished ? "Live" : `${merit.length}`, done: Boolean(exam.resultPublished) }
     ];
     const activeStepIdx = Math.max(0, steps.findIndex(s => s.id === FullExamMod.workspaceTab));
     const activeStep = steps[activeStepIdx] || steps[0];
@@ -5278,7 +5470,7 @@ EduSaaS.registerModule({
           </button>
           <div class="fe-mob-hcenter" onclick="FullExamMod.toggleMobileSheet(true)">
             <div class="fe-mob-htitle">${app.esc(exam.name)}</div>
-            <div class="fe-mob-hsub">Step ${activeStep.num}/7 · ${activeStep.label}</div>
+            <div class="fe-mob-hsub">Step ${activeStep.num}/${steps.length} · ${activeStep.label}</div>
           </div>
           <div class="fe-mob-hright">
             <button type="button" class="fe-mob-hbtn" aria-label="Edit Exam" onclick="FullExamMod.openCreateExamModal('${exam.id}')">
@@ -5343,7 +5535,7 @@ EduSaaS.registerModule({
                       <circle cx="23" cy="23" r="18" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4" />
                       <circle cx="23" cy="23" r="18" fill="none" stroke="${completedSteps === steps.length ? '#34d399' : '#3b82f6'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${ringCircum.toFixed(1)}" stroke-dashoffset="${ringOffset.toFixed(1)}" transform="rotate(-90 23 23)" />
                     </svg>
-                    <span class="fe-mob-ring-txt">${completedSteps}/7</span>
+                    <span class="fe-mob-ring-txt">${completedSteps}/${steps.length}</span>
                   </div>
                 </div>
                 <div class="fe-mob-stat-row">
@@ -5515,16 +5707,19 @@ EduSaaS.registerModule({
                     ${split.all.map(s => `<option value="${s.id}" ${!showBlankLive && previewStu && previewStu.id === s.id ? 'selected' : ''}>Preview: ${app.esc(s._serialCode)} — ${app.esc(s.name)}</option>`).join("")}
                   </select>
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewBookletCover('${showBlankLive ? '__BLANK__' : previewStu.id}')">Full Screen Preview</button>
+                  <button class="btn btn-success btn-sm" onclick="FullExamMod.downloadBookletCoverPng('${showBlankLive ? '__BLANK__' : previewStu.id}')">HD PNG</button>
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.printBookletGroup('${showBlankLive ? 'blank' : 'single'}','${showBlankLive ? '' : previewStu.id}','print')">Direct Print</button>
                   <button class="btn btn-primary btn-sm" onclick="FullExamMod.printBookletGroup('${showBlankLive ? 'blank' : 'single'}','${showBlankLive ? '' : previewStu.id}','pdf')">Download HD PDF</button>
                 </div>
               </div>
 
-              <!-- LIVE SCALED BSEB COVER PREVIEW -->
-              <div style="border:1px solid var(--border);border-radius:12px;background:#cbd5e1;padding:12px;margin-bottom:14px;overflow-x:auto;">
+              <!-- LIVE SCALED BSEB COVER PREVIEW (AUTO-FITS CONTAINER, 0 OVERFLOW) -->
+              <div id="bsbLivePreviewFrame" style="border:1px solid var(--border);border-radius:12px;background:#cbd5e1;padding:12px;margin-bottom:14px;overflow:hidden;">
                 ${liveStyle}
-                <div style="width:${isLand ? '297mm' : '210mm'};margin:0 auto;box-shadow:0 14px 32px -12px rgba(15,23,42,0.35);">
-                  ${liveCover}
+                <div id="bsbLivePreviewWrap">
+                  <div id="bsbLivePreviewScaler" data-base-mm="${isLand ? '297' : '210'}" style="width:${isLand ? '297mm' : '210mm'};box-shadow:0 14px 32px -12px rgba(15,23,42,0.35);">
+                    ${liveCover}
+                  </div>
                 </div>
               </div>
 
@@ -6024,10 +6219,15 @@ EduSaaS.registerModule({
               <button type="button" class="seg-pill ${FullExamMod.scannerSubTab !== 'booklet' ? 'active' : ''}" onclick="FullExamMod.scannerSubTab='omr';EduSaaS.renderAll()">1. OMR Scanner (Objective)</button>
               <button type="button" class="seg-pill ${FullExamMod.scannerSubTab === 'booklet' ? 'active' : ''}" onclick="FullExamMod.scannerSubTab='booklet';EduSaaS.renderAll()">2. उत्तरपुस्तिका Scanner (BSEB Award-Sheet)</button>
             </div>
-            <div style="font-size:12px;color:var(--muted);">
-              ${FullExamMod.scannerSubTab === 'booklet'
-                ? `QR + ISO Code-39 Barcode + Award-Sheet OMR Marks (10s/1s) Auto Scanner`
-                : `Live Camera · 4-Corner Fiducial Lock · 3-Frame Consensus`}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12px;color:var(--muted);">
+                ${FullExamMod.scannerSubTab === 'booklet'
+                  ? `QR + Code-39 + Award-Sheet Marks`
+                  : `4-Corner Fiducial Lock · 3-Frame`}
+              </span>
+              <button type="button" class="btn btn-outline btn-sm" onclick="FullExamMod.setWorkspaceTab('monitor')">
+                <span class="material-icons-round" style="font-size:15px;">cast_connected</span> Live Monitor (${window.YouNexLiveMonitor?.entries?.length || 0})
+              </button>
             </div>
           </div>
 
@@ -6601,12 +6801,102 @@ EduSaaS.registerModule({
               </div>
             ` : ""}
           `}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:14px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;">
+            <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--text-soft);">
+              <span class="yn-mon-pulse ${window.YouNexLiveMonitor?.isBroadcasting ? 'is-on' : ''}"></span>
+              <span>Live WebRTC &amp; Marks Entry Sync (${window.YouNexLiveMonitor?.entries?.length || 0} rows)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleManualBroadcast('${FullExamMod.scannerSubTab === 'booklet' ? 'booklet' : 'omr'}')">
+                <span class="material-icons-round" style="font-size:15px;">cast_connected</span> Live View
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.setWorkspaceTab('monitor')">
+                Open Live Monitor →
+              </button>
+            </div>
+          </div>
           `;
           })()}
         </div>
 
-      ` : `
-        <!-- ===== STEP 7: RESULT PUBLISH & MERIT LIST (WITH SEARCH & ABSENTEE ACTIONS) ===== -->
+      ` : FullExamMod.workspaceTab === "monitor" ? (() => {
+        const mon = window.YouNexLiveMonitor;
+        const monUtils = window.YouNexLiveMonitorUtils;
+        const entries = mon?.entries || [];
+        const stStats = monUtils ? monUtils.computeLiveMonitorStats(entries) : { total: entries.length, verified: entries.length, saved: 0, rejected: 0 };
+        const tel = mon?.telemetry || { cornersText: "0/4", focusText: "--", steadyText: "0/3" };
+        const cornersClean = String(tel.cornersText || "0/4").replace(/^Corners:\s*/i, "");
+        const focusClean = String(tel.focusText || "--").replace(/^Focus:\s*/i, "");
+        const steadyClean = String(tel.steadyText || "0/3").replace(/^3-Frame Lock:\s*/i, "");
+        return `
+        <!-- ===== STEP 7: MULTI-DEVICE WEBRTC LIVE MONITORING VIEW & LIVE MARKS TABLE ===== -->
+        <div class="card">
+          <div class="yn-mon-shell">
+            <!-- LEFT: WEBRTC LIVE CAMERA STREAM -->
+            <div class="yn-mon-video-card">
+              <div class="yn-mon-card-head">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="material-icons-round" style="font-size:18px;color:#38bdf8;">videocam</span>
+                  <span style="font-size:13px;font-weight:800;white-space:nowrap;">Mobile Camera Live Stream</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span id="ynMonitorConnPill" class="yn-mon-pill is-wait">Waiting for Mobile Scanner</span>
+                  <button type="button" class="yn-drawer-pill-btn" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.connectViewer('${exam.id}','${app.esc(EduSaaS.session?.tenantId || '')}')">Reconnect</button>
+                  <button type="button" class="yn-drawer-pill-btn" title="Fullscreen Stream" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleMonitorFullscreen()">
+                    <span class="material-icons-round" style="font-size:14px;vertical-align:middle;">fullscreen</span>
+                  </button>
+                </div>
+              </div>
+              <div id="ynMonitorVideoStage" class="yn-mon-video-stage">
+                <video id="ynLiveMonitorVideo" autoplay playsinline muted style="display:none;"></video>
+                <img id="ynMonitorRelayImg" alt="Live Mobile Camera Relay" style="display:none;" />
+                <div id="ynMonitorVideoEmpty" class="yn-mon-video-empty">
+                  <span class="material-icons-round" style="font-size:42px;color:#38bdf8;">cast_connected</span>
+                  <div style="font-size:13.5px;font-weight:800;color:#f8fafc;">Mobile Camera Se Connect Hone Ka Intezaar...</div>
+                  <div style="font-size:11.5px;color:#94a3b8;max-width:320px;line-height:1.45;">
+                    Mobile me same Coaching Admin account se login karke <b>OMR Scanner → Live Camera Scan</b> chalu karein — video feed aur live marks seedhe yahan aayenge.
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+                    <button type="button" class="yn-mon-empty-btn" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.connectViewer('${exam.id}','${app.esc(EduSaaS.session?.tenantId || '')}')">Check Mobile Feed</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.setWorkspaceTab('scanner')">Open Scanner on This Device</button>
+                  </div>
+                </div>
+                <div id="ynMonitorTelemetryHud" class="yn-mon-telemetry-hud">
+                  <span>Corners: ${app.esc(cornersClean)}</span>
+                  <span>Focus: ${app.esc(focusClean)}</span>
+                  <span>3-Frame Lock: ${app.esc(steadyClean)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT: SYNCHRONIZED MARKS ENTRY LIVE VIEW TABLE -->
+            <div class="yn-mon-table-card">
+              <div class="yn-mon-table-head">
+                <div>
+                  <div style="font-size:14.5px;font-weight:800;color:var(--text);">Live Marks Entry Table</div>
+                  <div id="ynMonitorStatsHost" style="display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:2px;">
+                    <span>Live Rows: <b>${stStats.total}</b></span>
+                    <span>Verified: <b style="color:var(--success);">${stStats.verified}</b></span>
+                    <span>Saved: <b style="color:var(--primary);">${stStats.saved}</b></span>
+                    ${stStats.rejected ? `<span>Blocked: <b style="color:var(--danger);">${stStats.rejected}</b></span>` : ""}
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-success btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.saveAllVerifiedEntries()">Save All Verified</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.exportCsv()">CSV</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.clearEntries()">Clear</button>
+                </div>
+              </div>
+              <div id="ynMonitorMarksTableHost">
+                ${mon ? mon.renderMarksTableHtml({ compact: false }) : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+
+      `;
+      })() : `
+        <!-- ===== STEP 8: RESULT PUBLISH & MERIT LIST (WITH SEARCH & ABSENTEE ACTIONS) ===== -->
         <div class="card">
           <div class="card-header">
             <div class="card-title">Results &amp; Publish Control</div>
@@ -6734,7 +7024,7 @@ EduSaaS.registerModule({
             <div class="fe-mob-sheet-head">
               <div>
                 <div class="fe-mob-sheet-title">${app.esc(exam.name)}</div>
-                <div style="font-size:12px;color:var(--muted);">${completedSteps}/7 Stages Ready · ${app.esc(exam.batch)}</div>
+                <div style="font-size:12px;color:var(--muted);">${completedSteps}/${steps.length} Stages Ready · ${app.esc(exam.batch)}</div>
               </div>
               <button type="button" class="fe-mob-hbtn" aria-label="Close Sheet" onclick="FullExamMod.toggleMobileSheet(false)">
                 <span class="material-icons-round">close</span>
@@ -6771,6 +7061,17 @@ EduSaaS.registerModule({
       </div>
     `;
 
+    if (FullExamMod.workspaceTab === "omr" && FullExamMod.omrSubTab === "booklet") {
+      setTimeout(() => FullExamMod._fitBookletLivePreview(), 25);
+    }
+    if (FullExamMod.workspaceTab === "monitor") {
+      setTimeout(() => {
+        if (window.YouNexLiveMonitor) {
+          window.YouNexLiveMonitor.connectViewer(exam.id, EduSaaS.session?.tenantId);
+          window.YouNexLiveMonitor.attachMonitorVideo();
+        }
+      }, 25);
+    }
     if (FullExamMod.workspaceTab === "scanner" && FullExamMod.showAdvancedAdjust && FullExamMod.scanState.img) {
       setTimeout(() => {
         FullExamMod.drawCornerCalibrationCanvas();

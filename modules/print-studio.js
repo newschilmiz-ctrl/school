@@ -160,15 +160,21 @@ window.PrintStudioMod = {
 
     const seating = (linkedExam && linkedExam.seatingPlan) || {};
     const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #cbd5e1;"/>` : "";
-    const ticketsHtml = stus.map(s => {
+    const qrMaker = window.YouNexBsebBooklet?.generateRealQrDataUri
+      ? (p) => window.YouNexBsebBooklet.generateRealQrDataUri(p)
+      : () => "";
+
+    const ticketCards = stus.map(s => {
       const initial = EduSaaS.esc((s.name || "S").trim()[0].toUpperCase());
       const seatInfo = seating[s.id] || null;
       const photo = s.photoUrl
         ? `<img src="${EduSaaS.esc(s.photoUrl)}" style="width:68px;height:78px;border-radius:8px;object-fit:cover;border:1.5px solid #cbd5e1;" />`
         : `<div style="width:68px;height:78px;border-radius:8px;border:1.5px solid #cbd5e1;background:#eff6ff;color:#1e3a8a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;">${initial}</div>`;
+      const qrStr = `ADMIT:${s.id}|ROLL:${s.admNo}|EXM:${linkedId || examTitle}`;
+      const qrUri = qrMaker(qrStr);
 
       return `
-        <div style="border:2px solid #0f172a;border-radius:10px;padding:14px 16px;margin-bottom:14px;page-break-inside:avoid;font-family:Inter,'Noto Sans Devanagari',sans-serif;background:#fff;">
+        <div style="border:2px solid #0f172a;border-radius:10px;padding:14px 16px;margin-bottom:14px;page-break-inside:avoid;font-family:'DM Sans','Noto Sans Devanagari',sans-serif;background:#fff;">
           <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1a56db;padding-bottom:8px;margin-bottom:10px;">
             <div style="display:flex;align-items:center;gap:10px;">
               ${logo}
@@ -191,7 +197,7 @@ window.PrintStudioMod = {
               <div><b>Exam Date &amp; Time:</b> ${EduSaaS.formatDMY(examDate)} • ${EduSaaS.esc(examTime)}</div>
               <div><b>Exam Center:</b> ${EduSaaS.esc(center)}${seatInfo ? ` &nbsp;|&nbsp; <b>Room:</b> ${EduSaaS.esc(seatInfo.room)} &nbsp;|&nbsp; <b>Seat:</b> #${EduSaaS.esc(seatInfo.seatNo)}` : ''}${s._autoSet ? ` &nbsp;|&nbsp; <b>Set:</b> ${EduSaaS.esc(s._autoSet)}` : ''}</div>
             </div>
-            <div class="admit-qr-slot" data-qr="ADMIT:${EduSaaS.esc(s.id)}|ROLL:${EduSaaS.esc(s.admNo)}|EXM:${EduSaaS.esc(linkedId || examTitle)}"></div>
+            ${qrUri ? `<img src="${qrUri}" alt="Admit QR" style="width:68px;height:68px;display:block;border:1px solid #cbd5e1;" />` : `<div class="admit-qr-slot" data-qr="${EduSaaS.esc(qrStr)}"></div>`}
           </div>
           <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:10.5px;color:#334155;">
             <span>Note: Report 15 minutes before exam with this Admit Card &amp; Blue/Black Ball Pen.</span>
@@ -199,9 +205,29 @@ window.PrintStudioMod = {
           </div>
         </div>
       `;
-    }).join("");
+    });
 
-    EduSaaS.printA4(`<div>${ticketsHtml}</div>`);
+    const sheetPages = [];
+    for (let i = 0; i < ticketCards.length; i += 2) {
+      const chunk = ticketCards.slice(i, i + 2);
+      const isLast = i + 2 >= ticketCards.length;
+      sheetPages.push(`<div class="yn-pdf-sheet" style="width:202mm;min-height:284mm;margin:0 auto;padding:8mm;box-sizing:border-box;background:#ffffff;page-break-after:${isLast ? 'auto' : 'always'};break-after:${isLast ? 'auto' : 'page'};">${chunk.join("")}</div>`);
+    }
+
+    if (window.YouNexPdfEngine && window.YouNexPdfEngine.isHtmlPdfReady()) {
+      window.YouNexPdfEngine.downloadHtmlSheetsAsPdf({
+        styleHtml: `<style>@page { size: A4 portrait; margin: 5mm; }</style>`,
+        bodyHtml: sheetPages.join(""),
+        filename: `${examTitle}_AdmitCards_HD.pdf`,
+        orientation: "portrait",
+        sheetSelector: ".yn-pdf-sheet",
+        marginMm: 4,
+        loaderLabel: "Generating Ultra-HD Admit Cards PDF..."
+      });
+      return;
+    }
+
+    EduSaaS.printA4(`<div>${ticketCards.join("")}</div>`);
     setTimeout(() => {
       document.querySelectorAll(".admit-qr-slot").forEach(el => {
         el.innerHTML = "";

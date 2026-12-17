@@ -2097,6 +2097,10 @@ window.YouNexBsebScanner = {
       this.cam.loopTimer = null;
     }
     this._stopCameraStream();
+    if (window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor.stopBroadcast();
+      window.YouNexLiveMonitor.closeScannerDrawer();
+    }
     const el = document.getElementById("younexBsebCamOverlay");
     if (el) el.remove();
     if (typeof this.cam.options.onClose === "function") {
@@ -2179,22 +2183,30 @@ window.YouNexBsebScanner = {
             <button onclick="YouNexBsebScanner.closeLiveCamera()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Use Photo Upload</button>
           </div>
         </div>
+
+        ${window.YouNexLiveMonitor ? window.YouNexLiveMonitor.renderScannerDrawerHtml("bseb") : ""}
       </div>
 
       <!-- BOTTOM CONTROL DOCK -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:rgba(15,23,42,0.96);border-top:1px solid rgba(148,163,184,0.2);z-index:3;">
-        <button id="ynBsebAutoBtn" onclick="YouNexBsebScanner.toggleAutoScan()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:10px;padding:7px 11px;font-size:11px;font-weight:800;cursor:pointer;min-width:94px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 10px;background:rgba(15,23,42,0.96);border-top:1px solid rgba(148,163,184,0.2);z-index:3;">
+        <button id="ynBsebAutoBtn" onclick="YouNexBsebScanner.toggleAutoScan()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:74px;">
           <span class="material-icons-round" style="font-size:18px;">auto_awesome</span>
           <span id="ynBsebAutoLbl">Auto-Lock: ON</span>
         </button>
 
-        <button id="ynBsebShutterBtn" onclick="YouNexBsebScanner.captureNow()" title="Capture & Verify Now" style="width:62px;height:62px;border-radius:50%;background:#fff;border:4px solid #ec4899;box-shadow:0 0 0 3px rgba(236,72,153,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
-          <span class="material-icons-round" style="font-size:28px;color:#0f172a;">document_scanner</span>
+        <button id="ynBsebShutterBtn" onclick="YouNexBsebScanner.captureNow()" title="Capture & Verify Now" style="width:58px;height:58px;border-radius:50%;background:#fff;border:4px solid #ec4899;box-shadow:0 0 0 3px rgba(236,72,153,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
+          <span class="material-icons-round" style="font-size:26px;color:#0f172a;">document_scanner</span>
         </button>
 
-        <button id="ynBsebContBtn" onclick="YouNexBsebScanner.toggleContinuous()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:${this.cam.continuousMode ? "#1d4ed8" : "#1e293b"};color:${this.cam.continuousMode ? "#dbeafe" : "#cbd5e1"};border:1px solid ${this.cam.continuousMode ? "#3b82f6" : "#475569"};border-radius:10px;padding:7px 11px;font-size:11px;font-weight:800;cursor:pointer;min-width:98px;">
+        <button id="ynBsebContBtn" onclick="YouNexBsebScanner.toggleContinuous()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:${this.cam.continuousMode ? "#1d4ed8" : "#1e293b"};color:${this.cam.continuousMode ? "#dbeafe" : "#cbd5e1"};border:1px solid ${this.cam.continuousMode ? "#3b82f6" : "#475569"};border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:78px;">
           <span class="material-icons-round" style="font-size:18px;">burst_mode</span>
           <span id="ynBsebContLbl">${this.cam.continuousMode ? "Rapid Batch: ON" : "Single Booklet"}</span>
+        </button>
+
+        <button id="ynBsebLiveViewBtn" type="button" class="yn-live-dock-btn ${window.YouNexLiveMonitor?.isBroadcasting ? "is-casting" : ""}" title="Live WebRTC View & Marks Table" aria-label="Live View and Marks Entry" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleScannerDrawer('bseb')">
+          <span id="ynBsebLiveDot" class="yn-live-dock-dot" style="background:${window.YouNexLiveMonitor?.isBroadcasting ? "#10b981" : "#64748b"};"></span>
+          <span class="material-icons-round" style="font-size:18px;">cast_connected</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;">Live View <b id="ynBsebLiveCount" style="background:rgba(56,189,248,0.2);color:#7dd3fc;padding:0 4px;border-radius:4px;font-size:10px;">${window.YouNexLiveMonitor?.entries?.length || 0}</b></span>
         </button>
       </div>
     `;
@@ -2254,6 +2266,12 @@ window.YouNexBsebScanner = {
     }
 
     this._setCamStatus("Registered उत्तरपुस्तिका / Part-2 Award-Sheet ko frame me rakhein", "#fde68a");
+    if (window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor.startBroadcast(stream, "booklet", {
+        examId: this.cam.options?.exam?.id || "",
+        examName: this.cam.options?.examName || ""
+      });
+    }
     this._scheduleScanTick();
   },
 
@@ -2292,6 +2310,9 @@ window.YouNexBsebScanner = {
     this.cam.steadyFrames = [];
     this.cam.lastCorners = null;
     await this._startCameraStream();
+    if (window.YouNexLiveMonitor && this.cam.stream) {
+      window.YouNexLiveMonitor.updateStreamTrack(this.cam.stream);
+    }
   },
 
   toggleAutoScan() {
@@ -2413,6 +2434,15 @@ window.YouNexBsebScanner = {
       }
 
       this._drawOverlay(canvas, video, det.corners, true, false, stCount / this.cam.REQUIRED_STEADY);
+      if (window.YouNexLiveMonitor) {
+        window.YouNexLiveMonitor.updateTelemetry({
+          sourceKind: "booklet",
+          statusText: document.getElementById("ynBsebStatus")?.textContent || "Locked",
+          cornersText: cornerTag ? cornerTag.textContent : "4/4 ✓",
+          focusText: focusTag ? focusTag.textContent : "--",
+          steadyText: steadyTag ? steadyTag.textContent : `${stCount}/${this.cam.REQUIRED_STEADY}`
+        });
+      }
 
       if (this.cam.autoScan && !inCooldown && stCount >= this.cam.REQUIRED_STEADY) {
         this.cam.steadyFrames = [];
@@ -2463,6 +2493,15 @@ window.YouNexBsebScanner = {
       }
 
       this._drawOverlay(canvas, video, null, false, false, stCount / this.cam.REQUIRED_STEADY);
+      if (window.YouNexLiveMonitor) {
+        window.YouNexLiveMonitor.updateTelemetry({
+          sourceKind: "booklet",
+          statusText: document.getElementById("ynBsebStatus")?.textContent || "Scanning...",
+          cornersText: cornerTag ? cornerTag.textContent : "0/4",
+          focusText: focusTag ? focusTag.textContent : "--",
+          steadyText: steadyTag ? steadyTag.textContent : `${stCount}/${this.cam.REQUIRED_STEADY}`
+        });
+      }
 
       if (this.cam.autoScan && !inCooldown && stCount >= this.cam.REQUIRED_STEADY) {
         this.cam.steadyFrames = [];

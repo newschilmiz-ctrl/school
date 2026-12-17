@@ -56,6 +56,10 @@ window.YouNexLiveOmr = {
       this._loopTimer = null;
     }
     this._stopStream();
+    if (window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor.stopBroadcast();
+      window.YouNexLiveMonitor.closeScannerDrawer();
+    }
     const el = document.getElementById("younexLiveOmrOverlay");
     if (el) el.remove();
     if (typeof this.options.onClose === "function") {
@@ -147,22 +151,30 @@ window.YouNexLiveOmr = {
             <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Use Upload / Photo</button>
           </div>
         </div>
+
+        ${window.YouNexLiveMonitor ? window.YouNexLiveMonitor.renderScannerDrawerHtml("omr") : ""}
       </div>
 
       <!-- BOTTOM CONTROL DOCK -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:rgba(15,23,42,0.96);border-top:1px solid rgba(148,163,184,0.18);z-index:3;">
-        <button id="ynLiveAutoBtn" onclick="YouNexLiveOmr.toggleAutoCapture()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:10px;padding:7px 11px;font-size:11px;font-weight:800;cursor:pointer;min-width:90px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 10px;background:rgba(15,23,42,0.96);border-top:1px solid rgba(148,163,184,0.18);z-index:3;">
+        <button id="ynLiveAutoBtn" onclick="YouNexLiveOmr.toggleAutoCapture()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:74px;">
           <span class="material-icons-round" style="font-size:18px;">auto_awesome</span>
           <span id="ynLiveAutoLabel">Auto-Lock: ON</span>
         </button>
 
-        <button id="ynLiveShutterBtn" onclick="YouNexLiveOmr.triggerManualCapture()" title="Capture & Verify Now" style="width:62px;height:62px;border-radius:50%;background:#fff;border:4px solid #10b981;box-shadow:0 0 0 3px rgba(16,185,129,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
-          <span class="material-icons-round" style="font-size:28px;color:#0f172a;">document_scanner</span>
+        <button id="ynLiveShutterBtn" onclick="YouNexLiveOmr.triggerManualCapture()" title="Capture & Verify Now" style="width:58px;height:58px;border-radius:50%;background:#fff;border:4px solid #10b981;box-shadow:0 0 0 3px rgba(16,185,129,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
+          <span class="material-icons-round" style="font-size:26px;color:#0f172a;">document_scanner</span>
         </button>
 
-        <button id="ynLiveBatchBtn" onclick="YouNexLiveOmr.toggleContinuousMode()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:${this.continuousMode ? '#1d4ed8' : '#1e293b'};color:${this.continuousMode ? '#dbeafe' : '#cbd5e1'};border:1px solid ${this.continuousMode ? '#3b82f6' : '#475569'};border-radius:10px;padding:7px 11px;font-size:11px;font-weight:800;cursor:pointer;min-width:96px;">
+        <button id="ynLiveBatchBtn" onclick="YouNexLiveOmr.toggleContinuousMode()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:${this.continuousMode ? '#1d4ed8' : '#1e293b'};color:${this.continuousMode ? '#dbeafe' : '#cbd5e1'};border:1px solid ${this.continuousMode ? '#3b82f6' : '#475569'};border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:78px;">
           <span class="material-icons-round" style="font-size:18px;">burst_mode</span>
           <span id="ynLiveBatchLabel">${this.continuousMode ? 'Rapid Batch: ON' : 'Single Sheet'}</span>
+        </button>
+
+        <button id="ynOmrLiveViewBtn" type="button" class="yn-live-dock-btn ${window.YouNexLiveMonitor?.isBroadcasting ? 'is-casting' : ''}" title="Live WebRTC View & Marks Table" aria-label="Live View and Marks Entry" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleScannerDrawer('omr')">
+          <span id="ynOmrLiveDot" class="yn-live-dock-dot" style="background:${window.YouNexLiveMonitor?.isBroadcasting ? '#10b981' : '#64748b'};"></span>
+          <span class="material-icons-round" style="font-size:18px;">cast_connected</span>
+          <span style="display:inline-flex;align-items:center;gap:3px;">Live View <b id="ynOmrLiveCount" style="background:rgba(56,189,248,0.2);color:#7dd3fc;padding:0 4px;border-radius:4px;font-size:10px;">${window.YouNexLiveMonitor?.entries?.length || 0}</b></span>
         </button>
       </div>
     `;
@@ -249,6 +261,11 @@ window.YouNexLiveOmr = {
     } catch (_) {}
 
     this._setStatus("Align all 4 Black Corner Squares inside frame", "#fde68a");
+    if (window.YouNexLiveMonitor) {
+      window.YouNexLiveMonitor.startBroadcast(stream, "omr", {
+        examName: this.options.examName || ""
+      });
+    }
     this._scheduleNextFrame();
   },
 
@@ -281,6 +298,9 @@ window.YouNexLiveOmr = {
     this._steadyFrames = [];
     this._lastCorners = null;
     await this._startCamera();
+    if (window.YouNexLiveMonitor && this.stream) {
+      window.YouNexLiveMonitor.updateStreamTrack(this.stream);
+    }
   },
 
   toggleAutoCapture() {
@@ -387,6 +407,15 @@ window.YouNexLiveOmr = {
       }
 
       this._drawOverlay(canvas, video, det.corners, true, false, stCount / this._REQUIRED_STEADY);
+      if (window.YouNexLiveMonitor) {
+        window.YouNexLiveMonitor.updateTelemetry({
+          sourceKind: "omr",
+          statusText: document.getElementById("ynLiveStatusPill")?.textContent || "Locked",
+          cornersText: cornerTag ? cornerTag.textContent : "4/4 ✓",
+          focusText: focusTag ? focusTag.textContent : "--",
+          steadyText: steadyTag ? steadyTag.textContent : `${stCount}/${this._REQUIRED_STEADY}`
+        });
+      }
 
       if (this.autoCapture && !inCooldown && stCount >= this._REQUIRED_STEADY) {
         this._steadyFrames = [];
@@ -415,6 +444,15 @@ window.YouNexLiveOmr = {
       }
       this._setStatus((det && det.quality && det.quality.hint) || "Puri Registered OMR sheet (chaaron black corners + Left/Right timing bars) frame me rakhein", "#fde68a");
       this._drawOverlay(canvas, video, null, false, false, 0);
+      if (window.YouNexLiveMonitor) {
+        window.YouNexLiveMonitor.updateTelemetry({
+          sourceKind: "omr",
+          statusText: document.getElementById("ynLiveStatusPill")?.textContent || "Searching sheet...",
+          cornersText: cornerTag ? cornerTag.textContent : "0/4",
+          focusText: focusTag ? focusTag.textContent : "--",
+          steadyText: steadyTag ? steadyTag.textContent : `0/${this._REQUIRED_STEADY}`
+        });
+      }
     }
 
     this._scheduleNextFrame();

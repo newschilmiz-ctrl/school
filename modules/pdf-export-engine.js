@@ -9,8 +9,17 @@
    ============================================================================ */
 
 window.YouNexPdfEngine = {
-  OMR_HD_SCALE: 3.0,     // 3000 x 4242 px (~360 DPI A4 print grade)
-  PAPER_HD_SCALE: 3.0,   // 3x retina capture (~300 DPI print grade)
+  OMR_HD_SCALE: 4.0,     // 4000 x 5656 px (~485 DPI A4 ultra print grade)
+  PAPER_HD_SCALE: 4.0,   // 4x retina capture (~384-400 DPI ultra-sharp print grade)
+
+  getAdaptiveScale(pageCount = 1, kind = "paper") {
+    if (window.YouNexLiveMonitorUtils && typeof window.YouNexLiveMonitorUtils.computeOptimalPdfScale === "function") {
+      return window.YouNexLiveMonitorUtils.computeOptimalPdfScale(pageCount, kind);
+    }
+    const n = Math.max(1, Number(pageCount || 1));
+    if (kind === "omr") return n <= 8 ? 4.0 : (n <= 24 ? 3.5 : 3.0);
+    return n <= 6 ? 4.0 : (n <= 18 ? 3.5 : 3.0);
+  },
 
   sanitizeFileName(rawName, fallback = "YouNex_Document") {
     const base = String(rawName || fallback)
@@ -39,14 +48,43 @@ window.YouNexPdfEngine = {
       if (document.fonts && document.fonts.ready) {
         await Promise.race([
           document.fonts.ready,
-          new Promise(res => setTimeout(res, 1500))
+          new Promise(res => setTimeout(res, 1800))
         ]);
       }
     } catch (_) {}
   },
 
-  async waitForImages(rootEl, timeoutMs = 2500) {
+  /* Convert cross-origin or relative <img> sources into inline Data URIs so html2canvas renders 0 blanks & 0 CORS taints */
+  async inlineStageImages(rootEl, timeoutMs = 2400) {
     if (!rootEl) return;
+    const imgs = Array.from(rootEl.querySelectorAll("img"));
+    if (!imgs.length) return;
+    await Promise.race([
+      Promise.all(imgs.map(async (img) => {
+        const src = img.getAttribute("src") || "";
+        if (!src || src.startsWith("data:") || src.startsWith("blob:")) return;
+        try {
+          const resp = await fetch(src, { mode: "cors", credentials: "omit" });
+          if (!resp.ok) return;
+          const blob = await resp.blob();
+          const dataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => resolve("");
+            reader.readAsDataURL(blob);
+          });
+          if (dataUrl && dataUrl.startsWith("data:image/")) {
+            img.src = dataUrl;
+          }
+        } catch (_) {}
+      })),
+      new Promise(res => setTimeout(res, timeoutMs))
+    ]);
+  },
+
+  async waitForImages(rootEl, timeoutMs = 2800) {
+    if (!rootEl) return;
+    await this.inlineStageImages(rootEl, Math.min(2000, timeoutMs));
     const imgs = Array.from(rootEl.querySelectorAll("img"));
     if (!imgs.length) return;
     await Promise.race([
@@ -77,6 +115,9 @@ window.YouNexPdfEngine = {
 
   /* Compute exact aspect-locked box inside A4 page (Zero Oval/Text Stretch) */
   fitBoxInPage(srcW, srcH, pageW, pageH, marginMm = 0) {
+    if (window.YouNexLiveMonitorUtils && typeof window.YouNexLiveMonitorUtils.fitBoxInPage === "function") {
+      return window.YouNexLiveMonitorUtils.fitBoxInPage(srcW, srcH, pageW, pageH, marginMm);
+    }
     const availW = Math.max(10, pageW - marginMm * 2);
     const availH = Math.max(10, pageH - marginMm * 2);
     const ratio = srcW > 0 && srcH > 0 ? srcW / srcH : availW / availH;
@@ -92,7 +133,7 @@ window.YouNexPdfEngine = {
   },
 
   /* =========================================================================
-     1. ULTRA-HD OMR SHEET PDF GENERATOR (360 DPI DIRECT CANVAS -> LOSSLESS PDF)
+     1. ULTRA-HD OMR SHEET PDF GENERATOR (480 DPI DIRECT CANVAS -> LOSSLESS PDF)
      ========================================================================= */
   async downloadCanvasesAsA4Pdf({
     count,
@@ -100,7 +141,7 @@ window.YouNexPdfEngine = {
     filename = "OMR_Sheets_HD.pdf",
     orientation = "portrait",
     marginMm = 0,
-    loaderLabel = "Generating High-Quality OMR PDF...",
+    loaderLabel = "Generating Ultra-HD OMR PDF...",
     fallbackPrintHtml = null
   }) {
     const JsPDF = this.getJsPDFConstructor();
@@ -117,6 +158,8 @@ window.YouNexPdfEngine = {
     }
 
     await this.ensureFontsReady();
+    const scale = this.getAdaptiveScale(total, "omr");
+    const dpiLabel = scale >= 4.0 ? "485 DPI Ultra-HD" : (scale >= 3.5 ? "424 DPI HD" : "360 DPI HD");
     if (window.YouNexLoader) {
       window.YouNexLoader.startTask(loaderLabel, { initialPct: 8 });
     }
@@ -131,10 +174,10 @@ window.YouNexPdfEngine = {
       for (let i = 0; i < total; i++) {
         if (window.YouNexLoader) {
           const pct = Math.min(94, Math.round(10 + ((i + 1) / total) * 82));
-          window.YouNexLoader.updateTask(pct, `Rendering HD OMR Page ${i + 1} / ${total} (360 DPI)...`);
+          window.YouNexLoader.updateTask(pct, `Rendering ${dpiLabel} OMR Page ${i + 1} / ${total}...`);
         }
 
-        await renderItem(offscreen, i, this.OMR_HD_SCALE);
+        await renderItem(offscreen, i, scale);
         const pngDataUrl = offscreen.toDataURL("image/png");
         if (i > 0) pdf.addPage("a4", orientation);
 
@@ -145,15 +188,15 @@ window.YouNexPdfEngine = {
       }
 
       if (window.YouNexLoader) {
-        window.YouNexLoader.updateTask(98, "Finalizing High-Quality PDF...");
+        window.YouNexLoader.updateTask(98, "Finalizing Ultra-HD PDF...");
       }
       await this.yieldFrame();
 
       const safeName = this.sanitizeFileName(filename, "OMR_Sheets_HD");
       pdf.save(safeName);
 
-      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask("High-Quality OMR PDF Ready!");
-      if (window.EduSaaS?.toast) EduSaaS.toast(`HD PDF Downloaded: ${safeName} (${total} page${total > 1 ? "s" : ""})`);
+      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask(`Ultra-HD OMR PDF Ready (${dpiLabel})!`);
+      if (window.EduSaaS?.toast) EduSaaS.toast(`Ultra-HD PDF Downloaded (${dpiLabel}): ${safeName} (${total} page${total > 1 ? "s" : ""})`);
       return true;
     } catch (err) {
       console.error("[YouNexPdfEngine] OMR PDF error:", err);
@@ -164,11 +207,14 @@ window.YouNexPdfEngine = {
         EduSaaS.toast("PDF export failed: " + (err?.message || "Unknown error"));
       }
       return false;
+    } finally {
+      offscreen.width = 1;
+      offscreen.height = 1;
     }
   },
 
   /* =========================================================================
-     2. ULTRA-HD QUESTION PAPER / HTML SHEET PDF GENERATOR (300 DPI LOSSLESS)
+     2. ULTRA-HD QUESTION PAPER / BOOKLET COVER PDF GENERATOR (400 DPI LOSSLESS)
      ========================================================================= */
   async downloadHtmlSheetsAsPdf({
     styleHtml = "",
@@ -179,7 +225,7 @@ window.YouNexPdfEngine = {
     sheetSelector = ".yn-qp-sheet, .yn-eco2-sheet, .yn-pdf-sheet",
     marginMm = 3.5,
     scale = null,
-    loaderLabel = "Generating High-Quality Question Paper PDF...",
+    loaderLabel = "Generating Ultra-HD 400-DPI PDF...",
     fallbackPrint = true
   }) {
     const JsPDF = this.getJsPDFConstructor();
@@ -204,7 +250,6 @@ window.YouNexPdfEngine = {
     const pageW = isLandPdf ? 297 : 210;
     const pageH = isLandPdf ? 210 : 297;
 
-    // Isolated offscreen render stage (exact A4 layout width, crisp white background)
     const stage = document.createElement("div");
     stage.setAttribute("data-yn-pdf-stage", "1");
     stage.style.cssText = [
@@ -219,10 +264,10 @@ window.YouNexPdfEngine = {
       "z-index:-1",
       "pointer-events:none",
       "opacity:1",
-      "-webkit-font-smoothing:antialiased"
+      "-webkit-font-smoothing:antialiased",
+      "text-rendering:geometricPrecision"
     ].join(";");
 
-    // Override margin bottom & ensure no box shadow/clipping on capture
     const captureResetCss = `
       <style>
         [data-yn-pdf-stage="1"] .yn-qp-sheet,
@@ -238,7 +283,7 @@ window.YouNexPdfEngine = {
     document.body.appendChild(stage);
 
     try {
-      await this.waitForImages(stage, 3000);
+      await this.waitForImages(stage, 3200);
       await this.yieldFrame();
 
       let sheets = Array.from(stage.querySelectorAll(sheetSelector));
@@ -247,15 +292,15 @@ window.YouNexPdfEngine = {
         sheets = directChildren.length ? directChildren : [stage];
       }
 
-      // Adaptive HD scale: 3.0x (~300 DPI) for up to 24 pages, 2.5x (~250 DPI) for huge multi-student packs to keep RAM stable
-      const captureScale = Number(scale || (sheets.length > 24 ? 2.5 : this.PAPER_HD_SCALE));
+      const captureScale = Number(scale || this.getAdaptiveScale(sheets.length, "paper"));
+      const dpiLabel = captureScale >= 4.0 ? "400 DPI" : (captureScale >= 3.5 ? "350 DPI" : "300 DPI");
       const pdf = new JsPDF({ orientation: effectiveOrientation, unit: "mm", format: "a4", compress: true });
 
       for (let i = 0; i < sheets.length; i++) {
         const el = sheets[i];
         if (window.YouNexLoader) {
           const pct = Math.min(94, Math.round(12 + ((i + 1) / sheets.length) * 80));
-          window.YouNexLoader.updateTask(pct, `Rendering HD Page ${i + 1} / ${sheets.length} (300 DPI)...`);
+          window.YouNexLoader.updateTask(pct, `Rendering Ultra-HD Page ${i + 1} / ${sheets.length} (${dpiLabel})...`);
         }
 
         const elW = Math.max(100, Math.ceil(el.scrollWidth || el.offsetWidth));
@@ -267,6 +312,7 @@ window.YouNexPdfEngine = {
           allowTaint: false,
           backgroundColor: "#ffffff",
           logging: false,
+          imageTimeout: 6000,
           width: elW,
           height: elH,
           windowWidth: elW,
@@ -282,6 +328,8 @@ window.YouNexPdfEngine = {
           rotCanvas.width = canvas.height;
           rotCanvas.height = canvas.width;
           const rctx = rotCanvas.getContext("2d");
+          rctx.imageSmoothingEnabled = true;
+          rctx.imageSmoothingQuality = "high";
           rctx.fillStyle = "#ffffff";
           rctx.fillRect(0, 0, rotCanvas.width, rotCanvas.height);
           rctx.translate(rotCanvas.width, 0);
@@ -296,7 +344,6 @@ window.YouNexPdfEngine = {
         const box = this.fitBoxInPage(outCanvas.width, outCanvas.height, pageW, pageH, marginMm);
         pdf.addImage(pngDataUrl, "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
 
-        // Free canvas backing store immediately
         canvas.width = 1;
         canvas.height = 1;
         if (rotCanvas) {
@@ -307,15 +354,15 @@ window.YouNexPdfEngine = {
       }
 
       if (window.YouNexLoader) {
-        window.YouNexLoader.updateTask(98, "Saving High-Quality PDF...");
+        window.YouNexLoader.updateTask(98, "Saving Ultra-HD PDF...");
       }
       await this.yieldFrame();
 
       const safeName = this.sanitizeFileName(filename, "Question_Paper_HD");
       pdf.save(safeName);
 
-      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask("High-Quality PDF Ready!");
-      if (window.EduSaaS?.toast) EduSaaS.toast(`HD PDF Downloaded: ${safeName} (${sheets.length} page${sheets.length > 1 ? "s" : ""})`);
+      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask(`Ultra-HD PDF Ready (${dpiLabel})!`);
+      if (window.EduSaaS?.toast) EduSaaS.toast(`Ultra-HD PDF Downloaded (${dpiLabel}): ${safeName} (${sheets.length} page${sheets.length > 1 ? "s" : ""})`);
       return true;
     } catch (err) {
       console.error("[YouNexPdfEngine] HTML PDF error:", err);
@@ -332,7 +379,64 @@ window.YouNexPdfEngine = {
   },
 
   /* =========================================================================
-     3. COMPLETE MERGED HALL PACK HD PDF (HTML SEATING + SLIPS + 360-DPI OMR)
+     2B. ULTRA-HD SINGLE SHEET PNG DOWNLOADER (4.0x CRISP PRINT GRADE)
+     ========================================================================= */
+  async downloadHtmlAsHighResPng({
+    styleHtml = "",
+    bodyHtml = "",
+    filename = "Document_UltraHD.png",
+    orientation = "portrait",
+    scale = 4.0,
+    sheetSelector = ".yn-qp-sheet, .yn-eco2-sheet, .yn-pdf-sheet, .bsb-sheet"
+  }) {
+    const h2c = window.html2canvas;
+    if (typeof h2c !== "function") return false;
+    await this.ensureFontsReady();
+
+    const isLand = orientation === "landscape";
+    const stage = document.createElement("div");
+    stage.setAttribute("data-yn-pdf-stage", "1");
+    stage.style.cssText = `position:fixed;left:-24000px;top:0;width:${isLand ? "305mm" : "215mm"};background:#ffffff;color:#000000;z-index:-1;pointer-events:none;-webkit-font-smoothing:antialiased;`;
+    stage.innerHTML = styleHtml + bodyHtml;
+    document.body.appendChild(stage);
+
+    try {
+      await this.waitForImages(stage, 3000);
+      await this.yieldFrame();
+      const target = stage.querySelector(sheetSelector) || stage.firstElementChild || stage;
+      const elW = Math.max(100, Math.ceil(target.scrollWidth || target.offsetWidth));
+      const elH = Math.max(100, Math.ceil(target.scrollHeight || target.offsetHeight));
+      const canvas = await h2c(target, {
+        scale: Number(scale || 4.0),
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: "#ffffff",
+        logging: false,
+        width: elW,
+        height: elH,
+        windowWidth: elW,
+        windowHeight: elH
+      });
+      const base = this.sanitizeFileName(filename, "Document_UltraHD").replace(/\.pdf$/i, "");
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `${base}.png`;
+      a.click();
+      canvas.width = 1;
+      canvas.height = 1;
+      if (window.EduSaaS?.toast) EduSaaS.toast(`Ultra-HD PNG Downloaded: ${base}.png (${scale}x)`);
+      return true;
+    } catch (err) {
+      console.error("[YouNexPdfEngine] PNG export error:", err);
+      if (window.EduSaaS?.toast) EduSaaS.toast("PNG export failed: " + (err?.message || "Error"));
+      return false;
+    } finally {
+      if (stage.parentNode) stage.parentNode.removeChild(stage);
+    }
+  },
+
+  /* =========================================================================
+     3. COMPLETE MERGED HALL PACK HD PDF (HTML SEATING + SLIPS + 485-DPI OMR)
      ========================================================================= */
   async downloadMergedHallPackPdf({
     htmlPrefix = "",
@@ -351,7 +455,7 @@ window.YouNexPdfEngine = {
 
     await this.ensureFontsReady();
     if (window.YouNexLoader) {
-      window.YouNexLoader.startTask("Building High-Quality Merged Hall Pack PDF...", { initialPct: 8 });
+      window.YouNexLoader.startTask("Building Ultra-HD Merged Hall Pack PDF...", { initialPct: 8 });
     }
 
     const pdf = new JsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
@@ -359,13 +463,15 @@ window.YouNexPdfEngine = {
 
     const stage = document.createElement("div");
     stage.setAttribute("data-yn-pdf-stage", "1");
-    stage.style.cssText = "position:fixed;left:-24000px;top:0;width:210mm;background:#ffffff;color:#000000;z-index:-1;pointer-events:none;";
+    stage.style.cssText = "position:fixed;left:-24000px;top:0;width:210mm;background:#ffffff;color:#000000;z-index:-1;pointer-events:none;-webkit-font-smoothing:antialiased;";
     stage.innerHTML = htmlPrefix;
     document.body.appendChild(stage);
 
     try {
-      await this.waitForImages(stage, 2500);
+      await this.waitForImages(stage, 2800);
       const htmlSheets = Array.from(stage.querySelectorAll(htmlSelector));
+      const htmlScale = this.getAdaptiveScale(htmlSheets.length, "paper");
+      const omrScale = this.getAdaptiveScale(omrCount, "omr");
       const totalSteps = htmlSheets.length + omrCount;
       let doneSteps = 0;
 
@@ -373,13 +479,13 @@ window.YouNexPdfEngine = {
         doneSteps++;
         if (window.YouNexLoader) {
           const pct = Math.min(94, Math.round(10 + (doneSteps / Math.max(1, totalSteps)) * 82));
-          window.YouNexLoader.updateTask(pct, `Rendering Hall Sheet ${i + 1} / ${htmlSheets.length}...`);
+          window.YouNexLoader.updateTask(pct, `Rendering HD Hall Sheet ${i + 1} / ${htmlSheets.length}...`);
         }
         const el = htmlSheets[i];
         const elW = Math.max(100, Math.ceil(el.scrollWidth || el.offsetWidth));
         const elH = Math.max(100, Math.ceil(el.scrollHeight || el.offsetHeight));
         const canvas = await h2c(el, {
-          scale: 2.5,
+          scale: htmlScale,
           useCORS: true,
           allowTaint: false,
           backgroundColor: "#ffffff",
@@ -405,20 +511,22 @@ window.YouNexPdfEngine = {
         doneSteps++;
         if (window.YouNexLoader) {
           const pct = Math.min(95, Math.round(10 + (doneSteps / Math.max(1, totalSteps)) * 84));
-          window.YouNexLoader.updateTask(pct, `Rendering HD OMR ${i + 1} / ${omrCount} (360 DPI)...`);
+          window.YouNexLoader.updateTask(pct, `Rendering Ultra-HD OMR ${i + 1} / ${omrCount}...`);
         }
-        await renderOmrItem(offscreen, i, this.OMR_HD_SCALE);
+        await renderOmrItem(offscreen, i, omrScale);
         if (pageAdded) pdf.addPage("a4", "portrait");
         const box = this.fitBoxInPage(offscreen.width, offscreen.height, 210, 297, 0);
         pdf.addImage(offscreen.toDataURL("image/png"), "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
         pageAdded = true;
         if (i % 2 === 1) await this.yieldFrame();
       }
+      offscreen.width = 1;
+      offscreen.height = 1;
 
       const safeName = this.sanitizeFileName(filename, "Complete_Hall_Pack_HD");
       pdf.save(safeName);
-      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask("HD Hall Pack PDF Ready!");
-      if (window.EduSaaS?.toast) EduSaaS.toast(`Complete HD Hall Pack Downloaded: ${safeName}`);
+      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask("Ultra-HD Hall Pack PDF Ready!");
+      if (window.EduSaaS?.toast) EduSaaS.toast(`Complete Ultra-HD Hall Pack Downloaded: ${safeName}`);
       return true;
     } catch (err) {
       console.error("[YouNexPdfEngine] Merged Hall Pack error:", err);
@@ -430,3 +538,4 @@ window.YouNexPdfEngine = {
     }
   }
 };
+

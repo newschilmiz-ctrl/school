@@ -15,22 +15,39 @@ window.OmrExamMod = {
   SHEET_WIDTH: 1000,
   SHEET_HEIGHT: 1414,
 
-  /* --- Load External Image Safely for Canvas --- */
-  loadSafeImage(url) {
-    return new Promise(resolve => {
-      if (!url) return resolve(null);
+  /* --- Load External Image Safely for Canvas (CORS + Blob DataURI Fallback) --- */
+  async loadSafeImage(url) {
+    if (!url) return null;
+    const direct = await new Promise(resolve => {
       const img = new Image();
       img.crossOrigin = "anonymous";
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
+      const t = setTimeout(() => resolve(null), 2200);
+      img.onload = () => { clearTimeout(t); resolve(img); };
+      img.onerror = () => { clearTimeout(t); resolve(null); };
       img.src = url;
     });
+    if (direct) return direct;
+    try {
+      const uri = window.YouNexPdfEngine?.fetchAsDataUri
+        ? await window.YouNexPdfEngine.fetchAsDataUri(url, 2400)
+        : "";
+      if (!uri) return null;
+      return await new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = uri;
+      });
+    } catch (_) {
+      return null;
+    }
   },
 
   /* --- Generate High-Res QR Code Image --- */
   generateQrImage(text, sizePx) {
     return new Promise(resolve => {
       if (!text || typeof QRCode === "undefined") return resolve(null);
+      const px = Math.max(640, Math.round(Number(sizePx || 100) * 6));
       const holder = document.createElement("div");
       holder.style.position = "fixed";
       holder.style.left = "-9999px";
@@ -38,8 +55,8 @@ window.OmrExamMod = {
       try {
         new QRCode(holder, {
           text: String(text),
-          width: sizePx * 3,
-          height: sizePx * 3,
+          width: px,
+          height: px,
           correctLevel: QRCode.CorrectLevel.M
         });
         setTimeout(() => {
@@ -125,7 +142,7 @@ window.OmrExamMod = {
     const chosenTpl = opts?.templateType || "bseb_pro";
     if (chosenTpl === "bseb_pro" && window.YouNexOmrEngine) {
       return window.YouNexOmrEngine.renderBsebProOmr(canvas, {
-        scale: Number(opts.scale || 3.0),
+        scale: Number(opts.scale || 4.0),
         numQuestions: opts.numQuestions || opts.qCount || 100,
         student: opts.student || null,
         isBlank: Boolean(opts.isBlank || !opts.student),
@@ -153,7 +170,7 @@ window.OmrExamMod = {
 
     const W = this.SHEET_WIDTH;   // 1000
     const H = this.SHEET_HEIGHT;  // 1414 (Exact A4 1:1.414 Aspect Ratio)
-    const scale = Number(opts.scale || 3.0); // 3000 x 4242 (~360 DPI A4 Print Grade)
+    const scale = Number(opts.scale || 4.0); // 4000 x 5656 (~485 DPI Ultra-HD Print Grade)
     canvas.width = Math.round(W * scale);
     canvas.height = Math.round(H * scale);
 

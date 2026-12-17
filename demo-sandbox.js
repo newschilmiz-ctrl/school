@@ -355,7 +355,7 @@
           l.path.startsWith(changedPath + "/")
         ) {
           const val = getByPath(l.path);
-          try { l.cb({ val: () => val }); } catch (_) {}
+          try { l.cb({ val: () => val, exists: () => val !== null && val !== undefined }); } catch (_) {}
         }
       });
     }
@@ -366,13 +366,13 @@
         return {
           once(evt) {
             const val = getByPath(clean);
-            return Promise.resolve({ val: () => val });
+            return Promise.resolve({ val: () => val, exists: () => val !== null && val !== undefined });
           },
           on(evt, cb) {
             listeners.push({ path: clean, cb });
             const val = getByPath(clean);
             setTimeout(() => {
-              try { cb({ val: () => val }); } catch (_) {}
+              try { cb({ val: () => val, exists: () => val !== null && val !== undefined }); } catch (_) {}
             }, 20);
           },
           off() {},
