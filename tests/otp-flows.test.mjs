@@ -133,3 +133,137 @@ test('getConfig fetches fresh config with no-store when forceRefresh is true and
     otp.invalidateConfigCache();
   }
 });
+
+test('cleanPurpose strips header injection chars and limits length', () => {
+  assert.equal(otp.cleanPurpose('  Admin\r\nLogin <script>  '), 'Admin Login script');
+  assert.equal(otp.cleanPurpose(''), 'Verification');
+  assert.equal(otp.cleanPurpose('A'.repeat(80)).length, 48);
+});
+
+test('isCooldownError and parseCooldownRemainingSec detect structured COOLDOWN responses and fallback text', () => {
+  const errObj = new Error('Kripya 27 seconds pratiksha karein.');
+  errObj.serverPayload = { ok: false, code: 'COOLDOWN', cooldownRemainingSec: 27 };
+  assert.equal(otp.isCooldownError(errObj), true);
+  assert.equal(otp.parseCooldownRemainingSec(errObj), 27);
+
+  assert.equal(otp.isCooldownError({ message: 'Please wait 19 sec before retry' }), true);
+  assert.equal(otp.parseCooldownRemainingSec({ message: 'Please wait 19 seconds' }), 19);
+  assert.equal(otp.isCooldownError({ message: 'Invalid OTP' }), false);
+});
+
+test('saveActiveChallenge, loadActiveChallenge, and clearActiveChallenge persist and evict expired entries', () => {
+  const store = new Map();
+  const mockStorage = {
+    setItem: (k, v) => store.set(k, v),
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    removeItem: (k) => store.delete(k)
+  };
+
+  const now = 1_700_000_000_000;
+  const ok = otp.saveActiveChallenge('User@Example.com', 'Admission\nVerification', {
+    challengeId: 'ch_abc123',
+    scriptUrlUsed: VALID_SCRIPT_URL,
+    expiresAt: now + 300_000,
+    cooldownUntil: now + 30_000
+  }, mockStorage);
+  assert.equal(ok, true);
+
+  const loaded = otp.loadActiveChallenge('user@example.com', 'Admission Verification', mockStorage, now + 5_000);
+  assert.ok(loaded);
+  assert.equal(loaded.challengeId, 'ch_abc123');
+  assert.equal(loaded.scriptUrlUsed, VALID_SCRIPT_URL);
+
+  // Expired challenge is evicted automatically
+  const expired = otp.loadActiveChallenge('user@example.com', 'Admission Verification', mockStorage, now + 301_000);
+  assert.equal(expired, null);
+  assert.equal(store.size, 0);
+
+  // Explicit clear works
+  otp.saveActiveChallenge('user@example.com', 'Admission Verification', {
+    challengeId: 'ch_xyz',
+    expiresAt: now + 300_000
+  }, mockStorage);
+  otp.clearActiveChallenge('user@example.com', 'Admission Verification', mockStorage);
+  assert.equal(store.size, 0);
+});
+
+test('sendOtp never auto-retries transient network failure and reports AbortError timeouts cleanly', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    otp.setCachedConfig({
+      enabled: true,
+      scriptUrl: VALID_SCRIPT_URL,
+      senderName: 'You Nex',
+      flows: { adminLogin: true }
+    });
+
+    // 1) Network failure should NOT trigger a second send call (prevents 30s cooldown lockouts)
+    let sendCalls = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('settings/emailOtp.json')) {
+        return {
+          ok: true,
+          json: async () => ({ enabled: true, scriptUrl: VALID_SCRIPT_URL, flows: { adminLogin: true } })
+        };
+      }
+      sendCalls++;
+      throw new Error('ECONNRESET');
+    };
+    await assert.rejects(
+      () => otp.sendOtp('test@example.com', 'Admin Login'),
+      /Network\/CORS error/
+    );
+    assert.equal(sendCalls, 1);
+
+    // 2) AbortError should surface timeout message cleanly and also only send once
+    let abortCalls = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('settings/emailOtp.json')) {
+        return {
+          ok: true,
+          json: async () => ({ enabled: true, scriptUrl: VALID_SCRIPT_URL, flows: { adminLogin: true } })
+        };
+      }
+      abortCalls++;
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    };
+    await assert.rejects(
+      () => otp.sendOtp('test@example.com', 'Admin Login'),
+      /Timeout/i
+    );
+    assert.equal(abortCalls, 1);
+
+    // 3) Successful send returns scriptUrlUsed and normalized purpose
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('settings/emailOtp.json')) {
+        return {
+          ok: true,
+          json: async () => ({ enabled: true, scriptUrl: VALID_SCRIPT_URL, flows: { adminLogin: true } })
+        };
+      }
+      return {
+        ok: true,
+        text: async () => JSON.stringify({ ok: true, challengeId: 'ch_999', maskedEmail: 'te***t@example.com', expiresInSec: 300, cooldownSec: 30 })
+      };
+    };
+    const res = await otp.sendOtp('test@example.com', 'Admin\nLogin');
+    assert.equal(res.ok, true);
+    assert.equal(res.challengeId, 'ch_999');
+    assert.equal(res.scriptUrlUsed, VALID_SCRIPT_URL);
+    assert.equal(res.purpose, 'Admin Login');
+  } finally {
+    globalThis.fetch = originalFetch;
+    otp.invalidateConfigCache();
+  }
+});
+
+test('embedded getAppsScriptSource exposes v5.5 persistent OTP storage and structured cooldown payloads', () => {
+  const src = otp.getAppsScriptSource();
+  assert.match(src, /var APP_VERSION = "5\.5";/);
+  assert.match(src, /PropertiesService\.getScriptProperties/);
+  assert.match(src, /code:\s*"COOLDOWN"/);
+  assert.match(src, /cooldownRemainingSec/);
+});
+

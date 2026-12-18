@@ -5888,16 +5888,19 @@
             return;
           }
           const isLow = q !== null && q <= 10;
-          testStatus.style.background = isLow ? "#fffbeb" : "#ecfdf5";
-          testStatus.style.color = isLow ? "#b45309" : "#047857";
+          const needsUpgrade = q !== 0 && ver !== "5.5";
+          testStatus.style.background = (isLow || needsUpgrade) ? "#fffbeb" : "#ecfdf5";
+          testStatus.style.color = (isLow || needsUpgrade) ? "#b45309" : "#047857";
           testStatus.textContent =
             `Connected! Apps Script v${ver}` +
             (data.senderEmail ? ` · Sender: ${data.senderEmail}` : "") +
             (q !== null ? ` · Remaining Today: ${q} emails` : "") +
             (q === 0
               ? " (Gmail daily limit poori ho gayi — 24h me reset hoga)"
-              : (ver !== "5.4" ? " · Tip: Sabhi emails (Gmail/Yahoo/Outlook) par reliable delivery aur batch retry ke liye v5.4 code copy karke New Version deploy karein." : " · Ready!"));
-          showToast("Google Apps Script Connected!");
+              : (needsUpgrade
+                ? ` · Alert: Purana Apps Script v${ver} active hai — Email delivery aur OTP fix ke liye 'Copy Apps Script Code' se v5.5 paste karke New Version deploy karein.`
+                : " · Ready!"));
+          showToast(needsUpgrade ? `Apps Script v${ver} Connected (v5.5 upgrade recommended)` : "Google Apps Script Connected!");
         } else {
           throw new Error("Unexpected response");
         }

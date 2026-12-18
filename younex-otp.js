@@ -204,33 +204,120 @@
     return st.active;
   }
 
+  function cleanPurpose(purpose) {
+    return String(purpose || "Verification").replace(/[\r\n<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 48) || "Verification";
+  }
+
+  function isCooldownError(errOrPayload) {
+    if (!errOrPayload) return false;
+    const sp = errOrPayload.serverPayload || errOrPayload;
+    if (sp && sp.code === "COOLDOWN") return true;
+    const msg = String(errOrPayload.message || errOrPayload.error || "");
+    return /pratiksha karein|cooldown|wait\s+\d+\s*sec/i.test(msg);
+  }
+
+  function parseCooldownRemainingSec(errOrPayload, fallbackSec = 30) {
+    const sp = errOrPayload && (errOrPayload.serverPayload || errOrPayload);
+    if (sp && typeof sp.cooldownRemainingSec === "number" && sp.cooldownRemainingSec > 0) {
+      return Math.max(1, Math.min(120, Math.ceil(sp.cooldownRemainingSec)));
+    }
+    const msg = String((errOrPayload && (errOrPayload.message || errOrPayload.error)) || "");
+    const m = msg.match(/(\d+)\s*seconds?/i);
+    if (m && m[1]) {
+      const n = Number(m[1]);
+      if (n > 0 && n <= 120) return n;
+    }
+    return fallbackSec;
+  }
+
+  function buildChallengeKey(email, purpose) {
+    const em = cleanEmailAddr(email);
+    const p = cleanPurpose(purpose).toLowerCase();
+    return `yn_otp_ch_v1::${em}::${p}`;
+  }
+
+  function saveActiveChallenge(email, purpose, rec, storageObj) {
+    const st = storageObj || (typeof sessionStorage !== "undefined" ? sessionStorage : null);
+    if (!st || !rec || !rec.challengeId) return false;
+    try {
+      const key = buildChallengeKey(email, purpose);
+      st.setItem(key, JSON.stringify({
+        challengeId: String(rec.challengeId),
+        maskedEmail: String(rec.maskedEmail || maskEmail(email)),
+        scriptUrlUsed: String(rec.scriptUrlUsed || ""),
+        expiresAt: Number(rec.expiresAt || (Date.now() + 280000)),
+        cooldownUntil: Number(rec.cooldownUntil || (Date.now() + 30000))
+      }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadActiveChallenge(email, purpose, storageObj, nowMs) {
+    const st = storageObj || (typeof sessionStorage !== "undefined" ? sessionStorage : null);
+    if (!st) return null;
+    try {
+      const key = buildChallengeKey(email, purpose);
+      const raw = st.getItem(key);
+      if (!raw) return null;
+      const rec = JSON.parse(raw);
+      const now = typeof nowMs === "number" ? nowMs : Date.now();
+      if (!rec || !rec.challengeId || !rec.expiresAt || now >= Number(rec.expiresAt)) {
+        st.removeItem(key);
+        return null;
+      }
+      return rec;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearActiveChallenge(email, purpose, storageObj) {
+    const st = storageObj || (typeof sessionStorage !== "undefined" ? sessionStorage : null);
+    if (!st) return;
+    try {
+      st.removeItem(buildChallengeKey(email, purpose));
+    } catch (_) {}
+  }
+
   // Email cleaning helpers defined above (cleanEmailAddr, extractValidEmails)
 
-  async function postToGas(scriptUrl, payload, retryCount = 1) {
+  async function postToGas(scriptUrl, payload, retryCount = 1, opts = {}) {
     if (!isValidScriptUrl(scriptUrl)) {
       throw new Error("Valid Google Apps Script Web App URL configured nahi hai.");
     }
+    const timeoutMs = Math.max(5000, Number(opts.timeoutMs || 22000));
     let lastErr = null;
     for (let attempt = 0; attempt <= retryCount; attempt++) {
       let res;
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       try {
-        res = await fetch(scriptUrl, {
+        const fetchOpts = {
           method: "POST",
           mode: "cors",
           credentials: "omit",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload),
           redirect: "follow"
-        });
-      } catch (_) {
+        };
+        if (controller) fetchOpts.signal = controller.signal;
+        res = await fetch(scriptUrl, fetchOpts);
+      } catch (fetchErr) {
+        const aborted = fetchErr && fetchErr.name === "AbortError";
         lastErr = new Error(
-          "Google Apps Script se connect nahi ho paya (Network/CORS error). Check karein: script.google.com me Deploy -> Manage deployments -> 'Who has access: Anyone' set ho."
+          aborted
+            ? "Google Apps Script se response aane me zyada samay lag raha hai (Timeout). Apna Inbox/Spam check karein ya kuch second baad retry karein."
+            : "Google Apps Script se connect nahi ho paya (Network/CORS error). Check karein: script.google.com me Deploy -> Manage deployments -> 'Who has access: Anyone' set ho."
         );
-        if (attempt < retryCount) {
+        if (!aborted && attempt < retryCount) {
           await new Promise(r => setTimeout(r, 650 * (attempt + 1)));
           continue;
         }
         throw lastErr;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
 
       const text = await res.text();
@@ -334,20 +421,24 @@
     if (!isRawValidEmail(cleanEmail)) {
       throw new Error("Kripya valid email address dalein.");
     }
-    const cfg = await getConfig(Boolean(opts.forceRefresh));
+    const shouldRefresh = opts.forceRefresh !== undefined ? Boolean(opts.forceRefresh) : !opts.scriptUrlOverride;
+    const cfg = await getConfig(shouldRefresh);
     const url = opts.scriptUrlOverride ? String(opts.scriptUrlOverride).trim() : cfg.scriptUrl;
     if (!isValidScriptUrl(url)) {
       throw new Error("Email OTP abhi configure nahi hai. Super Admin -> Settings me Google Apps Script URL save karein.");
     }
+    const normPurpose = cleanPurpose(purpose);
     const institute = resolveInstituteBranding(opts);
-    return await postToGas(url, {
+    // retryCount=0 prevents duplicate OTP sends & 30s cooldown lockouts on transient network/redirect errors
+    const res = await postToGas(url, {
       action: "send",
       email: cleanEmail,
-      purpose: String(purpose || "Verification").slice(0, 48),
+      purpose: normPurpose,
       brand: String(opts.brand || cfg.senderName || "You Nex").slice(0, 60),
       instituteName: institute.name,
       institute
-    });
+    }, Number.isFinite(opts.retryCount) ? opts.retryCount : 0);
+    return Object.assign({}, res, { scriptUrlUsed: url, purpose: normPurpose });
   }
 
   async function verifyOtp(email, purpose, challengeId, otp, opts = {}) {
@@ -356,15 +447,16 @@
     if (cleanOtp.length !== 6) {
       throw new Error("6-digit OTP enter karein.");
     }
-    const cfg = await getConfig(false);
+    const shouldRefresh = opts.forceRefresh !== undefined ? Boolean(opts.forceRefresh) : !opts.scriptUrlOverride;
+    const cfg = await getConfig(shouldRefresh);
     const url = opts.scriptUrlOverride ? String(opts.scriptUrlOverride).trim() : cfg.scriptUrl;
     return await postToGas(url, {
       action: "verify",
       email: cleanEmail,
-      purpose: String(purpose || "Verification").slice(0, 48),
+      purpose: cleanPurpose(purpose),
       challengeId: String(challengeId || ""),
       otp: cleanOtp
-    });
+    }, 1);
   }
 
   async function sendNotificationEmail(options) {
@@ -669,8 +761,8 @@
   function openVerifyModal(options) {
     injectStyles();
     const opts = options || {};
-    const email = String(opts.email || "").trim().toLowerCase();
-    const purpose = String(opts.purpose || "Email Verification");
+    const email = cleanEmailAddr(opts.email || "");
+    const purpose = cleanPurpose(opts.purpose || "Email Verification");
     const title = String(opts.title || "Verify Email via OTP");
     const subtitle = String(opts.subtitle || "Aapke email inbox (ya Spam folder) me 6-digit verification OTP bheja ja raha hai.");
     const instituteName = String(opts.instituteName || "");
@@ -678,6 +770,7 @@
     return new Promise((resolve) => {
       const backdrop = document.createElement("div");
       backdrop.className = "yn-otp-backdrop";
+      backdrop.id = "ynOtpOverlay";
       backdrop.innerHTML = `
         <div class="yn-otp-box" role="dialog" aria-modal="true" aria-labelledby="ynOtpTitle">
           <div class="yn-otp-head">
@@ -715,6 +808,7 @@
       const msgEl = backdrop.querySelector("#ynOtpMsg");
 
       let challengeId = "";
+      let activeScriptUrl = opts.scriptUrlOverride ? String(opts.scriptUrlOverride).trim() : "";
       let cooldown = 0;
       let timerHandle = null;
       let closed = false;
@@ -733,7 +827,7 @@
       }
 
       function startCooldown(sec) {
-        cooldown = Math.max(10, Number(sec || 45));
+        cooldown = Math.max(5, Number(sec || 30));
         resendBtn.disabled = true;
         if (timerHandle) clearInterval(timerHandle);
         const tick = () => {
@@ -752,23 +846,52 @@
       }
 
       async function triggerSend() {
-        verifyBtn.disabled = true;
+        verifyBtn.disabled = !challengeId;
         resendBtn.disabled = true;
+        timerText.textContent = "Sending OTP...";
         setMsg("OTP bheja ja raha hai...", "info");
         try {
           const res = await sendOtp(email, purpose, {
             instituteName,
             institute: opts.institute,
-            scriptUrlOverride: opts.scriptUrlOverride
+            scriptUrlOverride: activeScriptUrl || opts.scriptUrlOverride,
+            forceRefresh: !(activeScriptUrl || opts.scriptUrlOverride),
+            retryCount: 0
           });
           if (closed) return;
           challengeId = res.challengeId;
+          if (res.scriptUrlUsed) activeScriptUrl = res.scriptUrlUsed;
+          const cdSec = Number(res.cooldownSec || 30);
+          const expSec = Number(res.expiresInSec || 300);
+          saveActiveChallenge(email, purpose, {
+            challengeId,
+            maskedEmail: res.maskedEmail || maskEmail(email),
+            scriptUrlUsed: activeScriptUrl,
+            expiresAt: Date.now() + (expSec * 1000),
+            cooldownUntil: Date.now() + (cdSec * 1000)
+          });
           verifyBtn.disabled = false;
           setMsg(`6-digit OTP ${res.maskedEmail || maskEmail(email)} par bhej diya gaya hai. Inbox me na dikhe to Spam / All Mail folder zaroor check karein.`, "ok");
-          startCooldown(res.cooldownSec || 30);
+          startCooldown(cdSec);
           codeInput.focus();
         } catch (err) {
           if (closed) return;
+          if (isCooldownError(err)) {
+            const leftSec = parseCooldownRemainingSec(err, 30);
+            const saved = loadActiveChallenge(email, purpose);
+            if (saved && saved.challengeId) {
+              challengeId = saved.challengeId;
+              if (saved.scriptUrlUsed) activeScriptUrl = saved.scriptUrlUsed;
+              verifyBtn.disabled = false;
+              setMsg(`Pichhla 6-digit OTP (${saved.maskedEmail || maskEmail(email)}) abhi valid hai — Inbox/Spam check karke OTP enter karein.`, "info");
+              startCooldown(leftSec);
+              codeInput.focus();
+              return;
+            }
+            setMsg(err.message || `Kripya ${leftSec} seconds baad Resend karein.`, "err");
+            startCooldown(leftSec);
+            return;
+          }
           setMsg(err.message || "OTP bhejne me error aaya.", "err");
           timerText.textContent = "Dobara koshish karein.";
           resendBtn.disabled = false;
@@ -791,9 +914,11 @@
         setMsg("OTP check ho raha hai...", "info");
         try {
           const res = await verifyOtp(email, purpose, challengeId, otp, {
-            scriptUrlOverride: opts.scriptUrlOverride
+            scriptUrlOverride: activeScriptUrl || opts.scriptUrlOverride,
+            forceRefresh: !(activeScriptUrl || opts.scriptUrlOverride)
           });
           if (closed) return;
+          clearActiveChallenge(email, purpose);
           setMsg("Email verified successfully!", "ok");
           setTimeout(() => {
             cleanup({
@@ -804,6 +929,9 @@
           }, 350);
         } catch (err) {
           if (closed) return;
+          if (/expire ho chuka|invalid hai|cancel ho gaya/i.test(String(err && err.message || ""))) {
+            clearActiveChallenge(email, purpose);
+          }
           verifyBtn.disabled = false;
           verifyBtn.textContent = "Verify OTP";
           setMsg(err.message || "Galat OTP.", "err");
@@ -824,7 +952,18 @@
         if (ev.target === backdrop) cleanup({ verified: false, cancelled: true });
       });
 
-      triggerSend();
+      const existing = loadActiveChallenge(email, purpose);
+      if (existing && existing.challengeId && Number(existing.cooldownUntil || 0) > Date.now() && Number(existing.expiresAt || 0) > Date.now() + 10000) {
+        challengeId = existing.challengeId;
+        if (existing.scriptUrlUsed && !activeScriptUrl) activeScriptUrl = existing.scriptUrlUsed;
+        verifyBtn.disabled = false;
+        const leftSec = Math.max(5, Math.ceil((Number(existing.cooldownUntil) - Date.now()) / 1000));
+        setMsg(`Pichhla 6-digit OTP (${existing.maskedEmail || maskEmail(email)}) abhi valid hai — apna Inbox/Spam check karke OTP enter karein.`, "ok");
+        startCooldown(leftSec);
+        setTimeout(() => { if (!closed) codeInput.focus(); }, 60);
+      } else {
+        triggerSend();
+      }
     });
   }
 
@@ -902,6 +1041,7 @@
 
       let resolvedAccount = null;
       let challengeId = "";
+      let activeScriptUrl = "";
       let timerHandle = null;
       let closed = false;
 
@@ -919,7 +1059,7 @@
       }
 
       function startCooldown(sec) {
-        let left = Math.max(10, Number(sec || 45));
+        let left = Math.max(5, Number(sec || 30));
         resendBtn.disabled = true;
         if (timerHandle) clearInterval(timerHandle);
         const tick = () => {
@@ -961,15 +1101,19 @@
           }
           sendBtn.textContent = "Sending OTP...";
           const res = await sendOtp(resolvedAccount.email, "PIN Reset", {
-            instituteName: resolvedAccount.instituteName || ""
+            instituteName: resolvedAccount.instituteName || "",
+            institute: resolvedAccount.coach || {},
+            forceRefresh: true,
+            retryCount: 0
           });
           if (closed) return;
           challengeId = res.challengeId;
+          if (res.scriptUrlUsed) activeScriptUrl = res.scriptUrlUsed;
           step1.style.display = "none";
           step2.style.display = "block";
           accInfo.textContent = `${resolvedAccount.accountLabel || "Account"} ke email (${res.maskedEmail || maskEmail(resolvedAccount.email)}) par 6-digit OTP bhej diya gaya hai.`;
           setMsg("OTP bhej diya gaya hai. Neeche OTP aur naya PIN enter karein.", "ok");
-          startCooldown(res.cooldownSec || 45);
+          startCooldown(res.cooldownSec || 30);
           otpInp.focus();
         } catch (err) {
           if (closed) return;
@@ -985,14 +1129,25 @@
         setMsg("Naya OTP bheja ja raha hai...", "info");
         try {
           const res = await sendOtp(resolvedAccount.email, "PIN Reset", {
-            instituteName: resolvedAccount.instituteName || ""
+            instituteName: resolvedAccount.instituteName || "",
+            institute: resolvedAccount.coach || {},
+            scriptUrlOverride: activeScriptUrl || undefined,
+            forceRefresh: !activeScriptUrl,
+            retryCount: 0
           });
           if (closed) return;
           challengeId = res.challengeId;
+          if (res.scriptUrlUsed) activeScriptUrl = res.scriptUrlUsed;
           setMsg("Naya 6-digit OTP email par bhej diya gaya hai.", "ok");
-          startCooldown(res.cooldownSec || 45);
+          startCooldown(res.cooldownSec || 30);
         } catch (err) {
           if (closed) return;
+          if (isCooldownError(err)) {
+            const left = parseCooldownRemainingSec(err, 30);
+            setMsg(err.message || `Kripya ${left} seconds baad Resend karein.`, "err");
+            startCooldown(left);
+            return;
+          }
           resendBtn.disabled = false;
           setMsg(err.message || "Resend failed.", "err");
         }
@@ -1022,7 +1177,10 @@
         saveBtn.textContent = "Verifying & Updating...";
         setMsg("OTP verify ho raha hai...", "info");
         try {
-          const verifyRes = await verifyOtp(resolvedAccount.email, "PIN Reset", challengeId, otp);
+          const verifyRes = await verifyOtp(resolvedAccount.email, "PIN Reset", challengeId, otp, {
+            scriptUrlOverride: activeScriptUrl || undefined,
+            forceRefresh: !activeScriptUrl
+          });
           await resolvedAccount.savePin(newPin, verifyRes.verificationToken);
           if (closed) return;
           setMsg("Security PIN successfully reset ho gaya! Ab aap naye PIN se login kar sakte hain.", "ok");
@@ -1124,6 +1282,7 @@
 
       let resolvedAccount = null;
       let challengeId = "";
+      let activeScriptUrl = "";
       let timerHandle = null;
       let closed = false;
 
@@ -1141,7 +1300,7 @@
       }
 
       function startCooldown(sec) {
-        let left = Math.max(10, Number(sec || 45));
+        let left = Math.max(5, Number(sec || 30));
         resendBtn.disabled = true;
         if (timerHandle) clearInterval(timerHandle);
         const tick = () => {
@@ -1184,15 +1343,19 @@
           }
           sendBtn.textContent = "Sending OTP...";
           const res = await sendOtp(resolvedAccount.email, "Password Reset", {
-            instituteName: resolvedAccount.instituteName || ""
+            instituteName: resolvedAccount.instituteName || "",
+            institute: resolvedAccount.coach || {},
+            forceRefresh: true,
+            retryCount: 0
           });
           if (closed) return;
           challengeId = res.challengeId;
+          if (res.scriptUrlUsed) activeScriptUrl = res.scriptUrlUsed;
           step1.style.display = "none";
           step2.style.display = "block";
           accInfo.textContent = `${resolvedAccount.accountLabel || "Account"} (${res.maskedEmail || maskEmail(resolvedAccount.email)}) par 6-digit OTP bhej diya gaya hai.`;
           setMsg("OTP bhej diya gaya hai. Neeche OTP aur naya Password enter karein.", "ok");
-          startCooldown(res.cooldownSec || 45);
+          startCooldown(res.cooldownSec || 30);
           otpInp.focus();
         } catch (err) {
           if (closed) return;
@@ -1208,14 +1371,25 @@
         setMsg("Naya OTP bheja ja raha hai...", "info");
         try {
           const res = await sendOtp(resolvedAccount.email, "Password Reset", {
-            instituteName: resolvedAccount.instituteName || ""
+            instituteName: resolvedAccount.instituteName || "",
+            institute: resolvedAccount.coach || {},
+            scriptUrlOverride: activeScriptUrl || undefined,
+            forceRefresh: !activeScriptUrl,
+            retryCount: 0
           });
           if (closed) return;
           challengeId = res.challengeId;
+          if (res.scriptUrlUsed) activeScriptUrl = res.scriptUrlUsed;
           setMsg("Naya 6-digit OTP email par bhej diya gaya hai.", "ok");
-          startCooldown(res.cooldownSec || 45);
+          startCooldown(res.cooldownSec || 30);
         } catch (err) {
           if (closed) return;
+          if (isCooldownError(err)) {
+            const left = parseCooldownRemainingSec(err, 30);
+            setMsg(err.message || `Kripya ${left} seconds baad Resend karein.`, "err");
+            startCooldown(left);
+            return;
+          }
           resendBtn.disabled = false;
           setMsg(err.message || "Resend failed.", "err");
         }
@@ -1245,7 +1419,10 @@
         saveBtn.textContent = "Verifying & Saving...";
         setMsg("OTP verify ho raha hai aur Password encrypt ho raha hai...", "info");
         try {
-          const verifyRes = await verifyOtp(resolvedAccount.email, "Password Reset", challengeId, otp);
+          const verifyRes = await verifyOtp(resolvedAccount.email, "Password Reset", challengeId, otp, {
+            scriptUrlOverride: activeScriptUrl || undefined,
+            forceRefresh: !activeScriptUrl
+          });
           if (!global.YouNexAuth || typeof global.YouNexAuth.hashPassword !== "function") {
             throw new Error("Auth encryption module load nahi hua. Page refresh karein.");
           }
@@ -1287,13 +1464,15 @@
     return [
       "/**",
       " * =========================================================================",
-      " * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.4)",
+      " * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.5)",
       " * =========================================================================",
       " * Features:",
       " *  - Universal Deliverability Engine (Zero external image hotlinks in HTML,",
       " *    ASCII-clean RFC 5322 headers/subjects, automatic burst-limit retry,",
       " *    and automatic PDF-free fallback so emails deliver to ALL Gmail, Yahoo,",
       " *    Outlook, Rediff & custom-domain inboxes)",
+      " *  - Persistent OTP Challenge Storage (CacheService + PropertiesService backup",
+      " *    so valid OTPs never vanish early) + Exact Cooldown Sync",
       " *  - Spam-Proof OTP Email + Edge-to-Edge Branded Transactional Templates",
       " *  - White A4 Official Institute Letterhead PDF with Logo & Student Photo",
       " *  - Paced Server-Side Batch Delivery (batch_notify) with 22s Time-Budget",
@@ -1308,7 +1487,7 @@
       " * =========================================================================",
       " */",
       "",
-      "var APP_VERSION = \"5.4\";",
+      "var APP_VERSION = \"5.5\";",
       "var OTP_TTL_SECONDS = 300;        // 5 minutes expiry",
       "var RESEND_COOLDOWN_SEC = 30;     // 30 seconds between OTP resends",
       "var MAX_SENDS_WINDOW_SEC = 900;   // 15 minutes rate-limit window",
@@ -1331,6 +1510,8 @@
       "    quotaRemaining: quota,",
       "    features: [",
       "      \"universal_deliverability\",",
+      "      \"persistent_otp_fallback\",",
+      "      \"cooldown_sync\",",
       "      \"burst_retry_pacing\",",
       "      \"pdf_fallback_guard\",",
       "      \"spam_proof_otp\",",
@@ -1429,15 +1610,75 @@
       "",
       "function safeCachePut(cache, key, val, ttlSec) {",
       "  try {",
-      "    if (cache) cache.put(key, String(val), ttlSec);",
+      "    if (cache) {",
+      "      cache.put(key, String(val), ttlSec);",
+      "      return true;",
+      "    }",
       "  } catch (e) {",
-      "    // Non-fatal: never block email delivery if cache write hiccups",
+      "    // Fallback handled by caller",
       "  }",
+      "  return false;",
       "}",
       "",
       "function safeCacheRemove(cache, key) {",
       "  try {",
       "    if (cache) cache.remove(key);",
+      "  } catch (e) {}",
+      "}",
+      "",
+      "function cleanupExpiredOtpProps(props) {",
+      "  try {",
+      "    var all = props.getProperties();",
+      "    var now = Date.now();",
+      "    var keys = Object.keys(all);",
+      "    var cleaned = 0;",
+      "    for (var i = 0; i < keys.length && cleaned < 20; i++) {",
+      "      var k = keys[i];",
+      "      if (k.indexOf(\"otp_ch_\") !== 0) continue;",
+      "      try {",
+      "        var rec = JSON.parse(all[k] || \"{}\");",
+      "        if (!rec.expiresAt || now > Number(rec.expiresAt) + 60000) {",
+      "          props.deleteProperty(k);",
+      "          cleaned++;",
+      "        }",
+      "      } catch (eParse) {",
+      "        props.deleteProperty(k);",
+      "        cleaned++;",
+      "      }",
+      "    }",
+      "  } catch (e) {}",
+      "}",
+      "",
+      "function saveOtpChallenge(cache, key, recordJson, ttlSec) {",
+      "  var savedCache = safeCachePut(cache, key, recordJson, ttlSec);",
+      "  var savedProps = false;",
+      "  try {",
+      "    var props = PropertiesService.getScriptProperties();",
+      "    if (props) {",
+      "      props.setProperty(key, recordJson);",
+      "      savedProps = true;",
+      "      if (Math.random() < 0.25) cleanupExpiredOtpProps(props);",
+      "    }",
+      "  } catch (e) {}",
+      "  return savedCache || savedProps;",
+      "}",
+      "",
+      "function loadOtpChallenge(cache, key) {",
+      "  var raw = safeCacheGet(cache, key);",
+      "  if (raw) return raw;",
+      "  try {",
+      "    var props = PropertiesService.getScriptProperties();",
+      "    return props ? props.getProperty(key) : null;",
+      "  } catch (e) {",
+      "    return null;",
+      "  }",
+      "}",
+      "",
+      "function removeOtpChallenge(cache, key) {",
+      "  safeCacheRemove(cache, key);",
+      "  try {",
+      "    var props = PropertiesService.getScriptProperties();",
+      "    if (props) props.deleteProperty(key);",
       "  } catch (e) {}",
       "}",
       "",
@@ -1893,8 +2134,18 @@
       "  var cache = CacheService.getScriptCache();",
       "  var emailHash = sha256Hex(email);",
       "  var cooldownKey = \"otp_cd_\" + emailHash;",
-      "  if (safeCacheGet(cache, cooldownKey)) {",
-      "    return jsonResponse({ ok: false, error: \"Kripya naya OTP bhejne se pehle \" + RESEND_COOLDOWN_SEC + \" seconds pratiksha karein.\" });",
+      "  var cooldownRaw = safeCacheGet(cache, cooldownKey);",
+      "  if (cooldownRaw) {",
+      "    var cdUntil = Number(cooldownRaw);",
+      "    var cdLeft = (cdUntil > Date.now())",
+      "      ? Math.max(1, Math.min(RESEND_COOLDOWN_SEC, Math.ceil((cdUntil - Date.now()) / 1000)))",
+      "      : RESEND_COOLDOWN_SEC;",
+      "    return jsonResponse({",
+      "      ok: false,",
+      "      code: \"COOLDOWN\",",
+      "      cooldownRemainingSec: cdLeft,",
+      "      error: \"Kripya naya OTP bhejne se pehle \" + cdLeft + \" seconds pratiksha karein.\"",
+      "    });",
       "  }",
       "",
       "  var rateKey = \"otp_rl_\" + emailHash;",
@@ -1917,6 +2168,12 @@
       "    expiresAt: Date.now() + (OTP_TTL_SECONDS * 1000)",
       "  };",
       "",
+      "  var chKey = \"otp_ch_\" + challengeId;",
+      "  var stored = saveOtpChallenge(cache, chKey, JSON.stringify(record), OTP_TTL_SECONDS);",
+      "  if (!stored) {",
+      "    return jsonResponse({ ok: false, error: \"OTP session store nahi ho saki. Dobara try karein.\" });",
+      "  }",
+      "",
       "  var subject = inst.name + \" OTP: \" + otp;",
       "  var plainBody =",
       "    \"Namaste,\\n\\n\" +",
@@ -1935,6 +2192,7 @@
       "  });",
       "",
       "  if (!sendRes.ok) {",
+      "    removeOtpChallenge(cache, chKey);",
       "    return jsonResponse({",
       "      ok: false,",
       "      quotaExhausted: Boolean(sendRes.quotaExhausted),",
@@ -1944,8 +2202,8 @@
       "    });",
       "  }",
       "",
-      "  safeCachePut(cache, \"otp_ch_\" + challengeId, JSON.stringify(record), OTP_TTL_SECONDS);",
-      "  safeCachePut(cache, cooldownKey, \"1\", RESEND_COOLDOWN_SEC);",
+      "  var nextCdUntil = Date.now() + (RESEND_COOLDOWN_SEC * 1000);",
+      "  safeCachePut(cache, cooldownKey, String(nextCdUntil), RESEND_COOLDOWN_SEC);",
       "  safeCachePut(cache, rateKey, String(sentCount + 1), MAX_SENDS_WINDOW_SEC);",
       "",
       "  return jsonResponse({",
@@ -1970,14 +2228,14 @@
       "",
       "  var cache = CacheService.getScriptCache();",
       "  var key = \"otp_ch_\" + challengeId;",
-      "  var raw = safeCacheGet(cache, key);",
+      "  var raw = loadOtpChallenge(cache, key);",
       "  if (!raw) {",
       "    return jsonResponse({ ok: false, error: \"OTP expire ho chuka hai ya invalid hai. Naya OTP bhejein.\" });",
       "  }",
       "",
       "  var record = JSON.parse(raw);",
       "  if (Date.now() > Number(record.expiresAt || 0)) {",
-      "    safeCacheRemove(cache, key);",
+      "    removeOtpChallenge(cache, key);",
       "    return jsonResponse({ ok: false, error: \"OTP expire ho chuka hai. Kripya Resend karein.\" });",
       "  }",
       "",
@@ -1986,7 +2244,7 @@
       "  }",
       "",
       "  if (Number(record.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {",
-      "    safeCacheRemove(cache, key);",
+      "    removeOtpChallenge(cache, key);",
       "    return jsonResponse({ ok: false, error: \"Bahut zyada galat attempts. Naya OTP bhejein.\" });",
       "  }",
       "",
@@ -1995,17 +2253,17 @@
       "    record.attempts = Number(record.attempts || 0) + 1;",
       "    var remainingSec = Math.max(15, Math.ceil((record.expiresAt - Date.now()) / 1000));",
       "    if (record.attempts >= MAX_VERIFY_ATTEMPTS) {",
-      "      safeCacheRemove(cache, key);",
+      "      removeOtpChallenge(cache, key);",
       "      return jsonResponse({ ok: false, error: \"5 galat attempts ke baad OTP cancel ho gaya. Naya OTP bhejein.\" });",
       "    }",
-      "    safeCachePut(cache, key, JSON.stringify(record), remainingSec);",
+      "    saveOtpChallenge(cache, key, JSON.stringify(record), remainingSec);",
       "    return jsonResponse({",
       "      ok: false,",
       "      error: \"Galat OTP. \" + (MAX_VERIFY_ATTEMPTS - record.attempts) + \" attempts bache hain.\"",
       "    });",
       "  }",
       "",
-      "  safeCacheRemove(cache, key);",
+      "  removeOtpChallenge(cache, key);",
       "",
       "  var token = sha256Hex(challengeId + \"|\" + email + \"|\" + Date.now() + \"|\" + Utilities.getUuid()).slice(0, 32);",
       "  return jsonResponse({",
@@ -2885,6 +3143,13 @@
     extractValidEmails,
     isValidScriptUrl,
     maskEmail,
+    cleanPurpose,
+    isCooldownError,
+    parseCooldownRemainingSec,
+    buildChallengeKey,
+    saveActiveChallenge,
+    loadActiveChallenge,
+    clearActiveChallenge,
     normalizeConfig,
     evaluateFlowStatus,
     isFlowActive,

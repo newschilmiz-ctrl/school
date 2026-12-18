@@ -1,12 +1,14 @@
 /**
  * =========================================================================
- * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.4)
+ * YOU NEX — BRANDED AUTO-EMAIL, OTP & OFFICIAL PDF MAILER (APPS SCRIPT v5.5)
  * =========================================================================
  * Features:
  *  - Universal Deliverability Engine (Zero external image hotlinks in HTML,
  *    ASCII-clean RFC 5322 headers/subjects, automatic burst-limit retry,
  *    and automatic PDF-free fallback so emails deliver to ALL Gmail, Yahoo,
  *    Outlook, Rediff & custom-domain inboxes)
+ *  - Persistent OTP Challenge Storage (CacheService + PropertiesService backup
+ *    so valid OTPs never vanish early) + Exact Cooldown Sync
  *  - Spam-Proof OTP Email + Edge-to-Edge Branded Transactional Templates
  *  - White A4 Official Institute Letterhead PDF with Logo & Student Photo
  *  - Paced Server-Side Batch Delivery (batch_notify) with 22s Time-Budget
@@ -21,7 +23,7 @@
  * =========================================================================
  */
 
-var APP_VERSION = "5.4";
+var APP_VERSION = "5.5";
 var OTP_TTL_SECONDS = 300;        // 5 minutes expiry
 var RESEND_COOLDOWN_SEC = 30;     // 30 seconds between OTP resends
 var MAX_SENDS_WINDOW_SEC = 900;   // 15 minutes rate-limit window
@@ -44,6 +46,8 @@ function doGet() {
     quotaRemaining: quota,
     features: [
       "universal_deliverability",
+      "persistent_otp_fallback",
+      "cooldown_sync",
       "burst_retry_pacing",
       "pdf_fallback_guard",
       "spam_proof_otp",
@@ -142,15 +146,75 @@ function safeCacheGet(cache, key) {
 
 function safeCachePut(cache, key, val, ttlSec) {
   try {
-    if (cache) cache.put(key, String(val), ttlSec);
+    if (cache) {
+      cache.put(key, String(val), ttlSec);
+      return true;
+    }
   } catch (e) {
-    // Non-fatal: never block email delivery if cache write hiccups
+    // Fallback handled by caller
   }
+  return false;
 }
 
 function safeCacheRemove(cache, key) {
   try {
     if (cache) cache.remove(key);
+  } catch (e) {}
+}
+
+function cleanupExpiredOtpProps(props) {
+  try {
+    var all = props.getProperties();
+    var now = Date.now();
+    var keys = Object.keys(all);
+    var cleaned = 0;
+    for (var i = 0; i < keys.length && cleaned < 20; i++) {
+      var k = keys[i];
+      if (k.indexOf("otp_ch_") !== 0) continue;
+      try {
+        var rec = JSON.parse(all[k] || "{}");
+        if (!rec.expiresAt || now > Number(rec.expiresAt) + 60000) {
+          props.deleteProperty(k);
+          cleaned++;
+        }
+      } catch (eParse) {
+        props.deleteProperty(k);
+        cleaned++;
+      }
+    }
+  } catch (e) {}
+}
+
+function saveOtpChallenge(cache, key, recordJson, ttlSec) {
+  var savedCache = safeCachePut(cache, key, recordJson, ttlSec);
+  var savedProps = false;
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (props) {
+      props.setProperty(key, recordJson);
+      savedProps = true;
+      if (Math.random() < 0.25) cleanupExpiredOtpProps(props);
+    }
+  } catch (e) {}
+  return savedCache || savedProps;
+}
+
+function loadOtpChallenge(cache, key) {
+  var raw = safeCacheGet(cache, key);
+  if (raw) return raw;
+  try {
+    var props = PropertiesService.getScriptProperties();
+    return props ? props.getProperty(key) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function removeOtpChallenge(cache, key) {
+  safeCacheRemove(cache, key);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (props) props.deleteProperty(key);
   } catch (e) {}
 }
 
@@ -606,8 +670,18 @@ function handleSendOtp(data) {
   var cache = CacheService.getScriptCache();
   var emailHash = sha256Hex(email);
   var cooldownKey = "otp_cd_" + emailHash;
-  if (safeCacheGet(cache, cooldownKey)) {
-    return jsonResponse({ ok: false, error: "Kripya naya OTP bhejne se pehle " + RESEND_COOLDOWN_SEC + " seconds pratiksha karein." });
+  var cooldownRaw = safeCacheGet(cache, cooldownKey);
+  if (cooldownRaw) {
+    var cdUntil = Number(cooldownRaw);
+    var cdLeft = (cdUntil > Date.now())
+      ? Math.max(1, Math.min(RESEND_COOLDOWN_SEC, Math.ceil((cdUntil - Date.now()) / 1000)))
+      : RESEND_COOLDOWN_SEC;
+    return jsonResponse({
+      ok: false,
+      code: "COOLDOWN",
+      cooldownRemainingSec: cdLeft,
+      error: "Kripya naya OTP bhejne se pehle " + cdLeft + " seconds pratiksha karein."
+    });
   }
 
   var rateKey = "otp_rl_" + emailHash;
@@ -630,6 +704,12 @@ function handleSendOtp(data) {
     expiresAt: Date.now() + (OTP_TTL_SECONDS * 1000)
   };
 
+  var chKey = "otp_ch_" + challengeId;
+  var stored = saveOtpChallenge(cache, chKey, JSON.stringify(record), OTP_TTL_SECONDS);
+  if (!stored) {
+    return jsonResponse({ ok: false, error: "OTP session store nahi ho saki. Dobara try karein." });
+  }
+
   var subject = inst.name + " OTP: " + otp;
   var plainBody =
     "Namaste,\n\n" +
@@ -648,6 +728,7 @@ function handleSendOtp(data) {
   });
 
   if (!sendRes.ok) {
+    removeOtpChallenge(cache, chKey);
     return jsonResponse({
       ok: false,
       quotaExhausted: Boolean(sendRes.quotaExhausted),
@@ -657,8 +738,8 @@ function handleSendOtp(data) {
     });
   }
 
-  safeCachePut(cache, "otp_ch_" + challengeId, JSON.stringify(record), OTP_TTL_SECONDS);
-  safeCachePut(cache, cooldownKey, "1", RESEND_COOLDOWN_SEC);
+  var nextCdUntil = Date.now() + (RESEND_COOLDOWN_SEC * 1000);
+  safeCachePut(cache, cooldownKey, String(nextCdUntil), RESEND_COOLDOWN_SEC);
   safeCachePut(cache, rateKey, String(sentCount + 1), MAX_SENDS_WINDOW_SEC);
 
   return jsonResponse({
@@ -683,14 +764,14 @@ function handleVerifyOtp(data) {
 
   var cache = CacheService.getScriptCache();
   var key = "otp_ch_" + challengeId;
-  var raw = safeCacheGet(cache, key);
+  var raw = loadOtpChallenge(cache, key);
   if (!raw) {
     return jsonResponse({ ok: false, error: "OTP expire ho chuka hai ya invalid hai. Naya OTP bhejein." });
   }
 
   var record = JSON.parse(raw);
   if (Date.now() > Number(record.expiresAt || 0)) {
-    safeCacheRemove(cache, key);
+    removeOtpChallenge(cache, key);
     return jsonResponse({ ok: false, error: "OTP expire ho chuka hai. Kripya Resend karein." });
   }
 
@@ -699,7 +780,7 @@ function handleVerifyOtp(data) {
   }
 
   if (Number(record.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
-    safeCacheRemove(cache, key);
+    removeOtpChallenge(cache, key);
     return jsonResponse({ ok: false, error: "Bahut zyada galat attempts. Naya OTP bhejein." });
   }
 
@@ -708,17 +789,17 @@ function handleVerifyOtp(data) {
     record.attempts = Number(record.attempts || 0) + 1;
     var remainingSec = Math.max(15, Math.ceil((record.expiresAt - Date.now()) / 1000));
     if (record.attempts >= MAX_VERIFY_ATTEMPTS) {
-      safeCacheRemove(cache, key);
+      removeOtpChallenge(cache, key);
       return jsonResponse({ ok: false, error: "5 galat attempts ke baad OTP cancel ho gaya. Naya OTP bhejein." });
     }
-    safeCachePut(cache, key, JSON.stringify(record), remainingSec);
+    saveOtpChallenge(cache, key, JSON.stringify(record), remainingSec);
     return jsonResponse({
       ok: false,
       error: "Galat OTP. " + (MAX_VERIFY_ATTEMPTS - record.attempts) + " attempts bache hain."
     });
   }
 
-  safeCacheRemove(cache, key);
+  removeOtpChallenge(cache, key);
 
   var token = sha256Hex(challengeId + "|" + email + "|" + Date.now() + "|" + Utilities.getUuid()).slice(0, 32);
   return jsonResponse({
