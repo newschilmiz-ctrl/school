@@ -2138,7 +2138,8 @@ window.FullExamMod = {
       sideWatermark: cfg.sideWatermark !== undefined ? cfg.sideWatermark : String(inst.name || "OFFICIAL EXAM").toUpperCase(),
       instructions: cfg.instructions || "प्रत्येक प्रश्न 1 अंक का है। सही विकल्प (A / B / C / D) चुनें और अपना उत्तर OMR शीट पर अंकित करें।",
       setCount: Number(cfg.setCount || 4) === 10 ? 10 : 4,
-      columnFlow: cfg.columnFlow === "col" ? "col" : "row",
+      columnFlow: (cfg.columnFlow === "row" && cfg.columnFlowExplicit === true) ? "row" : "col",
+      columnFlowExplicit: cfg.columnFlowExplicit === true,
       includeCoverPage: cfg.includeCoverPage !== false,
       includeRoughPage: cfg.includeRoughPage !== false,
       shuffleQuestions: cfg.shuffleQuestions === true,
@@ -2155,6 +2156,7 @@ window.FullExamMod = {
     const exam = this.getActiveExam();
     if (!exam) return;
     const nextCfg = { ...this.getPaperConfig(exam), [key]: val };
+    if (key === "columnFlow") nextCfg.columnFlowExplicit = true;
     EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/paperConfig`).set(nextCfg).then(() => {
       if (key === "templateId" && val === "mixed_board") {
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/fullExams/${exam.id}/examPattern`).set("mixed");
@@ -2218,8 +2220,8 @@ window.FullExamMod = {
         <div class="form-group">
           <label>Question Sequence Flow (2/3-Column)</label>
           <select id="psColFlow">
-            <option value="row" ${cfg.columnFlow !== "col" ? "selected" : ""}>Left → Right Row-Wise (1 Left | 2 Right, 3 | 4)</option>
-            <option value="col" ${cfg.columnFlow === "col" ? "selected" : ""}>Top → Bottom Column-Wise (1–20 Left, 21–40 Right)</option>
+            <option value="col" ${cfg.columnFlow !== "row" ? "selected" : ""}>Top → Bottom Column-Wise (1, 2, 3... Left, then Right)</option>
+            <option value="row" ${cfg.columnFlow === "row" ? "selected" : ""}>Left → Right Row-Wise (1 Left | 2 Right, 3 | 4)</option>
           </select>
         </div>
         <div class="form-group">
@@ -2276,7 +2278,8 @@ window.FullExamMod = {
       addressText: (document.getElementById("psAddress")?.value || "★  ALL THE BEST  ★").trim(),
       instructions: (document.getElementById("psInstr")?.value || "").trim(),
       setCount: Number(document.getElementById("psSetCount")?.value || 4) === 10 ? 10 : 4,
-      columnFlow: document.getElementById("psColFlow")?.value === "col" ? "col" : "row",
+      columnFlow: document.getElementById("psColFlow")?.value === "row" ? "row" : "col",
+      columnFlowExplicit: true,
       includeCoverPage: Boolean(document.getElementById("psCover")?.checked),
       includeRoughPage: Boolean(document.getElementById("psRough")?.checked),
       shuffleQuestions: Boolean(document.getElementById("psShuffleQs")?.checked),
@@ -2446,8 +2449,8 @@ window.FullExamMod = {
             ${setChoices.map(sc => `<option value="${sc}">SET-${sc}</option>`).join("")}
           </select>
           <select id="ppFlowSel" class="input" style="width:auto;padding:5px 8px;font-size:12px;" title="Question Number Sequence Flow" onchange="FullExamMod.updatePaperPreviewState('columnFlow',this.value)">
-            <option value="row" ${cfg.columnFlow !== "col" ? "selected" : ""}>Flow: Left → Right (1 | 2)</option>
-            <option value="col" ${cfg.columnFlow === "col" ? "selected" : ""}>Flow: Top → Bottom (1 ↓)</option>
+            <option value="col" ${cfg.columnFlow !== "row" ? "selected" : ""}>Flow: Top → Bottom (1, 2, 3 ↓)</option>
+            <option value="row" ${cfg.columnFlow === "row" ? "selected" : ""}>Flow: Left → Right (1 | 2)</option>
           </select>
         </div>
         <div id="ppBsebToggles" style="display:${cfg.templateId === "bseb_booklet" ? "flex" : "none"};gap:10px;align-items:center;font-size:12px;">
@@ -5887,8 +5890,8 @@ EduSaaS.registerModule({
             </div>
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;">
               <div class="seg-bar" title="Question Number Sequence Flow">
-                <button type="button" class="seg-pill ${paperCfg.columnFlow !== "col" ? "active" : ""}" style="white-space:nowrap;padding:3px 8px;font-size:11.5px;" onclick="FullExamMod.quickUpdatePaperCfg('columnFlow','row')">1 | 2 Left→Right</button>
-                <button type="button" class="seg-pill ${paperCfg.columnFlow === "col" ? "active" : ""}" style="white-space:nowrap;padding:3px 8px;font-size:11.5px;" onclick="FullExamMod.quickUpdatePaperCfg('columnFlow','col')">1 ↓ Top→Bottom</button>
+                <button type="button" class="seg-pill ${paperCfg.columnFlow !== "row" ? "active" : ""}" style="white-space:nowrap;padding:3px 8px;font-size:11.5px;" onclick="FullExamMod.quickUpdatePaperCfg('columnFlow','col')">1, 2 ↓ Top→Bottom</button>
+                <button type="button" class="seg-pill ${paperCfg.columnFlow === "row" ? "active" : ""}" style="white-space:nowrap;padding:3px 8px;font-size:11.5px;" onclick="FullExamMod.quickUpdatePaperCfg('columnFlow','row')">1 | 2 Left→Right</button>
               </div>
               <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin:0;white-space:nowrap;" title="OFF = Sabhi Sets me questions 1 se N strict sequence me rahenge">
                 <input type="checkbox" ${paperCfg.shuffleQuestions ? "checked" : ""} onchange="FullExamMod.quickUpdatePaperCfg('shuffleQuestions',this.checked)" /> Shuffle Qs (Sets B–J)

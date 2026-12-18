@@ -13,7 +13,8 @@
    - Embedded Diagram Figures with Graceful Print Fallbacks
    - 10-Digit Booklet Serial Generator synced with OMR Field #9
    ========================================================================= */
-window.YouNexPaperEngine = {
+;(function (root) {
+const YouNexPaperEngine = {
   TEMPLATES: [
     { id: "bseb_booklet", label: "BSEB Booklet", fullLabel: "Authentic Bihar Board (BSEB) Booklet", desc: "Front Cover + 10-Digit Serial + 2-Col + Rough Page" },
     { id: "mixed_board", label: "Mixed Board", fullLabel: "Mixed Board Exam (Sec-A Objective + Sec-B Subjective)", desc: "2-Col MCQs + Short/Long Subjective with OR & Marks" },
@@ -422,9 +423,9 @@ window.YouNexPaperEngine = {
     return hMm + gapMm;
   },
 
-  /* Dual-Flow Precision Paginator (Supports BOTH Left-to-Right "row" & Top-to-Bottom "col" with Live DOM Heights!) */
-  paginateQuestionsLayout(questionsList, perColBudgetMm, numCols, smartCols = true, isCompact = false, firstPageBudgetMm = null, columnFlow = "row", liveMetrics = null) {
-    const flow = columnFlow === "col" ? "col" : "row";
+  /* Dual-Flow Precision Paginator (Defaults to Top-to-Bottom "col" 1,2,3... per standard Question Booklet layout) */
+  paginateQuestionsLayout(questionsList, perColBudgetMm, numCols, smartCols = true, isCompact = false, firstPageBudgetMm = null, columnFlow = "col", liveMetrics = null) {
+    const flow = columnFlow === "row" ? "row" : "col";
     const total = questionsList.length;
     if (!total) return [];
 
@@ -621,7 +622,7 @@ window.YouNexPaperEngine = {
     const includeCover = cfg.includeCoverPage !== false;
     const includeRough = cfg.includeRoughPage !== false;
     const smartCols = cfg.smartOptionCols !== false;
-    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+    const columnFlow = cfg.columnFlow === "row" ? "row" : "col";
 
     const compactHeadHtml = `
       <div class="yn-bseb-compact-head">
@@ -963,7 +964,7 @@ window.YouNexPaperEngine = {
       return html;
     };
 
-    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+    const columnFlow = cfg.columnFlow === "row" ? "row" : "col";
     const mixedHeader1Html = `
       ${this._buildMixedTopHeader(exam, cfg, instName, logoUrl, setName, subCode, bookletSerial, totalMarks, objMarks, subjMarks, timeStr, stuMeta)}
       <div class="yn-sec-banner">
@@ -1177,7 +1178,7 @@ window.YouNexPaperEngine = {
     const inst = window.EduSaaS?.tenantMeta || {};
     const instName = cfg.runByText || inst.name || "COACHING INSTITUTE";
     const smartCols = cfg.smartOptionCols !== false;
-    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+    const columnFlow = cfg.columnFlow === "row" ? "row" : "col";
 
     const buildHalfChrome = (qs, sc, sm) => ({
       h: `
@@ -1271,7 +1272,7 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 50);
     const timeMin = Number(exam.durationMin || 45);
     const smartCols = cfg.smartOptionCols !== false;
-    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+    const columnFlow = cfg.columnFlow === "row" ? "row" : "col";
 
     const head1Html = `
       <div class="yn-eco3-head">
@@ -1344,7 +1345,7 @@ window.YouNexPaperEngine = {
     const totalMarks = Number(exam.totalMarks || totalQ || 100);
     const timeMin = Number(exam.durationMin || 60);
     const smartCols = cfg.smartOptionCols !== false;
-    const columnFlow = cfg.columnFlow === "col" ? "col" : "row";
+    const columnFlow = cfg.columnFlow === "row" ? "row" : "col";
 
     const head1Html = `
       <div class="yn-qp-head">
@@ -1473,7 +1474,7 @@ window.YouNexPaperEngine = {
         .yn-qp-vright { right: 2mm; transform: translate(42%, -50%) rotate(90deg); }
 
         /* Shared Question & Smart Options Grid */
-        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr; gap: 9px; }
+        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 9px; }
         .yn-qp-divider { background: #000; width: 1px; }
         .yn-qp-col { display: flex; flex-direction: column; gap: 6px; }
         .yn-qp-q { font-size: 10.8px; line-height: 1.34; break-inside: avoid; }
@@ -1606,7 +1607,7 @@ window.YouNexPaperEngine = {
         .yn-eco2-set { background: #000; color: #fff; font-size: 10px; font-weight: 900; padding: 2px 7px; }
         .yn-eco2-meta { font-size: 8.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
         .yn-eco2-stubar { display: flex; justify-content: space-between; gap: 6px; font-size: 8.5px; border: 1px solid #000; padding: 2.5px 6px; margin-bottom: 5px; background: #f8fafc; }
-        .yn-eco2-grid { flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr; gap: 6px; }
+        .yn-eco2-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 6px; }
         .yn-eco2-col { display: flex; flex-direction: column; gap: 4.5px; }
         .yn-eco2-foot { border-top: 1px solid #000; margin-top: auto; padding-top: 3px; display: flex; justify-content: space-between; font-size: 8.5px; font-weight: 700; }
 
@@ -1616,7 +1617,7 @@ window.YouNexPaperEngine = {
         .yn-eco3-inst { font-size: 13.5px; font-weight: 900; text-transform: uppercase; }
         .yn-eco3-meta { font-size: 9.5px; margin-top: 2px; }
         .yn-eco3-setbox { background: #000; color: #fff; font-size: 13px; font-weight: 900; padding: 4px 10px; white-space: nowrap; }
-        .yn-eco3-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: 1fr 1px 1fr 1px 1fr; gap: 6px; }
+        .yn-eco3-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr); gap: 6px; }
         .yn-eco3-col { display: flex; flex-direction: column; gap: 4px; }
 
         /* LEFT-TO-RIGHT ROW-ALIGNED SEQUENCE LAYOUTS (1|2, 3|4, 5|6 ...) */
@@ -1631,3 +1632,6 @@ window.YouNexPaperEngine = {
     `;
   }
 };
+if (typeof root !== "undefined") root.YouNexPaperEngine = YouNexPaperEngine;
+if (typeof module !== "undefined" && module.exports) module.exports = YouNexPaperEngine;
+})(typeof window !== "undefined" ? window : globalThis);
