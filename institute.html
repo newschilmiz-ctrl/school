@@ -1652,7 +1652,7 @@
                     <input class="input tabular" id="admMobile" type="tel" inputmode="numeric" required placeholder="10-digit mobile number" />
                   </div>
                   <div class="field full">
-                    <label for="admEmail">Student / Parent Email ID * (For OTP, Reference No &amp; Roll No)</label>
+                    <label for="admEmail" id="admEmailLabel">Student / Parent Email ID * (For OTP, Reference No &amp; Roll No)</label>
                     <div class="email-otp-row">
                       <input class="input" id="admEmail" type="email" required autocomplete="email" placeholder="e.g. student@gmail.com" oninput="onAdmEmailChanged()" />
                       <button type="button" class="btn-verify-sm" id="admVerifyEmailBtn" onclick="verifyAdmissionEmailInline()">Verify Email OTP</button>
@@ -1796,12 +1796,12 @@
                   <input class="input tabular" id="corRefInp" required placeholder="e.g. ADM-2026-482913 or Roll No 12" />
                 </div>
                 <div class="field">
-                  <label for="corEmailInp">Registered Email ID * (OTP will be sent here)</label>
+                  <label for="corEmailInp" id="corEmailLabel">Registered Email ID * (OTP will be sent here)</label>
                   <input class="input" id="corEmailInp" type="email" required placeholder="e.g. student@gmail.com" />
                 </div>
                 <div class="field full" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
                   <button type="submit" class="btn btn-primary" id="corLookupBtn">Verify Email via OTP &amp; Load Form</button>
-                  <span class="form-note">Only verified students/parents can request record corrections.</span>
+                  <span class="form-note" id="corLookupNote">Only verified students/parents can request record corrections.</span>
                 </div>
               </form>
               <div id="corLookupErr" class="form-error" role="alert"></div>
@@ -1811,7 +1811,7 @@
             <div id="corStep2" style="display:none;">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--rule);">
                 <div>
-                  <div style="font-size:12.5px;font-weight:700;color:var(--success);">✓ Identity Verified via Email OTP</div>
+                  <div id="corVerifiedBadge" style="font-size:12.5px;font-weight:700;color:var(--success);">✓ Identity Verified via Email OTP</div>
                   <h3 id="corRecordHeading" style="font-family:var(--font-display);font-size:20px;font-weight:600;margin-top:2px;">Edit Details for Correction</h3>
                 </div>
                 <button type="button" class="btn btn-outline" style="min-height:36px;padding:6px 14px;font-size:13px;" onclick="resetCorrectionFlow()">Switch Student</button>
@@ -1953,11 +1953,58 @@
       courseFilter: "ALL",
       branchFilter: "ALL",
       verifiedAdmEmail: "",
+      admissionOtpEnabled: true,
       lastAdmissionRecord: null,
       lastTrackedRecord: null,
       corTarget: null,
       corLastRef: ""
     };
+
+    function syncInstituteOtpUi() {
+      const otpOn = Boolean(state.admissionOtpEnabled);
+      const emailLabel = document.getElementById("admEmailLabel");
+      const verifyBtn = document.getElementById("admVerifyEmailBtn");
+      const admSubmitBtn = document.getElementById("admSubmitBtn");
+      const corEmailLabel = document.getElementById("corEmailLabel");
+      const corLookupBtn = document.getElementById("corLookupBtn");
+
+      if (emailLabel) {
+        emailLabel.textContent = otpOn
+          ? "Student / Parent Email ID * (For OTP, Reference No & Roll No)"
+          : "Student / Parent Email ID * (For Reference No & Roll No)";
+      }
+      if (verifyBtn) {
+        verifyBtn.style.display = otpOn ? "" : "none";
+      }
+      if (admSubmitBtn && !admSubmitBtn.disabled) {
+        admSubmitBtn.textContent = otpOn ? "Verify & Submit Admission Form" : "Submit Admission Form";
+      }
+      if (corEmailLabel) {
+        corEmailLabel.textContent = otpOn
+          ? "Registered Email ID * (OTP will be sent here)"
+          : "Registered Email ID *";
+      }
+      if (corLookupBtn && !corLookupBtn.disabled) {
+        corLookupBtn.textContent = otpOn ? "Verify Email via OTP & Load Form" : "Load Correction Form";
+      }
+      onAdmEmailChanged();
+    }
+
+    async function refreshInstituteOtpFlowState() {
+      if (!window.YouNexOtp) {
+        state.admissionOtpEnabled = false;
+        syncInstituteOtpUi();
+        return false;
+      }
+      try {
+        const otpOn = await window.YouNexOtp.isFlowEnabled("onlineAdmission", true);
+        state.admissionOtpEnabled = Boolean(otpOn);
+      } catch (_) {
+        state.admissionOtpEnabled = false;
+      }
+      syncInstituteOtpUi();
+      return state.admissionOtpEnabled;
+    }
 
     function todayISO() {
       return new Date().toISOString().slice(0, 10);
@@ -2631,6 +2678,7 @@
       if (corBatchEl) corBatchEl.innerHTML = batchOptionsHtml;
 
       renderInstituteOfferUI();
+      refreshInstituteOtpFlowState();
       const urlCoupon = params.get("coupon");
       if (urlCoupon) applyInstituteCoupon(urlCoupon, true);
 
@@ -2698,6 +2746,14 @@
       const btn = document.getElementById("admVerifyEmailBtn");
       const hint = document.getElementById("admEmailHint");
       if (!btn || !hint) return;
+      if (!state.admissionOtpEnabled) {
+        btn.style.display = "none";
+        btn.classList.remove("verified");
+        hint.className = "field-hint";
+        hint.textContent = "Email OTP verification is turned off. Enter your email to submit directly and get your Reference Number & Roll No.";
+        return;
+      }
+      btn.style.display = "";
       if (state.verifiedAdmEmail && state.verifiedAdmEmail === email) {
         btn.classList.add("verified");
         btn.textContent = "✓ Verified";
@@ -2715,6 +2771,15 @@
       const emailEl = document.getElementById("admEmail");
       const errEl = document.getElementById("admErrorMsg");
       if (errEl) errEl.style.display = "none";
+      const otpOn = await refreshInstituteOtpFlowState();
+      if (!otpOn) {
+        const hint = document.getElementById("admEmailHint");
+        if (hint) {
+          hint.className = "field-hint";
+          hint.textContent = "Email OTP verification is currently turned off. You can submit your admission form directly.";
+        }
+        return false;
+      }
       const email = (emailEl?.value || "").trim().toLowerCase();
       if (!window.YouNexOtp || !window.YouNexOtp.isValidEmail(email)) {
         if (errEl) {
@@ -2725,15 +2790,6 @@
         return false;
       }
       if (state.verifiedAdmEmail === email) return true;
-
-      const cfg = await window.YouNexOtp.getConfig(true);
-      if (!cfg || !cfg.scriptUrl) {
-        if (errEl) {
-          errEl.textContent = "Email OTP service is not configured yet. You can still submit your admission form directly.";
-          errEl.style.display = "block";
-        }
-        return false;
-      }
 
       const otpRes = await window.YouNexOtp.openVerifyModal({
         email,
@@ -2839,29 +2895,25 @@
       }
       if (!state.tenantId) return;
 
-      // Require Email OTP verification whenever OTP service is enabled for onlineAdmission (or active globally)
+      // Require Email OTP verification ONLY when Online Admission OTP flow is enabled
       let emailVerified = state.verifiedAdmEmail === email;
-      if (!emailVerified && window.YouNexOtp) {
-        const otpFlowOn = await window.YouNexOtp.isFlowEnabled("onlineAdmission");
-        const cfg = await window.YouNexOtp.getConfig();
-        const shouldVerify = otpFlowOn || Boolean(cfg && cfg.enabled && cfg.scriptUrl);
-        if (shouldVerify) {
-          const otpRes = await window.YouNexOtp.openVerifyModal({
-            email,
-            purpose: "Student Online Admission",
-            title: "Verify Email Before Submission",
-            subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP verify karein.",
-            instituteName: state.meta?.name || ""
-          });
-          if (!otpRes || !otpRes.verified) {
-            errEl.textContent = "Email OTP verification zaroori hai. Dobara try karein.";
-            errEl.style.display = "block";
-            return;
-          }
-          emailVerified = true;
-          state.verifiedAdmEmail = email;
-          onAdmEmailChanged();
+      const shouldVerify = await refreshInstituteOtpFlowState();
+      if (!emailVerified && shouldVerify && window.YouNexOtp) {
+        const otpRes = await window.YouNexOtp.openVerifyModal({
+          email,
+          purpose: "Student Online Admission",
+          title: "Verify Email Before Submission",
+          subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP verify karein.",
+          instituteName: state.meta?.name || ""
+        });
+        if (!otpRes || !otpRes.verified) {
+          errEl.textContent = "Email OTP verification zaroori hai. Dobara try karein.";
+          errEl.style.display = "block";
+          return;
         }
+        emailVerified = true;
+        state.verifiedAdmEmail = email;
+        onAdmEmailChanged();
       }
 
       btn.disabled = true;
@@ -2874,7 +2926,7 @@
         errEl.textContent = "Photo upload failed: " + (uErr.message || "Please try a smaller JPG/PNG.");
         errEl.style.display = "block";
         btn.disabled = false;
-        btn.textContent = "Verify & Submit Admission Form";
+        btn.textContent = state.admissionOtpEnabled ? "Verify & Submit Admission Form" : "Submit Admission Form";
         return;
       }
 
@@ -3533,25 +3585,23 @@
           return;
         }
 
-        // Security gate: Verify email via OTP when OTP service is active
+        // Security gate: Verify email via OTP only when Online Admission verification is active
         let otpVerified = false;
-        if (window.YouNexOtp) {
-          const cfg = await window.YouNexOtp.getConfig();
-          if (cfg && cfg.enabled && cfg.scriptUrl) {
-            const otpRes = await window.YouNexOtp.openVerifyModal({
-              email: emailRaw,
-              purpose: "Form Correction Request",
-              title: "Verify Identity via Email OTP",
-              subtitle: "Form correction open karne ke liye apne registered email par aaya 6-digit OTP enter karein.",
-              instituteName: state.meta?.name || ""
-            });
-            if (!otpRes || !otpRes.verified) {
-              errEl.textContent = "Email OTP verification required before making corrections.";
-              errEl.style.display = "block";
-              return;
-            }
-            otpVerified = true;
+        const shouldVerifyCorrection = await refreshInstituteOtpFlowState();
+        if (shouldVerifyCorrection && window.YouNexOtp) {
+          const otpRes = await window.YouNexOtp.openVerifyModal({
+            email: emailRaw,
+            purpose: "Form Correction Request",
+            title: "Verify Identity via Email OTP",
+            subtitle: "Form correction open karne ke liye apne registered email par aaya 6-digit OTP enter karein.",
+            instituteName: state.meta?.name || ""
+          });
+          if (!otpRes || !otpRes.verified) {
+            errEl.textContent = "Email OTP verification required before making corrections.";
+            errEl.style.display = "block";
+            return;
           }
+          otpVerified = true;
         }
 
         const current = {
@@ -3628,6 +3678,12 @@
           state.corTarget.rollNo ? `Roll No: ${state.corTarget.rollNo}` : ""
         ].filter(Boolean).join(" · ");
         document.getElementById("corRecordHeading").textContent = labelBits;
+        const corVerifiedBadge = document.getElementById("corVerifiedBadge");
+        if (corVerifiedBadge) {
+          corVerifiedBadge.textContent = otpVerified
+            ? "✓ Identity Verified via Email OTP"
+            : "✓ Student Record Matched";
+        }
 
         document.getElementById("corStep1").style.display = "none";
         document.getElementById("corStep2").style.display = "block";
@@ -3637,7 +3693,7 @@
         errEl.style.display = "block";
       } finally {
         btn.disabled = false;
-        btn.textContent = "Verify Email via OTP & Load Form";
+        btn.textContent = state.admissionOtpEnabled ? "Verify Email via OTP & Load Form" : "Load Correction Form";
       }
     }
 

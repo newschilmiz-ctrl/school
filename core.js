@@ -505,14 +505,15 @@ window.EduSaaS = {
       }
 
       // Optional Email OTP 2FA when enabled in Super Admin Settings
-      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("adminLogin") && window.YouNexOtp.isValidEmail(acc.email)) {
+      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("adminLogin", true) && window.YouNexOtp.isValidEmail(acc.email)) {
         if (window.YouNexLoader) window.YouNexLoader.endTask("Email OTP Required");
         const otpRes = await window.YouNexOtp.openVerifyModal({
           email: acc.email,
           purpose: "Admin Login",
           title: "Verify Admin Login OTP",
           subtitle: "2-Step Email Security active hai. Registered email par bheja gaya 6-digit OTP enter karein.",
-          instituteName: acc.instituteName
+          instituteName: acc.instituteName,
+          institute: acc.coach || {}
         });
         if (!otpRes || !otpRes.verified) {
           errEl.textContent = "Email OTP verification complete nahi hui.";
@@ -559,7 +560,8 @@ window.EduSaaS = {
         purpose: "Admin Login",
         title: "Coaching Admin Email OTP Login",
         subtitle: "Registered email par bheja gaya 6-digit OTP verify karke seedha login karein.",
-        instituteName: acc.instituteName
+        instituteName: acc.instituteName,
+        institute: acc.coach || {}
       });
       if (!otpRes || !otpRes.verified) return;
 
@@ -579,6 +581,15 @@ window.EduSaaS = {
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">send</span> Send 6-Digit Login OTP`; }
     }
+  },
+
+  async initAuthOtpState() {
+    if (!window.YouNexOtp) return;
+    try {
+      const twoFaOn = await window.YouNexOtp.isFlowEnabled("adminLogin", true);
+      const note = document.getElementById("admin2faNote");
+      if (note) note.style.display = twoFaOn ? "block" : "none";
+    } catch (_) {}
   },
 
   async openForgotPassword() {
@@ -1194,6 +1205,7 @@ window.addEventListener("DOMContentLoaded", () => {
       }
     } catch (_) {}
   }
+  EduSaaS.initAuthOtpState();
   if (window.YouNexDB && typeof window.YouNexDB.applyWhiteLabelBranding === "function") {
     window.YouNexDB.applyWhiteLabelBranding({
       portalSuffix: "Coaching Admin ERP",

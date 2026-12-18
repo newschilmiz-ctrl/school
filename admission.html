@@ -292,7 +292,7 @@
               <input id="fMobile" required type="tel" placeholder="10-digit mobile number" autocomplete="tel" />
             </div>
             <div class="field full">
-              <label for="fEmail">Student / Parent Email ID * (For OTP, Reference No &amp; Final Roll No)</label>
+              <label for="fEmail" id="fEmailLabel">Student / Parent Email ID * (For OTP, Reference No &amp; Final Roll No)</label>
               <input id="fEmail" type="email" required placeholder="e.g. student@gmail.com" autocomplete="email" />
             </div>
             <div class="field">
@@ -385,6 +385,37 @@
 
     let activeTenantId = "";
     let activeMeta = null;
+    let admissionOtpEnabled = true;
+
+    function syncAdmissionOtpUi() {
+      const lbl = document.getElementById("fEmailLabel");
+      const btn = document.getElementById("submitBtn");
+      if (lbl) {
+        lbl.textContent = admissionOtpEnabled
+          ? "Student / Parent Email ID * (For OTP, Reference No & Final Roll No)"
+          : "Student / Parent Email ID * (For Reference No & Final Roll No)";
+      }
+      if (btn && !btn.disabled) {
+        btn.textContent = admissionOtpEnabled
+          ? "Verify Email & Submit Admission Form"
+          : "Submit Admission Form";
+      }
+    }
+
+    async function refreshAdmissionOtpState() {
+      if (!window.YouNexOtp) {
+        admissionOtpEnabled = false;
+        syncAdmissionOtpUi();
+        return false;
+      }
+      try {
+        admissionOtpEnabled = await window.YouNexOtp.isFlowEnabled("onlineAdmission", true);
+      } catch (_) {
+        admissionOtpEnabled = false;
+      }
+      syncAdmissionOtpUi();
+      return admissionOtpEnabled;
+    }
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[m]));
@@ -457,6 +488,7 @@
         if (trackLink) trackLink.href = `/institute?t=${encodeURIComponent(tid)}#tracker`;
         if (corLink) corLink.href = `/institute?t=${encodeURIComponent(tid)}#correction`;
 
+        refreshAdmissionOtpState();
         loading.style.display = "none";
         formView.style.display = "block";
       } catch (e) {
@@ -504,26 +536,22 @@
       }
 
       let emailVerified = false;
-      if (window.YouNexOtp) {
-        const otpFlowOn = await window.YouNexOtp.isFlowEnabled("onlineAdmission");
-        const cfg = await window.YouNexOtp.getConfig();
-        const shouldVerify = otpFlowOn || Boolean(cfg && cfg.enabled && cfg.scriptUrl);
-        if (shouldVerify) {
-          const otpRes = await window.YouNexOtp.openVerifyModal({
-            email,
-            purpose: "Student Online Admission",
-            title: "Verify Email via OTP",
-            subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP enter karein.",
-            instituteName: activeMeta?.name || "",
-            institute: activeMeta || {}
-          });
-          if (!otpRes || !otpRes.verified) {
-            errEl.textContent = "Email OTP verification cancel ya incomplete rahi. Dobara try karein.";
-            errEl.style.display = "block";
-            return;
-          }
-          emailVerified = true;
+      const shouldVerify = await refreshAdmissionOtpState();
+      if (shouldVerify && window.YouNexOtp) {
+        const otpRes = await window.YouNexOtp.openVerifyModal({
+          email,
+          purpose: "Student Online Admission",
+          title: "Verify Email via OTP",
+          subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP enter karein.",
+          instituteName: activeMeta?.name || "",
+          institute: activeMeta || {}
+        });
+        if (!otpRes || !otpRes.verified) {
+          errEl.textContent = "Email OTP verification cancel ya incomplete rahi. Dobara try karein.";
+          errEl.style.display = "block";
+          return;
         }
+        emailVerified = true;
       }
 
       const btn = document.getElementById("submitBtn");
@@ -542,7 +570,7 @@
           });
         } catch (uErr) {
           btn.disabled = false;
-          btn.textContent = "Verify Email & Submit Admission Form";
+          btn.textContent = admissionOtpEnabled ? "Verify Email & Submit Admission Form" : "Submit Admission Form";
           errEl.textContent = "Photo upload failed: " + (uErr.message || "Try smaller JPG/PNG");
           errEl.style.display = "block";
           return;
@@ -655,7 +683,7 @@
       } catch (err) {
         if (window.YouNexLoader) window.YouNexLoader.failTask();
         btn.disabled = false;
-        btn.textContent = "Verify Email & Submit Admission Form";
+        btn.textContent = admissionOtpEnabled ? "Verify Email & Submit Admission Form" : "Submit Admission Form";
         errEl.textContent = "Submission failed: " + (err.message || "Please try again");
         errEl.style.display = "block";
       }
@@ -663,6 +691,7 @@
 
     const params = new URLSearchParams(location.search);
     const tid = (params.get("t") || params.get("tenant") || "").trim().toUpperCase();
+    refreshAdmissionOtpState();
     loadInstitute(tid);
   </script>
 </body>

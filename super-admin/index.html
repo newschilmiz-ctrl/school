@@ -1733,7 +1733,7 @@
             <div class="grid-2" style="margin-bottom:0;">
               <div>
                 <div class="form-group" style="display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
-                  <input type="checkbox" id="otpEnabledToggle" style="width:18px;height:18px;cursor:pointer;" />
+                  <input type="checkbox" id="otpEnabledToggle" onchange="syncOtpFlowsUi()" style="width:18px;height:18px;cursor:pointer;" />
                   <label for="otpEnabledToggle" style="margin:0;cursor:pointer;font-weight:700;font-size:13.5px;">Enable Email OTP System Globally</label>
                 </div>
                 <div class="form-group">
@@ -1748,12 +1748,15 @@
                 </div>
 
                 <div style="font-weight:700;font-size:12.5px;margin:12px 0 8px;">Active OTP Verification Flows:</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;font-size:12.5px;">
+                <div id="otpFlowsGlobalPausedNote" style="display:none;margin-bottom:8px;padding:7px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:11.5px;font-weight:600;">
+                  Global Email OTP abhi OFF hai — flows activate karne ke liye upar "Enable Email OTP System Globally" ON karke Save karein.
+                </div>
+                <div id="otpFlowsGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;font-size:12.5px;">
                   <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
                     <input type="checkbox" id="otpFlowSignup" checked /> New Institute Signup
                   </label>
-                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
-                    <input type="checkbox" id="otpFlowAdmission" checked /> Online Admission Form
+                  <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;" title="Isay OFF karne par Admission Form aur Institute Portal dono par verification band ho jayegi">
+                    <input type="checkbox" id="otpFlowAdmission" checked /> <span>Online Admission Form<span style="display:block;font-size:10.5px;color:var(--muted);font-weight:500;">Admission + Institute Portal</span></span>
                   </label>
                   <label style="display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;">
                     <input type="checkbox" id="otpFlowForgot" checked /> Forgot / Reset Password
@@ -5243,6 +5246,7 @@
           badge.className = "badge b-pending";
           badge.textContent = "Not Configured";
         }
+        syncOtpFlowsUi();
       }
 
       // Leadership (Founder & Co-Founder)
@@ -5810,6 +5814,14 @@
       });
     }
 
+    function syncOtpFlowsUi() {
+      const enabled = Boolean(document.getElementById("otpEnabledToggle")?.checked);
+      const grid = document.getElementById("otpFlowsGrid");
+      const note = document.getElementById("otpFlowsGlobalPausedNote");
+      if (grid) grid.style.opacity = enabled ? "1" : "0.62";
+      if (note) note.style.display = enabled ? "none" : "block";
+    }
+
     function saveEmailOtpSettings() {
       const enabled = document.getElementById("otpEnabledToggle").checked;
       const scriptUrl = document.getElementById("otpScriptUrl").value.trim();
@@ -5840,8 +5852,13 @@
         updatedAt: Date.now()
       };
       db.ref(`${DB_ROOT}/settings/emailOtp`).set(emailOtp).then(() => {
+        state.settings.emailOtp = emailOtp;
+        if (window.YouNexOtp && typeof window.YouNexOtp.setCachedConfig === "function") {
+          window.YouNexOtp.setCachedConfig(emailOtp);
+        }
+        renderSettings();
         logAudit("SETTINGS_UPDATED", `Updated Free Email OTP config (${enabled ? "Enabled" : "Disabled"})`);
-        showToast("Email OTP configuration saved!");
+        showToast("Email OTP configuration saved & synced!");
       }).catch(err => showToast("Save failed: " + err.message));
     }
 

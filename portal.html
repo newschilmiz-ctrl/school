@@ -259,6 +259,7 @@
             <button type="button" class="yn-btn-cobalt" id="adminSignInBtn" onclick="EduSaaS.login()">
               <span class="material-icons-round">login</span> Sign In with Password
             </button>
+            <div id="admin2faNote" style="display:none;margin-top:8px;padding:7px 10px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:12px;font-weight:600;">2-Step Email OTP 2FA Active — password verify hone ke baad OTP verify hoga.</div>
           </div>
 
           <div id="adminOtpBox" style="display:none;">
@@ -271,7 +272,7 @@
           </div>
 
           <div class="yn-auth-links-row" style="justify-content:flex-end;">
-            <button type="button" class="yn-text-btn muted" onclick="EduSaaS.openForgotPassword()">
+            <button type="button" class="yn-text-btn muted" id="adminForgotBtn" onclick="EduSaaS.openForgotPassword()">
               Forgot / Set Password via OTP
             </button>
           </div>

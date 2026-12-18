@@ -968,7 +968,7 @@
                   <input type="tel" id="fMobile" placeholder="10-digit mobile number" required />
                 </div>
                 <div class="field">
-                  <label for="fEmail">Official Email (For OTP Verification) *</label>
+                  <label for="fEmail" id="fEmailLabel">Official Email (For OTP Verification) *</label>
                   <input type="email" id="fEmail" placeholder="e.g., director@institute.com" autocomplete="email" required />
                 </div>
                 <div class="field">
@@ -2433,6 +2433,34 @@
           renderPlans();
           updateContactLinks();
           renderLeadership();
+          syncOnboardingOtpUi();
+        }
+      }
+
+      let signupOtpActive = true;
+      async function syncOnboardingOtpUi() {
+        if (!window.YouNexOtp) {
+          signupOtpActive = false;
+        } else {
+          try {
+            signupOtpActive = await window.YouNexOtp.isFlowEnabled("instituteSignup", true);
+          } catch (_) {
+            signupOtpActive = false;
+          }
+        }
+        const lbl = document.getElementById("fEmailLabel");
+        const inp = document.getElementById("fEmail");
+        const btn = document.getElementById("submitLeadBtn");
+        if (lbl) {
+          lbl.textContent = signupOtpActive
+            ? "Official Email (For OTP Verification) *"
+            : "Official Email (Optional)";
+        }
+        if (inp) inp.required = Boolean(signupOtpActive);
+        if (btn && !btn.disabled) {
+          btn.textContent = signupOtpActive
+            ? "Verify Email & Submit Onboarding Request"
+            : "Submit Onboarding Request";
         }
       }
 
@@ -2457,7 +2485,8 @@
           return;
         }
 
-        const otpRequired = window.YouNexOtp ? await window.YouNexOtp.isFlowEnabled("instituteSignup") : false;
+        const otpRequired = window.YouNexOtp ? await window.YouNexOtp.isFlowEnabled("instituteSignup", true) : false;
+        signupOtpActive = Boolean(otpRequired);
         let emailVerified = false;
         if (otpRequired) {
           if (!window.YouNexOtp.isValidEmail(email)) {
@@ -2545,7 +2574,9 @@
           statusEl.textContent = "Could not send online right now. Please tap 'Chat on WhatsApp' to connect immediately.";
         } finally {
           btn.disabled = false;
-          btn.textContent = "Submit Onboarding Request";
+          btn.textContent = signupOtpActive
+            ? "Verify Email & Submit Onboarding Request"
+            : "Submit Onboarding Request";
         }
       }
 

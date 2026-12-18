@@ -110,17 +110,76 @@
     };
   }
 
+  const FLOW_LABELS = {
+    instituteSignup: "New Institute Signup",
+    onlineAdmission: "Online Admission Form & Institute Verification",
+    forgotPassword: "Forgot / Reset Password",
+    adminLogin: "Coaching Admin Login 2FA",
+    teacherLogin: "Teacher Login 2FA",
+    studentLogin: "Student Login 2FA"
+  };
+
+  function evaluateFlowStatus(cfgRaw, flowKey) {
+    const cfg = normalizeConfig(cfgRaw);
+    const configured = isValidScriptUrl(cfg.scriptUrl);
+    const enabled = Boolean(cfg.enabled);
+    const flowEnabled = Boolean(cfg.flows && cfg.flows[flowKey]);
+    const active = Boolean(enabled && configured && flowEnabled);
+    let reason = "ok";
+    if (!configured) reason = "not_configured";
+    else if (!enabled) reason = "globally_disabled";
+    else if (!flowEnabled) reason = "flow_disabled";
+    return { active, reason, enabled, configured, flowEnabled, flowKey: String(flowKey || ""), config: cfg };
+  }
+
+  function isFlowActive(cfgRaw, flowKey) {
+    return evaluateFlowStatus(cfgRaw, flowKey).active;
+  }
+
+  function getAdmissionVerificationState(cfgRaw) {
+    const st = evaluateFlowStatus(cfgRaw, "onlineAdmission");
+    return {
+      onlineAdmissionOtp: st.active,
+      admissionFormOtp: st.active,
+      instituteAdmissionOtp: st.active,
+      instituteCorrectionOtp: st.active,
+      reason: st.reason,
+      config: st.config
+    };
+  }
+
+  function getFlowDisabledMessage(flowKey, status) {
+    const label = FLOW_LABELS[flowKey] || String(flowKey || "Email OTP");
+    if (status && status.reason === "flow_disabled") {
+      return `${label} OTP verification abhi Super Admin Settings me OFF (disabled) hai.`;
+    }
+    return "Email OTP abhi configure/enable nahi hai. Super Admin -> Settings -> Free Email OTP me Google Apps Script URL save aur Enable karein.";
+  }
+
+  function invalidateConfigCache() {
+    _cachedCfg = null;
+    _cachedAt = 0;
+  }
+
+  function setCachedConfig(raw) {
+    _cachedCfg = normalizeConfig(raw);
+    _cachedAt = Date.now();
+    return _cachedCfg;
+  }
+
   async function getConfig(forceRefresh = false) {
-    if (!forceRefresh && _cachedCfg && (Date.now() - _cachedAt) < 60000) {
+    if (!forceRefresh && _cachedCfg && (Date.now() - _cachedAt) < 4000) {
       return _cachedCfg;
     }
     try {
       let data = null;
-      if (global.YouNexDB && typeof global.YouNexDB.fetchJson === "function") {
-        data = await global.YouNexDB.fetchJson(`${global.YouNexDB.SAAS_ROOT}/settings/emailOtp`);
-      } else {
-        const res = await fetch("https://coinapp-aba24-default-rtdb.firebaseio.com/edusaas_v1/settings/emailOtp.json");
+      const dbUrl = (global.YouNexDB && global.YouNexDB.DB_URL) ? String(global.YouNexDB.DB_URL).replace(/\/+$/, "") : "https://coinapp-aba24-default-rtdb.firebaseio.com";
+      const saasRoot = (global.YouNexDB && global.YouNexDB.SAAS_ROOT) ? String(global.YouNexDB.SAAS_ROOT).replace(/^\/+|\/+$/g, "") : "edusaas_v1";
+      if (typeof global.fetch === "function") {
+        const res = await global.fetch(`${dbUrl}/${saasRoot}/settings/emailOtp.json`, { cache: "no-store" });
         if (res.ok) data = await res.json();
+      } else if (global.YouNexDB && typeof global.YouNexDB.fetchJson === "function") {
+        data = await global.YouNexDB.fetchJson(`${saasRoot}/settings/emailOtp`);
       }
       _cachedCfg = normalizeConfig(data);
       _cachedAt = Date.now();
@@ -130,15 +189,19 @@
     }
   }
 
-  async function isConfigured(forceRefresh = false) {
+  async function isConfigured(forceRefresh = true) {
     const cfg = await getConfig(forceRefresh);
     return Boolean(cfg.enabled && isValidScriptUrl(cfg.scriptUrl));
   }
 
-  async function isFlowEnabled(flowKey, forceRefresh = false) {
+  async function getFlowStatus(flowKey, forceRefresh = true) {
     const cfg = await getConfig(forceRefresh);
-    if (!cfg.enabled || !isValidScriptUrl(cfg.scriptUrl)) return false;
-    return Boolean(cfg.flows && cfg.flows[flowKey]);
+    return evaluateFlowStatus(cfg, flowKey);
+  }
+
+  async function isFlowEnabled(flowKey, forceRefresh = true) {
+    const st = await getFlowStatus(flowKey, forceRefresh);
+    return st.active;
   }
 
   // Email cleaning helpers defined above (cleanEmailAddr, extractValidEmails)
@@ -882,9 +945,9 @@
           return;
         }
 
-        const enabled = await isFlowEnabled("forgotPassword", true);
-        if (!enabled) {
-          setMsg("Email OTP abhi active nahi hai. Super Admin -> Settings -> Free Email OTP me Google Apps Script URL save aur Enable karein.", "err");
+        const flowStatus = await getFlowStatus("forgotPassword", true);
+        if (!flowStatus.active) {
+          setMsg(getFlowDisabledMessage("forgotPassword", flowStatus), "err");
           return;
         }
 
@@ -982,6 +1045,14 @@
       backdrop.addEventListener("click", (ev) => {
         if (ev.target === backdrop) cleanup({ reset: false, cancelled: true });
       });
+
+      getFlowStatus("forgotPassword", true).then((st) => {
+        if (closed) return;
+        if (!st.active) {
+          sendBtn.disabled = true;
+          setMsg(getFlowDisabledMessage("forgotPassword", st), "err");
+        }
+      }).catch(() => {});
     });
   }
 
@@ -1094,9 +1165,9 @@
           setMsg("Kripya valid registered Email ID dalein.", "err");
           return;
         }
-        const configured = await isConfigured(true);
-        if (!configured) {
-          setMsg("Email OTP abhi configure nahi hai. Super Admin -> Settings -> Free Email OTP me Google Apps Script URL save aur Enable karein.", "err");
+        const flowStatus = await getFlowStatus("forgotPassword", true);
+        if (!flowStatus.active) {
+          setMsg(getFlowDisabledMessage("forgotPassword", flowStatus), "err");
           return;
         }
 
@@ -1201,6 +1272,14 @@
       backdrop.addEventListener("click", (ev) => {
         if (ev.target === backdrop) cleanup({ reset: false, cancelled: true });
       });
+
+      getFlowStatus("forgotPassword", true).then((st) => {
+        if (closed) return;
+        if (!st.active) {
+          sendBtn.disabled = true;
+          setMsg(getFlowDisabledMessage("forgotPassword", st), "err");
+        }
+      }).catch(() => {});
     });
   }
 
@@ -2799,13 +2878,23 @@
     ].join("\n");
   }
 
-  global.YouNexOtp = {
+  const YouNexOtpApi = {
+    DEFAULT_CONFIG,
+    FLOW_LABELS,
     isValidEmail,
     extractValidEmails,
     isValidScriptUrl,
     maskEmail,
+    normalizeConfig,
+    evaluateFlowStatus,
+    isFlowActive,
+    getAdmissionVerificationState,
+    getFlowDisabledMessage,
+    invalidateConfigCache,
+    setCachedConfig,
     getConfig,
     isConfigured,
+    getFlowStatus,
     isFlowEnabled,
     ping,
     sendOtp,
@@ -2817,4 +2906,9 @@
     openResetPasswordModal,
     getAppsScriptSource
   };
-})(window);
+
+  global.YouNexOtp = YouNexOtpApi;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = YouNexOtpApi;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

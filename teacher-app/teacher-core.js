@@ -351,14 +351,15 @@ window.TeacherApp = {
       }
 
       // Optional Email OTP 2FA when enabled in Super Admin Settings
-      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("teacherLogin") && window.YouNexOtp.isValidEmail(acc.email)) {
+      if (window.YouNexOtp && await window.YouNexOtp.isFlowEnabled("teacherLogin", true) && window.YouNexOtp.isValidEmail(acc.email)) {
         if (window.YouNexLoader) window.YouNexLoader.endTask("Email OTP Required");
         const otpRes = await window.YouNexOtp.openVerifyModal({
           email: acc.email,
           purpose: "Teacher Login",
           title: "Verify Faculty Login OTP",
           subtitle: "2-Step Email Security active hai. Registered email par bheja gaya 6-digit OTP enter karein.",
-          instituteName: acc.instituteName
+          instituteName: acc.instituteName,
+          institute: acc.coach || {}
         });
         if (!otpRes || !otpRes.verified) {
           return this.showAuthMsg("Email OTP verification complete nahi hui.", true);
@@ -403,7 +404,8 @@ window.TeacherApp = {
         purpose: "Teacher Login",
         title: "Faculty Email OTP Login",
         subtitle: "Registered email par bheja gaya 6-digit OTP verify karke login karein.",
-        instituteName: acc.instituteName
+        instituteName: acc.instituteName,
+        institute: acc.coach || {}
       });
       if (!otpRes || !otpRes.verified) return;
 
@@ -428,6 +430,15 @@ window.TeacherApp = {
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = `<span class="material-icons-round">send</span> Send 6-Digit Login OTP`; }
     }
+  },
+
+  async initAuthOtpState() {
+    if (!window.YouNexOtp) return;
+    try {
+      const twoFaOn = await window.YouNexOtp.isFlowEnabled("teacherLogin", true);
+      const note = document.getElementById("t2faNote");
+      if (note) note.style.display = twoFaOn ? "block" : "none";
+    } catch (_) {}
   },
 
   async openForgotPassword() {
@@ -642,6 +653,7 @@ window.addEventListener("DOMContentLoaded", () => {
       titleSelector: ".yn-auth-h1"
     });
   }
+  TeacherApp.initAuthOtpState();
   const saved = sessionStorage.getItem("edusaas_tea_mod") || localStorage.getItem("younex_teacher_session_v1");
   if (saved) {
     try {
