@@ -250,6 +250,7 @@
       batchTiming: String(student.batchTiming || presetBatchTiming || "").trim(),
       availableSubjects: unionSubjects,
       selectedSubjects: studentSelected,
+      photoUrl: String(student.photoUrl || "").trim(),
       totalFee,
       showBrandFooter: Boolean(showBrandFooter),
       institute: {

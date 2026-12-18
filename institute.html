@@ -1323,7 +1323,7 @@
       </nav>
 
       <div class="header-action">
-        <a href="#admission" class="btn-nav">Apply Online</a>
+        <a id="navApplyBtn" href="/admission" class="btn-nav">Apply Online</a>
         <button type="button" class="mobile-toggle" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false" onclick="toggleMobileMenu()">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <line x1="3" y1="5.5" x2="17" y2="5.5"></line>
@@ -1344,7 +1344,7 @@
         <a href="#results-notices" onclick="toggleMobileMenu(false)">Toppers &amp; Notices</a>
         <a id="mobileResultsLink" href="/results" onclick="toggleMobileMenu(false)">Public Results &amp; Admit Card</a>
       </div>
-      <a href="#admission" class="btn btn-primary" style="width:100%;" onclick="toggleMobileMenu(false)">Apply for Admission</a>
+      <a id="mobileApplyBtn" href="/admission" class="btn btn-primary" style="width:100%;" onclick="toggleMobileMenu(false)">Apply for Admission</a>
     </div>
   </header>
 
@@ -1381,7 +1381,7 @@
               </p>
 
               <div class="hero-actions">
-                <a href="#admission" class="btn btn-primary">Apply for Admission</a>
+                <a id="heroApplyBtn" href="/admission" class="btn btn-primary">Apply for Admission</a>
                 <a id="ctaStudentLogin" href="/student-app/" class="text-link">Student Login →</a>
                 <a id="ctaResults" href="/results" class="text-link">Results &amp; Admit Card →</a>
               </div>
@@ -1580,42 +1580,59 @@
         </div>
       </section>
 
-      <!-- 6. ADMISSION DESK & FULL ONLINE ADMISSION FORM -->
+      <!-- 6. DEDICATED ONLINE ADMISSION DESK (OPENS STANDALONE /admission FORM) -->
       <section class="section section-stone" id="admission">
         <div class="container">
           <div class="admission-grid">
             <div>
               <div class="section-kicker">Online Student Admission</div>
-              <h2 class="section-title">Apply online &amp; get instant Reference No on Email.</h2>
+              <h2 class="section-title">Apply online &amp; download pre-filled Admission Form PDF.</h2>
               <p class="section-desc" style="margin-top:10px;">
-                Fill your complete admission form right here with Email OTP verification. Your application goes directly to Coaching Admin for final verification &amp; official Roll No allotment.
+                Our distraction-free standalone Admission Form automatically selects the current live batch, fetches course subjects, and downloads your pre-filled Physical Admission Form PDF upon submission.
               </p>
 
               <div class="steps-list">
                 <div class="step-item">
                   <div class="step-num">01.</div>
                   <div>
-                    <h4>Verify Email &amp; Submit Form</h4>
-                    <p>Verify your Email ID via 6-digit OTP and receive your official Admission Reference Number on email immediately.</p>
+                    <h4>Open Standalone Admission Form</h4>
+                    <p>Current active batch is auto-selected for your chosen course along with dynamic subject checkboxes and scholarship coupon support.</p>
                   </div>
                 </div>
                 <div class="step-item">
                   <div class="step-num">02.</div>
                   <div>
-                    <h4>Coaching Admin Approval</h4>
-                    <p>Institute Admin verifies your details, batch availability, and scholarship coupon before approving final admission.</p>
+                    <h4>Instant Physical Form PDF</h4>
+                    <p>As soon as you submit, your Reference Number arrives on email and your pre-filled A4 Physical Admission Form PDF downloads automatically.</p>
                   </div>
                 </div>
                 <div class="step-item">
                   <div class="step-num">03.</div>
                   <div>
-                    <h4>Auto Roll No on Email &amp; Tracker</h4>
-                    <p>As soon as Admin approves your form, your official Roll Number and Student App login details are automatically emailed to you.</p>
+                    <h4>Admin Approval &amp; Official Roll No</h4>
+                    <p>Coaching Admin reviews and approves your application, emailing your Official Roll Number and Student App access immediately.</p>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <div class="desk-contact-box">
+            <div class="form-surface" style="display:flex;flex-direction:column;justify-content:space-between;gap:20px;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:var(--accent);margin-bottom:6px;">Separate Clean Admission Portal</div>
+                <h3 style="font-family:var(--font-display);font-size:24px;font-weight:600;margin-bottom:8px;">Ready to Apply for Admission?</h3>
+                <p style="font-size:14px;color:var(--body);margin-bottom:18px;">
+                  Click below to open the dedicated admission form page with Email OTP verification, custom course &amp; live batch selector, and instant Physical Form PDF export.
+                </p>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
+                  <a id="openAdmissionBtn" href="/admission" class="btn btn-primary" style="flex:1;min-width:220px;">Open Online Admission Form →</a>
+                  <a href="#tracker" class="btn btn-outline">Track Existing Form</a>
+                </div>
+                <div style="font-size:13px;color:var(--muted);">
+                  Already submitted and need a spelling or course fix? <a href="#correction" style="color:var(--accent);font-weight:600;text-decoration:none;">Open Form Correction Desk →</a>
+                </div>
+              </div>
+
+              <div class="desk-contact-box" style="margin-top:0;">
                 <div class="desk-contact-row">
                   <span>Director</span>
                   <span id="deskDirector">Institute Administration</span>
@@ -1630,114 +1647,7 @@
                 </div>
                 <div class="desk-contact-actions">
                   <a id="deskCallBtn" href="tel:" class="btn btn-outline" style="flex:1;">Call Office</a>
-                  <a id="deskWaBtn" href="#admission" target="_blank" rel="noopener noreferrer" class="btn btn-dark" style="flex:1;">WhatsApp Desk</a>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-surface">
-              <form id="onlineAdmForm" onsubmit="submitOnlineAdmission(event)" novalidate>
-                <div style="margin-bottom:22px;">
-                  <h3 style="font-family:var(--font-display);font-size:22px;font-weight:600;margin-bottom:4px;">Complete Online Admission Form</h3>
-                  <p style="font-size:13.5px;color:var(--muted);">Fields marked with * are mandatory. Reference No &amp; Final Roll No will be sent to your verified Email ID.</p>
-                </div>
-
-                <div class="form-grid">
-                  <div class="field">
-                    <label for="admName">Student Full Name *</label>
-                    <input class="input" id="admName" required autocomplete="name" placeholder="e.g. Aarav Sharma" />
-                  </div>
-                  <div class="field">
-                    <label for="admMobile">Student Mobile / WhatsApp *</label>
-                    <input class="input tabular" id="admMobile" type="tel" inputmode="numeric" required placeholder="10-digit mobile number" />
-                  </div>
-                  <div class="field full">
-                    <label for="admEmail" id="admEmailLabel">Student / Parent Email ID * (For OTP, Reference No &amp; Roll No)</label>
-                    <div class="email-otp-row">
-                      <input class="input" id="admEmail" type="email" required autocomplete="email" placeholder="e.g. student@gmail.com" oninput="onAdmEmailChanged()" />
-                      <button type="button" class="btn-verify-sm" id="admVerifyEmailBtn" onclick="verifyAdmissionEmailInline()">Verify Email OTP</button>
-                    </div>
-                    <div class="field-hint" id="admEmailHint">Verify your email via OTP so your Reference Number &amp; Roll No reach the right inbox.</div>
-                  </div>
-                  <div class="field">
-                    <label for="admFather">Father / Guardian Name *</label>
-                    <input class="input" id="admFather" required placeholder="Father's full name" />
-                  </div>
-                  <div class="field">
-                    <label for="admMother">Mother's Name</label>
-                    <input class="input" id="admMother" placeholder="Mother's full name" />
-                  </div>
-                  <div class="field">
-                    <label for="admParentMob">Parent / Guardian Mobile</label>
-                    <input class="input tabular" id="admParentMob" type="tel" inputmode="numeric" placeholder="For attendance &amp; fee alerts" />
-                  </div>
-                  <div class="field">
-                    <label for="admGender">Gender *</label>
-                    <select class="input" id="admGender" required>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="admDob">Date of Birth</label>
-                    <input class="input" id="admDob" type="date" />
-                  </div>
-                  <div class="field">
-                    <label for="admCourse">Select Course *</label>
-                    <select class="input" id="admCourse" required></select>
-                  </div>
-                  <div class="field">
-                    <label for="admBatch">Preferred Batch</label>
-                    <select class="input" id="admBatch"></select>
-                  </div>
-                  <div class="field full" id="admSubjectsWrap" style="display:none;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-                      <label style="margin:0;">Select Subjects * <span style="font-weight:500;color:var(--muted);">(Auto-fetched from Course)</span></label>
-                      <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
-                        <span id="admSubCount" style="font-weight:700;color:var(--accent);">0 selected</span>
-                        <button type="button" onclick="toggleOnlineSubjectsAll('admSubjectsGrid','adm-sub-chk',true)" style="border:1px solid var(--rule);background:#fff;padding:2px 8px;border-radius:6px;cursor:pointer;font-size:11.5px;font-weight:600;">Select All</button>
-                        <button type="button" onclick="toggleOnlineSubjectsAll('admSubjectsGrid','adm-sub-chk',false)" style="border:1px solid var(--rule);background:#fff;padding:2px 8px;border-radius:6px;cursor:pointer;font-size:11.5px;">Clear</button>
-                      </div>
-                    </div>
-                    <div id="admSubjectsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;padding:10px;border:1px solid var(--rule);border-radius:10px;background:#f8fafc;"></div>
-                  </div>
-                  <div class="field">
-                    <label for="admCity">City / Full Address</label>
-                    <input class="input" id="admCity" placeholder="Village / Locality, City" />
-                  </div>
-                  <div class="field full">
-                    <label for="admPhoto">Student Passport Photo (Optional · JPG/PNG)</label>
-                    <input class="input" id="admPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;" />
-                  </div>
-                  <div class="field full">
-                    <label for="admNote">Previous School / Qualification or Message (Optional)</label>
-                    <textarea class="input" id="admNote" placeholder="e.g. Passed Class 10th with 85%, want Morning batch..."></textarea>
-                  </div>
-                </div>
-
-                <div id="admCouponSummary" style="display:none;margin-top:12px;padding:10px 14px;border:1px solid #bbf7d0;border-radius:8px;font-size:13.5px;"></div>
-                <div id="admErrorMsg" class="form-error" role="alert"></div>
-
-                <div class="form-foot">
-                  <button type="submit" class="btn btn-primary" id="admSubmitBtn">Verify &amp; Submit Admission Form</button>
-                  <span class="form-note">Final approval &amp; Roll No issued by Coaching Admin</span>
-                </div>
-              </form>
-
-              <!-- CONFIRMATION RECEIPT -->
-              <div id="admReceiptBox" class="receipt-box" aria-live="polite">
-                <div class="receipt-head">
-                  <div class="receipt-kicker">Admission Application Submitted — Pending Admin Approval</div>
-                  <div class="receipt-ref" id="receiptRefId">ADM-2026-000000</div>
-                  <p id="receiptEmailNote" style="font-size:13.5px;color:var(--body);margin-top:8px;"></p>
-                </div>
-                <div class="receipt-summary" id="receiptSummary"></div>
-                <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:8px;">
-                  <button type="button" class="btn btn-primary" id="receiptTrackBtn" onclick="jumpToTrackerWithLastRef()">Track Admission Status</button>
-                  <button type="button" class="btn btn-outline" onclick="printLastAdmissionSlip()">Print / Save Slip</button>
-                  <a id="receiptWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-dark">Send on WhatsApp</a>
-                  <button type="button" class="btn btn-outline" onclick="resetAdmissionForm()">New Admission</button>
+                  <a id="deskWaBtn" href="/admission" target="_blank" rel="noopener noreferrer" class="btn btn-dark" style="flex:1;">WhatsApp Desk</a>
                 </div>
               </div>
             </div>
@@ -1919,7 +1829,7 @@
         <div class="footer-links">
           <a href="#programs">Programs</a>
           <a href="#batches">Batches</a>
-          <a href="#admission">Online Admission</a>
+          <a id="footerApplyBtn" href="/admission">Online Admission</a>
           <a href="#tracker">Admission Tracker</a>
           <a href="#correction">Form Correction</a>
           <a id="footerStudentLink" href="/student-app/">Student App</a>
@@ -1960,25 +1870,22 @@
       corLastRef: ""
     };
 
+    function buildAdmissionUrl(courseName = "", batchName = "") {
+      const base = `/admission${state.qSuffix || ""}`;
+      const extra = [];
+      if (courseName) extra.push(`course=${encodeURIComponent(courseName)}`);
+      if (batchName) extra.push(`batch=${encodeURIComponent(batchName)}`);
+      if (state.appliedCoupon && state.appliedCoupon.code) extra.push(`coupon=${encodeURIComponent(state.appliedCoupon.code)}`);
+      if (!extra.length) return base;
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}${extra.join("&")}`;
+    }
+
     function syncInstituteOtpUi() {
       const otpOn = Boolean(state.admissionOtpEnabled);
-      const emailLabel = document.getElementById("admEmailLabel");
-      const verifyBtn = document.getElementById("admVerifyEmailBtn");
-      const admSubmitBtn = document.getElementById("admSubmitBtn");
       const corEmailLabel = document.getElementById("corEmailLabel");
       const corLookupBtn = document.getElementById("corLookupBtn");
 
-      if (emailLabel) {
-        emailLabel.textContent = otpOn
-          ? "Student / Parent Email ID * (For OTP, Reference No & Roll No)"
-          : "Student / Parent Email ID * (For Reference No & Roll No)";
-      }
-      if (verifyBtn) {
-        verifyBtn.style.display = otpOn ? "" : "none";
-      }
-      if (admSubmitBtn && !admSubmitBtn.disabled) {
-        admSubmitBtn.textContent = otpOn ? "Verify & Submit Admission Form" : "Submit Admission Form";
-      }
       if (corEmailLabel) {
         corEmailLabel.textContent = otpOn
           ? "Registered Email ID * (OTP will be sent here)"
@@ -1987,7 +1894,6 @@
       if (corLookupBtn && !corLookupBtn.disabled) {
         corLookupBtn.textContent = otpOn ? "Verify Email via OTP & Load Form" : "Load Correction Form";
       }
-      onAdmEmailChanged();
     }
 
     async function refreshInstituteOtpFlowState() {
@@ -2126,34 +2032,7 @@
     }
 
     function updateAdmissionCouponSummary() {
-      const box = document.getElementById("admCouponSummary");
-      const sel = document.getElementById("admCourse");
-      if (!box || !sel) return;
-      if (!state.appliedCoupon) {
-        box.style.display = "none";
-        return;
-      }
-      const courseName = sel.value;
-      const courseObj = state.courses.find(c => c.name === courseName);
-      const baseFee = Number(courseObj?.fee || 0);
-      const res = evalInstituteCoupon(state.appliedCoupon, baseFee, courseName);
-      box.style.display = "block";
-      if (res.valid && res.discount > 0) {
-        box.style.background = "#f0fdf4";
-        box.style.borderColor = "#bbf7d0";
-        box.style.color = "#166534";
-        box.innerHTML = `Coupon <strong>${esc(state.appliedCoupon.code)}</strong> applied: Fee ₹${baseFee.toLocaleString("en-IN")} − Discount ₹${res.discount.toLocaleString("en-IN")} = <strong>Final Fee ₹${res.finalFee.toLocaleString("en-IN")}</strong>`;
-      } else if (res.valid) {
-        box.style.background = "#f0fdf4";
-        box.style.borderColor = "#bbf7d0";
-        box.style.color = "#166534";
-        box.innerHTML = `Coupon <strong>${esc(state.appliedCoupon.code)}</strong> will be attached to your enquiry.`;
-      } else {
-        box.style.background = "#fffbeb";
-        box.style.borderColor = "#fde68a";
-        box.style.color = "#92400e";
-        box.textContent = `Coupon ${state.appliedCoupon.code}: ${res.reason}`;
-      }
+      renderCourses();
     }
 
     function toggleMobileMenu(force) {
@@ -2271,25 +2150,6 @@
       updateSubjectGridStyles(gridId, chkClass, gridId === "admSubjectsGrid" ? "admSubCount" : "");
     }
 
-    function onAdmCourseChanged(preserveSelection = false) {
-      const sel = document.getElementById("admCourse");
-      const courseName = sel ? sel.value : "";
-      const courseSubs = getCourseSubjectsForInstitute(courseName);
-      const prev = preserveSelection ? getCheckedSubjectsFromGrid("admSubjectsGrid", "adm-sub-chk") : [];
-      const matching = prev.filter(p => courseSubs.some(cs => cs.toLowerCase() === p.toLowerCase()));
-      const initialSelected = matching.length ? matching : (courseSubs.length === 1 ? courseSubs : []);
-      renderSubjectsCheckboxGrid(
-        "admSubjectsWrap",
-        "admSubjectsGrid",
-        "adm-sub-chk",
-        courseName,
-        initialSelected,
-        "updateSubjectGridStyles('admSubjectsGrid','adm-sub-chk','admSubCount')",
-        "admSubCount"
-      );
-      updateAdmissionCouponSummary();
-    }
-
     function onCorCourseChanged() {
       const cSel = document.getElementById("corCourse");
       const courseName = cSel ? cSel.value : "";
@@ -2306,28 +2166,7 @@
     }
 
     function selectProgramForAdmission(courseName, batchName) {
-      const cSel = document.getElementById("admCourse");
-      const bSel = document.getElementById("admBatch");
-      if (cSel && courseName) {
-        if (![...cSel.options].some((o) => o.value === courseName)) {
-          const opt = document.createElement("option");
-          opt.value = courseName;
-          opt.textContent = courseName;
-          cSel.appendChild(opt);
-        }
-        cSel.value = courseName;
-      }
-      if (bSel && batchName) {
-        if ([...bSel.options].some((o) => o.value === batchName)) {
-          bSel.value = batchName;
-        }
-      }
-      resetAdmissionForm(true);
-      onAdmCourseChanged();
-      const sec = document.getElementById("admission");
-      if (sec) sec.scrollIntoView({ behavior: "smooth" });
-      const nameInp = document.getElementById("admName");
-      if (nameInp) setTimeout(() => nameInp.focus({ preventScroll: true }), 420);
+      location.href = buildAdmissionUrl(courseName || "", batchName || "");
     }
 
     function renderCourses() {
@@ -2382,7 +2221,7 @@
             <p class="program-subjects">${esc(c.subjects || "Complete syllabus coverage, printed study material, and scheduled test series.")}</p>
             <div class="program-foot">
               ${feeHtml}
-              <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeName}', '')">Apply Now →</a>
+              <a href="${buildAdmissionUrl(c.name || '', '')}" class="program-apply">Apply Now →</a>
             </div>
           </article>
         `;
@@ -2438,15 +2277,13 @@
             <td>${esc(b.branch || "Main Branch")}</td>
             <td class="num">${Number(b.capacity || 60)} seats</td>
             <td style="text-align:right;">
-              <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeCourse}', '${safeBatch}')">Book Seat →</a>
+              <a href="${buildAdmissionUrl(b.course || '', b.name || '')}" class="program-apply">Book Seat →</a>
             </td>
           </tr>
         `;
       }).join("");
 
       mobileList.innerHTML = filtered.map((b) => {
-        const safeCourse = esc(b.course || "").replace(/'/g, "\\'");
-        const safeBatch = esc(b.name || "").replace(/'/g, "\\'");
         const extra = [b.course || "General", b.mode, b.branch || "Main Branch"].filter(Boolean).join(" · ");
         return `
           <div class="batch-mobile-card">
@@ -2457,7 +2294,7 @@
             <div style="font-size:13.5px;color:var(--body);">${esc(extra)}</div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--rule);">
               <span class="tabular" style="font-size:13px;color:var(--ink);font-weight:600;">${esc(b.timing || "Contact Office")}${b.daysLabel ? ` · ${esc(b.daysLabel)}` : ""}</span>
-              <a href="#admission" class="program-apply" onclick="event.preventDefault(); selectProgramForAdmission('${safeCourse}', '${safeBatch}')">Book Seat →</a>
+              <a href="${buildAdmissionUrl(b.course || '', b.name || '')}" class="program-apply">Book Seat →</a>
             </div>
           </div>
         `;
@@ -2532,7 +2369,13 @@
         : `?t=${encodeURIComponent(state.tenantId)}${domQuery}`;
       state.qSuffix = qSuffix;
 
+      const admUrl = `/admission${qSuffix}`;
       const linkMap = {
+        navApplyBtn: admUrl,
+        mobileApplyBtn: admUrl,
+        heroApplyBtn: admUrl,
+        openAdmissionBtn: admUrl,
+        footerApplyBtn: admUrl,
         ctaStudentLogin: `/student-app/${qSuffix}`,
         ctaTeacherLoginHero: `/teacher-app/${qSuffix}`,
         ctaAdminLoginHero: `/portal${qSuffix}`,
@@ -2660,14 +2503,8 @@
       const courseOptionsHtml = state.courses.length
         ? state.courses.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}${Number(c.fee) > 0 ? ` (₹${Number(c.fee).toLocaleString("en-IN")})` : ""}</option>`).join("")
         : `<option value="General Program">General Program</option>`;
-      const admCourseEl = document.getElementById("admCourse");
-      admCourseEl.innerHTML = courseOptionsHtml;
-      admCourseEl.onchange = () => onAdmCourseChanged(false);
-
       const batchOptionsHtml = `<option value="Any Available Batch">Any Available Batch</option>` +
         state.batches.map((b) => `<option value="${esc(b.name)}">${esc(b.name)}${b.timing ? " (" + esc(b.timing) + ")" : ""}</option>`).join("");
-      document.getElementById("admBatch").innerHTML = batchOptionsHtml;
-      onAdmCourseChanged(false);
 
       const corCourseEl = document.getElementById("corCourse");
       const corBatchEl = document.getElementById("corBatch");
@@ -2682,11 +2519,16 @@
       const urlCoupon = params.get("coupon");
       if (urlCoupon) applyInstituteCoupon(urlCoupon, true);
 
-      // Deep link support for ?course=...&batch=... shared from Batch Workspace
+      // Re-render course & batch links now that courses/batches/coupon are ready
+      renderCourses();
+      renderBatches();
+
+      // Deep link support: redirect ?course=...&batch=... directly to standalone /admission
       const urlCourse = (params.get("course") || "").trim();
       const urlBatch = (params.get("batch") || "").trim();
       if (urlCourse || urlBatch) {
-        selectProgramForAdmission(urlCourse, urlBatch);
+        location.replace(buildAdmissionUrl(urlCourse, urlBatch));
+        return;
       }
 
       document.getElementById("footerCopyright").textContent = `© ${new Date().getFullYear()} ${instName}. All rights reserved.`;
@@ -2741,85 +2583,6 @@
       return `${base}${sep}track=${encodeURIComponent(refNo)}#tracker`;
     }
 
-    function onAdmEmailChanged() {
-      const email = (document.getElementById("admEmail")?.value || "").trim().toLowerCase();
-      const btn = document.getElementById("admVerifyEmailBtn");
-      const hint = document.getElementById("admEmailHint");
-      if (!btn || !hint) return;
-      if (!state.admissionOtpEnabled) {
-        btn.style.display = "none";
-        btn.classList.remove("verified");
-        hint.className = "field-hint";
-        hint.textContent = "Email OTP verification is turned off. Enter your email to submit directly and get your Reference Number & Roll No.";
-        return;
-      }
-      btn.style.display = "";
-      if (state.verifiedAdmEmail && state.verifiedAdmEmail === email) {
-        btn.classList.add("verified");
-        btn.textContent = "✓ Verified";
-        hint.className = "field-hint ok";
-        hint.textContent = `Email verified (${email}). Ready for admission submission.`;
-      } else {
-        btn.classList.remove("verified");
-        btn.textContent = "Verify Email OTP";
-        hint.className = "field-hint";
-        hint.textContent = "Verify your email via OTP so your Reference Number & Roll No reach the right inbox.";
-      }
-    }
-
-    async function verifyAdmissionEmailInline() {
-      const emailEl = document.getElementById("admEmail");
-      const errEl = document.getElementById("admErrorMsg");
-      if (errEl) errEl.style.display = "none";
-      const otpOn = await refreshInstituteOtpFlowState();
-      if (!otpOn) {
-        const hint = document.getElementById("admEmailHint");
-        if (hint) {
-          hint.className = "field-hint";
-          hint.textContent = "Email OTP verification is currently turned off. You can submit your admission form directly.";
-        }
-        return false;
-      }
-      const email = (emailEl?.value || "").trim().toLowerCase();
-      if (!window.YouNexOtp || !window.YouNexOtp.isValidEmail(email)) {
-        if (errEl) {
-          errEl.textContent = "Please enter a valid Email ID first (e.g. student@gmail.com).";
-          errEl.style.display = "block";
-        }
-        if (emailEl) emailEl.focus();
-        return false;
-      }
-      if (state.verifiedAdmEmail === email) return true;
-
-      const otpRes = await window.YouNexOtp.openVerifyModal({
-        email,
-        purpose: "Student Online Admission",
-        title: "Verify Student Email via OTP",
-        subtitle: "Apne email par aaya 6-digit OTP enter karein. Isi email par aapka Admission Reference No aur Approval ke baad Official Roll No aayega.",
-        instituteName: state.meta?.name || ""
-      });
-      if (otpRes && otpRes.verified) {
-        state.verifiedAdmEmail = email;
-        onAdmEmailChanged();
-        return true;
-      }
-      return false;
-    }
-
-    function resetAdmissionForm(keepValues) {
-      const form = document.getElementById("onlineAdmForm");
-      const receipt = document.getElementById("admReceiptBox");
-      const err = document.getElementById("admErrorMsg");
-      if (err) err.style.display = "none";
-      if (!keepValues && form) {
-        form.reset();
-        state.verifiedAdmEmail = "";
-        onAdmEmailChanged();
-      }
-      if (form) form.style.display = "block";
-      if (receipt) receipt.style.display = "none";
-    }
-
     async function uploadStudentPhotoIfSelected(fileInputId) {
       const inp = document.getElementById(fileInputId);
       if (!inp || !inp.files || !inp.files[0]) return "";
@@ -2838,247 +2601,6 @@
         targetKB: 40,
         label: "Uploading passport photo..."
       });
-    }
-
-    async function submitOnlineAdmission(ev) {
-      ev.preventDefault();
-      const btn = document.getElementById("admSubmitBtn");
-      const errEl = document.getElementById("admErrorMsg");
-      errEl.style.display = "none";
-
-      const name = document.getElementById("admName").value.trim();
-      const mobileRaw = document.getElementById("admMobile").value.trim();
-      const mobileDigits = mobileRaw.replace(/\D/g, "");
-      const email = (document.getElementById("admEmail").value || "").trim().toLowerCase();
-      const father = document.getElementById("admFather").value.trim();
-      const mother = (document.getElementById("admMother")?.value || "").trim();
-      const parentMobile = (document.getElementById("admParentMob")?.value || "").trim();
-      const gender = document.getElementById("admGender")?.value || "Male";
-      const dob = document.getElementById("admDob")?.value || "";
-      const course = document.getElementById("admCourse").value;
-      const batch = document.getElementById("admBatch").value;
-      const courseSubjectsPool = getCourseSubjectsForInstitute(course);
-      const selectedSubjects = getCheckedSubjectsFromGrid("admSubjectsGrid", "adm-sub-chk");
-      const subjectsStr = selectedSubjects.join(", ");
-      const address = document.getElementById("admCity").value.trim();
-      const note = document.getElementById("admNote").value.trim();
-
-      if (name.length < 2) {
-        errEl.textContent = "Please enter the student's full name.";
-        errEl.style.display = "block";
-        document.getElementById("admName").focus();
-        return;
-      }
-      if (mobileDigits.length < 10 || mobileDigits.length > 13) {
-        errEl.textContent = "Please enter a valid 10-digit student mobile / WhatsApp number.";
-        errEl.style.display = "block";
-        document.getElementById("admMobile").focus();
-        return;
-      }
-      if (!email || (window.YouNexOtp && !window.YouNexOtp.isValidEmail(email))) {
-        errEl.textContent = "Please enter a valid Email ID so we can send your Reference Number & Final Roll Number.";
-        errEl.style.display = "block";
-        document.getElementById("admEmail").focus();
-        return;
-      }
-      if (father.length < 2) {
-        errEl.textContent = "Please enter Father / Guardian's full name.";
-        errEl.style.display = "block";
-        document.getElementById("admFather").focus();
-        return;
-      }
-      if (courseSubjectsPool.length && !selectedSubjects.length) {
-        errEl.textContent = `Please select at least 1 subject for ${course}.`;
-        errEl.style.display = "block";
-        document.getElementById("admSubjectsWrap")?.scrollIntoView({ behavior: "smooth", block: "center" });
-        return;
-      }
-      if (!state.tenantId) return;
-
-      // Require Email OTP verification ONLY when Online Admission OTP flow is enabled
-      let emailVerified = state.verifiedAdmEmail === email;
-      const shouldVerify = await refreshInstituteOtpFlowState();
-      if (!emailVerified && shouldVerify && window.YouNexOtp) {
-        const otpRes = await window.YouNexOtp.openVerifyModal({
-          email,
-          purpose: "Student Online Admission",
-          title: "Verify Email Before Submission",
-          subtitle: "Admission Reference Number email par receive karne ke liye 6-digit OTP verify karein.",
-          instituteName: state.meta?.name || ""
-        });
-        if (!otpRes || !otpRes.verified) {
-          errEl.textContent = "Email OTP verification zaroori hai. Dobara try karein.";
-          errEl.style.display = "block";
-          return;
-        }
-        emailVerified = true;
-        state.verifiedAdmEmail = email;
-        onAdmEmailChanged();
-      }
-
-      btn.disabled = true;
-      btn.textContent = "Submitting Admission Form...";
-
-      let photoUrl = "";
-      try {
-        photoUrl = await uploadStudentPhotoIfSelected("admPhoto");
-      } catch (uErr) {
-        errEl.textContent = "Photo upload failed: " + (uErr.message || "Please try a smaller JPG/PNG.");
-        errEl.style.display = "block";
-        btn.disabled = false;
-        btn.textContent = state.admissionOtpEnabled ? "Verify & Submit Admission Form" : "Submit Admission Form";
-        return;
-      }
-
-      const refNo = `ADM-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 899999)}`;
-      const selectedCourseObj = state.courses.find(c => c.name === course);
-      const origFee = Number(selectedCourseObj?.fee || 0);
-      const cpCheck = state.appliedCoupon ? evalInstituteCoupon(state.appliedCoupon, origFee, course) : null;
-      const usedCoupon = (cpCheck && cpCheck.valid) ? state.appliedCoupon.code : "";
-      const discAmt = usedCoupon ? cpCheck.discount : 0;
-      const finalFee = usedCoupon ? cpCheck.finalFee : origFee;
-      const today = todayISO();
-      const nowTs = Date.now();
-
-      const admissionPayload = {
-        refNo,
-        id: refNo,
-        name,
-        mobile: mobileRaw,
-        parentMobile,
-        email,
-        emailVerified,
-        father,
-        mother,
-        gender,
-        dob,
-        course,
-        preferredBatch: batch,
-        selectedSubjects,
-        subjects: subjectsStr,
-        address,
-        city: address,
-        photoUrl,
-        note,
-        couponCode: usedCoupon,
-        originalFee: origFee,
-        discountAmount: discAmt,
-        finalFee,
-        source: "Institute Website",
-        status: "Pending Approval",
-        assignedRollNo: "",
-        studentId: "",
-        adminRemark: "",
-        date: today,
-        submittedAt: nowTs,
-        ts: nowTs
-      };
-
-      const enquiryMirror = {
-        id: refNo,
-        refNo,
-        name,
-        mobile: mobileRaw,
-        parentMobile,
-        email,
-        emailVerified,
-        father,
-        city: address,
-        course,
-        preferredBatch: batch,
-        selectedSubjects,
-        subjects: subjectsStr,
-        couponCode: usedCoupon,
-        originalFee: origFee,
-        discountAmount: discAmt,
-        finalFee,
-        source: "Institute Website (Online Admission)",
-        status: "Pending Approval",
-        note: [
-          `Ref: ${refNo}`,
-          batch ? `Batch: ${batch}` : "",
-          subjectsStr ? `Subjects: ${subjectsStr}` : "",
-          email ? `Email: ${email}${emailVerified ? " (Verified)" : ""}` : "",
-          usedCoupon ? `Coupon: ${usedCoupon}${discAmt > 0 ? ` (-₹${discAmt}, Final ₹${finalFee})` : ""}` : "",
-          note
-        ].filter(Boolean).join(" | "),
-        date: today,
-        ts: nowTs
-      };
-
-      try {
-        await writeTenantNode(`onlineAdmissions/${refNo}`, admissionPayload);
-        await writeTenantNode(`enquiries/${refNo}`, enquiryMirror);
-
-        // Auto-send Reference Number email via Google Apps Script Mailer
-        let mailStatusText = `Please save your Reference Number (${refNo}) to track your admission status.`;
-        if (window.YouNexOtp && typeof window.YouNexOtp.sendNotificationEmail === "function") {
-          const mailRes = await window.YouNexOtp.sendNotificationEmail({
-            email,
-            template: "admission_submitted",
-            instituteName: state.meta?.name || "Coaching Institute",
-            data: {
-              refNo,
-              studentName: name,
-              photoUrl: photoUrl || "",
-              father,
-              course,
-              batch,
-              subjects: subjectsStr,
-              mobile: mobileRaw,
-              feeSummary: finalFee > 0 ? `₹${finalFee.toLocaleString("en-IN")}${usedCoupon ? ` (Coupon: ${usedCoupon})` : ""}` : "",
-              trackerUrl: buildTrackerDeepLink(refNo)
-            }
-          });
-          if (mailRes && mailRes.sent) {
-            mailStatusText = `✓ Reference Number emailed to ${mailRes.maskedEmail || email}. You will receive another email automatically with your Official Roll No once Coaching Admin approves your admission.`;
-          } else {
-            mailStatusText = `Your application is saved with Reference Number ${refNo}. Please note it down to track approval & Roll Number anytime.`;
-          }
-        }
-
-        state.lastAdmissionRecord = admissionPayload;
-        document.getElementById("onlineAdmForm").style.display = "none";
-        document.getElementById("receiptRefId").textContent = refNo;
-        document.getElementById("receiptEmailNote").textContent = mailStatusText;
-        document.getElementById("receiptSummary").innerHTML = `
-          <div><span>Student Name</span><strong>${esc(name)}</strong></div>
-          <div><span>Email ID</span><strong>${esc(email)}${emailVerified ? " ✓" : ""}</strong></div>
-          <div><span>Mobile</span><strong class="tabular">${esc(mobileRaw)}</strong></div>
-          <div><span>Father's Name</span><strong>${esc(father)}</strong></div>
-          <div><span>Selected Course</span><strong>${esc(course)}</strong></div>
-          <div><span>Preferred Batch</span><strong>${esc(batch)}</strong></div>
-          ${subjectsStr ? `<div><span>Selected Subjects</span><strong>${esc(subjectsStr)}</strong></div>` : ""}
-          <div><span>Current Status</span><strong style="color:#92400e;">Pending Coaching Admin Approval</strong></div>
-          ${usedCoupon ? `<div><span>Applied Coupon</span><strong style="color:#15803d;">${esc(usedCoupon)}${discAmt > 0 ? ` (−₹${discAmt.toLocaleString("en-IN")}, Final ₹${finalFee.toLocaleString("en-IN")})` : ""}</strong></div>` : ""}
-        `;
-
-        const waBtn = document.getElementById("receiptWaBtn");
-        const waDigits = cleanDigits(state.meta && state.meta.mobile);
-        if (waDigits.length >= 10) {
-          const msg = encodeURIComponent(`Namaste ${state.meta.name}, maine Online Admission Form submit kar diya hai.\nRef No: ${refNo}\nStudent: ${name}\nEmail: ${email}\nCourse: ${course}\nBatch: ${batch}${usedCoupon ? `\nCoupon: ${usedCoupon}` : ""}`);
-          waBtn.href = `https://wa.me/${waDigits}?text=${msg}`;
-          waBtn.style.display = "inline-flex";
-        } else {
-          waBtn.style.display = "none";
-        }
-
-        document.getElementById("admReceiptBox").style.display = "flex";
-      } catch (_) {
-        errEl.textContent = "Could not submit your application right now. Please try again or call the institute helpline.";
-        errEl.style.display = "block";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Verify & Submit Admission Form";
-      }
-    }
-
-    function jumpToTrackerWithLastRef() {
-      if (!state.lastAdmissionRecord) return;
-      const inp = document.getElementById("trackQueryInp");
-      if (inp) inp.value = state.lastAdmissionRecord.refNo;
-      document.getElementById("tracker")?.scrollIntoView({ behavior: "smooth" });
-      trackAdmissionStatus();
     }
 
     function jumpToCorrectionWithRef(refNo, email) {

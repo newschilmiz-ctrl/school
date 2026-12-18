@@ -1788,7 +1788,7 @@
                 </div>
 
                 <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <input id="otpQuickTestEmail" type="text" class="input" placeholder="1 ya zyada emails par test karein (e.g. a@gmail.com, b@yahoo.com)" style="flex:1;min-width:210px;" />
+                  <input id="otpQuickTestEmail" name="otp_test_recipient" type="text" class="input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Test Recipient Email dalein (Send Test OTP &amp; Send Test Email dono isi par jayenge)" style="flex:1;min-width:210px;" />
                   <button class="btn btn-outline btn-sm" id="otpQuickTestBtn" onclick="sendQuickTestEmail()">
                     <span class="material-icons-round">mark_email_read</span> Send Test Email
                   </button>
@@ -6017,14 +6017,20 @@
       if (!window.YouNexOtp || !window.YouNexOtp.isValidScriptUrl(scriptUrl)) {
         return showToast("Pehle valid Google Apps Script Web App URL paste karein.");
       }
-      const targetEmail = (document.getElementById("setSupportEmail").value || "").trim() || (state.currentUser && state.currentUser.email) || "";
+      const quickRaw = (document.getElementById("otpQuickTestEmail")?.value || "").trim();
+      const quickTargets = typeof window.YouNexOtp.extractValidEmails === "function"
+        ? window.YouNexOtp.extractValidEmails(quickRaw)
+        : (window.YouNexOtp.isValidEmail(quickRaw) ? [quickRaw.toLowerCase()] : []);
+      const supportEmail = (document.getElementById("setSupportEmail")?.value || "").trim();
+      const adminEmail = (state.currentUser && state.currentUser.email) || "";
+      const targetEmail = quickTargets[0] || (window.YouNexOtp.isValidEmail(supportEmail) ? supportEmail : adminEmail);
       if (!window.YouNexOtp.isValidEmail(targetEmail)) {
-        return showToast("Test OTP bhejne ke liye upar Support Email box me apna valid email dalein.");
+        return showToast("Test OTP bhejne ke liye neeche Test Recipient Email box me valid email dalein.");
       }
       testStatus.style.display = "block";
       testStatus.style.background = "#eff6ff";
       testStatus.style.color = "#1e40af";
-      testStatus.textContent = `Testing Google Apps Script with ${targetEmail}...`;
+      testStatus.textContent = `Testing Google Apps Script OTP with ${targetEmail}...`;
       const result = await window.YouNexOtp.openVerifyModal({
         email: targetEmail,
         purpose: "Setup Test",

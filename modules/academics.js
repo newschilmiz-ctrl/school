@@ -157,7 +157,7 @@ window.AcadMod = {
     const b = (EduSaaS.data.batches || {})[batchId];
     if (!b) return;
     const tid = EduSaaS.session?.tenantId || "";
-    const url = `${location.origin}/institute?t=${encodeURIComponent(tid)}&course=${encodeURIComponent(b.course || "")}&batch=${encodeURIComponent(b.name || "")}#admission`;
+    const url = `${location.origin}/admission?t=${encodeURIComponent(tid)}&course=${encodeURIComponent(b.course || "")}&batch=${encodeURIComponent(b.name || "")}`;
     this.copyText(url, `Admission link copied for ${b.name}!`);
   },
 

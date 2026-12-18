@@ -111,6 +111,16 @@ window.StudentsMod = {
     return `${location.origin}/student-app/?t=${encodeURIComponent(tid)}`;
   },
 
+  onAdminEmailChanged() {
+    const badge = document.getElementById("smEmailVerFlag");
+    const btn = document.getElementById("smVerifyEmailBtn");
+    if (badge) badge.value = "0";
+    if (btn) {
+      btn.textContent = "Verify OTP";
+      btn.className = "btn btn-outline btn-sm";
+    }
+  },
+
   async verifyStudentEmailInAdmin() {
     const inp = document.getElementById("smEmail");
     const badge = document.getElementById("smEmailVerFlag");
@@ -119,15 +129,16 @@ window.StudentsMod = {
       return EduSaaS.toast("Pehle valid Email ID enter karein");
     }
     const cfg = await window.YouNexOtp.getConfig(true);
-    if (!cfg || !cfg.scriptUrl) {
-      return EduSaaS.toast("Email OTP service Super Admin me configure nahi hai");
+    if (!cfg || !cfg.enabled || !window.YouNexOtp.isValidScriptUrl(cfg.scriptUrl)) {
+      return EduSaaS.toast("Email OTP service Super Admin me active/configure nahi hai");
     }
     const res = await window.YouNexOtp.openVerifyModal({
       email,
       purpose: "Student Admission Verification",
       title: "Verify Student Email via OTP",
       subtitle: "Student ke email par bheja gaya 6-digit OTP enter karein.",
-      instituteName: EduSaaS.session?.coachingName || ""
+      instituteName: EduSaaS.session?.coachingName || "",
+      institute: EduSaaS.tenantMeta || {}
     });
     if (res && res.verified) {
       if (badge) badge.value = "1";
@@ -301,7 +312,7 @@ window.StudentsMod = {
         <div class="form-group full">
           <label>Student / Parent Email ID (For OTP, Roll No &amp; Admission Confirmation)</label>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input class="input" type="email" id="smEmail" value="${EduSaaS.esc(defaultEmail)}" placeholder="e.g. student@gmail.com" style="flex:1;" />
+            <input class="input" type="email" id="smEmail" value="${EduSaaS.esc(defaultEmail)}" placeholder="e.g. student@gmail.com" oninput="StudentsMod.onAdminEmailChanged()" style="flex:1;" />
             <button type="button" id="smVerifyEmailBtn" class="btn ${isEmailVerified ? 'btn-success' : 'btn-outline'} btn-sm" onclick="StudentsMod.verifyStudentEmailInAdmin()">
               ${isEmailVerified ? '✓ Verified' : 'Verify OTP'}
             </button>
