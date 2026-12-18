@@ -236,10 +236,23 @@ window.StudentsMod = {
     return (matching.length ? matching : allBatches).map(fmt).join("");
   },
 
+  _lastAutoRoll: "",
+
   onCourseChangeInModal(courseName) {
-    if (!document.getElementById("smId")?.value) {
+    const isNew = !document.getElementById("smId")?.value;
+    if (isNew) {
       const feeEl = document.getElementById("smFee");
       if (feeEl) feeEl.value = this.getCourseFee(courseName);
+
+      const rollEl = document.getElementById("smRoll");
+      if (rollEl) {
+        const curRoll = String(rollEl.value || "").trim();
+        if (!curRoll || curRoll === String(this._lastAutoRoll || "")) {
+          const nextRoll = EduSaaS.generateRollNo(courseName);
+          rollEl.value = nextRoll;
+          this._lastAutoRoll = nextRoll;
+        }
+      }
     }
     const batchSel = document.getElementById("smBatch");
     if (batchSel) {
@@ -271,8 +284,9 @@ window.StudentsMod = {
     const courses = Object.values(EduSaaS.data.courses || {});
     const batches = Object.values(EduSaaS.data.batches || {});
     const branches = Object.values(EduSaaS.data.branches || {});
-    const autoRoll = s ? s.admNo : EduSaaS.generateRollNo();
     const defaultCourse = s ? s.course : (prefill?.course || (courses[0] ? courses[0].name : "General"));
+    const autoRoll = s ? s.admNo : EduSaaS.generateRollNo(defaultCourse);
+    this._lastAutoRoll = s ? "" : autoRoll;
     const matchingBatches = batches.filter(b => b.course === defaultCourse && (b.status || "Running") !== "Archived");
     const defaultBatch = s
       ? s.batch
@@ -426,12 +440,17 @@ window.StudentsMod = {
       return EduSaaS.toast("Valid Email ID dalein ya blank chhodein");
     }
 
-    const admNo = document.getElementById("smRoll").value.trim() || EduSaaS.generateRollNo();
-    const duplicate = Object.values(EduSaaS.data.students || {}).find(
-      s => s.id !== editId && String(s.admNo ?? "").trim() === admNo
-    );
+    const selectedCourseForRoll = document.getElementById("smCourse")?.value || "General";
+    const admNo = document.getElementById("smRoll").value.trim() || EduSaaS.generateRollNo(selectedCourseForRoll);
+    const duplicate = (window.YouNexAdmissionHelpers && typeof window.YouNexAdmissionHelpers.findDuplicateRollInCourse === "function")
+      ? window.YouNexAdmissionHelpers.findDuplicateRollInCourse(EduSaaS.data.students || {}, admNo, selectedCourseForRoll, editId)
+      : Object.values(EduSaaS.data.students || {}).find(
+          s => s.id !== editId
+            && String(s.course || "").trim().toLowerCase() === String(selectedCourseForRoll || "").trim().toLowerCase()
+            && String(s.admNo ?? "").trim() === admNo
+        );
     if (duplicate) {
-      return EduSaaS.toast(`Roll No "${admNo}" pehle se ${duplicate.name} ko assigned hai`);
+      return EduSaaS.toast(`Roll No "${admNo}" is course (${selectedCourseForRoll}) me pehle se ${duplicate.name} ko assigned hai`);
     }
 
     let photoUrl = document.getElementById("smExistingPhoto").value || "";
@@ -1052,34 +1071,48 @@ window.StudentsMod = {
     const students = Object.values(EduSaaS.data.students || {});
     if (!students.length) return EduSaaS.toast("Koi student nahi hai");
 
-    EduSaaS.modal("Serial Roll No Reset (1, 2, 3...)", `
+    EduSaaS.modal("Course-Wise Serial Roll No Reset (1, 2, 3...)", `
       <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
-        Sabhi <b>${students.length}</b> students ke Roll Number admission order ke hisaab se serial me <b>1, 2, 3...</b> set ho jayenge.
+        Sabhi <b>${students.length}</b> students ke Roll Number unke course ke andar admission order ke hisaab se har course me <b>1, 2, 3...</b> (new serial) set ho jayenge.
       </p>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
-        <button class="btn btn-primary" onclick="StudentsMod.renumberSerial()">Confirm Serial (1 se)</button>
+        <button class="btn btn-primary" onclick="StudentsMod.renumberSerial()">Confirm Course-Wise Serial</button>
       </div>
-    `, "420px");
+    `, "440px");
   },
 
   async renumberSerial() {
-    const students = Object.values(EduSaaS.data.students || {}).sort((a, b) => {
-      const aDate = String(a.admDate || "");
-      const bDate = String(b.admDate || "");
-      if (aDate !== bDate) return aDate.localeCompare(bDate);
-      return String(a.id || "").localeCompare(String(b.id || ""), undefined, { numeric: true });
-    });
+    const res = (window.YouNexAdmissionHelpers && typeof window.YouNexAdmissionHelpers.buildCourseSerialRenumberUpdates === "function")
+      ? window.YouNexAdmissionHelpers.buildCourseSerialRenumberUpdates(EduSaaS.data.students || {})
+      : (() => {
+          const all = Object.values(EduSaaS.data.students || {});
+          const groups = new Map();
+          all.forEach((s) => {
+            if (!s || !s.id) return;
+            const key = String(s.course || "").trim().toLowerCase() || "__default__";
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(s);
+          });
+          const updates = {};
+          let totalCount = 0;
+          groups.forEach((arr) => {
+            arr.sort((a, b) => {
+              const aDate = String(a.admDate || "");
+              const bDate = String(b.admDate || "");
+              if (aDate !== bDate) return aDate.localeCompare(bDate);
+              return String(a.id || "").localeCompare(String(b.id || ""), undefined, { numeric: true });
+            });
+            arr.forEach((s, idx) => { updates[`${s.id}/admNo`] = String(idx + 1); totalCount++; });
+          });
+          return { updates, courseCounts: {}, totalCount };
+        })();
 
-    const updates = {};
-    students.forEach((s, idx) => {
-      if (s && s.id) updates[`${s.id}/admNo`] = String(idx + 1);
-    });
-
-    if (Object.keys(updates).length) {
-      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students`).update(updates);
-      EduSaaS.log("ROLL_SERIAL_RESET", `Assigned serial roll numbers 1 to ${students.length}`);
-      EduSaaS.toast(`Serial Roll Numbers 1 se ${students.length} tak set ho gaye`);
+    if (Object.keys(res.updates).length) {
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students`).update(res.updates);
+      const coursesNum = Object.keys(res.courseCounts || {}).length;
+      EduSaaS.log("ROLL_SERIAL_RESET", `Assigned course-wise serial roll numbers across ${coursesNum || 1} course(s) (${res.totalCount} students)`);
+      EduSaaS.toast(`Har course me Roll Numbers 1 se serial wise set ho gaye (${res.totalCount} students)`);
     }
     EduSaaS.closeModal();
   },
@@ -1192,7 +1225,16 @@ window.StudentsMod = {
       const defaultCourse = courses[0]?.name || "General";
       const defaultBatch = batches[0]?.name || "Morning Batch";
 
-      let nextRoll = Number(EduSaaS.generateRollNo()) || 1;
+      const nextRollByCourse = {};
+      const getNextCourseRoll = (courseName) => {
+        const key = String(courseName || "").trim().toLowerCase() || "__default__";
+        if (nextRollByCourse[key] === undefined) {
+          nextRollByCourse[key] = Number(EduSaaS.generateRollNo(courseName)) || 1;
+        }
+        const assigned = String(nextRollByCourse[key]);
+        nextRollByCourse[key]++;
+        return assigned;
+      };
       const updates = {};
       let imported = 0;
       const baseTs = Date.now();
@@ -1209,7 +1251,7 @@ window.StudentsMod = {
         const id = `STU_${baseTs}_${i}`;
         updates[id] = {
           id,
-          admNo: String(nextRoll++),
+          admNo: getNextCourseRoll(course),
           name,
           mobile,
           email: idxEmail >= 0 ? (cols[idxEmail] || "").trim().toLowerCase() : "",

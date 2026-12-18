@@ -135,3 +135,50 @@ test("buildPreFilledStudentForPdf prepares complete student object including pho
   assert.match(bodyHtml, /https:\/\/example\.com\/photo\.jpg/);
   assert.match(bodyHtml, /data-subject-cell="Biology"\s+data-checked="1"/);
 });
+
+test("generateCourseRollNo starts fresh from serial 1 for every new course", () => {
+  const students = {
+    s1: { id: "s1", admNo: "1", course: "Class 12th Arts" },
+    s2: { id: "s2", admNo: "2", course: "Class 12th Arts" },
+    s3: { id: "s3", admNo: "5", course: "Class 12th Arts" },
+    s4: { id: "s4", admNo: "1", course: "SSC CGL" }
+  };
+
+  assert.equal(H.generateCourseRollNo(students, "Class 12th Arts"), "6");
+  assert.equal(H.generateCourseRollNo(students, "SSC CGL"), "2");
+  // Brand new course starts fresh at "1"
+  assert.equal(H.generateCourseRollNo(students, "Class 12th Science (BSEB)"), "1");
+  // Case-insensitive whitespace-trimmed course matching
+  assert.equal(H.generateCourseRollNo(students, "  class 12th arts "), "6");
+});
+
+test("findDuplicateRollInCourse allows same serial roll across different courses but catches same-course duplicates", () => {
+  const students = [
+    { id: "s1", name: "Aarav", admNo: "1", course: "Class 12th Arts" },
+    { id: "s2", name: "Priya", admNo: "1", course: "Class 12th Science" }
+  ];
+
+  assert.equal(H.findDuplicateRollInCourse(students, "1", "SSC CGL")?.name || null, null);
+  assert.equal(H.findDuplicateRollInCourse(students, "1", "Class 12th Arts")?.name, "Aarav");
+  assert.equal(H.findDuplicateRollInCourse(students, "1", "Class 12th Arts", "s1"), null);
+});
+
+test("buildCourseSerialRenumberUpdates resets roll numbers 1..N independently inside each course", () => {
+  const students = [
+    { id: "a1", admNo: "10", course: "Arts", admDate: "2026-01-01" },
+    { id: "b1", admNo: "11", course: "Science", admDate: "2026-01-02" },
+    { id: "a2", admNo: "12", course: "Arts", admDate: "2026-01-05" },
+    { id: "b2", admNo: "15", course: "Science", admDate: "2026-01-06" }
+  ];
+
+  const res = H.buildCourseSerialRenumberUpdates(students);
+  assert.equal(res.totalCount, 4);
+  assert.deepEqual(res.updates, {
+    "a1/admNo": "1",
+    "a2/admNo": "2",
+    "b1/admNo": "1",
+    "b2/admNo": "2"
+  });
+  assert.deepEqual(res.courseCounts, { Arts: 2, Science: 2 });
+});
+

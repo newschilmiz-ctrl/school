@@ -93,12 +93,19 @@ window.EduSaaS = {
     return true;
   },
 
-  /* --- 3. AUTO ROLL NUMBER GENERATOR (Serial: 1, 2, 3...) --- */
-  generateRollNo() {
+  /* --- 3. AUTO ROLL NUMBER GENERATOR (Per-Course Serial: 1, 2, 3...) --- */
+  generateRollNo(courseName = "") {
+    if (window.YouNexAdmissionHelpers && typeof window.YouNexAdmissionHelpers.generateCourseRollNo === "function") {
+      return window.YouNexAdmissionHelpers.generateCourseRollNo(this.data.students || {}, courseName);
+    }
     const existing = Object.values(this.data.students || {});
+    const targetCourse = String(courseName || "").trim().toLowerCase();
+    const scoped = targetCourse
+      ? existing.filter(s => String(s.course || "").trim().toLowerCase() === targetCourse)
+      : existing;
     const usedNums = new Set();
     let maxSeq = 0;
-    existing.forEach(s => {
+    scoped.forEach(s => {
       const raw = String(s.admNo ?? "").trim();
       if (/^\d+$/.test(raw)) {
         const n = parseInt(raw, 10);

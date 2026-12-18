@@ -262,6 +262,78 @@
     };
   }
 
+  function normalizeCourseKey(courseName) {
+    return norm(courseName);
+  }
+
+  function generateCourseRollNo(studentsInput, courseName = "") {
+    const existing = toArray(studentsInput);
+    const targetKey = normalizeCourseKey(courseName);
+    const scoped = targetKey
+      ? existing.filter(s => normalizeCourseKey(s?.course) === targetKey)
+      : existing;
+
+    const usedNums = new Set();
+    let maxSeq = 0;
+    scoped.forEach((s) => {
+      const raw = String(s?.admNo ?? "").trim();
+      if (/^\d+$/.test(raw)) {
+        const n = parseInt(raw, 10);
+        if (n > 0) {
+          usedNums.add(n);
+          if (n > maxSeq) maxSeq = n;
+        }
+      }
+    });
+
+    let next = maxSeq + 1;
+    while (usedNums.has(next)) next++;
+    return String(next);
+  }
+
+  function findDuplicateRollInCourse(studentsInput, rollNo, courseName = "", excludeStudentId = "") {
+    const rollStr = String(rollNo ?? "").trim();
+    if (!rollStr) return null;
+    const targetKey = normalizeCourseKey(courseName);
+    const existing = toArray(studentsInput);
+    return existing.find((s) => {
+      if (!s) return false;
+      if (excludeStudentId && s.id === excludeStudentId) return false;
+      if (targetKey && normalizeCourseKey(s.course) !== targetKey) return false;
+      return String(s.admNo ?? "").trim() === rollStr;
+    }) || null;
+  }
+
+  function buildCourseSerialRenumberUpdates(studentsInput) {
+    const all = toArray(studentsInput).filter(s => s && s.id);
+    const groups = new Map();
+    all.forEach((s) => {
+      const key = normalizeCourseKey(s.course) || "__default__";
+      if (!groups.has(key)) groups.set(key, { label: String(s.course || "General").trim() || "General", list: [] });
+      groups.get(key).list.push(s);
+    });
+
+    const updates = {};
+    const courseCounts = {};
+    let totalCount = 0;
+
+    groups.forEach((bucket) => {
+      bucket.list.sort((a, b) => {
+        const aDate = String(a.admDate || "");
+        const bDate = String(b.admDate || "");
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
+        return String(a.id || "").localeCompare(String(b.id || ""), undefined, { numeric: true });
+      });
+      bucket.list.forEach((s, idx) => {
+        updates[`${s.id}/admNo`] = String(idx + 1);
+        totalCount++;
+      });
+      courseCounts[bucket.label] = bucket.list.length;
+    });
+
+    return { updates, courseCounts, totalCount };
+  }
+
   const API = {
     parseTimeMinutes,
     parseTimingWindow,
@@ -269,7 +341,11 @@
     isBatchCurrentlyLive,
     isActiveBatch,
     pickLiveBatch,
-    buildPreFilledStudentForPdf
+    buildPreFilledStudentForPdf,
+    normalizeCourseKey,
+    generateCourseRollNo,
+    findDuplicateRollInCourse,
+    buildCourseSerialRenumberUpdates
   };
 
   if (typeof root !== "undefined") {
