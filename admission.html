@@ -753,7 +753,7 @@
 
             <div class="field full" id="admSubjectsWrap" style="display:none;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                <label class="field-lbl" style="margin:0;">Select Subjects * <span style="font-weight:500;color:var(--muted);">(Auto-fetched from Course)</span></label>
+                <label class="field-lbl" style="margin:0;">Select Subjects * <span style="font-weight:500;color:var(--muted);">(Tick your subjects)</span></label>
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span id="admSubCount" style="font-size:12px;font-weight:700;color:var(--accent);">0 selected</span>
                   <button type="button" class="mini-btn" onclick="toggleAllSubjects(true)">Select All</button>
@@ -1200,7 +1200,7 @@
       const prevSet = new Set(prev.map(s => s.toLowerCase()));
       wrap.style.display = "block";
       grid.innerHTML = list.map((sub) => {
-        const checked = prev.length ? prevSet.has(sub.toLowerCase()) : true;
+        const checked = prev.length ? prevSet.has(sub.toLowerCase()) : false;
         return `
           <label class="sub-item ${checked ? "checked" : ""}">
             <input type="checkbox" class="adm-sub-chk" value="${esc(sub)}" ${checked ? "checked" : ""} onchange="syncSubjectsStyles()" />
@@ -1655,8 +1655,9 @@
       }
       const availableCourseSubs = getCourseSubjects(course);
       if (availableCourseSubs.length && !selectedSubjects.length) {
-        errEl.textContent = `Please select at least 1 subject for ${course}.`;
+        errEl.textContent = `Kam se kam 1 subject select (tick) karein (${course}).`;
         errEl.style.display = "block";
+        document.getElementById("admSubjectsWrap")?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
 
