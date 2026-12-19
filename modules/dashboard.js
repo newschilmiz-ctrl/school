@@ -1,3 +1,233 @@
+window.YouNexGuide = {
+  _storageKey(app) {
+    const tid = String(app?.session?.tenantId || app?.tenantMeta?.id || "default").toUpperCase();
+    return `yn_setup_guide_hidden_${tid}`;
+  },
+
+  isHidden(app) {
+    try { return localStorage.getItem(this._storageKey(app)) === "1"; } catch (_) { return false; }
+  },
+
+  setHidden(flag) {
+    try {
+      const key = this._storageKey(window.EduSaaS);
+      if (flag) localStorage.setItem(key, "1");
+      else localStorage.removeItem(key);
+    } catch (_) {}
+    if (window.EduSaaS) window.EduSaaS.renderAll();
+  },
+
+  getPortalLinks(app) {
+    const origin = (typeof location !== "undefined" && location.origin) ? location.origin : "";
+    const isDemo = Boolean(app?.session?.isDemo);
+    const tid = String(app?.session?.tenantId || app?.tenantMeta?.id || "").trim().toUpperCase();
+    const q = isDemo ? "?demo=1" : (tid ? `?t=${encodeURIComponent(tid)}` : "");
+    return [
+      { label: "Online Admission Form", desc: "Students seedha form bhar ke PDF download karein", url: `${origin}/admission${q}`, icon: "how_to_reg" },
+      { label: "Institute Website", desc: "Courses, Batches, Tracker & Form Correction page", url: `${origin}/institute${q}`, icon: "language" },
+      { label: "Student App", desc: "Notes, Homework, Attendance, Fees & CBT Tests", url: `${origin}/student-app/${q}`, icon: "school" },
+      { label: "Teacher App", desc: "Attendance, Doubts, OMR Marks & Class Notes", url: `${origin}/teacher-app/${q}`, icon: "co_present" },
+      { label: "Results & Admit Card", desc: "Roll No + Mobile last 4 digits se instant scorecard", url: `${origin}/results${q}`, icon: "emoji_events" }
+    ];
+  },
+
+  copyLink(url, label) {
+    const done = () => { if (window.EduSaaS) window.EduSaaS.toast(`${label} link copied!`); };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(url).then(done).catch(() => {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          done();
+        } catch (_) {
+          if (window.EduSaaS) window.EduSaaS.toast("Copy failed — URL manually select karein.");
+        }
+      });
+    } else if (window.EduSaaS) {
+      window.EduSaaS.toast("Copy failed — URL manually select karein.");
+    }
+  },
+
+  computeSteps(app) {
+    const courses = Object.values(app.data.courses || {});
+    const batches = Object.values(app.data.batches || {});
+    const students = Object.values(app.data.students || {});
+    const hasAtt = Object.keys(app.data.attendance || {}).length > 0;
+    const hasFees = Object.keys(app.data.feePayments || {}).length > 0;
+    const hasPwd = Boolean(app.data.settings && app.data.settings.ownerPasswordHash);
+    const hasProfile = Boolean(app.tenantMeta?.mobile || app.tenantMeta?.logoUrl || hasPwd);
+
+    return [
+      {
+        id: "profile",
+        done: hasProfile && (app.session.role !== "Owner Admin" || hasPwd),
+        title: "Institute Profile & Admin Password",
+        sub: hasPwd ? "Institute contact details & login security ready" : "Logo, helpline number aur Owner login password set karein",
+        cta: "Open Settings",
+        icon: "settings",
+        run: "EduSaaS.switchTab('settings')"
+      },
+      {
+        id: "course",
+        done: courses.length > 0,
+        title: "Create First Course & Subjects",
+        sub: courses.length ? `${courses.length} course ready (e.g. Class 12th, SSC)` : "Fee aur subjects set karein — admission form auto-fetch karega",
+        cta: "+ Add Course",
+        icon: "menu_book",
+        run: "EduSaaS.switchTab('courses');if(window.AcadMod)AcadMod.openCourseModal()"
+      },
+      {
+        id: "batch",
+        done: batches.length > 0,
+        title: "Create First Batch (Live Timing)",
+        sub: batches.length ? `${batches.length} batch ready with schedule` : "Timing dalein (jaise 7:00 AM - 10:00 AM) — admission me auto-select hoga",
+        cta: "+ Add Batch",
+        icon: "layers",
+        run: "EduSaaS.switchTab('batches');if(window.AcadMod)AcadMod.openBatchModal()"
+      },
+      {
+        id: "student",
+        done: students.length > 0,
+        title: "Add First Student (Auto Roll No 1)",
+        sub: students.length ? `${students.length} student enrolled` : "Har naye course me roll number automatically 1, 2, 3 se start hoga",
+        cta: "+ New Admission",
+        icon: "person_add",
+        run: "EduSaaS.switchTab('students');if(window.StudentsMod)StudentsMod.openAddModal()"
+      },
+      {
+        id: "ops",
+        done: hasAtt || hasFees,
+        title: "Mark Attendance or Collect Fee",
+        sub: (hasAtt || hasFees) ? "Daily attendance & fee tracking active" : "Pehli daily attendance lagayein ya fee receipt generate karein",
+        cta: "Mark Attendance",
+        icon: "fact_check",
+        run: "EduSaaS.switchTab('attendance')"
+      }
+    ];
+  },
+
+  renderChecklistCard(app) {
+    const steps = this.computeSteps(app);
+    const doneCount = steps.filter(s => s.done).length;
+    const allDone = doneCount === steps.length;
+    if (allDone || this.isHidden(app)) return "";
+
+    const nextStep = steps.find(s => !s.done) || steps[0];
+    const pct = Math.round((doneCount / steps.length) * 100);
+    return `
+      <div class="yn-setup-strip" role="region" aria-label="Setup progress">
+        <div class="yn-setup-left">
+          <span class="material-icons-round yn-setup-ico">checklist</span>
+          <span class="yn-setup-label">Setup <b>${doneCount}/${steps.length}</b></span>
+          <div class="yn-setup-track" aria-hidden="true"><div class="yn-setup-fill" style="width:${pct}%"></div></div>
+          <span class="yn-setup-next">Next: ${app.esc(nextStep.title)}</span>
+        </div>
+        <div class="yn-setup-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="${nextStep.run}">${app.esc(nextStep.cta)}</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="YouNexGuide.openModal()">Guide</button>
+          <button type="button" class="yn-setup-close" title="Hide setup bar" aria-label="Hide setup bar" onclick="YouNexGuide.setHidden(true)">
+            <span class="material-icons-round">close</span>
+          </button>
+        </div>
+      </div>
+    `;
+  },
+
+  openModal() {
+    const app = window.EduSaaS;
+    if (!app) return;
+    const steps = this.computeSteps(app);
+    const doneCount = steps.filter(s => s.done).length;
+    const links = this.getPortalLinks(app);
+    const isHidden = this.isHidden(app);
+
+    const html = `
+      <div class="yn-guide-wrap">
+        <div class="yn-guide-roadmap">
+          <b>Simple Roadmap:</b> Coaching ERP ko <b>3 hisso</b> me samjhein —
+          <b>(1) Setup</b> (Course → Batch → Student),
+          <b>(2) Roz Ka Kaam</b> (Attendance → Fees → Notes), aur
+          <b>(3) Exam Studio</b> (Paper → OMR → Scan → Result).
+          Quick jump ke liye <b>Search (Ctrl+K)</b> dabayein.
+        </div>
+
+        <div>
+          <div class="yn-guide-sec-lbl">Step 1 — Day-1 Setup (${doneCount}/${steps.length} Complete)</div>
+          <div class="yn-guide-list">
+            ${steps.map((st, idx) => `
+              <div class="yn-guide-row">
+                <div class="yn-guide-row-left">
+                  <span class="material-icons-round yn-guide-row-ico ${st.done ? 'is-done' : ''}">${st.done ? 'check_circle' : st.icon}</span>
+                  <div class="yn-guide-row-body">
+                    <div class="yn-guide-row-title">${idx + 1}. ${app.esc(st.title)}</div>
+                    <div class="yn-guide-row-sub">${app.esc(st.sub)}</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal();${st.run}">${st.done ? 'Open' : app.esc(st.cta)}</button>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="yn-guide-split">
+          <div class="yn-guide-note">
+            <div class="yn-guide-note-title">
+              <span class="material-icons-round">today</span> Roz Ka Kaam (Daily)
+            </div>
+            <div class="yn-guide-note-body">
+              • <b>Attendance:</b> Batch chunein → P/A/L/H lagayein → Absent parent alert.<br/>
+              • <b>Fees &amp; Receipts:</b> Installment record karein &amp; PDF receipt dein.<br/>
+              • <b>Enquiries:</b> Leads &amp; follow-up calls track karein.
+            </div>
+          </div>
+          <div class="yn-guide-note">
+            <div class="yn-guide-note-title">
+              <span class="material-icons-round">assignment_turned_in</span> Offline &amp; OMR Exam Flow
+            </div>
+            <div class="yn-guide-note-body">
+              1. <b>Exam Banayein</b> → Seating &amp; Admit Card.<br/>
+              2. <b>Question Paper</b> (1, 2, 3 Top→Bottom) &amp; QR OMR print.<br/>
+              3. Phone se <b>OMR Scan</b> → Laptop <b>Live Monitor</b> par marks table.
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="yn-guide-sec-lbl">Shareable Portal Links (1-Click Copy for WhatsApp)</div>
+          <div class="yn-guide-list">
+            ${links.map(lk => `
+              <div class="yn-guide-row">
+                <div class="yn-guide-row-left">
+                  <span class="material-icons-round yn-guide-row-ico">${lk.icon}</span>
+                  <div class="yn-guide-row-body">
+                    <div class="yn-guide-row-title">${app.esc(lk.label)}</div>
+                    <div class="yn-guide-row-sub yn-ellipsis">${app.esc(lk.desc)}</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="YouNexGuide.copyLink('${app.esc(lk.url)}','${app.esc(lk.label)}')">Copy Link</button>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="yn-guide-foot">
+          ${doneCount < steps.length
+            ? `<button type="button" class="btn btn-outline btn-sm" onclick="YouNexGuide.setHidden(${!isHidden});EduSaaS.closeModal()">${isHidden ? 'Show Setup Bar' : 'Hide Setup Bar'}</button>`
+            : `<span class="yn-guide-done-txt">All 5 setup steps complete!</span>`}
+          <button type="button" class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal()">Got It</button>
+        </div>
+      </div>
+    `;
+    app.modal("Admin Quick Guide & Setup Help", html, "640px");
+  }
+};
+
 EduSaaS.registerModule({
   id: "dashboard",
   title: "Dashboard",
@@ -192,6 +422,8 @@ EduSaaS.registerModule({
           <button class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('settings')">Set Password</button>
         </div>
       ` : ""}
+
+      ${window.YouNexGuide ? window.YouNexGuide.renderChecklistCard(app) : ""}
 
       <div class="kpi-grid">
         <div class="kpi-card">

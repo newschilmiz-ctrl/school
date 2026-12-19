@@ -356,7 +356,7 @@
 
         <div class="topbar-center">
           <button type="button" class="cmd-trigger" aria-label="Quick Search" onclick="EduSaaS.openCommandPalette()">
-            <span class="material-icons-round" style="font-size:17px;">search</span>
+            <span class="material-icons-round">search</span>
             <span class="cmd-trigger-text">Search student, roll no, exam or tool...</span>
             <span class="cmd-kbd">Ctrl K</span>
           </button>
@@ -365,9 +365,13 @@
         <div class="topbar-right">
           <span data-pwa-install-slot data-pwa-variant="outline"></span>
 
+          <button type="button" class="icon-btn" id="helpGuideBtn" title="Setup Guide & Quick Help" aria-label="Setup Guide & Quick Help" onclick="if(window.YouNexGuide)YouNexGuide.openModal()">
+            <span class="material-icons-round">help_outline</span>
+          </button>
+
           <div class="tb-pop-wrap">
             <button type="button" class="icon-btn" id="themeBtn" title="Theme & Brand Color" aria-label="Theme & Brand Color" onclick="EduSaaS.togglePopover('themePopover', event)">
-              <span class="material-icons-round" id="themeBtnIco" style="font-size:19px;">dark_mode</span>
+              <span class="material-icons-round" id="themeBtnIco">dark_mode</span>
             </button>
             <div class="tb-popover" id="themePopover">
               <div class="tb-pop-head">Appearance</div>
