@@ -428,6 +428,196 @@ window.StudentsMod = {
     return false;
   },
 
+  _getConfirmLetterMeta(refOrRoll = "") {
+    const tm = EduSaaS.tenantMeta || {};
+    return {
+      instituteName: tm.name || EduSaaS.session?.coachingName || "Coaching Institute",
+      address: tm.address || "",
+      city: tm.city || "",
+      mobile: tm.mobile || "",
+      email: tm.email || "",
+      logoUrl: tm.logoUrl || "",
+      batches: EduSaaS.data?.batches || {},
+      today: EduSaaS.today ? EduSaaS.today() : "",
+      trackerUrl: refOrRoll && typeof this.buildInstituteTrackerUrl === "function"
+        ? this.buildInstituteTrackerUrl(refOrRoll)
+        : ""
+    };
+  },
+
+  resolveConfirmLetterRecord(recordOrId) {
+    if (!recordOrId) return null;
+    if (typeof recordOrId === "object") return recordOrId;
+    const raw = String(recordOrId).trim();
+    if (raw.startsWith("ADM:")) {
+      const refNo = raw.slice(4);
+      const adm = (EduSaaS.data?.onlineAdmissions || {})[refNo];
+      if (!adm) return null;
+      const linkedStu = adm.studentId ? (EduSaaS.data?.students || {})[adm.studentId] : null;
+      return linkedStu || {
+        ...adm,
+        admNo: adm.assignedRollNo || adm.rollNo || "PENDING",
+        onlineRefNo: adm.refNo || refNo,
+        batch: adm.assignedBatch || adm.preferredBatch || "",
+        admDate: adm.approvedDate || adm.date || ""
+      };
+    }
+    return (EduSaaS.data?.students || {})[raw] || null;
+  },
+
+  async printConfirmLetter(recordOrId, mode = "single") {
+    if (!window.YouNexConfirmLetter || typeof window.YouNexConfirmLetter.printLetters !== "function") {
+      EduSaaS.toast("Confirmation Letter engine load ho raha hai...");
+      return false;
+    }
+    const stu = this.resolveConfirmLetterRecord(recordOrId);
+    if (!stu) {
+      EduSaaS.toast("Student record nahi mila");
+      return false;
+    }
+    const meta = this._getConfirmLetterMeta(stu.onlineRefNo || stu.admNo || "");
+    const title = `Confirm_Letter_${String(stu.admNo || stu.name || "Student").replace(/[^a-zA-Z0-9_-]+/g, "_")}`;
+    return await window.YouNexConfirmLetter.printLetters([stu], mode, meta, title);
+  },
+
+  openAdmissionApprovedDialog(stu) {
+    if (!stu) return;
+    this._lastApprovedRecord = stu;
+    const e = EduSaaS.esc;
+    const roll = stu.admNo || stu.assignedRollNo || "—";
+    const batch = stu.batch || "—";
+    const netFee = Math.max(0, Number(stu.totalFee || 0) - Number(stu.discount || 0));
+    const paidFee = Math.max(0, Number(stu.paidFee || 0));
+    const dueFee = Math.max(0, netFee - paidFee);
+    EduSaaS.modal("Admission Approved", `
+      <div style="text-align:center;padding:6px 4px 12px;">
+        <div style="width:46px;height:46px;margin:0 auto 10px;border-radius:50%;background:rgba(22,163,74,.12);color:#15803d;display:flex;align-items:center;justify-content:center;">
+          <span class="material-icons-round" style="font-size:26px;">verified</span>
+        </div>
+        <div style="font-size:16px;font-weight:800;color:var(--text);">${e(stu.name || "Student")}</div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+          Roll No: <b style="color:var(--text);font-family:monospace;">${e(roll)}</b> · ${e(stu.course || "—")} · ${e(batch)}
+        </div>
+        <div style="display:inline-flex;gap:14px;margin-top:10px;padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:12px;font-variant-numeric:tabular-nums;">
+          <span>Net: <b>₹${netFee.toLocaleString("en-IN")}</b></span>
+          <span>Paid: <b style="color:#15803d;">₹${paidFee.toLocaleString("en-IN")}</b></span>
+          <span>Due: <b style="color:${dueFee > 0 ? "#b91c1c" : "#15803d"};">${dueFee > 0 ? "₹" + dueFee.toLocaleString("en-IN") : "PAID"}</b></span>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:10px;">
+          Ek A4 page par <b>Student Copy + Office Copy</b> print karne ke liye niche click karein.
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding-top:10px;border-top:1px solid var(--border);">
+        <button type="button" class="btn btn-primary" onclick="StudentsMod.printConfirmLetter(StudentsMod._lastApprovedRecord,'single')">
+          <span class="material-icons-round" style="font-size:16px;">print</span> Print Letter (2-in-1 A4)
+        </button>
+        <button type="button" class="btn btn-outline" onclick="StudentsMod.downloadPhysicalFormPdf(StudentsMod._lastApprovedRecord)">
+          <span class="material-icons-round" style="font-size:16px;">download</span> Download Form PDF
+        </button>
+        <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Done</button>
+      </div>
+    `, "460px");
+  },
+
+  _getBulkLetterCandidates(source = "students", batchVal = "ALL") {
+    if (source === "online") {
+      return Object.values(EduSaaS.data?.onlineAdmissions || {})
+        .filter(a => (a.status || "") === "Approved")
+        .map(a => this.resolveConfirmLetterRecord(`ADM:${a.refNo || a.id}`))
+        .filter(Boolean)
+        .filter(s => batchVal === "ALL" || (s.batch || s.assignedBatch || "") === batchVal)
+        .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    }
+    return Object.values(EduSaaS.data?.students || {})
+      .filter(s => (s.status || "Active") !== "Archived")
+      .filter(s => batchVal === "ALL" || s.batch === batchVal)
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+  },
+
+  openBulkConfirmLetterModal(defaultSource = "students") {
+    this._bulkLetterSource = defaultSource;
+    this._bulkLetterBatch = "ALL";
+    this._renderBulkConfirmLetterModal();
+  },
+
+  _renderBulkConfirmLetterModal() {
+    const e = EduSaaS.esc;
+    const source = this._bulkLetterSource || "students";
+    const batchVal = this._bulkLetterBatch || "ALL";
+    const batches = Object.values(EduSaaS.data?.batches || {});
+    const list = this._getBulkLetterCandidates(source, batchVal);
+
+    const rowsHtml = list.map(s => `
+      <label style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-bottom:1px solid var(--border);cursor:pointer;font-size:12.5px;">
+        <input type="checkbox" class="yn-cl-bulk-chk" value="${e(s.id || s.onlineRefNo || "")}" checked />
+        <b style="font-family:monospace;min-width:48px;">${e(s.admNo || "—")}</b>
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e(s.name || "—")}</div>
+          <div style="font-size:11px;color:var(--muted);">${e(s.course || "—")} · ${e(s.batch || "—")}</div>
+        </div>
+      </label>
+    `).join("") || `<div style="padding:18px;text-align:center;color:var(--muted);font-size:12.5px;">Koi approved student nahi mila.</div>`;
+
+    EduSaaS.modal("Print Confirmation Letters (2 per A4)", `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <select id="clBulkSource" onchange="StudentsMod._bulkLetterSource=this.value;StudentsMod._renderBulkConfirmLetterModal()" style="flex:1;min-width:155px;">
+          <option value="students" ${source === "students" ? "selected" : ""}>Enrolled Students</option>
+          <option value="online" ${source === "online" ? "selected" : ""}>Approved Online Apps</option>
+        </select>
+        <select id="clBulkBatch" onchange="StudentsMod._bulkLetterBatch=this.value;StudentsMod._renderBulkConfirmLetterModal()" style="flex:1;min-width:140px;">
+          <option value="ALL">All Batches</option>
+          ${batches.map(b => `<option value="${e(b.name)}" ${batchVal === b.name ? "selected" : ""}>${e(b.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:5px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:10px;font-size:12px;">
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;">
+          <input type="radio" name="clBulkMode" value="bulk" checked />
+          <span><b>2 Different Students per A4</b> (Paper Saver — recommended for batch)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;">
+          <input type="radio" name="clBulkMode" value="single" />
+          <span><b>1 Student per A4</b> (Student Copy + Office Copy)</span>
+        </label>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;">
+        <span style="color:var(--muted);">Students (${list.length})</span>
+        <span style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.querySelectorAll('.yn-cl-bulk-chk').forEach(c=>c.checked=true)">Select All</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.querySelectorAll('.yn-cl-bulk-chk').forEach(c=>c.checked=false)">Clear</button>
+        </span>
+      </div>
+      <div style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:#fff;margin-bottom:12px;">
+        ${rowsHtml}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="StudentsMod.executeBulkConfirmLetters()">
+          <span class="material-icons-round" style="font-size:16px;">print</span> Print Letters (2/A4)
+        </button>
+      </div>
+    `, "540px");
+  },
+
+  async executeBulkConfirmLetters() {
+    if (!window.YouNexConfirmLetter || typeof window.YouNexConfirmLetter.printLetters !== "function") {
+      EduSaaS.toast("Confirmation Letter engine load ho raha hai...");
+      return false;
+    }
+    const source = this._bulkLetterSource || "students";
+    const batchVal = this._bulkLetterBatch || "ALL";
+    const list = this._getBulkLetterCandidates(source, batchVal);
+    const checked = new Set(Array.from(document.querySelectorAll(".yn-cl-bulk-chk:checked")).map(el => el.value));
+    const selected = list.filter(s => checked.has(String(s.id || s.onlineRefNo || "")));
+    if (!selected.length) {
+      EduSaaS.toast("Kam se kam 1 student select karein");
+      return false;
+    }
+    const mode = document.querySelector("input[name='clBulkMode']:checked")?.value || "bulk";
+    const meta = this._getConfirmLetterMeta("");
+    EduSaaS.closeModal();
+    return await window.YouNexConfirmLetter.printLetters(selected, mode, meta, `Confirm_Letters_${selected.length}_Students`);
+  },
+
   async save(options = {}) {
     if (!EduSaaS.canWrite()) return;
     const editId = document.getElementById("smId").value.trim();
@@ -648,6 +838,9 @@ window.StudentsMod = {
     EduSaaS.toast((editId ? `Updated ${name} (Roll No: ${admNo})` : `Admitted with Roll No: ${admNo}`) + emailToast);
     if (options && options.downloadForm) {
       await this.downloadPhysicalFormPdf(savedStudentRecord);
+    }
+    if (!editId) {
+      this.openAdmissionApprovedDialog(savedStudentRecord);
     }
   },
 
@@ -1303,6 +1496,9 @@ window.StudentsMod = {
           <option value="Rejected" ${this.admStatusFilter === "Rejected" ? "selected" : ""}>Rejected</option>
           <option value="ALL" ${this.admStatusFilter === "ALL" ? "selected" : ""}>All Applications</option>
         </select>
+        <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openBulkConfirmLetterModal('online')" title="Print 2 approved confirmation letters per A4 page">
+          <span class="material-icons-round" style="font-size:15px;">print</span> Bulk Letters (2/A4)
+        </button>
       </div>
       <div class="table-wrap">
         <table>
@@ -1353,8 +1549,9 @@ window.StudentsMod = {
                       <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('ADM:${app.esc(refNo)}')">Form PDF</button>
                       <button class="btn btn-danger btn-sm" onclick="StudentsMod.openRejectAdmissionModal('${app.esc(refNo)}')">Reject</button>
                     ` : st === "Approved" ? `
+                      <button class="btn btn-primary btn-sm" onclick="StudentsMod.printConfirmLetter('${app.esc(a.studentId || ('ADM:' + refNo))}','single')">Letter</button>
                       <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('${app.esc(a.studentId || ('ADM:' + refNo))}')">Form PDF</button>
-                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.resendRollNoEmail('${app.esc(refNo)}')">Resend Roll Email</button>
+                      <button class="btn btn-outline btn-sm" onclick="StudentsMod.resendRollNoEmail('${app.esc(refNo)}')">Resend Email</button>
                     ` : `<span style="font-size:11.5px;color:var(--muted);">Closed</span>`}
                   </td>
                 </tr>
@@ -1610,6 +1807,7 @@ window.StudentsMod = {
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${pPhone ? `<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${EduSaaS.esc(pPhone)}">WhatsApp Parent</a>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.printConfirmLetter('${stu.id}','single')">Letter (2/A4)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('${stu.id}')">Admission Form</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${stu.id}')">Edit Profile</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="EduSaaS.closeModal();EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openCollectFeeModal('${stu.id}'),80)">Collect Fee</button>
@@ -1755,6 +1953,7 @@ EduSaaS.registerModule({
                 <span class="material-icons-round" style="font-size:16px;">expand_more</span>
               </button>
               <div class="row-menu-pop">
+                <button type="button" class="row-menu-item" onclick="StudentsMod.openBulkConfirmLetterModal('students')"><span class="material-icons-round" style="font-size:16px;">print</span>Confirm Letters (2/A4)</button>
                 <button type="button" class="row-menu-item" onclick="StudentsMod.openPhysicalFormModal()"><span class="material-icons-round" style="font-size:16px;">description</span>Blank Physical Form PDF</button>
                 <button type="button" class="row-menu-item" onclick="StudentsMod.openBulkImportModal()"><span class="material-icons-round" style="font-size:16px;">upload_file</span>Bulk Import CSV</button>
                 <button type="button" class="row-menu-item" onclick="StudentsMod.exportCSV()"><span class="material-icons-round" style="font-size:16px;">download</span>Export Students CSV</button>
@@ -1833,6 +2032,7 @@ EduSaaS.registerModule({
                           <span class="material-icons-round" style="font-size:18px;">more_vert</span>
                         </button>
                         <div class="row-menu-pop">
+                          <button type="button" class="row-menu-item" onclick="StudentsMod.printConfirmLetter('${s.id}','single')"><span class="material-icons-round" style="font-size:16px;">print</span>Confirm Letter (2/A4)</button>
                           <button type="button" class="row-menu-item" onclick="StudentsMod.openPhysicalFormModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">description</span>Admission Form PDF</button>
                           ${app.canAccessTab("fees") ? `<button type="button" class="row-menu-item" onclick="AttFeeMod.openCollectFeeModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">payments</span>Collect Fee</button>` : ""}
                           <button type="button" class="row-menu-item" onclick="StudentsMod.openAddModal('${s.id}')"><span class="material-icons-round" style="font-size:16px;">edit</span>Edit Student</button>
@@ -1874,6 +2074,7 @@ EduSaaS.registerModule({
                   </div>
                   <div class="erp-mcard-acts">
                     <button class="btn btn-primary btn-sm" onclick="StudentsMod.openStudentProfile360('${s.id}')">360° Profile</button>
+                    <button class="btn btn-outline btn-sm" onclick="StudentsMod.printConfirmLetter('${s.id}','single')">Letter</button>
                     <button class="btn btn-outline btn-sm" onclick="StudentsMod.openPhysicalFormModal('${s.id}')">Form PDF</button>
                     ${app.canAccessTab("fees") ? `<button class="btn btn-success btn-sm" onclick="AttFeeMod.openCollectFeeModal('${s.id}')">+ Fee</button>` : ""}
                     <button class="btn btn-outline btn-sm" onclick="StudentsMod.openAddModal('${s.id}')">Edit</button>
