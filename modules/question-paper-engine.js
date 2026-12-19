@@ -1453,15 +1453,15 @@ const YouNexPaperEngine = {
         .yn-q-fig { margin: 4px 0 4px 18px; }
         .yn-q-fig img { display: block; max-width: 92%; height: auto; border: 1px solid #cbd5e1; border-radius: 3px; padding: 2px; background: #fff; }
 
-        /* Base Portrait A4 Sheet */
+        /* Base Portrait A4 Sheet (Safe hardware print margins so outer border NEVER cuts) */
         .yn-qp-sheet {
-          position: relative; width: 200mm; min-height: 286mm;
-          margin: 0 auto 10px auto; padding: 8mm 9.5mm 10mm 9.5mm;
+          position: relative; width: 196mm; min-height: 282mm;
+          margin: 0 auto 10px auto; padding: 7.5mm 8.5mm 8.5mm 8.5mm;
           box-sizing: border-box; border: 1.5px solid #000; background: #fff; color: #000;
           font-family: 'DM Sans', 'Noto Sans Devanagari', Arial, sans-serif;
           overflow: hidden; display: flex; flex-direction: column;
         }
-        @media print { .yn-qp-sheet { margin: 0 auto !important; } }
+        @media print { .yn-qp-sheet { margin: 6mm auto 0 auto !important; } }
         .yn-qp-wm {
           position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
           font-size: 360px; font-weight: 900; color: rgba(0,0,0,0.045); pointer-events: none; user-select: none; z-index: 0;
@@ -1473,12 +1473,12 @@ const YouNexPaperEngine = {
         .yn-qp-vleft { left: 2mm; transform: translate(-42%, -50%) rotate(-90deg); }
         .yn-qp-vright { right: 2mm; transform: translate(42%, -50%) rotate(90deg); }
 
-        /* Shared Question & Smart Options Grid */
-        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 9px; }
-        .yn-qp-divider { background: #000; width: 1px; }
-        .yn-qp-col { display: flex; flex-direction: column; gap: 6px; }
-        .yn-qp-q { font-size: 10.8px; line-height: 1.34; break-inside: avoid; }
-        .yn-qp-q-compact { font-size: 8.7px; line-height: 1.24; }
+        /* Shared Question & Smart Options Grid (Crisp border-based divider never vanishes in PDF/print) */
+        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr); gap: 8px; padding-bottom: 4px; }
+        .yn-qp-divider { width: 0; border-left: 1.25px solid #000; align-self: stretch; justify-self: center; }
+        .yn-qp-col { display: flex; flex-direction: column; gap: 6px; padding-bottom: 2px; }
+        .yn-qp-q { font-size: 10.6px; line-height: 1.38; padding-bottom: 1.5px; break-inside: avoid; }
+        .yn-qp-q-compact { font-size: 8.7px; line-height: 1.28; padding-bottom: 1px; }
         .yn-qp-qline { display: flex; gap: 4px; margin-bottom: 2px; }
         .yn-qp-qnum { font-weight: 800; min-width: 17px; font-variant-numeric: tabular-nums; }
         .yn-qp-q-compact .yn-qp-qnum { min-width: 14px; }
@@ -1507,7 +1507,7 @@ const YouNexPaperEngine = {
         .yn-qp-stubar { position: relative; z-index: 2; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; border: 1px solid #000; background: #f8fafc; border-radius: 3px; padding: 4px 8px; font-size: 10px; margin-bottom: 5px; }
         .yn-qp-instr { position: relative; z-index: 2; border: 1.2px solid #000; border-radius: 4px; padding: 5px 9px; font-size: 10.5px; line-height: 1.4; margin-bottom: 7px; }
         .yn-qp-minihead { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.2px solid #000; padding-bottom: 4px; margin-bottom: 7px; font-size: 11px; }
-        .yn-qp-footer { position: relative; z-index: 2; border-top: 1.2px solid #000; margin-top: auto; padding-top: 5px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
+        .yn-qp-footer { position: relative; z-index: 2; border-top: 1.25px solid #000; margin-top: auto; padding-top: 5px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
 
         /* 1. AUTHENTIC BSEB BOOKLET COVER & RUNNING BARS */
         .yn-bseb-cover { border: 2.5px double #000; padding: 10mm 11mm; }
@@ -1551,7 +1551,7 @@ const YouNexPaperEngine = {
         .yn-bseb-signline { border-bottom: 1.2px solid #000; height: 26px; margin-bottom: 4px; }
         .yn-bseb-cover-foot { display: flex; justify-content: space-between; align-items: center; border-top: 2px solid #000; padding-top: 6px; font-size: 10px; font-weight: 900; letter-spacing: .4px; }
         .yn-bseb-runhead { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 7px; font-size: 10.5px; }
-        .yn-bseb-runfoot { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-top: 1.2px solid #000; margin-top: auto; padding-top: 4px; font-size: 10px; font-weight: 700; }
+        .yn-bseb-runfoot { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-top: 1.25px solid #000; margin-top: auto; padding-top: 5px; font-size: 10px; font-weight: 700; }
         .yn-bseb-compact-head { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 7px; }
         .yn-bseb-c-inst { font-family: Georgia, serif; font-size: 17px; font-weight: 900; text-transform: uppercase; }
         .yn-bseb-c-sub { font-size: 11.5px; font-weight: 700; margin-top: 2px; }
@@ -1569,8 +1569,8 @@ const YouNexPaperEngine = {
         .yn-sec-banner { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; background: #000; color: #fff; padding: 5px 10px; font-size: 11px; font-weight: 800; letter-spacing: .3px; margin-bottom: 7px; }
         .yn-subsec-head { border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 8px; font-size: 12px; }
         .yn-subsec-note { font-size: 10.5px; font-style: italic; margin-top: 2px; color: #1e293b; }
-        .yn-subj-list { display: flex; flex-direction: column; gap: 10px; }
-        .yn-subj-q { font-size: 11.5px; line-height: 1.48; break-inside: avoid; }
+        .yn-subj-list { display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; }
+        .yn-subj-q { font-size: 11.4px; line-height: 1.52; padding-bottom: 2px; break-inside: avoid; }
         .yn-subj-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
         .yn-subj-main { display: flex; gap: 6px; flex: 1; }
         .yn-subj-num { font-weight: 800; min-width: 20px; font-variant-numeric: tabular-nums; }
@@ -1581,15 +1581,15 @@ const YouNexPaperEngine = {
 
         /* 3. PAPER-SAVER ECO 2-UP LANDSCAPE (2 HALF-PAGES + SCISSOR CUT-LINE) */
         .yn-eco2-sheet {
-          width: 289mm; min-height: 200mm; margin: 0 auto 10px auto;
+          width: 286mm; min-height: 196mm; margin: 0 auto 10px auto;
           display: grid; grid-template-columns: 1fr 16px 1fr; gap: 0;
           background: #fff; color: #000; box-sizing: border-box;
           font-family: 'DM Sans', 'Noto Sans Devanagari', Arial, sans-serif;
         }
-        @media print { .yn-eco2-sheet { margin: 0 auto !important; } }
+        @media print { .yn-eco2-sheet { margin: 5mm auto 0 auto !important; } }
         .yn-eco2-half {
           border: 1.3px solid #000; padding: 5mm 5.5mm; display: flex; flex-direction: column;
-          box-sizing: border-box; min-height: 198mm; overflow: hidden;
+          box-sizing: border-box; min-height: 194mm; overflow: hidden;
         }
         .yn-eco2-empty { border: 1px dashed #cbd5e1; }
         .yn-cut-line {
@@ -1607,9 +1607,9 @@ const YouNexPaperEngine = {
         .yn-eco2-set { background: #000; color: #fff; font-size: 10px; font-weight: 900; padding: 2px 7px; }
         .yn-eco2-meta { font-size: 8.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
         .yn-eco2-stubar { display: flex; justify-content: space-between; gap: 6px; font-size: 8.5px; border: 1px solid #000; padding: 2.5px 6px; margin-bottom: 5px; background: #f8fafc; }
-        .yn-eco2-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 6px; }
+        .yn-eco2-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr); gap: 6px; }
         .yn-eco2-col { display: flex; flex-direction: column; gap: 4.5px; }
-        .yn-eco2-foot { border-top: 1px solid #000; margin-top: auto; padding-top: 3px; display: flex; justify-content: space-between; font-size: 8.5px; font-weight: 700; }
+        .yn-eco2-foot { border-top: 1.2px solid #000; margin-top: auto; padding-top: 3px; display: flex; justify-content: space-between; font-size: 8.5px; font-weight: 700; }
 
         /* 4. PAPER-SAVER ECO 3-COLUMN PORTRAIT */
         .yn-eco3-sheet { padding: 6mm 6.5mm; }
@@ -1617,17 +1617,17 @@ const YouNexPaperEngine = {
         .yn-eco3-inst { font-size: 13.5px; font-weight: 900; text-transform: uppercase; }
         .yn-eco3-meta { font-size: 9.5px; margin-top: 2px; }
         .yn-eco3-setbox { background: #000; color: #fff; font-size: 13px; font-weight: 900; padding: 4px 10px; white-space: nowrap; }
-        .yn-eco3-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr); gap: 6px; }
+        .yn-eco3-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr) 2px minmax(0, 1fr); gap: 6px; }
         .yn-eco3-col { display: flex; flex-direction: column; gap: 4px; }
 
         /* LEFT-TO-RIGHT ROW-ALIGNED SEQUENCE LAYOUTS (1|2, 3|4, 5|6 ...) */
-        .yn-qp-body-rows { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+        .yn-qp-body-rows { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
         .yn-qp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 19px; align-items: start; break-inside: avoid; }
         .yn-eco2-rows { position: relative; flex: 1; display: flex; flex-direction: column; gap: 4.5px; }
         .yn-eco2-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 13px; align-items: start; break-inside: avoid; }
         .yn-eco3-rows { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; gap: 4px; }
         .yn-eco3-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 13px; align-items: start; break-inside: avoid; }
-        .yn-row-vline { position: absolute; top: 0; bottom: 0; width: 1px; background: #000; pointer-events: none; z-index: 1; }
+        .yn-row-vline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.25px solid #000; pointer-events: none; z-index: 1; }
       </style>
     `;
   }

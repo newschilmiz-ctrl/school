@@ -18,9 +18,9 @@
       if (n <= 24) return 3.5;  // 3500 x 4949 (~424 DPI)
       return 3.0;               // 3000 x 4242 (~360 DPI)
     }
-    if (n <= 6) return 4.0;     // ~384-400 DPI ultra-sharp print
-    if (n <= 18) return 3.5;    // ~336-350 DPI high print
-    return 3.0;                 // ~300 DPI multi-page stability
+    if (n <= 6) return 2.2;     // ~210 DPI crisp print text, ~3.3x faster than 4.0x
+    if (n <= 18) return 2.0;    // ~192 DPI fast multi-set PDF
+    return 1.75;                // ~168 DPI stable large-batch export
   }
 
   function fitBoxInPage(srcW, srcH, pageW, pageH, marginMm = 0) {

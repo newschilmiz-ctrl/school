@@ -18,7 +18,7 @@ window.YouNexPdfEngine = {
     }
     const n = Math.max(1, Number(pageCount || 1));
     if (kind === "omr") return n <= 8 ? 4.0 : (n <= 24 ? 3.5 : 3.0);
-    return n <= 6 ? 4.0 : (n <= 18 ? 3.5 : 3.0);
+    return n <= 6 ? 2.2 : (n <= 18 ? 2.0 : 1.75);
   },
 
   sanitizeFileName(rawName, fallback = "YouNex_Document") {
@@ -110,7 +110,16 @@ window.YouNexPdfEngine = {
   },
 
   yieldFrame() {
-    return new Promise(res => setTimeout(res, 16));
+    return new Promise(res => setTimeout(res, 0));
+  },
+
+  /* Measure true outer border-box dimensions so CSS borders never get sliced off by html2canvas */
+  getCaptureSize(el) {
+    const rect = el.getBoundingClientRect();
+    return {
+      w: Math.max(100, Math.ceil(Math.max(rect.width, el.offsetWidth || 0, el.scrollWidth || 0))),
+      h: Math.max(100, Math.ceil(Math.max(rect.height, el.offsetHeight || 0, el.scrollHeight || 0)))
+    };
   },
 
   /* Compute exact aspect-locked box inside A4 page (Zero Oval/Text Stretch) */
@@ -293,18 +302,17 @@ window.YouNexPdfEngine = {
       }
 
       const captureScale = Number(scale || this.getAdaptiveScale(sheets.length, "paper"));
-      const dpiLabel = captureScale >= 4.0 ? "400 DPI" : (captureScale >= 3.5 ? "350 DPI" : "300 DPI");
+      const dpiLabel = captureScale >= 3.0 ? `${Math.round(captureScale * 96)} DPI HD` : `${Math.round(captureScale * 96)} DPI Fast`;
       const pdf = new JsPDF({ orientation: effectiveOrientation, unit: "mm", format: "a4", compress: true });
 
       for (let i = 0; i < sheets.length; i++) {
         const el = sheets[i];
         if (window.YouNexLoader) {
           const pct = Math.min(94, Math.round(12 + ((i + 1) / sheets.length) * 80));
-          window.YouNexLoader.updateTask(pct, `Rendering Ultra-HD Page ${i + 1} / ${sheets.length} (${dpiLabel})...`);
+          window.YouNexLoader.updateTask(pct, `Rendering Page ${i + 1} / ${sheets.length} (${dpiLabel})...`);
         }
 
-        const elW = Math.max(100, Math.ceil(el.scrollWidth || el.offsetWidth));
-        const elH = Math.max(100, Math.ceil(el.scrollHeight || el.offsetHeight));
+        const { w: elW, h: elH } = this.getCaptureSize(el);
 
         const canvas = await h2c(el, {
           scale: captureScale,
@@ -312,7 +320,7 @@ window.YouNexPdfEngine = {
           allowTaint: false,
           backgroundColor: "#ffffff",
           logging: false,
-          imageTimeout: 6000,
+          imageTimeout: 4000,
           width: elW,
           height: elH,
           windowWidth: elW,
@@ -338,11 +346,12 @@ window.YouNexPdfEngine = {
           outCanvas = rotCanvas;
         }
 
-        const pngDataUrl = outCanvas.toDataURL("image/png");
+        // High-quality JPEG encodes 6x-8x faster and cuts PDF size by ~90% for crisp B&W text papers
+        const imgDataUrl = outCanvas.toDataURL("image/jpeg", 0.92);
         if (i > 0) pdf.addPage("a4", effectiveOrientation);
 
         const box = this.fitBoxInPage(outCanvas.width, outCanvas.height, pageW, pageH, marginMm);
-        pdf.addImage(pngDataUrl, "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
+        pdf.addImage(imgDataUrl, "JPEG", box.x, box.y, box.w, box.h, undefined, "FAST");
 
         canvas.width = 1;
         canvas.height = 1;
@@ -354,15 +363,15 @@ window.YouNexPdfEngine = {
       }
 
       if (window.YouNexLoader) {
-        window.YouNexLoader.updateTask(98, "Saving Ultra-HD PDF...");
+        window.YouNexLoader.updateTask(98, "Saving PDF...");
       }
       await this.yieldFrame();
 
       const safeName = this.sanitizeFileName(filename, "Question_Paper_HD");
       pdf.save(safeName);
 
-      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask(`Ultra-HD PDF Ready (${dpiLabel})!`);
-      if (window.EduSaaS?.toast) EduSaaS.toast(`Ultra-HD PDF Downloaded (${dpiLabel}): ${safeName} (${sheets.length} page${sheets.length > 1 ? "s" : ""})`);
+      if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask(`PDF Ready (${dpiLabel})!`);
+      if (window.EduSaaS?.toast) EduSaaS.toast(`PDF Downloaded (${dpiLabel}): ${safeName} (${sheets.length} page${sheets.length > 1 ? "s" : ""})`);
       return true;
     } catch (err) {
       console.error("[YouNexPdfEngine] HTML PDF error:", err);
@@ -404,8 +413,7 @@ window.YouNexPdfEngine = {
       await this.waitForImages(stage, 3000);
       await this.yieldFrame();
       const target = stage.querySelector(sheetSelector) || stage.firstElementChild || stage;
-      const elW = Math.max(100, Math.ceil(target.scrollWidth || target.offsetWidth));
-      const elH = Math.max(100, Math.ceil(target.scrollHeight || target.offsetHeight));
+      const { w: elW, h: elH } = this.getCaptureSize(target);
       const canvas = await h2c(target, {
         scale: Number(scale || 4.0),
         useCORS: true,
@@ -482,8 +490,7 @@ window.YouNexPdfEngine = {
           window.YouNexLoader.updateTask(pct, `Rendering HD Hall Sheet ${i + 1} / ${htmlSheets.length}...`);
         }
         const el = htmlSheets[i];
-        const elW = Math.max(100, Math.ceil(el.scrollWidth || el.offsetWidth));
-        const elH = Math.max(100, Math.ceil(el.scrollHeight || el.offsetHeight));
+        const { w: elW, h: elH } = this.getCaptureSize(el);
         const canvas = await h2c(el, {
           scale: htmlScale,
           useCORS: true,
@@ -497,7 +504,7 @@ window.YouNexPdfEngine = {
         });
         if (pageAdded) pdf.addPage("a4", "portrait");
         const box = this.fitBoxInPage(canvas.width, canvas.height, 210, 297, 0);
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
+        pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", box.x, box.y, box.w, box.h, undefined, "FAST");
         pageAdded = true;
         canvas.width = 1;
         canvas.height = 1;

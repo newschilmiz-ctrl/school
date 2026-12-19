@@ -5913,7 +5913,8 @@ EduSaaS.registerModule({
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.previewOfficialPaper()" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>Live Preview</button>
-              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL','pdf')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>All Sets (${setRangeLabel}) HD PDF</button>
+              <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('SINGLE','print')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'} title="Instant Vector Print (No Wait)">Fast Print</button>
+              <button class="btn btn-primary btn-sm" onclick="FullExamMod.downloadOfficialSetsPdf('ALL','pdf')" ${(masterQs.length || subjQs.length) ? '' : 'disabled'}>All Sets (${setRangeLabel}) PDF</button>
               <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllAnswerKeysPdf('pdf')" ${savedKeysCount ? '' : 'disabled'}>Answer Keys PDF</button>
               ${generatedPaperCount > 0 ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadAllStudentPapersPdf('ALL','pdf')">Student Papers PDF (${split.all.length}${paperCfg.templateId === 'eco_2up' ? ' · 2-Up' : ''})</button>` : ""}
             </div>
