@@ -28,31 +28,32 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <style>
     :root {
-      --bg: #f6f7f9;
+      --bg: #ffffff;
       --surface: #ffffff;
       --surface-soft: #f8fafc;
       --ink: #0f172a;
-      --body: #334155;
-      --muted: #64748b;
-      --rule: #e2e8f0;
-      --rule-strong: #cbd5e1;
-      --accent: #1d4ed8;
-      --accent-hover: #1e40af;
-      --accent-soft: #eff6ff;
-      --success: #15803d;
+      --body: #1e293b;
+      --muted: #526071;
+      --rule: #cbd5e1;
+      --rule-light: #e2e8f0;
+      --rule-strong: #334155;
+      --accent: #0f172a;
+      --accent-hover: #1e293b;
+      --accent-blue: #1d4ed8;
+      --accent-soft: #f1f5f9;
+      --success: #166534;
       --success-bg: #f0fdf4;
-      --success-border: #bbf7d0;
-      --danger: #b91c1c;
+      --success-border: #86efac;
+      --danger: #991b1b;
       --danger-bg: #fef2f2;
-      --danger-border: #fecaca;
-      --radius: 10px;
+      --danger-border: #fca5a5;
       --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
       --font-body: 'DM Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; overflow-x: hidden; }
     body {
       font-family: var(--font-body);
       background: var(--bg);
@@ -62,40 +63,42 @@
       flex-direction: column;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
-    h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
+    h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.015em; }
     .tabular { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-    /* Clean Institutional Top Bar */
+    /* Minimal Slim Top Navigation Strip */
     .topbar {
-      background: var(--surface);
-      border-bottom: 1px solid var(--rule);
+      background: #ffffff;
+      border-bottom: 1px solid var(--rule-light);
       position: sticky;
       top: 0;
       z-index: 40;
     }
     .topbar-inner {
-      max-width: 1040px;
+      max-width: 960px;
       margin: 0 auto;
-      padding: 0 20px;
-      height: 64px;
+      padding: 0 24px;
+      height: 54px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 14px;
     }
     .brand-link {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       text-decoration: none;
       color: var(--ink);
       min-width: 0;
+      flex: 1;
     }
     .brand-logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
       object-fit: cover;
       border: 1px solid var(--rule);
       background: var(--surface-soft);
@@ -103,150 +106,265 @@
     }
     .brand-title {
       font-family: var(--font-display);
-      font-size: 15.5px;
+      font-size: 14px;
       font-weight: 700;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 240px;
     }
     .topnav-links {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 18px;
+      flex-shrink: 0;
     }
     .topnav-links a {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 500;
-      color: var(--body);
+      color: var(--muted);
       text-decoration: none;
       white-space: nowrap;
-      transition: color 0.16s ease;
+      transition: color 0.14s ease;
     }
-    .topnav-links a:hover { color: var(--ink); }
+    .topnav-links a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
     .top-cta {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-height: 38px;
-      padding: 7px 14px;
-      border-radius: 8px;
-      border: 1px solid var(--rule-strong);
-      background: var(--surface);
+      gap: 5px;
+      min-height: 34px;
+      padding: 0 12px;
+      border-radius: 4px;
+      border: 1px solid var(--ink);
+      background: #ffffff;
       color: var(--ink);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       text-decoration: none;
       white-space: nowrap;
-      transition: border-color 0.16s ease, background-color 0.16s ease;
+      flex-shrink: 0;
+      transition: background-color 0.14s ease, color 0.14s ease;
     }
-    .top-cta:hover { border-color: var(--ink); background: var(--surface-soft); }
+    .top-cta:hover { background: var(--ink); color: #ffffff; }
 
-    /* Main Workspace */
+    /* Open Sheet Canvas — Zero Card Wrapper */
     main {
       flex: 1;
-      padding: 28px 16px 84px;
+      padding: 28px 24px 64px;
+      background: #ffffff;
     }
     .wrap {
       width: 100%;
-      max-width: 780px;
+      max-width: 900px;
       margin: 0 auto;
     }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--rule);
-      border-radius: 14px;
-      padding: 30px;
+    .sheet {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
     }
 
-    /* Institute Header Strip inside Form Card */
-    .inst-head {
-      display: flex;
+    /* Official Institute Letterhead Header */
+    .letterhead {
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr) 110px;
+      gap: 18px;
       align-items: center;
-      gap: 16px;
-      padding-bottom: 22px;
-      margin-bottom: 24px;
-      border-bottom: 1px solid var(--rule);
+      padding-bottom: 18px;
+      border-bottom: 2.5px solid var(--ink);
+      position: relative;
+    }
+    .letterhead::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -6px;
+      border-bottom: 1px solid var(--ink);
     }
     .inst-logo {
-      width: 60px;
-      height: 60px;
-      border-radius: 12px;
-      border: 1px solid var(--rule);
-      background: var(--accent-soft);
-      color: var(--accent);
+      width: 74px;
+      height: 74px;
+      border: 1.5px solid var(--ink);
+      border-radius: 4px;
+      background: #f8fafc;
+      color: var(--ink);
       display: flex;
       align-items: center;
       justify-content: center;
       font-family: var(--font-display);
       font-weight: 800;
-      font-size: 21px;
+      font-size: 24px;
       overflow: hidden;
       flex-shrink: 0;
     }
     .inst-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .inst-kicker {
+    .inst-center {
+      text-align: center;
+      min-width: 0;
+    }
+    .inst-form-kicker {
       font-size: 12px;
       font-weight: 700;
+      color: var(--accent-blue);
       letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--accent);
       margin-bottom: 3px;
     }
     .inst-name {
-      font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+      font-size: clamp(1.35rem, 2.8vw, 1.9rem);
       font-weight: 800;
-      line-height: 1.2;
+      line-height: 1.15;
       color: var(--ink);
+      text-transform: uppercase;
+      letter-spacing: 0.01em;
     }
     .inst-sub {
       font-size: 13px;
       color: var(--muted);
-      margin-top: 4px;
+      margin-top: 5px;
+      line-height: 1.45;
+    }
+    .inst-doc-line {
+      display: inline-block;
+      margin-top: 8px;
+      font-family: var(--font-display);
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink);
+      border-top: 1px solid var(--rule-strong);
+      border-bottom: 1px solid var(--rule-strong);
+      padding: 3px 16px;
     }
 
-    /* Section Grouping inside Form */
-    .form-section-title {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+    /* Authentic Top-Right Passport Photo Upload Frame */
+    .photo-box {
+      width: 106px;
+      height: 128px;
+      border: 1.5px dashed var(--rule-strong);
+      border-radius: 2px;
+      background: #fafafa;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .photo-box:hover { border-color: var(--accent-blue); background: #f8fafc; }
+    .photo-box input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .photo-box.has-photo { border-style: solid; border-color: var(--ink); }
+    .photo-box.has-photo img { display: block; }
+    .photo-box.has-photo .photo-ph { display: none; }
+    .photo-ph {
+      padding: 8px;
+      font-size: 11px;
+      font-weight: 600;
       color: var(--muted);
-      padding-bottom: 8px;
-      margin: 22px 0 14px;
+      line-height: 1.35;
+      pointer-events: none;
+    }
+    .photo-ph strong {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 3px;
+    }
+    .photo-ph span {
+      display: block;
+      font-size: 10.5px;
+      color: var(--accent-blue);
+      margin-top: 5px;
+      text-decoration: underline;
+    }
+
+    /* Official Meta Strip below Double Rule */
+    .form-meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      padding: 12px 0 4px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .form-meta-bar strong { color: var(--ink); font-weight: 600; }
+
+    /* Institutional Section Heading Bars */
+    .sec-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 26px 0 16px;
+      padding: 8px 12px;
+      background: #f1f5f9;
+      border-top: 1.5px solid var(--ink);
       border-bottom: 1px solid var(--rule);
     }
-    .form-section-title:first-of-type { margin-top: 4px; }
+    .sec-bar h2 {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: 0.01em;
+    }
+    .sec-bar span {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
 
     .form-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 15px 16px;
+      gap: 16px 24px;
     }
-    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
     .field.full { grid-column: 1 / -1; }
     label.field-lbl {
       font-size: 13px;
       font-weight: 600;
       color: var(--body);
     }
+    label.field-lbl .req { color: #b91c1c; }
     .input, textarea {
       width: 100%;
-      min-height: 44px;
-      padding: 10px 13px;
-      border: 1px solid var(--rule-strong);
-      border-radius: 8px;
+      min-height: 43px;
+      padding: 9px 11px;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
       font-family: inherit;
       font-size: 14.5px;
       color: var(--ink);
-      background: var(--surface);
+      background: #ffffff;
       outline: none;
-      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    textarea { min-height: 78px; resize: vertical; line-height: 1.5; }
+    .input::placeholder, textarea::placeholder { color: #94a3b8; }
+    textarea { min-height: 76px; resize: vertical; line-height: 1.5; }
+    .input:hover, textarea:hover { border-color: var(--rule-strong); }
     .input:focus, textarea:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14);
     }
     .field-hint {
       font-size: 12px;
@@ -256,7 +374,7 @@
     .field-hint.ok { color: var(--success); font-weight: 600; }
     .field-hint.warn { color: #b45309; font-weight: 500; }
 
-    /* Email OTP Inline Row */
+    /* Email OTP / Coupon Inline Row */
     .inline-row {
       display: flex;
       gap: 8px;
@@ -264,20 +382,20 @@
     }
     .inline-row .input { flex: 1; min-width: 0; }
     .btn-inline {
-      min-height: 44px;
-      padding: 0 15px;
-      border-radius: 8px;
-      border: 1px solid var(--accent);
-      background: var(--accent-soft);
-      color: var(--accent);
+      min-height: 43px;
+      padding: 0 16px;
+      border-radius: 4px;
+      border: 1px solid var(--ink);
+      background: #f8fafc;
+      color: var(--ink);
       font-family: inherit;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+      transition: background-color 0.14s ease, color 0.14s ease;
     }
-    .btn-inline:hover { background: var(--accent); color: #ffffff; }
+    .btn-inline:hover { background: var(--ink); color: #ffffff; }
     .btn-inline.verified {
       border-color: var(--success-border);
       background: var(--success-bg);
@@ -286,22 +404,16 @@
     }
     .btn-inline.verified:hover { background: var(--success-bg); color: var(--success); }
 
-    /* Custom Accessible Dropdown (Zero Native Browser Select Popup) */
-    .yn-cselect {
-      position: relative;
-      width: 100%;
-      z-index: 1;
-    }
-    .yn-cselect.open {
-      z-index: 90;
-    }
+    /* Custom Accessible Dropdown */
+    .yn-cselect { position: relative; width: 100%; z-index: 1; }
+    .yn-cselect.open { z-index: 90; }
     .yn-cs-btn {
       width: 100%;
-      min-height: 44px;
-      padding: 9px 12px;
-      border: 1px solid var(--rule-strong);
-      border-radius: 8px;
-      background: var(--surface);
+      min-height: 43px;
+      padding: 9px 11px;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
+      background: #ffffff;
       color: var(--ink);
       font-family: inherit;
       font-size: 14.5px;
@@ -311,78 +423,51 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    .yn-cs-btn:hover { border-color: #94a3b8; }
+    .yn-cs-btn:hover { border-color: var(--rule-strong); }
     .yn-cs-btn:focus-visible,
     .yn-cselect.open .yn-cs-btn {
       outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14);
     }
-    .yn-cs-val {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex: 1;
-    }
-    .yn-cs-text {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 500;
-    }
-    .yn-cs-meta {
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .yn-cs-arrow {
-      flex-shrink: 0;
-      color: var(--muted);
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .yn-cselect.open .yn-cs-arrow { transform: rotate(180deg); color: var(--accent); }
+    .yn-cs-val { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .yn-cs-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .yn-cs-meta { font-size: 12px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+    .yn-cs-arrow { flex-shrink: 0; color: var(--muted); transition: transform 0.18s ease; }
+    .yn-cselect.open .yn-cs-arrow { transform: rotate(180deg); color: var(--ink); }
 
     .yn-cs-menu {
       position: absolute;
       left: 0;
       right: 0;
-      top: calc(100% + 6px);
+      top: calc(100% + 4px);
       z-index: 95;
       background: #ffffff;
-      border: 1px solid var(--rule-strong);
-      border-radius: 10px;
-      box-shadow: 0 18px 36px -14px rgba(15, 23, 42, 0.22);
-      padding: 6px;
-      max-height: 270px;
+      border: 1px solid var(--ink);
+      border-radius: 4px;
+      box-shadow: 0 12px 24px -10px rgba(15, 23, 42, 0.2);
+      padding: 4px;
+      max-height: 260px;
       overflow-y: auto;
       display: none;
     }
-    .yn-cselect.open .yn-cs-menu {
-      display: block;
-      animation: csFadeIn 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    @keyframes csFadeIn {
-      from { transform: translateY(-4px); }
-      to { transform: translateY(0); }
-    }
+    .yn-cselect.open .yn-cs-menu { display: block; }
     .yn-cs-group-lbl {
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--muted);
-      padding: 7px 10px 4px;
+      padding: 7px 10px 3px;
     }
     .yn-cs-opt {
       width: 100%;
-      min-height: 42px;
-      padding: 8px 10px;
+      min-height: 40px;
+      padding: 7px 10px;
       border: none;
-      border-radius: 7px;
+      border-radius: 3px;
       background: transparent;
       color: var(--ink);
       font-family: inherit;
@@ -393,93 +478,60 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      transition: background-color 0.12s ease;
     }
-    .yn-cs-opt:hover,
-    .yn-cs-opt.focused {
-      background: var(--surface-soft);
-    }
-    .yn-cs-opt.selected {
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 600;
-    }
-    .yn-cs-opt-main {
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-      min-width: 0;
-    }
-    .yn-cs-opt-title {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      line-height: 1.3;
-    }
-    .yn-cs-opt-sub {
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 400;
-    }
-    .live-dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--success);
-      flex-shrink: 0;
-    }
-    .live-text {
-      font-size: 11.5px;
-      font-weight: 700;
-      color: var(--success);
-      white-space: nowrap;
-    }
+    .yn-cs-opt:hover, .yn-cs-opt.focused { background: #f1f5f9; }
+    .yn-cs-opt.selected { background: #e2e8f0; color: var(--ink); font-weight: 600; }
+    .yn-cs-opt-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .yn-cs-opt-title { display: flex; align-items: center; gap: 7px; line-height: 1.3; }
+    .yn-cs-opt-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+    .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+    .live-text { font-size: 11.5px; font-weight: 700; color: var(--success); white-space: nowrap; }
 
-    /* Subjects Checkbox Grid */
+    /* Flat Ruled Subjects Checklist (Zero Mini-Card Boxes) */
     .sub-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-      gap: 8px;
-      padding: 10px;
-      border: 1px solid var(--rule);
-      border-radius: 10px;
-      background: var(--surface-soft);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      background: transparent;
     }
     .sub-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      min-height: 40px;
-      padding: 7px 10px;
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-      background: var(--surface);
+      gap: 9px;
+      min-height: 42px;
+      padding: 8px 10px;
+      border: none;
+      border-bottom: 1px solid var(--rule-light);
+      border-right: 1px solid var(--rule-light);
+      border-radius: 0;
+      background: transparent;
       cursor: pointer;
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 500;
       color: var(--body);
-      transition: border-color 0.14s ease, background-color 0.14s ease;
+      transition: background-color 0.12s ease;
     }
+    .sub-item:nth-child(4n) { border-right: none; }
+    .sub-item:hover { background: #f8fafc; }
     .sub-item.checked {
-      border-color: var(--accent);
-      background: var(--accent-soft);
+      background: #eff6ff;
       color: var(--ink);
       font-weight: 600;
     }
     .sub-item input {
       width: 16px;
       height: 16px;
-      accent-color: var(--accent);
+      accent-color: var(--accent-blue);
       cursor: pointer;
       flex-shrink: 0;
     }
     .mini-btn {
       min-height: 28px;
-      padding: 3px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--rule-strong);
-      background: var(--surface);
+      padding: 2px 9px;
+      border-radius: 3px;
+      border: 1px solid var(--rule);
+      background: #ffffff;
       color: var(--body);
       font-family: inherit;
       font-size: 11.5px;
@@ -488,6 +540,27 @@
     }
     .mini-btn:hover { border-color: var(--ink); color: var(--ink); }
 
+    /* Fee & Declaration Strip (Flat, Unboxed) */
+    .summary-strip {
+      display: none;
+      margin-top: 18px;
+      padding: 11px 14px;
+      border-top: 1px solid var(--success-border);
+      border-bottom: 1px solid var(--success-border);
+      background: var(--success-bg);
+      color: #166534;
+      font-size: 13.5px;
+    }
+    .decl-block {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1.5px solid var(--ink);
+      font-size: 12.5px;
+      color: var(--body);
+      line-height: 1.55;
+    }
+    .decl-block strong { color: var(--ink); }
+
     /* Buttons & Alerts */
     .btn {
       display: inline-flex;
@@ -495,51 +568,64 @@
       justify-content: center;
       gap: 8px;
       min-height: 46px;
-      padding: 11px 20px;
-      border-radius: 8px;
+      padding: 10px 24px;
+      border-radius: 4px;
       border: 1px solid transparent;
-      font-family: inherit;
+      font-family: var(--font-display);
       font-size: 14.5px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
       text-decoration: none;
-      transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
     }
-    .btn:active { transform: translateY(1px); }
-    .btn-primary { background: var(--accent); color: #ffffff; }
-    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary { background: var(--accent-blue); color: #ffffff; }
+    .btn-primary:hover { background: #1e40af; }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--rule-strong); }
-    .btn-outline:hover { border-color: var(--ink); background: var(--surface-soft); }
+    .btn-outline { background: #ffffff; color: var(--ink); border-color: var(--rule-strong); }
+    .btn-outline:hover { background: #f8fafc; border-color: var(--ink); }
     .btn-success { background: var(--success); color: #ffffff; }
-    .btn-success:hover { background: #166534; }
+    .btn-success:hover { background: #14532d; }
 
     .err-box {
       display: none;
       margin-top: 14px;
-      padding: 11px 14px;
-      border-radius: 8px;
-      background: var(--danger-bg);
+      padding: 10px 14px;
       border: 1px solid var(--danger-border);
+      background: var(--danger-bg);
       color: var(--danger);
       font-size: 13.5px;
       font-weight: 600;
     }
-    .summary-strip {
-      display: none;
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: 8px;
-      background: var(--success-bg);
-      border: 1px solid var(--success-border);
-      color: #166534;
-      font-size: 13.5px;
-    }
 
-    /* Success Receipt View */
+    .submit-row {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .submit-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .submit-links {
+      display: inline-flex;
+      gap: 14px;
+      margin-left: 4px;
+    }
+    .submit-links a {
+      color: var(--accent-blue);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .submit-links a:hover { text-decoration: underline; }
+
+    /* Success Receipt View — Flat Ruled Table */
     .success-head {
       padding-bottom: 18px;
-      border-bottom: 1px solid var(--rule);
+      border-bottom: 2px solid var(--ink);
       margin-bottom: 18px;
     }
     .success-kicker {
@@ -551,36 +637,36 @@
     }
     .success-ref {
       font-family: var(--font-mono);
-      font-size: 24px;
+      font-size: clamp(1.4rem, 3vw, 1.8rem);
       font-weight: 700;
       color: var(--ink);
-      margin: 6px 0 6px;
+      margin: 6px 0;
     }
     .receipt-table {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px 18px;
-      padding: 16px;
-      background: var(--surface-soft);
-      border: 1px solid var(--rule);
-      border-radius: 10px;
-      margin-bottom: 18px;
+      border-top: 1px solid var(--ink);
+      border-left: 1px solid var(--rule);
+      margin-bottom: 20px;
       font-size: 13.5px;
+    }
+    .receipt-cell {
+      padding: 10px 14px;
+      border-right: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
     }
     .receipt-cell span {
       display: block;
       font-size: 11.5px;
       color: var(--muted);
+      margin-bottom: 2px;
     }
-    .receipt-cell strong {
-      color: var(--ink);
-      font-weight: 600;
-    }
+    .receipt-cell strong { color: var(--ink); font-weight: 600; }
     .pdf-status-bar {
-      padding: 11px 14px;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      border: 1px solid #bfdbfe;
+      padding: 10px 14px;
+      border-top: 1px solid #bfdbfe;
+      border-bottom: 1px solid #bfdbfe;
+      background: #eff6ff;
       color: #1e40af;
       font-size: 13px;
       font-weight: 600;
@@ -594,19 +680,55 @@
 
     footer {
       text-align: center;
-      padding: 18px 20px;
-      font-size: 12.5px;
+      padding: 16px 20px;
+      font-size: 12px;
       color: var(--muted);
-      border-top: 1px solid var(--rule);
-      background: var(--surface);
+      border-top: 1px solid var(--rule-light);
+      background: #ffffff;
     }
 
-    @media (max-width: 700px) {
+    @media (max-width: 780px) {
+      .sub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sub-item:nth-child(4n) { border-right: 1px solid var(--rule-light); }
+      .sub-item:nth-child(2n) { border-right: none; }
+    }
+    @media (max-width: 680px) {
+      .topbar-inner { padding: 0 14px; height: 50px; }
       .topnav-links { display: none; }
-      .card { padding: 22px 16px; }
-      .form-grid, .receipt-table { grid-template-columns: 1fr; }
+      .top-cta { min-height: 30px; padding: 0 9px; font-size: 11.5px; }
+      main { padding: 18px 14px 48px; }
+      .letterhead {
+        grid-template-columns: 56px minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+      }
+      .inst-logo { width: 54px; height: 54px; font-size: 18px; }
+      .inst-center { text-align: left; }
+      .inst-name { font-size: 1.18rem; }
+      .inst-sub { font-size: 12px; }
+      .inst-doc-line { font-size: 10px; letter-spacing: 0.04em; padding: 2px 8px; margin-top: 6px; white-space: nowrap; }
+      .photo-box {
+        grid-column: 1 / -1;
+        width: 100%;
+        height: 54px;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 10px;
+        padding: 6px 12px;
+        text-align: left;
+      }
+      .photo-box img { width: 40px; height: 42px; border: 1px solid var(--rule); flex-shrink: 0; }
+      .photo-ph { padding: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .photo-ph strong { display: inline; margin: 0; font-size: 12px; }
+      .photo-ph span { display: inline; margin: 0; font-size: 11.5px; }
+      .sec-bar { margin: 20px 0 14px; padding: 7px 10px; }
+      .sec-bar span { display: none; }
+      .form-grid { grid-template-columns: 1fr; gap: 13px; }
+      .receipt-table { grid-template-columns: 1fr; }
       .inline-row { flex-direction: column; }
-      .inst-head { align-items: flex-start; }
+      .submit-row { flex-direction: column; align-items: stretch; }
+      .submit-row .btn { width: 100%; }
+      .submit-note { text-align: center; }
     }
     @media print {
       body > *:not(#printFallbackArea) { display: none !important; }
@@ -638,61 +760,80 @@
   <main>
     <div class="wrap">
       <!-- Loading State -->
-      <div class="card" id="loadingView">
-        <h2 style="font-size:19px;margin-bottom:6px;">Preparing Institute Admission Form...</h2>
-        <p style="font-size:14px;color:var(--muted);">Loading courses, live batch schedules, and OTP configuration.</p>
+      <div class="sheet" id="loadingView" style="padding:36px 0;text-align:center;">
+        <h2 style="font-size:18px;margin-bottom:6px;">Preparing Institute Admission Form...</h2>
+        <p style="font-size:13.5px;color:var(--muted);">Loading courses, live batch schedules, and admission details.</p>
       </div>
 
       <!-- Manual Tenant Lookup State (when opened without ?t= or domain) -->
-      <div class="card" id="lookupView" style="display:none;">
+      <div class="sheet" id="lookupView" style="display:none;padding:24px 0;">
         <h1 style="font-size:22px;margin-bottom:6px;">Open Institute Admission Form</h1>
         <p style="font-size:14px;color:var(--muted);margin-bottom:18px;">
-          Enter your Institute Code (for example <code class="tabular">TEN-7060</code>) to open that coaching's standalone admission form.
+          Enter your Institute Code (for example <code class="tabular">TEN-7060</code>) to open that coaching's official admission form.
         </p>
         <form style="display:flex;gap:10px;flex-wrap:wrap;" onsubmit="event.preventDefault(); openByTenant();">
           <input id="manualTenantInput" class="input tabular" placeholder="Enter Tenant ID (e.g. TEN-7060)" style="flex:1;min-width:210px;" required />
           <button type="submit" class="btn btn-primary">Open Form →</button>
         </form>
         <p style="margin-top:14px;font-size:13.5px;color:var(--muted);">
-          Want to preview the standalone form? <a href="/admission?demo=1" style="color:var(--accent);font-weight:600;text-decoration:none;">Open Interactive Demo Form →</a>
+          Want to preview the official form? <a href="/admission?demo=1" style="color:var(--accent-blue);font-weight:600;text-decoration:none;">Open Demo Form →</a>
         </p>
         <div id="lookupErr" class="err-box"></div>
       </div>
 
-      <!-- Standalone Clean Admission Form -->
-      <div class="card" id="formCard" style="display:none;">
-        <div class="inst-head">
-          <div class="inst-logo" id="instLogoBox">YN</div>
-          <div style="min-width:0;flex:1;">
-            <div class="inst-kicker">Official Student Admission Form</div>
-            <h1 class="inst-name" id="instName">Coaching Institute</h1>
-            <div class="inst-sub" id="instMeta"></div>
-          </div>
-        </div>
-
+      <!-- Cardless Official Institute Admission Form Sheet -->
+      <div class="sheet" id="formCard" style="display:none;">
         <form id="admForm" onsubmit="submitOnlineEnquiry(event)" novalidate>
-          <div class="form-section-title">Student &amp; Guardian Details</div>
+          <!-- Official Letterhead Header with Passport Photo Frame -->
+          <div class="letterhead">
+            <div class="inst-logo" id="instLogoBox">YN</div>
+            <div class="inst-center">
+              <h1 class="inst-name" id="instName">Coaching Institute</h1>
+              <div class="inst-sub" id="instMeta"></div>
+              <div class="inst-doc-line" id="instDocLine">Student Admission Form</div>
+            </div>
+            <label class="photo-box" id="photoUploadBox" title="Upload Passport Size Photo (JPG/PNG)">
+              <img id="photoPreviewImg" alt="Student Passport Photo" />
+              <div class="photo-ph">
+                <strong>Passport Photo</strong>
+                JPG / PNG (Optional)
+                <span>Tap to Upload</span>
+              </div>
+              <input id="fPhoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewAdmissionPhoto(this)" />
+            </label>
+          </div>
+
+          <div class="form-meta-bar">
+            <span>Please fill all required (<strong style="color:#b91c1c;">*</strong>) fields carefully as per your school/board record.</span>
+            <span>Date: <strong class="tabular" id="formIssueDate">—</strong></span>
+          </div>
+
+          <!-- Section 1 -->
+          <div class="sec-bar">
+            <h2>1. Student &amp; Guardian Details</h2>
+            <span>Personal &amp; Contact Record</span>
+          </div>
           <div class="form-grid">
             <div class="field">
-              <label class="field-lbl" for="fName">Student Full Name *</label>
+              <label class="field-lbl" for="fName">Student Full Name <span class="req">*</span></label>
               <input class="input" id="fName" required placeholder="e.g. Aarav Sharma" autocomplete="name" />
             </div>
             <div class="field">
-              <label class="field-lbl" for="fMobile">Student Mobile / WhatsApp *</label>
+              <label class="field-lbl" for="fMobile">Student Mobile / WhatsApp <span class="req">*</span></label>
               <input class="input tabular" id="fMobile" required type="tel" inputmode="numeric" placeholder="10-digit mobile number" autocomplete="tel" />
             </div>
 
             <div class="field full">
-              <label class="field-lbl" for="fEmail" id="fEmailLabel">Student / Parent Email ID * (For OTP, Reference No &amp; Final Roll No)</label>
+              <label class="field-lbl" for="fEmail" id="fEmailLabel">Student / Parent Email ID <span class="req">*</span> (For Reference No &amp; Final Roll No)</label>
               <div class="inline-row">
                 <input class="input" id="fEmail" type="email" required placeholder="e.g. student@gmail.com" autocomplete="email" oninput="onEmailInputChanged()" />
                 <button type="button" class="btn-inline" id="fVerifyEmailBtn" onclick="verifyEmailOtpInline()">Verify Email OTP</button>
               </div>
-              <div class="field-hint" id="fEmailHint">Verify your email via 6-digit OTP anytime so your Reference Number &amp; Official Roll No reach the right inbox.</div>
+              <div class="field-hint" id="fEmailHint">Your Reference Number &amp; Official Roll No will be sent to this email.</div>
             </div>
 
             <div class="field">
-              <label class="field-lbl" for="fFather">Father / Guardian Name *</label>
+              <label class="field-lbl" for="fFather">Father's / Guardian Name <span class="req">*</span></label>
               <input class="input" id="fFather" required placeholder="Father's full name" />
             </div>
             <div class="field">
@@ -704,7 +845,7 @@
               <input class="input tabular" id="fParentMob" type="tel" inputmode="numeric" placeholder="Parent WhatsApp number" />
             </div>
             <div class="field">
-              <label class="field-lbl" id="lblGender">Gender *</label>
+              <label class="field-lbl" id="lblGender">Gender <span class="req">*</span></label>
               <div class="yn-cselect" id="csGenderWrap" data-cselect="fGender">
                 <input type="hidden" id="fGender" value="Male" />
                 <button type="button" class="yn-cs-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lblGender">
@@ -719,15 +860,19 @@
               <input class="input tabular" id="fDob" type="date" />
             </div>
             <div class="field">
-              <label class="field-lbl" for="fAddress">City / Full Address</label>
-              <input class="input" id="fAddress" placeholder="Village / Locality, City" />
+              <label class="field-lbl" for="fAddress">Village / Locality / City</label>
+              <input class="input" id="fAddress" placeholder="Full residential address" />
             </div>
           </div>
 
-          <div class="form-section-title">Course, Live Batch &amp; Subjects</div>
+          <!-- Section 2 -->
+          <div class="sec-bar">
+            <h2>2. Course, Batch &amp; Subjects</h2>
+            <span>Academic Selection</span>
+          </div>
           <div class="form-grid">
             <div class="field">
-              <label class="field-lbl" id="lblCourse">Select Course / Class *</label>
+              <label class="field-lbl" id="lblCourse">Course / Class <span class="req">*</span></label>
               <div class="yn-cselect" id="csCourseWrap" data-cselect="fCourse">
                 <input type="hidden" id="fCourse" value="" />
                 <button type="button" class="yn-cs-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lblCourse">
@@ -739,7 +884,7 @@
             </div>
 
             <div class="field">
-              <label class="field-lbl" id="lblBatch">Current / Preferred Batch *</label>
+              <label class="field-lbl" id="lblBatch">Batch Preference <span class="req">*</span></label>
               <div class="yn-cselect" id="csBatchWrap" data-cselect="fBatch">
                 <input type="hidden" id="fBatch" value="Any Available Batch" />
                 <button type="button" class="yn-cs-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lblBatch">
@@ -748,14 +893,14 @@
                 </button>
                 <div class="yn-cs-menu" role="listbox"></div>
               </div>
-              <div class="field-hint" id="fBatchHint">Automatically chooses the active / currently running batch for your selected course.</div>
+              <div class="field-hint" id="fBatchHint">Select your preferred class timing.</div>
             </div>
 
             <div class="field full" id="admSubjectsWrap" style="display:none;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                <label class="field-lbl" style="margin:0;">Select Subjects * <span style="font-weight:500;color:var(--muted);">(Tick your subjects)</span></label>
+                <label class="field-lbl" style="margin:0;">Subjects <span class="req">*</span> <span style="font-weight:400;color:var(--muted);">(Tick applicable subjects)</span></label>
                 <div style="display:flex;align-items:center;gap:8px;">
-                  <span id="admSubCount" style="font-size:12px;font-weight:700;color:var(--accent);">0 selected</span>
+                  <span id="admSubCount" style="font-size:12px;font-weight:700;color:var(--accent-blue);">0 selected</span>
                   <button type="button" class="mini-btn" onclick="toggleAllSubjects(true)">Select All</button>
                   <button type="button" class="mini-btn" onclick="toggleAllSubjects(false)">Clear</button>
                 </div>
@@ -772,29 +917,28 @@
               <div class="field-hint" id="fCouponHint"></div>
             </div>
 
-            <div class="field">
-              <label class="field-lbl" for="fPhoto">Passport Photo (Optional · JPG/PNG)</label>
-              <input class="input" id="fPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;" />
-            </div>
-
-            <div class="field">
-              <label class="field-lbl" for="fNote">Previous School / Remark (Optional)</label>
-              <input class="input" id="fNote" placeholder="e.g. Class 10th 86% — Need Morning slot" />
+            <div class="field full">
+              <label class="field-lbl" for="fNote">Previous School / Class / Remark (Optional)</label>
+              <input class="input" id="fNote" placeholder="e.g. Class 10th 86% — Prefer morning slot" />
             </div>
           </div>
 
           <div id="feeSummaryBox" class="summary-strip"></div>
           <div id="formErr" class="err-box" role="alert"></div>
 
-          <div style="margin-top:22px;display:flex;flex-direction:column;gap:12px;">
-            <button type="submit" class="btn btn-primary" id="submitBtn" style="width:100%;">
-              Verify Email &amp; Submit Admission Form
+          <div class="decl-block">
+            <strong>Declaration:</strong> I hereby declare that the information provided above is true and correct to the best of my knowledge. I agree to follow the rules, attendance norms, and fee schedule of the institute.
+          </div>
+
+          <div class="submit-row">
+            <button type="submit" class="btn btn-primary" id="submitBtn">
+              Submit Admission Form
             </button>
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--muted);">
-              <span>Pre-filled Physical Admission Form PDF downloads automatically on submit.</span>
-              <span style="display:inline-flex;gap:14px;">
-                <a id="bottomTrackLink" href="/institute#tracker" style="color:var(--accent);font-weight:600;text-decoration:none;">Track Status →</a>
-                <a id="bottomCorrectLink" href="/institute#correction" style="color:var(--body);font-weight:600;text-decoration:none;">Form Correction →</a>
+            <div class="submit-note">
+              Official pre-filled A4 Admission Form PDF downloads automatically on submit.
+              <span class="submit-links">
+                <a id="bottomTrackLink" href="/institute#tracker">Track Status</a>
+                <a id="bottomCorrectLink" href="/institute#correction">Form Correction</a>
               </span>
             </div>
           </div>
@@ -802,7 +946,7 @@
       </div>
 
       <!-- Confirmation + Auto Physical Form PDF Download View -->
-      <div class="card" id="successView" style="display:none;">
+      <div class="sheet" id="successView" style="display:none;">
         <div class="success-head">
           <div class="success-kicker">Admission Form Submitted — Pending Admin Verification</div>
           <div class="success-ref" id="succRef">ADM-2026-000000</div>
@@ -820,14 +964,14 @@
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button type="button" class="btn btn-primary" id="succDownloadPdfBtn" onclick="downloadSubmittedPhysicalFormPdf()">
-            Download Physical Form PDF
+            Download Form PDF
           </button>
           <button type="button" class="btn btn-outline" onclick="printSubmittedPhysicalForm()">
-            Print A4 Physical Form
+            Print A4 Form
           </button>
           <a id="succTrackBtn" class="btn btn-outline" href="/institute#tracker">Track Status</a>
           <a id="succWaBtn" class="btn btn-success" target="_blank" rel="noopener noreferrer" style="display:none;">WhatsApp Desk</a>
-          <button type="button" class="btn btn-outline" onclick="location.reload()">Submit Another Form</button>
+          <button type="button" class="btn btn-outline" onclick="location.reload()">New Form</button>
         </div>
       </div>
     </div>
@@ -1096,8 +1240,8 @@
       if (!state.admissionOtpEnabled) {
         btn.style.display = "none";
         btn.classList.remove("verified");
-        hint.className = "field-hint warn";
-        hint.textContent = "Online Admission Email OTP is turned OFF in Super Admin Settings — you can submit directly.";
+        hint.className = "field-hint";
+        hint.textContent = "Your Reference Number & Official Roll No will be sent to this email.";
         return;
       }
       btn.style.display = "";
@@ -1430,10 +1574,18 @@
       document.getElementById("topBrandName").textContent = instName;
       document.getElementById("instName").textContent = instName;
       document.getElementById("instMeta").textContent = [
+        meta.address,
         meta.city,
         meta.mobile ? "Helpline: " + meta.mobile : "",
         `Code: ${tid}`
       ].filter(Boolean).join(" · ");
+      const dateEl = document.getElementById("formIssueDate");
+      if (dateEl) {
+        const now = new Date();
+        dateEl.textContent = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
+        const docEl = document.getElementById("instDocLine");
+        if (docEl) docEl.textContent = `Student Admission Form · Session ${now.getFullYear()}–${String(now.getFullYear() + 1).slice(-2)}`;
+      }
 
       if (meta.logoUrl) {
         document.getElementById("topBrandLogo").src = meta.logoUrl;
@@ -1866,6 +2018,24 @@
         errEl.textContent = "Submission failed: " + (err?.message || "Please try again");
         errEl.style.display = "block";
       }
+    }
+
+    function previewAdmissionPhoto(inp) {
+      const box = document.getElementById("photoUploadBox");
+      const img = document.getElementById("photoPreviewImg");
+      if (!box || !img) return;
+      const file = inp && inp.files && inp.files[0];
+      if (!file) {
+        box.classList.remove("has-photo");
+        img.removeAttribute("src");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        img.src = String(reader.result || "");
+        box.classList.add("has-photo");
+      };
+      reader.readAsDataURL(file);
     }
 
     loadInstitute();
