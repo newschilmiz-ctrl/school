@@ -3281,19 +3281,29 @@ window.FullExamMod = {
   /* =========================================================================
      LIVE CAMERA OMR SCANNER LAUNCHER & 3-FRAME CONSENSUS EVALUATOR
      ========================================================================= */
-  async openLiveOmrScanner(continuousMode = false) {
+  async openLiveOmrScanner(continuousMode = false, opts = {}) {
     const exam = this.getActiveExam();
     if (!exam) return EduSaaS.toast("Pehle koi Exam open karein.");
     if (!window.YouNexLiveOmr) return EduSaaS.toast("Live Camera module load nahi hua — page refresh karein.");
     await this.ensureJsQR();
 
+    const codeTag = exam.examCode ? `ID #${exam.examCode}` : "";
+    const subParts = opts.examSubLabel
+      ? opts.examSubLabel
+      : [exam.subject || "", codeTag].filter(Boolean).join(" · ");
+
     window.YouNexLiveOmr.open({
-      examName: `${exam.name || "Exam"} (${exam.subject || ""})`,
+      examName: `${exam.name || "Exam"}${subParts ? ` (${subParts})` : ""}`,
       continuousMode: !!continuousMode,
+      closeLabel: opts.closeLabel || "",
       onCapture: async ({ frames, continuous }) => {
         return await this.processLiveOmrCapture(frames, continuous);
       },
-      onClose: () => {
+      onClose: (scannedCount) => {
+        if (typeof opts.onClose === "function") {
+          opts.onClose(scannedCount);
+          return;
+        }
         EduSaaS.renderAll();
         if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 50);
       }

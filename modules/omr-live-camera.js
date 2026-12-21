@@ -105,7 +105,7 @@ window.YouNexLiveOmr = {
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:6px;">
             <span style="width:9px;height:9px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;display:inline-block;"></span>
-            <span style="font-size:13.5px;font-weight:800;letter-spacing:0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">LIVE OMR SCANNER · 3-FRAME LOCK</span>
+            <span style="font-size:13.5px;font-weight:800;letter-spacing:0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this.continuousMode ? "RAPID BATCH SCANNER · 3-FRAME LOCK" : "LIVE OMR SCANNER · 3-FRAME LOCK"}</span>
           </div>
           <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(examTitle)}</div>
         </div>
@@ -152,7 +152,7 @@ window.YouNexLiveOmr = {
           <div id="ynLiveErrorMsg" style="font-size:12.5px;color:#cbd5e1;margin-top:6px;line-height:1.5;"></div>
           <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
             <button onclick="YouNexLiveOmr._startCamera()" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Retry Camera</button>
-            <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Use Upload / Photo</button>
+            <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">${this._esc(this.options.closeLabel || "Use Upload / Photo")}</button>
           </div>
         </div>
 

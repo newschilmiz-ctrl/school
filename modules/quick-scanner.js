@@ -172,24 +172,61 @@ window.QuickScannerMod = {
     if (!window.FullExamMod) return;
     window.FullExamMod.launchedFromQuickScan = true;
     window.FullExamMod.scannerSubTab = "omr";
-    EduSaaS.activeTab = "fullexam";
-    document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.tab === "fullexam"));
-    document.querySelectorAll(".bnav-item").forEach(el => el.classList.toggle("active", el.dataset.btab === "fullexam"));
-    document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.id === "sec-fullexam"));
-    const tEl = document.getElementById("topTitle");
-    if (tEl) tEl.textContent = "Offline & OMR Exams";
-    const gEl = document.getElementById("topGroupLabel");
-    if (gEl) gEl.textContent = "Finance & Exams";
-    window.FullExamMod.openExamWorkspace(examId, tab);
 
+    // Only open Exam Studio when user explicitly asks to add missing Answer Keys
+    if (tab !== "scanner") {
+      EduSaaS.activeTab = "fullexam";
+      document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.tab === "fullexam"));
+      document.querySelectorAll(".bnav-item").forEach(el => el.classList.toggle("active", el.dataset.btab === "fullexam"));
+      document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.id === "sec-fullexam"));
+      const tEl = document.getElementById("topTitle");
+      if (tEl) tEl.textContent = "Offline & OMR Exams";
+      const gEl = document.getElementById("topGroupLabel");
+      if (gEl) gEl.textContent = "Finance & Exams";
+      window.FullExamMod.openExamWorkspace(examId, tab);
+      return;
+    }
+
+    // Directly open fullscreen Rapid Batch Scanner (and nothing else)
+    window.FullExamMod.activeExamId = examId;
+    if (typeof window.FullExamMod._syncStudioMode === "function") {
+      window.FullExamMod._syncStudioMode(false);
+    }
     const ex = window.FullExamMod.getActiveExam();
-    if (ex && tab === "scanner") {
-      const ks = this.getUtils()?.summarizeExamKeyReadiness(ex);
-      const code = ex.examCode || "";
+    const ks = ex ? this.getUtils()?.summarizeExamKeyReadiness(ex) : null;
+    const code = ex?.examCode || "";
+    const subParts = [
+      code ? `ID #${code}` : "",
+      ex?.subject || "",
+      ks && ks.hasKeys ? `${ks.rangeLabel} · ${ks.qCount}Q` : "No Key"
+    ].filter(Boolean).join(" · ");
+
+    if (!window.YouNexLiveOmr || typeof window.FullExamMod.openLiveOmrScanner !== "function") {
+      EduSaaS.toast("Rapid Batch Scanner module load nahi hua — page refresh karein.");
+      return;
+    }
+
+    window.FullExamMod.openLiveOmrScanner(true, {
+      examSubLabel: subParts,
+      closeLabel: "Back to Exam ID",
+      onClose: (scannedCount) => {
+        this.codeInput = "";
+        this.errorMsg = "";
+        this.pendingExam = null;
+        window.FullExamMod.launchedFromQuickScan = false;
+        EduSaaS.switchTab("quickscan");
+        if (scannedCount > 0) {
+          EduSaaS.toast(`Exam #${code}: ${scannedCount} sheet(s) scanned!`);
+        }
+        setTimeout(() => this.focusDigit(0), 60);
+      }
+    });
+
+    if (ex) {
       if (ks && ks.hasKeys) {
-        EduSaaS.toast(`Exam #${code} loaded — ${ks.rangeLabel} (${ks.qCount}Q) Answer Key ready!`);
+        EduSaaS.toast(`Exam #${code} · Rapid Batch Scanner ready (${ks.rangeLabel}, ${ks.qCount}Q)`);
       } else {
-        EduSaaS.toast(`Exam #${code} loaded.`);
+        EduSaaS.toast(`Exam #${code} · Rapid Batch Scanner open`);
       }
     }
   }
@@ -250,7 +287,7 @@ EduSaaS.registerModule({
         <div class="qs-hero">
           <div class="qs-ico"><span class="material-icons-round" style="font-size:26px;">qr_code_scanner</span></div>
           <h2 class="qs-title">Quick OMR Scanner</h2>
-          <p class="qs-sub">Enter the 4-digit Exam ID to automatically fetch exam details, OMR template, and Set A–J Answer Keys.</p>
+          <p class="qs-sub">Enter the 4-digit Exam ID to auto-fetch Answer Keys and open Rapid Batch Scanner directly.</p>
 
           <div class="qs-digits" onpaste="QuickScannerMod.handlePaste(event)">
             ${[0, 1, 2, 3].map(i => `
@@ -272,7 +309,7 @@ EduSaaS.registerModule({
 
           <div class="qs-actions">
             <button type="button" class="btn btn-primary" onclick="QuickScannerMod.lookupAndLaunch()">
-              <span class="material-icons-round" style="font-size:17px;">document_scanner</span> Fetch &amp; Open Scanner
+              <span class="material-icons-round" style="font-size:17px;">burst_mode</span> Open Rapid Batch Scanner
             </button>
             ${qs.codeInput ? `<button type="button" class="btn btn-outline" onclick="QuickScannerMod.clearEntry()">Clear</button>` : ""}
           </div>
