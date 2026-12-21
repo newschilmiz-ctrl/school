@@ -164,7 +164,20 @@
     return `"${safe.replace(/"/g, '""')}"`;
   }
 
-  function buildMarksEntryCsv(entries = []) {
+  function isMarksPrivacyEnabled(settings) {
+    if (!settings || typeof settings !== "object") return false;
+    return settings.hideScanMarks === true || settings.hideScanMarks === "true" || settings.hideScanMarks === 1;
+  }
+
+  function formatMaskedScore(score, maxMarks, hidden = false) {
+    if (hidden) return "•••";
+    const s = score === null || score === undefined || score === "" ? "—" : score;
+    const m = maxMarks === null || maxMarks === undefined || maxMarks === "" ? "" : ` / ${maxMarks}`;
+    return `${s}${m}`;
+  }
+
+  function buildMarksEntryCsv(entries = [], opts = {}) {
+    const hideMarks = Boolean(opts && opts.hideMarks);
     const header = ["#", "Type", "Student", "RollNo", "Serial", "Set", "Correct", "Wrong", "Marks", "MaxMarks", "Status", "Device", "UpdatedAt"];
     const rows = (Array.isArray(entries) ? entries : []).map((e, i) => [
       i + 1,
@@ -173,10 +186,10 @@
       e.rollNo || "",
       e.serial || "",
       e.set || "",
-      e.correct || 0,
-      e.wrong || 0,
-      e.score ?? 0,
-      e.maxMarks ?? 100,
+      hideMarks ? "Hidden" : (e.correct || 0),
+      hideMarks ? "Hidden" : (e.wrong || 0),
+      hideMarks ? "Hidden" : (e.score ?? 0),
+      hideMarks ? "Hidden" : (e.maxMarks ?? 100),
       e.rejected ? "Blocked" : (e.saved ? "Saved" : "Verified"),
       e.sourceDevice || "Mobile",
       e.timeLabel || new Date(e.updatedAt || Date.now()).toLocaleTimeString()
@@ -230,6 +243,8 @@
     mergeLiveMarkEntries,
     computeLiveMonitorStats,
     csvCell,
+    isMarksPrivacyEnabled,
+    formatMaskedScore,
     buildMarksEntryCsv,
     isFreshSignalingPacket,
     stripEphemeralTenantKeys,

@@ -3948,7 +3948,10 @@ window.FullExamMod = {
         saved: false
       });
     }
-    EduSaaS.toast(`✓ Registered OMR Verified (${lockTxt}) · Score: ${finalScore}/${scoring.omrMaxMarks}`);
+    const _hideMarksScan = Boolean(window.YouNexLiveMonitor?.isMarksHidden?.() || window.YouNexLiveMonitorUtils?.isMarksPrivacyEnabled?.(EduSaaS.data?.settings));
+    EduSaaS.toast(_hideMarksScan
+      ? `✓ Registered OMR Verified (${lockTxt}) · Score Hidden`
+      : `✓ Registered OMR Verified (${lockTxt}) · Score: ${finalScore}/${scoring.omrMaxMarks}`);
     EduSaaS.renderAll();
     if (this.showAdvancedAdjust) setTimeout(() => this.drawCornerCalibrationCanvas(), 40);
   },
@@ -4219,7 +4222,10 @@ window.FullExamMod = {
         saved: true
       });
       EduSaaS.log("OMR_EVALUATED", `${exam.name} | ${stuId} | Score: ${res.finalScore}/${scoring.omrMaxMarks}`);
-      EduSaaS.toast(`Score Saved (${res.finalScore}/${scoring.omrMaxMarks})! Next OMR upload kar sakte hain.`);
+      const _hideMarksSave = Boolean(window.YouNexLiveMonitor?.isMarksHidden?.() || window.YouNexLiveMonitorUtils?.isMarksPrivacyEnabled?.(EduSaaS.data?.settings));
+      EduSaaS.toast(_hideMarksSave
+        ? `Score Saved (Hidden · Privacy ON)! Next OMR upload kar sakte hain.`
+        : `Score Saved (${res.finalScore}/${scoring.omrMaxMarks})! Next OMR upload kar sakte hain.`);
     });
   },
 
@@ -6856,7 +6862,7 @@ EduSaaS.registerModule({
                     <div style="font-size:12px;color:var(--text-soft);">Roll: <b>${app.esc(matchedStu.admNo)}</b> · OMR Sr: <b>${app.esc(matchedStu._serialCode || '')}</b> · Set: <b>SET-${st.detectedSet}</b></div>
                   ` : ""}
                   ${st.alreadyScannedScore !== null && st.alreadyScannedScore !== undefined ? `
-                    <div style="font-size:11px;font-weight:700;color:var(--warning-text);margin-top:2px;">⚠ Already Scanned (Saved Score: ${st.alreadyScannedScore}) — Save karne par naya score update ho jayega</div>
+                    <div style="font-size:11px;font-weight:700;color:var(--warning-text);margin-top:2px;">⚠ Already Scanned (${(window.YouNexLiveMonitor?.isMarksHidden?.() || window.YouNexLiveMonitorUtils?.isMarksPrivacyEnabled?.(EduSaaS.data?.settings)) ? 'Score Hidden' : `Saved Score: ${st.alreadyScannedScore}`}) — Save karne par naya score update ho jayega</div>
                   ` : ""}
                   ${st.alignInfo ? `
                     <div style="font-size:11px;font-weight:700;margin-top:4px;color:var(--success-text);">
@@ -6871,18 +6877,29 @@ EduSaaS.registerModule({
                 </div>
               </div>
 
-              ${st.lastResult ? `
-                <div style="text-align:right;">
-                  <div style="font-size:11px;color:var(--muted);">FINAL SCORE (SET-${st.lastResult.set} · +${st.lastResult.markPerQ || omrScoring.markPerQ}M/Q)</div>
-                  <div style="font-size:22px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;">${st.lastResult.finalScore} / ${st.lastResult.omrMaxMarks || omrScoring.omrMaxMarks}</div>
-                  <div style="font-size:11.5px;font-variant-numeric:tabular-nums;">
-                    <b style="color:var(--success);">${st.lastResult.correct} ✓</b> &nbsp;
-                    <b style="color:var(--danger);">${st.lastResult.wrong} ✕</b> &nbsp;
-                    ${st.lastResult.multiCount ? `<b style="color:var(--warning-text);">${st.lastResult.multiCount} Multi</b> &nbsp;` : ""}
-                    <span style="color:var(--muted);">${st.lastResult.detectedCount} Read</span>
+              ${st.lastResult ? (() => {
+                const _hideScore = Boolean(window.YouNexLiveMonitor?.isMarksHidden?.() || window.YouNexLiveMonitorUtils?.isMarksPrivacyEnabled?.(EduSaaS.data?.settings));
+                return _hideScore ? `
+                  <div style="text-align:right;">
+                    <div style="font-size:11px;color:var(--muted);">SCORE HIDDEN (SET-${st.lastResult.set})</div>
+                    <div style="display:inline-flex;align-items:center;gap:5px;font-size:16px;font-weight:800;color:var(--muted);background:var(--surface-2,#f1f5f9);border:1px solid var(--border);border-radius:8px;padding:4px 10px;margin-top:3px;">
+                      <span class="material-icons-round" style="font-size:17px;">visibility_off</span> Hidden
+                    </div>
+                    <div style="font-size:11px;color:var(--muted);margin-top:3px;">Privacy Mode ON · ${st.lastResult.detectedCount} Read</div>
                   </div>
-                </div>
-              ` : ""}
+                ` : `
+                  <div style="text-align:right;">
+                    <div style="font-size:11px;color:var(--muted);">FINAL SCORE (SET-${st.lastResult.set} · +${st.lastResult.markPerQ || omrScoring.markPerQ}M/Q)</div>
+                    <div style="font-size:22px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;">${st.lastResult.finalScore} / ${st.lastResult.omrMaxMarks || omrScoring.omrMaxMarks}</div>
+                    <div style="font-size:11.5px;font-variant-numeric:tabular-nums;">
+                      <b style="color:var(--success);">${st.lastResult.correct} ✓</b> &nbsp;
+                      <b style="color:var(--danger);">${st.lastResult.wrong} ✕</b> &nbsp;
+                      ${st.lastResult.multiCount ? `<b style="color:var(--warning-text);">${st.lastResult.multiCount} Multi</b> &nbsp;` : ""}
+                      <span style="color:var(--muted);">${st.lastResult.detectedCount} Read</span>
+                    </div>
+                  </div>
+                `;
+              })() : ""}
             </div>
 
             ${Object.keys(st.flaggedQuestions || {}).length > 0 ? `
@@ -7048,9 +7065,16 @@ EduSaaS.registerModule({
                     <span>Verified: <b style="color:var(--success);">${stStats.verified}</b></span>
                     <span>Saved: <b style="color:var(--primary);">${stStats.saved}</b></span>
                     ${stStats.rejected ? `<span>Blocked: <b style="color:var(--danger);">${stStats.rejected}</b></span>` : ""}
+                    ${(mon && mon.isMarksHidden && mon.isMarksHidden()) ? `<span style="color:var(--primary);font-weight:700;">Privacy: Marks Hidden</span>` : ""}
                   </div>
                 </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  ${(() => {
+                    const _hm = Boolean(mon && mon.isMarksHidden ? mon.isMarksHidden() : window.YouNexLiveMonitorUtils?.isMarksPrivacyEnabled?.(EduSaaS.data?.settings));
+                    return `<button id="ynMonitorHideMarksBtn" type="button" class="btn btn-sm ${_hm ? "btn-primary" : "btn-outline"}" aria-pressed="${_hm ? "true" : "false"}" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleHideMarks();else if(window.BizExamMod)BizExamMod.toggleHideScanMarks();">
+                      <span class="material-icons-round" style="font-size:15px;">${_hm ? "visibility_off" : "visibility"}</span> ${_hm ? "Hide Marks: ON" : "Hide Marks: OFF"}
+                    </button>`;
+                  })()}
                   <button type="button" class="btn btn-success btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.saveAllVerifiedEntries()">Save All Verified</button>
                   <button type="button" class="btn btn-outline btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.exportCsv()">CSV</button>
                   <button type="button" class="btn btn-outline btn-sm" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.clearEntries()">Clear</button>

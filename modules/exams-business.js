@@ -1411,6 +1411,30 @@ window.BizExamMod = {
     return this.saveOwnerPassword();
   },
 
+  setHideScanMarks(enabled) {
+    const hidden = Boolean(enabled);
+    if (window.YouNexLiveMonitor && typeof window.YouNexLiveMonitor.setHideMarks === "function") {
+      window.YouNexLiveMonitor.setHideMarks(hidden);
+    } else {
+      if (!EduSaaS.data.settings) EduSaaS.data.settings = {};
+      EduSaaS.data.settings.hideScanMarks = hidden;
+      const tid = EduSaaS.session?.tenantId;
+      if (EduSaaS.db && typeof EduSaaS.db.ref === "function" && tid && (!EduSaaS.canWrite || EduSaaS.canWrite())) {
+        EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/settings/hideScanMarks`).set(hidden).catch(() => {});
+      }
+      EduSaaS.toast(hidden ? "Marks Hidden (Privacy Mode ON)" : "Marks Visible (Privacy Mode OFF)");
+    }
+    EduSaaS.renderAll();
+  },
+
+  toggleHideScanMarks() {
+    const cur = Boolean(
+      window.YouNexLiveMonitor?.isMarksHidden?.() ||
+      window.YouNexLiveMonitorUtils?.isMarksPrivacyEnabled?.(EduSaaS.data?.settings)
+    );
+    return this.setHideScanMarks(!cur);
+  },
+
   submitSupportTicket() {
     const subj = (document.getElementById("supSubj")?.value || "").trim();
     const msg = (document.getElementById("supMsg")?.value || "").trim();
@@ -2460,6 +2484,41 @@ EduSaaS.registerModule({
           </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.requestUpgrade('Custom Domain Mapping Setup')">Request Custom Domain</button>
         </div>
-      </div>`;
+      </div>
+
+      ${(() => {
+        const hideScanMarks = Boolean(
+          window.YouNexLiveMonitorUtils
+            ? window.YouNexLiveMonitorUtils.isMarksPrivacyEnabled(app.data.settings)
+            : (app.data.settings && app.data.settings.hideScanMarks === true)
+        );
+        return `
+          <div class="card" id="settingsExamSection">
+            <div class="card-header">
+              <div class="card-title">6. Examination &amp; Scanner Privacy</div>
+              <span class="badge ${hideScanMarks ? "b-blue" : "b-green"}">${hideScanMarks ? "Privacy ON · Marks Hidden" : "Marks Visible"}</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2,#f8fafc);">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:13.5px;font-weight:800;color:var(--text);">Hide Student Marks in Scanner &amp; Live Monitor</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45;">
+                  ON karne par OMR Scanner, Rapid Batch popup, Live Monitor table aur toasts me student score, right/wrong count aur marks hide rahenge (privacy ke liye). Saved results database me safe rahenge.
+                </div>
+              </div>
+              <button
+                id="stToggleHideMarksBtn"
+                type="button"
+                class="btn ${hideScanMarks ? "btn-primary" : "btn-outline"}"
+                aria-pressed="${hideScanMarks ? "true" : "false"}"
+                onclick="BizExamMod.toggleHideScanMarks()"
+                style="min-width:148px;justify-content:center;flex-shrink:0;"
+              >
+                <span class="material-icons-round" style="font-size:17px;">${hideScanMarks ? "visibility_off" : "visibility"}</span>
+                ${hideScanMarks ? "Hide Marks: ON" : "Hide Marks: OFF"}
+              </button>
+            </div>
+          </div>
+        `;
+      })()}`;
   }
 });

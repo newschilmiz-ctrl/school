@@ -575,6 +575,10 @@ window.YouNexLiveOmr = {
     }
 
     const ok = res.qrVerified && (res.reviewCount || 0) === 0;
+    const hideMarks = Boolean(
+      (window.YouNexLiveMonitor && typeof window.YouNexLiveMonitor.isMarksHidden === "function" && window.YouNexLiveMonitor.isMarksHidden()) ||
+      (window.YouNexLiveMonitorUtils && window.YouNexLiveMonitorUtils.isMarksPrivacyEnabled(window.EduSaaS?.data?.settings))
+    );
     card.style.borderColor = ok ? "#10b981" : "#f59e0b";
     card.style.display = "block";
     card.innerHTML = `
@@ -585,13 +589,18 @@ window.YouNexLiveOmr = {
           </div>
           <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${this._esc(res.studentName || "Verified Student")}</div>
           <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">
-            SET-${this._esc(res.set || "A")} · <b style="color:#34d399;">${res.correct || 0}✓</b> · <b style="color:#f87171;">${res.wrong || 0}✕</b>
+            SET-${this._esc(res.set || "A")}
+            ${hideMarks
+              ? `· <b style="color:#94a3b8;">Score Hidden (Privacy)</b>`
+              : `· <b style="color:#34d399;">${res.correct || 0}✓</b> · <b style="color:#f87171;">${res.wrong || 0}✕</b>`}
             ${res.reviewCount ? `· <b style="color:#fbbf24;">${res.reviewCount} Flagged</b>` : '· <b style="color:#34d399;">0 Flagged</b>'}
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:20px;font-weight:900;color:#38bdf8;">${res.finalScore}/${res.totalMarks}</div>
-          <div style="font-size:10.5px;color:#94a3b8;">${res.saved ? 'Auto-Saved ✓' : 'Queued'}</div>
+          ${hideMarks
+            ? `<div style="display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:800;color:#cbd5e1;background:rgba(100,116,139,0.28);border:1px solid rgba(148,163,184,0.35);border-radius:8px;padding:5px 9px;"><span class="material-icons-round" style="font-size:15px;">visibility_off</span> Hidden</div>`
+            : `<div style="font-size:20px;font-weight:900;color:#38bdf8;">${res.finalScore}/${res.totalMarks}</div>`}
+          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${res.saved ? 'Auto-Saved ✓' : 'Queued'}</div>
         </div>
       </div>
       <div style="display:flex;gap:8px;margin-top:10px;">

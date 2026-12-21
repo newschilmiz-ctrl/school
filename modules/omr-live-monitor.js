@@ -930,13 +930,44 @@ window.YouNexLiveMonitor = {
     return count;
   },
 
+  isMarksHidden() {
+    const u = this._utils();
+    const settings = window.EduSaaS?.data?.settings;
+    if (u && typeof u.isMarksPrivacyEnabled === "function") {
+      return u.isMarksPrivacyEnabled(settings);
+    }
+    return Boolean(settings && settings.hideScanMarks === true);
+  },
+
+  setHideMarks(nextVal, { silent = false } = {}) {
+    const hidden = Boolean(nextVal);
+    if (window.EduSaaS) {
+      if (!window.EduSaaS.data) window.EduSaaS.data = {};
+      if (!window.EduSaaS.data.settings) window.EduSaaS.data.settings = {};
+      window.EduSaaS.data.settings.hideScanMarks = hidden;
+      const tid = window.EduSaaS.session?.tenantId;
+      if (window.EduSaaS.db && typeof window.EduSaaS.db.ref === "function" && tid && (!window.EduSaaS.canWrite || window.EduSaaS.canWrite())) {
+        window.EduSaaS.db.ref(`${window.EduSaaS.TENANT_ROOT}/${tid}/settings/hideScanMarks`).set(hidden).catch(() => {});
+      }
+      if (!silent && typeof window.EduSaaS.toast === "function") {
+        window.EduSaaS.toast(hidden ? "Marks Hidden (Privacy Mode ON)" : "Marks Visible (Privacy Mode OFF)");
+      }
+    }
+    this._refreshAllUiViews();
+    return hidden;
+  },
+
+  toggleHideMarks() {
+    return this.setHideMarks(!this.isMarksHidden());
+  },
+
   exportCsv() {
     if (!this.entries.length) {
       if (window.EduSaaS?.toast) window.EduSaaS.toast("Export karne ke liye koi live marks entry nahi hai.");
       return;
     }
     const u = this._utils();
-    const csv = u ? u.buildMarksEntryCsv(this.entries) : "";
+    const csv = u ? u.buildMarksEntryCsv(this.entries, { hideMarks: this.isMarksHidden() }) : "";
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -983,6 +1014,7 @@ window.YouNexLiveMonitor = {
     const p = prefix === "bseb" ? "bseb" : "omr";
     const id = p === "bseb" ? "ynBsebLiveDrawer" : "ynOmrLiveDrawer";
     const castActive = this.isBroadcasting;
+    const hideMarks = this.isMarksHidden();
     const cnt = this.entries.length;
     return `
       <div id="${id}" class="yn-scan-drawer ${this.drawerOpen ? "open" : ""}" aria-label="Live View &amp; Marks Entry Table">
@@ -992,7 +1024,10 @@ window.YouNexLiveMonitor = {
             <span style="font-size:12px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Live Marks (${cnt})</span>
           </div>
           <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-            <button type="button" class="yn-drawer-pill-btn ${castActive ? "is-on" : ""}" onclick="YouNexLiveMonitor.toggleManualBroadcast('${p === "bseb" ? "booklet" : "omr"}')">
+            <button type="button" class="yn-drawer-pill-btn yn-drawer-hide-btn ${hideMarks ? "is-on" : ""}" onclick="YouNexLiveMonitor.toggleHideMarks()">
+              ${hideMarks ? "Marks: OFF" : "Marks: ON"}
+            </button>
+            <button type="button" class="yn-drawer-pill-btn yn-drawer-cast-btn ${castActive ? "is-on" : ""}" onclick="YouNexLiveMonitor.toggleManualBroadcast('${p === "bseb" ? "booklet" : "omr"}')">
               ${castActive ? "Cast: ON" : "Cast: OFF"}
             </button>
             <button type="button" class="yn-drawer-pill-btn" onclick="YouNexLiveMonitor.closeScannerDrawer();if(window.YouNexLiveOmr?.isOpen)YouNexLiveOmr.close();if(window.YouNexBsebScanner?.cam?.isOpen)YouNexBsebScanner.closeLiveCamera();if(window.FullExamMod)FullExamMod.setWorkspaceTab('monitor');">
@@ -1010,6 +1045,7 @@ window.YouNexLiveMonitor = {
 
   renderMarksTableHtml(opts = {}) {
     const compact = Boolean(opts.compact);
+    const hideMarks = this.isMarksHidden();
     if (!this.entries.length) {
       return `
         <div style="padding:${compact ? "18px 12px" : "28px 16px"};text-align:center;color:${compact ? "#94a3b8" : "var(--muted)"};font-size:12.5px;">
@@ -1053,15 +1089,19 @@ window.YouNexLiveMonitor = {
                   </td>
                   <td><b>${isBooklet ? "SUBJ" : `SET-${this._esc(row.set)}`}</b></td>
                   <td style="white-space:nowrap;font-variant-numeric:tabular-nums;">
-                    ${isBooklet ? (row.qrVerified ? "QR ✓" : "Code39") : `<span style="color:#10b981;font-weight:700;">${row.correct}✓</span> <span style="color:#ef4444;font-weight:700;">${row.wrong}✕</span>`}
+                    ${isBooklet
+                      ? (row.qrVerified ? "QR ✓" : "Code39")
+                      : (hideMarks
+                        ? `<span style="color:${compact ? "#94a3b8" : "var(--muted)"};font-weight:700;">•••</span>`
+                        : `<span style="color:#10b981;font-weight:700;">${row.correct}✓</span> <span style="color:#ef4444;font-weight:700;">${row.wrong}✕</span>`)}
                   </td>
                   <td>
-                    ${row.rejected ? "—" : `
-                      <div class="yn-marks-edit-box">
-                        <input type="number" step="0.5" min="0" max="${row.maxMarks}" aria-label="Marks for ${this._esc(row.stuName)}" value="${row.score}" onchange="YouNexLiveMonitor.updateEntryMarks('${this._esc(row.id)}', this.value)" />
-                        <span>/${row.maxMarks}</span>
-                      </div>
-                    `}
+                    ${row.rejected ? "—" : (hideMarks
+                      ? `<span class="badge" style="background:rgba(100,116,139,0.16);color:${compact ? "#cbd5e1" : "var(--muted)"};display:inline-flex;align-items:center;gap:4px;font-weight:700;"><span class="material-icons-round" style="font-size:13px;">visibility_off</span> Hidden</span>`
+                      : `<div class="yn-marks-edit-box">
+                          <input type="number" step="0.5" min="0" max="${row.maxMarks}" aria-label="Marks for ${this._esc(row.stuName)}" value="${row.score}" onchange="YouNexLiveMonitor.updateEntryMarks('${this._esc(row.id)}', this.value)" />
+                          <span>/${row.maxMarks}</span>
+                        </div>`)}
                   </td>
                   <td>${statBadge}</td>
                   <td>
@@ -1201,14 +1241,28 @@ window.YouNexLiveMonitor = {
       if (headTitle) headTitle.textContent = `Live Marks (${this.entries.length})`;
       const pulse = drawer.querySelector(".yn-scan-drawer-head .yn-mon-pulse");
       if (pulse) pulse.classList.toggle("is-on", this.isBroadcasting);
-      const castBtn = drawer.querySelector(".yn-scan-drawer-head .yn-drawer-pill-btn:first-child");
+      const castBtn = drawer.querySelector(".yn-drawer-cast-btn");
       if (castBtn) {
         castBtn.classList.toggle("is-on", this.isBroadcasting);
         castBtn.textContent = this.isBroadcasting ? "Cast: ON" : "Cast: OFF";
       }
+      const hideBtn = drawer.querySelector(".yn-drawer-hide-btn");
+      if (hideBtn) {
+        const hm = this.isMarksHidden();
+        hideBtn.classList.toggle("is-on", hm);
+        hideBtn.textContent = hm ? "Marks: OFF" : "Marks: ON";
+      }
     });
 
-    // Update Step 7 Live Monitor Table & Stats if mounted (preserve active input focus)
+    // Update Step 7 Live Monitor Table, Privacy Button & Stats if mounted (preserve active input focus)
+    const hideMarksBtn = document.getElementById("ynMonitorHideMarksBtn");
+    if (hideMarksBtn) {
+      const hm = this.isMarksHidden();
+      hideMarksBtn.className = `btn btn-sm ${hm ? "btn-primary" : "btn-outline"}`;
+      hideMarksBtn.setAttribute("aria-pressed", hm ? "true" : "false");
+      hideMarksBtn.innerHTML = `<span class="material-icons-round" style="font-size:15px;">${hm ? "visibility_off" : "visibility"}</span> ${hm ? "Hide Marks: ON" : "Hide Marks: OFF"}`;
+    }
+
     const host = document.getElementById("ynMonitorMarksTableHost");
     if (host) {
       const ae = document.activeElement;
@@ -1221,11 +1275,13 @@ window.YouNexLiveMonitor = {
     if (statsHost) {
       const u = this._utils();
       const st = u ? u.computeLiveMonitorStats(this.entries) : { total: this.entries.length, verified: this.entries.length, saved: 0, pendingSave: 0 };
+      const hm = this.isMarksHidden();
       statsHost.innerHTML = `
         <span>Live Rows: <b>${st.total}</b></span>
         <span>Verified: <b style="color:var(--success);">${st.verified}</b></span>
         <span>Saved: <b style="color:var(--primary);">${st.saved}</b></span>
         ${st.rejected ? `<span>Blocked: <b style="color:var(--danger);">${st.rejected}</b></span>` : ""}
+        ${hm ? `<span style="color:var(--primary);font-weight:700;">Privacy: Marks Hidden</span>` : ""}
       `;
     }
   },

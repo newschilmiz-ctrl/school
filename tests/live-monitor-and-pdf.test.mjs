@@ -111,6 +111,25 @@ test('buildMarksEntryCsv escapes formula payloads and renders both OMR and Bookl
   assert.ok(lines[1].includes('"Saved"'));
 });
 
+test('isMarksPrivacyEnabled, formatMaskedScore, and buildMarksEntryCsv hideMarks mask student marks cleanly', () => {
+  assert.equal(utils.isMarksPrivacyEnabled(null), false);
+  assert.equal(utils.isMarksPrivacyEnabled({}), false);
+  assert.equal(utils.isMarksPrivacyEnabled({ hideScanMarks: false }), false);
+  assert.equal(utils.isMarksPrivacyEnabled({ hideScanMarks: true }), true);
+  assert.equal(utils.isMarksPrivacyEnabled({ hideScanMarks: 'true' }), true);
+
+  assert.equal(utils.formatMaskedScore(42, 50, false), '42 / 50');
+  assert.equal(utils.formatMaskedScore(42, 50, true), '•••');
+
+  const maskedCsv = utils.buildMarksEntryCsv([
+    { kind: 'omr', stuName: 'Ananya', rollNo: '205', serial: 'M-205', set: 'B', correct: 44, wrong: 6, score: 44, maxMarks: 50, saved: true, sourceDevice: 'Mobile', timeLabel: '10:05:00' }
+  ], { hideMarks: true });
+  const row = maskedCsv.split('\n')[1];
+  assert.ok(row.includes('"Hidden"'));
+  assert.ok(!row.includes('"44"'));
+  assert.ok(!row.includes('"6"'));
+});
+
 test('isFreshSignalingPacket accepts fresh timestamps and rejects stale or invalid packets', () => {
   assert.equal(utils.isFreshSignalingPacket({ updatedAt: 95000 }, 100000, 10000), true);
   assert.equal(utils.isFreshSignalingPacket({ updatedAt: 85000 }, 100000, 10000), false);
