@@ -1,0 +1,343 @@
+/* =========================================================================
+   MODULE: QUICK OMR SCANNER — EXAM ID FIRST (modules/quick-scanner.js)
+   Enter a 4-digit Exam ID (1000–9999) to auto-fetch Exam Config + Answer
+   Keys (Sets A–J) and launch the OMR Scanner immediately.
+   ========================================================================= */
+window.QuickScannerMod = {
+  codeInput: "",
+  errorMsg: "",
+  pendingExam: null, // Held when matched exam is missing Answer Keys
+  autoSubmitting: false,
+
+  getUtils() {
+    return window.YouNexExamCodeUtils || null;
+  },
+
+  getAllExams() {
+    if (window.FullExamMod && typeof window.FullExamMod.getAllExams === "function") {
+      return window.FullExamMod.getAllExams();
+    }
+    const raw = Object.values((window.EduSaaS?.data?.fullExams) || {});
+    const u = this.getUtils();
+    return u ? u.ensureExamCodesMap(raw).enrichedExams : raw;
+  },
+
+  openEntry() {
+    this.errorMsg = "";
+    this.pendingExam = null;
+    if (window.FullExamMod) {
+      window.FullExamMod.launchedFromQuickScan = false;
+      window.FullExamMod._syncStudioMode(false);
+    }
+    EduSaaS.switchTab("quickscan");
+    setTimeout(() => this.focusDigit(0), 60);
+  },
+
+  focusDigit(idx) {
+    const el = document.getElementById(`qsDigit${idx}`);
+    if (el) {
+      el.focus();
+      try { el.select(); } catch (_) {}
+    }
+  },
+
+  getEnteredCode() {
+    let out = "";
+    for (let i = 0; i < 4; i++) {
+      const el = document.getElementById(`qsDigit${i}`);
+      out += el ? String(el.value || "").replace(/\D/g, "").slice(0, 1) : "";
+    }
+    return out;
+  },
+
+  setDigits(str) {
+    const d = String(str || "").replace(/\D/g, "").slice(0, 4);
+    this.codeInput = d;
+    for (let i = 0; i < 4; i++) {
+      const el = document.getElementById(`qsDigit${i}`);
+      if (el) el.value = d[i] || "";
+    }
+  },
+
+  handleDigitInput(idx, el) {
+    const cleaned = String(el.value || "").replace(/\D/g, "");
+    if (cleaned.length > 1) {
+      this.setDigits(cleaned);
+      if (cleaned.length >= 4) {
+        this.lookupAndLaunch(cleaned.slice(0, 4));
+      } else {
+        this.focusDigit(Math.min(3, cleaned.length));
+      }
+      return;
+    }
+    el.value = cleaned;
+    this.codeInput = this.getEnteredCode();
+    if (this.errorMsg || this.pendingExam) {
+      this.errorMsg = "";
+      this.pendingExam = null;
+      const errBox = document.getElementById("qsErrorBox");
+      if (errBox) errBox.style.display = "none";
+    }
+    if (cleaned && idx < 3) {
+      this.focusDigit(idx + 1);
+    }
+    if (this.codeInput.length === 4) {
+      this.lookupAndLaunch(this.codeInput);
+    }
+  },
+
+  handleDigitKeydown(idx, ev) {
+    if (ev.key === "Backspace") {
+      const cur = ev.target.value;
+      if (!cur && idx > 0) {
+        ev.preventDefault();
+        const prev = document.getElementById(`qsDigit${idx - 1}`);
+        if (prev) {
+          prev.value = "";
+          prev.focus();
+        }
+        this.codeInput = this.getEnteredCode();
+      }
+    } else if (ev.key === "ArrowLeft" && idx > 0) {
+      ev.preventDefault();
+      this.focusDigit(idx - 1);
+    } else if (ev.key === "ArrowRight" && idx < 3) {
+      ev.preventDefault();
+      this.focusDigit(idx + 1);
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      this.lookupAndLaunch(this.getEnteredCode());
+    }
+  },
+
+  handlePaste(ev) {
+    const text = (ev.clipboardData || window.clipboardData)?.getData("text") || "";
+    const digits = String(text).replace(/\D/g, "").slice(0, 4);
+    if (!digits) return;
+    ev.preventDefault();
+    this.setDigits(digits);
+    if (digits.length === 4) {
+      this.lookupAndLaunch(digits);
+    } else {
+      this.focusDigit(Math.min(3, digits.length));
+    }
+  },
+
+  clearEntry() {
+    this.codeInput = "";
+    this.errorMsg = "";
+    this.pendingExam = null;
+    EduSaaS.renderAll();
+    setTimeout(() => this.focusDigit(0), 50);
+  },
+
+  lookupAndLaunch(rawCode) {
+    const u = this.getUtils();
+    const digits = String(rawCode || this.getEnteredCode()).replace(/\D/g, "");
+    this.codeInput = digits.slice(0, 4);
+
+    if (digits.length !== 4 || !u || !u.isValidExamCode(digits)) {
+      this.pendingExam = null;
+      this.errorMsg = "Please enter a valid 4-digit Exam ID (1000–9999).";
+      EduSaaS.renderAll();
+      setTimeout(() => this.focusDigit(Math.min(3, digits.length)), 40);
+      return;
+    }
+
+    const exams = this.getAllExams();
+    const exam = u.findExamByCode(exams, digits);
+    if (!exam) {
+      this.pendingExam = null;
+      this.codeInput = "";
+      this.errorMsg = `No exam found for Exam ID #${digits}. Check the code on your exam list and try again.`;
+      EduSaaS.renderAll();
+      setTimeout(() => this.focusDigit(0), 40);
+      return;
+    }
+
+    const keySummary = u.summarizeExamKeyReadiness(exam);
+    if (!keySummary.hasKeys) {
+      this.errorMsg = "";
+      this.pendingExam = exam;
+      EduSaaS.renderAll();
+      return;
+    }
+
+    this.launchExamScanner(exam.id, "scanner");
+  },
+
+  launchExamScanner(examId, tab = "scanner") {
+    this.errorMsg = "";
+    this.pendingExam = null;
+    if (!window.FullExamMod) return;
+    window.FullExamMod.launchedFromQuickScan = true;
+    window.FullExamMod.scannerSubTab = "omr";
+    EduSaaS.activeTab = "fullexam";
+    document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.tab === "fullexam"));
+    document.querySelectorAll(".bnav-item").forEach(el => el.classList.toggle("active", el.dataset.btab === "fullexam"));
+    document.querySelectorAll(".section").forEach(sec => sec.classList.toggle("active", sec.id === "sec-fullexam"));
+    const tEl = document.getElementById("topTitle");
+    if (tEl) tEl.textContent = "Offline & OMR Exams";
+    const gEl = document.getElementById("topGroupLabel");
+    if (gEl) gEl.textContent = "Finance & Exams";
+    window.FullExamMod.openExamWorkspace(examId, tab);
+
+    const ex = window.FullExamMod.getActiveExam();
+    if (ex && tab === "scanner") {
+      const ks = this.getUtils()?.summarizeExamKeyReadiness(ex);
+      const code = ex.examCode || "";
+      if (ks && ks.hasKeys) {
+        EduSaaS.toast(`Exam #${code} loaded — ${ks.rangeLabel} (${ks.qCount}Q) Answer Key ready!`);
+      } else {
+        EduSaaS.toast(`Exam #${code} loaded.`);
+      }
+    }
+  }
+};
+
+EduSaaS.registerModule({
+  id: "quickscan",
+  title: "Quick OMR Scanner",
+  shortTitle: "Scan",
+  icon: "qr_code_scanner",
+  featureKey: "omr_generator",
+  order: 11,
+
+  render(el, app) {
+    const qs = QuickScannerMod;
+    const u = qs.getUtils();
+    const exams = qs.getAllExams();
+    const recentExams = exams.slice(0, 6);
+    const digits = String(qs.codeInput || "").padEnd(4, " ");
+    const pending = qs.pendingExam;
+    const pendingMeta = pending && u ? u.buildQuickScanMeta(pending) : null;
+
+    el.innerHTML = `
+      <style>
+        .qs-wrap{max-width:680px;margin:10px auto 28px;display:flex;flex-direction:column;gap:16px;}
+        .qs-hero{background:var(--surface,#fff);border:1px solid var(--border);border-radius:14px;padding:28px 26px 24px;text-align:center;}
+        .qs-ico{width:52px;height:52px;border-radius:12px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;background:var(--surface-2,#f1f5f9);border:1px solid var(--border);color:var(--primary);}
+        .qs-title{font-size:20px;font-weight:800;color:var(--text);letter-spacing:-0.02em;margin:0;}
+        .qs-sub{font-size:13px;color:var(--muted);margin:6px auto 22px;max-width:440px;line-height:1.45;}
+        .qs-digits{display:flex;justify-content:center;gap:12px;margin:0 auto 18px;}
+        .qs-digit{width:64px;height:72px;border:1.5px solid var(--border-strong,#cbd5e1);border-radius:12px;background:var(--surface-2,#f8fafc);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:30px;font-weight:800;text-align:center;outline:none;transition:border-color .15s,box-shadow .15s,background .15s;}
+        .qs-digit:focus{border-color:var(--primary);background:var(--surface,#fff);box-shadow:0 0 0 3px rgba(37,99,235,0.16);}
+        .qs-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;}
+        .qs-err{margin:14px auto 0;max-width:460px;background:var(--danger-bg,#fef2f2);border:1px solid var(--danger-border,#fecaca);color:var(--danger-text,#b91c1c);border-radius:10px;padding:10px 13px;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;}
+        .qs-warn-card{background:var(--surface,#fff);border:1.5px solid #f59e0b;border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;}
+        .qs-warn-head{display:flex;align-items:flex-start;gap:12px;}
+        .qs-warn-ico{width:38px;height:38px;border-radius:10px;background:#fef3c7;color:#b45309;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+        .qs-recent{background:var(--surface,#fff);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
+        .qs-recent-hd{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;}
+        .qs-recent-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;background:transparent;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;}
+        .qs-recent-row:last-child{border-bottom:0;}
+        .qs-recent-row:hover{background:var(--surface-2,#f8fafc);}
+        .qs-code-badge{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:800;color:var(--primary);background:var(--surface-2,#eff6ff);border:1px solid var(--border-strong,#bfdbfe);border-radius:8px;padding:4px 9px;white-space:nowrap;flex-shrink:0;}
+        .qs-meta-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+        .qs-key-tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;}
+        .qs-key-tag.ok{background:#dcfce7;color:#166534;}
+        .qs-key-tag.miss{background:#fef3c7;color:#92400e;}
+        @media (max-width:520px){
+          .qs-hero{padding:22px 16px 20px;}
+          .qs-digit{width:54px;height:62px;font-size:26px;gap:8px;}
+          .qs-digits{gap:8px;}
+          .qs-recent-row{flex-wrap:wrap;gap:8px;}
+          .qs-meta-right{width:100%;justify-content:space-between;}
+        }
+      </style>
+
+      <div class="qs-wrap">
+        <div class="qs-hero">
+          <div class="qs-ico"><span class="material-icons-round" style="font-size:26px;">qr_code_scanner</span></div>
+          <h2 class="qs-title">Quick OMR Scanner</h2>
+          <p class="qs-sub">Enter the 4-digit Exam ID to automatically fetch exam details, OMR template, and Set A–J Answer Keys.</p>
+
+          <div class="qs-digits" onpaste="QuickScannerMod.handlePaste(event)">
+            ${[0, 1, 2, 3].map(i => `
+              <input
+                id="qsDigit${i}"
+                class="qs-digit"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                maxlength="4"
+                autocomplete="off"
+                aria-label="Exam ID digit ${i + 1}"
+                value="${digits[i] && digits[i] !== ' ' ? digits[i] : ''}"
+                oninput="QuickScannerMod.handleDigitInput(${i}, this)"
+                onkeydown="QuickScannerMod.handleDigitKeydown(${i}, event)"
+              />
+            `).join("")}
+          </div>
+
+          <div class="qs-actions">
+            <button type="button" class="btn btn-primary" onclick="QuickScannerMod.lookupAndLaunch()">
+              <span class="material-icons-round" style="font-size:17px;">document_scanner</span> Fetch &amp; Open Scanner
+            </button>
+            ${qs.codeInput ? `<button type="button" class="btn btn-outline" onclick="QuickScannerMod.clearEntry()">Clear</button>` : ""}
+          </div>
+
+          ${qs.errorMsg ? `
+            <div id="qsErrorBox" class="qs-err" role="alert">
+              <span class="material-icons-round" style="font-size:17px;">error_outline</span>
+              <span>${app.esc(qs.errorMsg)}</span>
+            </div>
+          ` : ""}
+        </div>
+
+        ${pending && pendingMeta ? `
+          <div class="qs-warn-card" role="alert">
+            <div class="qs-warn-head">
+              <div class="qs-warn-ico"><span class="material-icons-round">warning_amber</span></div>
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:14px;font-weight:800;color:var(--text);">Answer Key not saved for Exam #${app.esc(pendingMeta.examCode)}</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.4;">
+                  <b>${app.esc(pendingMeta.name)}</b> · ${app.esc(pendingMeta.batch)} · ${app.esc(pendingMeta.subject)} · ${pendingMeta.qCount} Qs.<br/>
+                  Add Answer Keys first so scanned sheets can be scored accurately.
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="QuickScannerMod.clearEntry()">Try Another ID</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="QuickScannerMod.launchExamScanner('${app.esc(pending.id)}','scanner')">Open Scanner Anyway</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="QuickScannerMod.launchExamScanner('${app.esc(pending.id)}','paper')">
+                <span class="material-icons-round" style="font-size:15px;">edit_note</span> Add Answer Key
+              </button>
+            </div>
+          </div>
+        ` : ""}
+
+        <div class="qs-recent">
+          <div class="qs-recent-hd">
+            <div style="font-size:12.5px;font-weight:800;color:var(--text);">Recent Exams</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.switchTab('fullexam')">All Exams →</button>
+          </div>
+          ${recentExams.length ? recentExams.map(ex => {
+            const meta = u ? u.buildQuickScanMeta(ex) : null;
+            const code = meta ? meta.examCode : (ex.examCode || "----");
+            const ks = meta ? meta.keySummary : { hasKeys: false, rangeLabel: "No Keys", qCount: 0 };
+            return `
+              <button type="button" class="qs-recent-row" onclick="QuickScannerMod.lookupAndLaunch('${app.esc(code)}')">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                  <span class="qs-code-badge">#${app.esc(code)}</span>
+                  <div style="min-width:0;">
+                    <div style="font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(ex.name || ex.title)}</div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${app.esc(ex.batch || "")}${ex.subject ? ` · ${app.esc(ex.subject)}` : ""} · ${app.formatDMY(ex.date)}</div>
+                  </div>
+                </div>
+                <div class="qs-meta-right">
+                  <span class="qs-key-tag ${ks.hasKeys ? 'ok' : 'miss'}">${ks.hasKeys ? `${app.esc(ks.rangeLabel)} · ${ks.qCount}Q` : "No Key"}</span>
+                  <span class="material-icons-round" style="font-size:18px;color:var(--muted);">chevron_right</span>
+                </div>
+              </button>
+            `;
+          }).join("") : `
+            <div style="padding:24px 16px;text-align:center;font-size:13px;color:var(--muted);">
+              No exams created yet. Create an exam in <b>Offline &amp; OMR Exams</b> to get its 4-digit Exam ID.
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  }
+});

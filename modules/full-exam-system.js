@@ -24,6 +24,8 @@ window.FullExamMod = {
   omrSubTab: "omr", // "omr" | "booklet"
   bookletPreviewStuId: "",
   scannerSubTab: "omr", // "omr" | "booklet"
+  launchedFromQuickScan: false,
+  _backfilledCodes: {},
   paperSubTab: "objective", // "objective" | "subjective"
   activeMathFieldId: "qbQText",
   paperPreviewState: { setCode: "A", templateId: "bseb_booklet", includeCoverPage: true, includeRoughPage: true },
@@ -119,9 +121,61 @@ window.FullExamMod = {
     Object.values(EduSaaS.data.exams || {}).forEach(e => {
       if (!map[e.id]) map[e.id] = { ...e };
     });
-    return Object.values(map).sort((a, b) =>
+    const list = Object.values(map).sort((a, b) =>
       String(b.createdAt || b.date || "").localeCompare(String(a.createdAt || a.date || ""))
     );
+    const u = window.YouNexExamCodeUtils;
+    if (!u) return list;
+    const { enrichedExams, updatesById } = u.ensureExamCodesMap(list);
+    // Silently persist newly assigned 4-digit Exam IDs once per exam so codes stay synced across Owner & Teacher devices
+    const tid = EduSaaS.session?.tenantId;
+    if (tid && EduSaaS.db && EduSaaS.canWrite && EduSaaS.canWrite()) {
+      Object.entries(updatesById).forEach(([exId, code]) => {
+        if (this._backfilledCodes[exId] === code) return;
+        if (!(EduSaaS.data.fullExams || {})[exId]) return;
+        this._backfilledCodes[exId] = code;
+        try {
+          EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exId}/examCode`).set(code);
+          if ((EduSaaS.data.exams || {})[exId]) {
+            EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${exId}/examCode`).set(code);
+          }
+        } catch (_) {}
+      });
+    }
+    return enrichedExams;
+  },
+
+  copyExamCode(code) {
+    const c = String(code || "").replace(/\D/g, "").slice(0, 4);
+    if (!c) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(c).then(() => {
+        EduSaaS.toast(`Exam ID #${c} copied!`);
+      }).catch(() => EduSaaS.toast(`Exam ID: #${c}`));
+    } else {
+      EduSaaS.toast(`Exam ID: #${c}`);
+    }
+  },
+
+  regenerateExamCode(examId) {
+    if (!EduSaaS.canWrite()) return;
+    const u = window.YouNexExamCodeUtils;
+    if (!u || !examId) return;
+    const tid = EduSaaS.session?.tenantId;
+    const all = this.getAllExams();
+    const newCode = u.generateUniqueExamCode(all, examId);
+    if (!tid || !EduSaaS.db) return;
+    Promise.all([
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${examId}/examCode`).set(newCode),
+      (EduSaaS.data.exams || {})[examId]
+        ? EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${examId}/examCode`).set(newCode)
+        : Promise.resolve()
+    ]).then(() => {
+      this._backfilledCodes[examId] = newCode;
+      const inp = document.getElementById("feExamCodeDisplay");
+      if (inp) inp.value = `#${newCode}`;
+      EduSaaS.toast(`New Exam ID generated: #${newCode}`);
+    });
   },
 
   getActiveExam() {
@@ -388,6 +442,17 @@ window.FullExamMod = {
             <option value="true" ${existing?.autoPublishResult ? "selected" : ""}>Instant Auto-Publish (Scan save hote hi Student App par live)</option>
           </select>
         </div>
+        ${isEdit && existing?.examCode ? `
+        <div class="form-group full">
+          <label>4-Digit Quick Scanner Exam ID</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input class="input" id="feExamCodeDisplay" readonly value="#${EduSaaS.esc(existing.examCode)}" style="max-width:130px;font-family:'JetBrains Mono',monospace;font-weight:800;letter-spacing:0.08em;text-align:center;" />
+            <button type="button" class="btn btn-outline btn-sm" onclick="FullExamMod.copyExamCode('${EduSaaS.esc(existing.examCode)}')">Copy ID</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="FullExamMod.regenerateExamCode('${EduSaaS.esc(editExamId)}')">Regenerate</button>
+            <span style="font-size:11.5px;color:var(--muted);">Use this code in Quick OMR Scanner to auto-fetch Answer Keys.</span>
+          </div>
+        </div>
+        ` : ""}
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
@@ -503,11 +568,15 @@ window.FullExamMod = {
     }
 
     const id = "EXM_" + Date.now();
+    const examCode = window.YouNexExamCodeUtils
+      ? window.YouNexExamCodeUtils.generateUniqueExamCode(this.getAllExams(), "")
+      : String(1000 + Math.floor(Math.random() * 9000));
     const emptyTenSets = { A: [], B: [], C: [], D: [], E: [], F: [], G: [], H: [], I: [], J: [] };
     const emptyTenKeys = { A: {}, B: {}, C: {}, D: {}, E: {}, F: {}, G: {}, H: {}, I: {}, J: {} };
 
     const payload = {
       id,
+      examCode,
       name,
       title: name,
       boardTitle,
@@ -559,14 +628,14 @@ window.FullExamMod = {
     Promise.all([
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${id}`).set(payload),
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/exams/${id}`).set({
-        id, name, batch, subject, date: payload.date, totalMarks, passMarks,
+        id, examCode, name, batch, subject, date: payload.date, totalMarks, passMarks,
         resultPublished: autoPub, published: autoPub
       })
     ]).then(() => {
-      EduSaaS.log("EXAM_CREATED", `${name} (${batch} - ${subject})`);
+      EduSaaS.log("EXAM_CREATED", `${name} [ID #${examCode}] (${batch} - ${subject})`);
       EduSaaS.closeModal();
       this.openExamWorkspace(id, "seating");
-      EduSaaS.toast("Exam created!");
+      EduSaaS.toast(`Exam created! Quick Scan Exam ID: #${examCode}`);
     });
   },
 
@@ -728,6 +797,7 @@ window.FullExamMod = {
 
   backToExamList() {
     this.view = "list";
+    this.launchedFromQuickScan = false;
     this.mobileSheetOpen = false;
     this._syncStudioMode(false);
     EduSaaS.renderAll();
@@ -5281,7 +5351,7 @@ EduSaaS.registerModule({
       const filteredExams = allExams.filter(ex => {
         if (FullExamMod.listFilter === "published" && !ex.resultPublished) return false;
         if (FullExamMod.listFilter === "draft" && ex.resultPublished) return false;
-        if (qTerm && !`${ex.name || ex.title || ""} ${ex.batch || ""} ${ex.subject || ""}`.toLowerCase().includes(qTerm)) return false;
+        if (qTerm && !`${ex.examCode || ""} #${ex.examCode || ""} ${ex.name || ex.title || ""} ${ex.batch || ""} ${ex.subject || ""}`.toLowerCase().includes(qTerm)) return false;
         return true;
       });
 
@@ -5290,14 +5360,19 @@ EduSaaS.registerModule({
           <div class="card-header">
             <div>
               <div class="card-title">Offline &amp; OMR Examinations</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Click any exam to launch the full Exam Studio — Seating, QR OMR Sheets, Question Papers, Scanner &amp; Merit Lists</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">Every exam gets a unique 4-digit Exam ID for instant Quick OMR Scanning &amp; auto Answer Key fetch</div>
             </div>
-            <button class="btn btn-primary" onclick="FullExamMod.openCreateExamModal()">
-              <span class="material-icons-round">add</span> Create Exam
-            </button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-outline" onclick="if(window.QuickScannerMod)QuickScannerMod.openEntry()">
+                <span class="material-icons-round">qr_code_scanner</span> Quick Scanner
+              </button>
+              <button class="btn btn-primary" onclick="FullExamMod.openCreateExamModal()">
+                <span class="material-icons-round">add</span> Create Exam
+              </button>
+            </div>
           </div>
           <div class="toolbar" style="align-items:center;">
-            <input class="input" style="flex:1;min-width:190px;" placeholder="Exam naam, batch ya subject search karein..." value="${app.esc(FullExamMod.listSearch)}" oninput="FullExamMod.listSearch=this.value;EduSaaS.renderAll()" />
+            <input class="input" style="flex:1;min-width:190px;" placeholder="Search exam name, 4-digit Exam ID, batch or subject..." value="${app.esc(FullExamMod.listSearch)}" oninput="FullExamMod.listSearch=this.value;EduSaaS.renderAll()" />
             <div class="seg-bar">
               <button class="seg-pill ${FullExamMod.listFilter === "all" ? "active" : ""}" onclick="FullExamMod.listFilter='all';EduSaaS.renderAll()">All (${allExams.length})</button>
               <button class="seg-pill ${FullExamMod.listFilter === "published" ? "active" : ""}" onclick="FullExamMod.listFilter='published';EduSaaS.renderAll()">Published</button>
@@ -5307,11 +5382,12 @@ EduSaaS.registerModule({
 
           <!-- Desktop Clickable Table -->
           <div class="table-wrap fe-desk-table-wrap"><table>
-            <thead><tr><th>Exam Name</th><th>Batch &amp; Subject</th><th>Date &amp; Marks</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Exam Name &amp; ID</th><th>Batch &amp; Subject</th><th>Date &amp; Marks</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>${filteredExams.map(ex => `<tr class="fe-list-row" tabindex="0" onclick="FullExamMod.openExamWorkspace('${ex.id}','seating')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();FullExamMod.openExamWorkspace('${ex.id}','seating');}">
               <td>
-                <div class="fe-list-name">
+                <div class="fe-list-name" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span>${app.esc(ex.name || ex.title)}</span>
+                  ${ex.examCode ? `<button type="button" title="Copy 4-digit Exam ID" onclick="event.stopPropagation();FullExamMod.copyExamCode('${app.esc(ex.examCode)}')" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;cursor:pointer;">#${app.esc(ex.examCode)}</button>` : ""}
                 </div>
               </td>
               <td>${app.esc(ex.batch)} · <span style="color:var(--primary);font-weight:600;">${app.esc(ex.subject)}</span></td>
@@ -5333,7 +5409,10 @@ EduSaaS.registerModule({
               <div class="fe-mob-exam-card" role="button" tabindex="0" onclick="FullExamMod.openExamWorkspace('${ex.id}','seating')">
                 <div class="fe-mob-exam-top">
                   <div style="min-width:0;">
-                    <div class="fe-mob-exam-title">${app.esc(ex.name || ex.title)}</div>
+                    <div class="fe-mob-exam-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span>${app.esc(ex.name || ex.title)}</span>
+                      ${ex.examCode ? `<span onclick="event.stopPropagation();FullExamMod.copyExamCode('${app.esc(ex.examCode)}')" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;">#${app.esc(ex.examCode)}</span>` : ""}
+                    </div>
                     <div class="fe-mob-exam-sub">${app.esc(ex.batch)} · ${app.esc(ex.subject)} · ${app.formatDMY(ex.date)} · ${ex.totalMarks} Marks</div>
                   </div>
                   <span class="fe-list-status ${ex.resultPublished ? 'is-live' : 'is-draft'}">${ex.resultPublished ? 'Live' : 'Draft'}</span>
@@ -5461,7 +5540,10 @@ EduSaaS.registerModule({
               <span class="fe-dtb-crumb-sep">/</span>
               <span class="fe-dtb-crumb-exam">${app.esc(exam.name)}</span>
             </div>
-            <div class="fe-dtb-meta">${app.esc(exam.batch)} · ${app.esc(exam.subject)} · ${app.formatDMY(exam.date)} · ${exam.totalMarks}M</div>
+            <div class="fe-dtb-meta" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>${app.esc(exam.batch)} · ${app.esc(exam.subject)} · ${app.formatDMY(exam.date)} · ${exam.totalMarks}M</span>
+              ${exam.examCode ? `<button type="button" onclick="FullExamMod.copyExamCode('${app.esc(exam.examCode)}')" title="Copy Quick Scan Exam ID" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;cursor:pointer;">ID #${app.esc(exam.examCode)}</button>` : ""}
+            </div>
           </div>
 
           <div class="fe-dtb-center" title="Workflow Readiness">
@@ -6270,6 +6352,27 @@ EduSaaS.registerModule({
       ` : FullExamMod.workspaceTab === "scanner" ? `
         <!-- ===== STEP 6: UNIFIED OMR & BSEB उत्तरपुस्तिका SCANNER ===== -->
         <div class="card">
+          ${(() => {
+            const ks = window.YouNexExamCodeUtils ? window.YouNexExamCodeUtils.summarizeExamKeyReadiness(exam) : { hasKeys: savedKeysCount > 0, rangeLabel: savedKeysCount > 0 ? "Set A" : "No Keys", qCount: savedKeysCount };
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;margin-bottom:12px;border-radius:10px;border:1px solid ${ks.hasKeys ? 'var(--border)' : '#f59e0b'};background:${ks.hasKeys ? 'var(--surface)' : '#fffbeb'};">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;">
+                  ${exam.examCode ? `<button type="button" onclick="FullExamMod.copyExamCode('${app.esc(exam.examCode)}')" title="Copy Exam ID" style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;color:var(--primary);background:var(--card);border:1px solid var(--border);border-radius:6px;padding:2px 8px;cursor:pointer;">Exam ID #${app.esc(exam.examCode)}</button>` : ""}
+                  <span style="font-weight:700;color:${ks.hasKeys ? '#166534' : '#b45309'};">
+                    ${ks.hasKeys
+                      ? `Answer Key Fetched: ${app.esc(ks.rangeLabel)} · ${ks.qCount} Qs · +${Number(exam.marksPerQ || 1)} / -${Number(exam.negativeMark || 0)}`
+                      : `No Answer Key saved yet — scoring requires Answer Keys`}
+                  </span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${!ks.hasKeys ? `<button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod.setWorkspaceTab('paper')">Add Answer Key</button>` : ""}
+                  <button type="button" class="btn btn-outline btn-sm" onclick="if(window.QuickScannerMod)QuickScannerMod.openEntry()">
+                    <span class="material-icons-round" style="font-size:15px;">swap_horiz</span> Change Exam ID
+                  </button>
+                </div>
+              </div>
+            `;
+          })()}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--border);">
             <div class="seg-bar">
               <button type="button" class="seg-pill ${FullExamMod.scannerSubTab !== 'booklet' ? 'active' : ''}" onclick="FullExamMod.scannerSubTab='omr';EduSaaS.renderAll()">1. OMR Scanner (Objective)</button>

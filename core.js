@@ -33,7 +33,7 @@ window.EduSaaS = {
     "Owner Admin": null,
     "Branch Manager": [
       "dashboard", "enquiries", "courses", "batches", "teachers", "students",
-      "timetable", "attendance", "fees", "coupons", "fullexam", "questionbank", "mcq",
+      "timetable", "attendance", "fees", "coupons", "fullexam", "quickscan", "questionbank", "mcq",
       "contentops", "printstudio", "expenses", "adminops"
     ],
     "Accountant": [
@@ -41,7 +41,7 @@ window.EduSaaS = {
     ],
     "Teacher": [
       "dashboard", "courses", "batches", "students", "timetable",
-      "attendance", "fullexam", "questionbank", "mcq", "contentops"
+      "attendance", "fullexam", "quickscan", "questionbank", "mcq", "contentops"
     ]
   },
 
@@ -740,6 +740,7 @@ window.EduSaaS = {
       { tab: "fees", icon: "event_repeat", label: "Create EMI Schedule", run: "EduSaaS.switchTab('fees');setTimeout(()=>AttFeeMod.openInstallmentPlanModal(),60)" },
       { tab: "enquiries", icon: "support_agent", label: "Add Admission Enquiry", run: "EduSaaS.switchTab('enquiries');setTimeout(()=>{const e=document.getElementById('eqName');if(e)e.focus();},80)" },
       { tab: "fullexam", icon: "assignment_turned_in", label: "Create Offline / OMR Exam", run: "EduSaaS.switchTab('fullexam');setTimeout(()=>FullExamMod.openCreateExamModal(),60)" },
+      { tab: "quickscan", icon: "qr_code_scanner", label: "Quick OMR Scanner (4-Digit Exam ID)", run: "QuickScannerMod.openEntry()" },
       { tab: "questionbank", icon: "library_books", label: "Add to Question Bank", run: "EduSaaS.switchTab('questionbank');setTimeout(()=>QuestionBankMod.openAddEditModal(),60)" }
     ].filter(a => this.canAccessTab(a.tab));
 
@@ -995,7 +996,7 @@ window.EduSaaS = {
 
   _getNavGroup(id) {
     if (["dashboard", "enquiries", "students", "batches", "attendance"].includes(id)) return "Workspace";
-    if (["fees", "fullexam", "mcq", "contentops", "expenses"].includes(id)) return "Finance & Exams";
+    if (["fees", "fullexam", "quickscan", "mcq", "contentops", "expenses"].includes(id)) return "Finance & Exams";
     return "Setup & Tools";
   },
 
@@ -1008,6 +1009,7 @@ window.EduSaaS = {
       attendance: "Attendance",
       fees: "Fees & Receipts",
       fullexam: "Offline & OMR Exams",
+      quickscan: "Quick OMR Scanner",
       mcq: "Online CBT Exams",
       contentops: "Notices & Study Ops",
       expenses: "Expenses & Payroll",
