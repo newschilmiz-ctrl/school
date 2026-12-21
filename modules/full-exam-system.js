@@ -353,14 +353,23 @@ window.FullExamMod = {
         <div class="form-group">
           <label>OMR Sheet Template</label>
           <select id="feOmrTemplate">
-            <option value="bseb_pro" ${(existing?.omrTemplate || "bseb_pro") === "bseb_pro" ? "selected" : ""}>Authentic Bihar Board Pro (Recommended)</option>
-            <option value="legacy" ${existing?.omrTemplate === "legacy" ? "selected" : ""}>Legacy Classic OMR</option>
+            ${(window.YouNexOmrEngine?.TEMPLATES || [
+              { id: "bseb_official", label: "Bihar Board (BSEB) Official Flat" },
+              { id: "nta_clean", label: "NTA / NEET Clean Minimal Flat" },
+              { id: "upsc_minimal", label: "UPSC / BPSC Split-Band (1–50 / 51–100)" },
+              { id: "ssc_dual", label: "SSC / Railway Ledger (4×25 Zebra)" },
+              { id: "apex_grid", label: "Apex Modern Grid (Full-Width)" },
+              { id: "bseb_pro", label: "Classic BSEB Pro (Left Set Bar)" },
+              { id: "legacy", label: "Legacy Classic OMR" }
+            ]).map(t => `<option value="${t.id}" ${(existing?.omrTemplate || "bseb_pro") === t.id ? "selected" : ""}>${EduSaaS.esc(t.label)}</option>`).join("")}
           </select>
         </div>
         <div class="form-group">
           <label>OMR Print Ink Theme</label>
           <select id="feOmrTheme">
             <option value="bseb_pink" ${(existing?.omrTheme || "bseb_pink") === "bseb_pink" ? "selected" : ""}>Classic BSEB Pink (Drop-out Ink)</option>
+            <option value="royal_indigo" ${existing?.omrTheme === "royal_indigo" ? "selected" : ""}>Royal Indigo (Modern Crisp)</option>
+            <option value="emerald_drop" ${existing?.omrTheme === "emerald_drop" ? "selected" : ""}>Emerald Board (Eye-Comfort)</option>
             <option value="bw_laser" ${existing?.omrTheme === "bw_laser" ? "selected" : ""}>B&amp;W Photocopy Safe</option>
           </select>
         </div>
@@ -370,7 +379,7 @@ window.FullExamMod = {
         </div>
         <div class="form-group">
           <label>OMR Exam Subtitle</label>
-          <input class="input" id="feExamSubtitle" value="${EduSaaS.esc(existing?.examSubtitle || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक")}" placeholder="OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक" />
+          <input class="input" id="feExamSubtitle" value="${EduSaaS.esc(existing?.examSubtitle || "OMR ANSWER SHEET")}" placeholder="OMR ANSWER SHEET" />
         </div>
         <div class="form-group full">
           <label>Result Publish Control</label>
@@ -466,7 +475,7 @@ window.FullExamMod = {
     const omrTemplate = document.getElementById("feOmrTemplate")?.value || "bseb_pro";
     const omrTheme = document.getElementById("feOmrTheme")?.value || "bseb_pink";
     const boardTitleInput = (document.getElementById("feBoardTitle")?.value || "").trim();
-    const examSubtitleInput = (document.getElementById("feExamSubtitle")?.value || "").trim() || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक";
+    const examSubtitleInput = (document.getElementById("feExamSubtitle")?.value || "").trim() || "OMR ANSWER SHEET";
     const instName = (EduSaaS.tenantMeta && EduSaaS.tenantMeta.name) ? EduSaaS.tenantMeta.name : "COACHING INSTITUTE";
     const boardTitle = boardTitleInput || instName;
     const subCode = subject.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 4) || "101";
@@ -982,7 +991,10 @@ window.FullExamMod = {
     const tid = EduSaaS.session.tenantId;
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/${field}`).set(value);
     exam[field] = value;
-    EduSaaS.toast(field === "omrTheme" ? (value === "bseb_pink" ? "OMR Theme: Classic BSEB Pink" : "OMR Theme: B&W Photocopy Safe") : (value === "bseb_pro" ? "OMR Template: Authentic Bihar Board Pro" : "OMR Template: Legacy Classic"));
+    const label = field === "omrTheme"
+      ? `OMR Theme: ${window.YouNexOmrEngine?.getThemeLabel(value) || value}`
+      : `OMR Template: ${window.YouNexOmrEngine?.getTemplateLabel(value) || value}`;
+    EduSaaS.toast(label);
     EduSaaS.renderAll();
   },
 
@@ -990,19 +1002,24 @@ window.FullExamMod = {
     const templateId = options.omrTemplate || exam?.omrTemplate || "bseb_pro";
     const themeId = options.omrTheme || exam?.omrTheme || "bseb_pink";
 
-    // Route new Authentic Bihar Board (BSEB) Pro sheets to the unified YouNexOmrEngine
+    // Route modern templates (apex_grid & bseb_pro) through the unified YouNexOmrEngine
     if (templateId !== "legacy" && window.YouNexOmrEngine) {
       const isBlank = !stu || Boolean(options.isBlank);
       const serialCode = stu?._serialCode || options.serialCode || (isBlank ? "BLANK" : "M-001");
       const assignedSet = String(options.assignedSet || "").trim();
-      return window.YouNexOmrEngine.renderBsebProOmr(canvas, {
+      const qrTag = window.YouNexOmrEngine.getQrTemplateTag(templateId) || "B2";
+      const renderFn = typeof window.YouNexOmrEngine.renderOmrSheet === "function"
+        ? window.YouNexOmrEngine.renderOmrSheet.bind(window.YouNexOmrEngine)
+        : window.YouNexOmrEngine.renderBsebProOmr.bind(window.YouNexOmrEngine);
+      return renderFn(canvas, {
+        templateId,
         scale: options.scale || 4.0,
         theme: themeId,
         numQuestions: exam?.qCount || 100,
         student: isBlank ? null : stu,
         isBlank,
         title: exam?.boardTitle || EduSaaS.tenantMeta?.name || "COACHING INSTITUTE",
-        examSubtitle: exam?.examSubtitle || "OMR ANSWER SHEET • ओ०एम०आर० उत्तर पत्रक",
+        examSubtitle: exam?.examSubtitle || (templateId === "bseb_official" ? "BIHAR BOARD PATTERN  •  OMR ANSWER SHEET" : (templateId === "apex_grid" ? "APEX MODERN OMR ANSWER SHEET" : "")),
         examName: exam?.name || "",
         batch: exam?.batch || stu?.batch || "",
         subject: exam?.subject || "",
@@ -1019,7 +1036,7 @@ window.FullExamMod = {
         filledAnswers: options.filledAnswers || null,
         logoUrl: EduSaaS.tenantMeta?.logoUrl || "",
         examId: exam?.id || "OMR",
-        qrPayload: `Q|${stu?.id || "BLANK"}|${serialCode}|${assignedSet}|${exam?.id || "OMR"}|B2`
+        qrPayload: `Q|${stu?.id || "BLANK"}|${serialCode}|${assignedSet}|${exam?.id || "OMR"}|${qrTag}`
       });
     }
 
@@ -1269,14 +1286,12 @@ window.FullExamMod = {
     EduSaaS.modal(modalTitle, `
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <div class="seg-bar" id="fePrevThemeBar">
-            <button type="button" class="seg-pill ${this._previewOmrState.theme === 'bseb_pink' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('theme','bseb_pink')">BSEB Pink</button>
-            <button type="button" class="seg-pill ${this._previewOmrState.theme === 'bw_laser' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('theme','bw_laser')">B&amp;W Photocopy</button>
-          </div>
-          <div class="seg-bar" id="fePrevTplBar">
-            <button type="button" class="seg-pill ${this._previewOmrState.template === 'bseb_pro' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('template','bseb_pro')">BSEB Pro</button>
-            <button type="button" class="seg-pill ${this._previewOmrState.template === 'legacy' ? 'active' : ''}" onclick="FullExamMod.switchPreviewOmrOption('template','legacy')">Legacy</button>
-          </div>
+          <select class="input" id="fePrevThemeSel" aria-label="OMR Ink Theme" style="width:auto;min-width:155px;padding:6px 10px;font-size:12px;" onchange="FullExamMod.switchPreviewOmrOption('theme',this.value)">
+            ${Object.values(window.YouNexOmrEngine?.THEMES || {}).map(th => `<option value="${th.id}" ${this._previewOmrState.theme === th.id ? "selected" : ""}>${EduSaaS.esc(th.shortLabel || th.label)}</option>`).join("")}
+          </select>
+          <select class="input" id="fePrevTplSel" aria-label="OMR Sheet Template" style="flex:1;min-width:210px;max-width:320px;padding:6px 10px;font-size:12px;" onchange="FullExamMod.switchPreviewOmrOption('template',this.value)">
+            ${(window.YouNexOmrEngine?.TEMPLATES || []).map(t => `<option value="${t.id}" ${this._previewOmrState.template === t.id ? "selected" : ""}>${EduSaaS.esc(t.label)}</option>`).join("")}
+          </select>
         </div>
         <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#f8fafc;">
           <canvas id="feOmrPrevCanvas" style="width:100%;height:auto;display:block;"></canvas>
@@ -3067,7 +3082,9 @@ window.FullExamMod = {
         qrSet = String(parts[3] || "").trim().toUpperCase();
         qrExamId = String(parts[4] || "").trim();
         const tag = String(parts[5] || "").trim().toUpperCase();
-        qrTemplate = tag === "B2" ? "bseb_pro" : "legacy";
+        qrTemplate = window.YouNexOmrEngine?.getTemplateIdFromQrTag
+          ? window.YouNexOmrEngine.getTemplateIdFromQrTag(tag)
+          : (tag === "A3" ? "apex_grid" : (tag === "B2" ? "bseb_pro" : "legacy"));
       }
     } else if (raw.includes("STU:")) {
       isOfficialOmrQr = true;
@@ -3080,7 +3097,12 @@ window.FullExamMod = {
         if (k === "SR") serialCode = v;
         if (k === "SET") qrSet = v.toUpperCase();
         if (k === "EXM" || k === "EXAM") qrExamId = v;
-        if (k === "T" && v.toUpperCase() === "B2") qrTemplate = "bseb_pro";
+        if (k === "T") {
+          const tv = v.toUpperCase();
+          if (window.YouNexOmrEngine?.getTemplateIdFromQrTag) qrTemplate = window.YouNexOmrEngine.getTemplateIdFromQrTag(tv);
+          else if (tv === "A3") qrTemplate = "apex_grid";
+          else if (tv === "B2") qrTemplate = "bseb_pro";
+        }
       });
     }
 
@@ -3503,10 +3525,13 @@ window.FullExamMod = {
     }
 
     if (!qrDecoded && window.YouNexOmrEngine) {
-      const altTpl = activeTemplate === "bseb_pro" ? "legacy" : "bseb_pro";
-      const altSpec = window.YouNexOmrEngine.getLayoutSpec(altTpl, maxQ);
-      const pAlt = this.decodeQrFromCanvasRegion(warped.warpC, altSpec.qrCropWide.x, altSpec.qrCropWide.y, altSpec.qrCropWide.w, altSpec.qrCropWide.h, 2.0);
-      if (pAlt.text) { qrDecoded = pAlt.text; this.scanState.qrCropUrl = pAlt.cropUrl; }
+      const allTpls = (window.YouNexOmrEngine.TEMPLATES || []).map(t => t.id);
+      const altTemplates = allTpls.filter(t => t !== activeTemplate);
+      for (const altTpl of altTemplates) {
+        const altSpec = window.YouNexOmrEngine.getLayoutSpec(altTpl, maxQ);
+        const pAlt = this.decodeQrFromCanvasRegion(warped.warpC, altSpec.qrCropWide.x, altSpec.qrCropWide.y, altSpec.qrCropWide.w, altSpec.qrCropWide.h, 2.0);
+        if (pAlt.text) { qrDecoded = pAlt.text; this.scanState.qrCropUrl = pAlt.cropUrl; break; }
+      }
     }
 
     if (!qrDecoded) {
@@ -3548,7 +3573,7 @@ window.FullExamMod = {
     }
 
     const { warpC, warpCtx, grayBuf, redBuf, inkBuf, detectedPinkInk } = warped;
-    const sampleBuf = (activeTemplate === "bseb_pro" && detectedPinkInk) ? redBuf : (inkBuf || grayBuf);
+    const sampleBuf = (activeTemplate !== "legacy" && detectedPinkInk) ? redBuf : (inkBuf || grayBuf);
 
     // ===== STEP B: SHADOW-FLATTENED, DUAL-TIMING-TRACK & GRID-LOCKED BUBBLE CLASSIFIER =====
     const thresh = Number(this.scanState.threshold || 0.36);
@@ -3582,7 +3607,7 @@ window.FullExamMod = {
           const fr = multiFrames[fi];
           if (!fr || !fr.rgba || !fr.det || !fr.det.corners) continue;
           const wb = window.YouNexOmrScanner.warpSheetBilinear(fr.rgba, fr.width, fr.height, spec.corners, fr.det.corners, W, Ht);
-          const fSample = (activeTemplate === "bseb_pro" && wb.detectedPinkInk) ? wb.redBuf : (wb.inkBuf || wb.grayBuf);
+          const fSample = (activeTemplate !== "legacy" && wb.detectedPinkInk) ? wb.redBuf : (wb.inkBuf || wb.grayBuf);
           evalList.push(window.YouNexOmrScanner.evaluateSheetBubbles({
             spec,
             sampleBuf: fSample,
@@ -5804,14 +5829,12 @@ EduSaaS.registerModule({
           <div class="toolbar" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <input class="input" style="flex:1;min-width:200px;" placeholder="Student naam, roll no ya OMR Sr. search karein..." value="${app.esc(FullExamMod.omrSearch)}" oninput="FullExamMod.omrSearch=this.value;EduSaaS.renderAll()" />
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div class="seg-bar" title="OMR Ink Theme">
-                <button type="button" class="seg-pill ${(exam.omrTheme || 'bseb_pink') === 'bseb_pink' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTheme','bseb_pink')">BSEB Pink</button>
-                <button type="button" class="seg-pill ${exam.omrTheme === 'bw_laser' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTheme','bw_laser')">B&amp;W Photocopy</button>
-              </div>
-              <div class="seg-bar" title="OMR Sheet Template">
-                <button type="button" class="seg-pill ${(exam.omrTemplate || 'bseb_pro') === 'bseb_pro' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTemplate','bseb_pro')">BSEB Pro</button>
-                <button type="button" class="seg-pill ${exam.omrTemplate === 'legacy' ? 'active' : ''}" onclick="FullExamMod.updateExamOmrConfig('omrTemplate','legacy')">Legacy</button>
-              </div>
+              <select class="input" aria-label="OMR Ink Theme" style="width:auto;min-width:140px;padding:6px 10px;font-size:12px;" onchange="FullExamMod.updateExamOmrConfig('omrTheme',this.value)">
+                ${Object.values(window.YouNexOmrEngine?.THEMES || {}).map(th => `<option value="${th.id}" ${(exam.omrTheme || "bseb_pink") === th.id ? "selected" : ""}>${app.esc(th.shortLabel || th.label)}</option>`).join("")}
+              </select>
+              <select class="input" aria-label="OMR Sheet Template" style="width:auto;min-width:210px;padding:6px 10px;font-size:12px;" onchange="FullExamMod.updateExamOmrConfig('omrTemplate',this.value)">
+                ${(window.YouNexOmrEngine?.TEMPLATES || []).map(t => `<option value="${t.id}" ${(exam.omrTemplate || "bseb_pro") === t.id ? "selected" : ""}>${app.esc(t.label)}</option>`).join("")}
+              </select>
             </div>
           </div>
 

@@ -836,7 +836,7 @@ window.YouNexOmrScanner = {
      STEP 3: PER-ROW TIMING-TRACK PAPER-CURL + 5-COLUMN VERTICAL GRID LOCK
      Compensates for both edge curl AND middle-of-page bow on beds/desks!
      ========================================================================= */
-  buildCurlCorrectionMap(grayBuf, W = 1000, H = 1414, isBseb = true) {
+  buildCurlCorrectionMap(grayBuf, W = 1000, H = 1414, isBseb = true, spec = null) {
     const identity = () => ({ dx: 0, dy: 0 });
     if (!isBseb) return { getOffset: identity, lockedBars: 0, gridLockedCols: 0 };
 
@@ -927,14 +927,20 @@ window.YouNexOmrScanner = {
       return { dx: 0, dy: 0 };
     };
 
-    // Vertical Grid-Line Fine X Lock inside the BSEB Answer Grid (detects center-of-page bow!)
-    // BSEB grid has crisp vertical borders at x = 232, 366, 500, 634, 768, 902 across y = 550..1290
-    const expectedDividers = [232, 366, 500, 634, 768, 902];
+    // Vertical Grid-Line Fine X Lock inside the Answer Grid (detects center-of-page bow!)
+    // Uses dynamic spec.grid.dividers when provided (e.g. apex_grid full-width columns),
+    // otherwise falls back to authentic BSEB vertical borders.
+    const expectedDividers = (spec && spec.grid && Array.isArray(spec.grid.dividers) && spec.grid.dividers.length >= 2)
+      ? spec.grid.dividers
+      : [232, 366, 500, 634, 768, 902];
+    const divYMin = (spec && spec.grid && Number.isFinite(spec.grid.bodyTop)) ? Math.round(spec.grid.bodyTop + 20) : 580;
+    const divYMax = (spec && spec.grid && Number.isFinite(spec.grid.bodyBottom)) ? Math.round(spec.grid.bodyBottom - 20) : 1260;
+    const divYMid = Math.round((divYMin + divYMax) / 2);
     const dividerOffsets = [];
     for (let d = 0; d < expectedDividers.length; d++) {
       const expX = expectedDividers[d];
-      const baseMid = interpEdge(sLeft, 900);
-      const baseR = interpEdge(sRight, 900);
+      const baseMid = interpEdge(sLeft, divYMid);
+      const baseR = interpEdge(sRight, divYMid);
       const u = (expX - 63) / (937 - 63);
       const predX = expX + baseMid.dx * (1 - u) + baseR.dx * u;
 
@@ -943,7 +949,7 @@ window.YouNexOmrScanner = {
         const px = Math.round(predX + dx);
         if (px < 10 || px >= W - 10) continue;
         let sum = 0, cnt = 0;
-        for (let y = 580; y <= 1260; y += 8) {
+        for (let y = divYMin; y <= divYMax; y += 8) {
           sum += grayBuf[y * W + px];
           cnt++;
         }
@@ -958,7 +964,7 @@ window.YouNexOmrScanner = {
     }
 
     const getExtraGridDx = (cx, cy) => {
-      if (dividerOffsets.length < 3 || cy < 515 || cy > 1320) return 0;
+      if (dividerOffsets.length < 3 || cy < divYMin - 45 || cy > divYMax + 45) return 0;
       if (cx <= dividerOffsets[0].x) return dividerOffsets[0].extraDx;
       const last = dividerOffsets[dividerOffsets.length - 1];
       if (cx >= last.x) return last.extraDx;
@@ -995,7 +1001,9 @@ window.YouNexOmrScanner = {
      Blocks cropped, skewed, or false-bubble corner warps before scoring!
      ========================================================================= */
   verifyWarpedAlignment(flatGray, spec, W = 1000, H = 1414, curl = null) {
-    const isBseb = !spec || spec.templateId === "bseb_pro";
+    const isBseb = !spec || (window.YouNexOmrEngine?.isModernTemplate
+      ? window.YouNexOmrEngine.isModernTemplate(spec.templateId)
+      : spec.templateId !== "legacy");
     const corners = (spec && spec.corners) || (isBseb
       ? [{ x: 63, y: 63 }, { x: 937, y: 63 }, { x: 937, y: 1351 }, { x: 63, y: 1351 }]
       : [{ x: 50, y: 50 }, { x: 950, y: 50 }, { x: 950, y: 1364 }, { x: 50, y: 1364 }]);
@@ -1172,11 +1180,13 @@ window.YouNexOmrScanner = {
 
   /* Evaluate All Set Bubbles & Question Bubbles with Shadow-Adaptive Sampling + Grid Lock + Review Gate */
   evaluateSheetBubbles({ spec, sampleBuf, grayBuf, W = 1000, H = 1414, threshold = 0.36, qrAssignedSet = "" }) {
-    const isBseb = spec.templateId === "bseb_pro";
+    const isBseb = window.YouNexOmrEngine?.isModernTemplate
+      ? window.YouNexOmrEngine.isModernTemplate(spec.templateId)
+      : spec.templateId !== "legacy";
     // Use illumination-flattened gray for timing-track & vertical grid lock (survives heavy shadows),
     // and sample bubbles on native pixel ratios (ring localBg handles even razor-sharp phone shadow edges!)
     const flatGray = this.normalizeIllumination(grayBuf, W, H);
-    const curl = this.buildCurlCorrectionMap(flatGray, W, H, isBseb);
+    const curl = this.buildCurlCorrectionMap(flatGray, W, H, isBseb, spec);
 
     // 1. Evaluate Set Code Bubbles (A–J) using row-relative baseline against empty set bubbles
     const setScores = spec.setBubbles.map(sb => {

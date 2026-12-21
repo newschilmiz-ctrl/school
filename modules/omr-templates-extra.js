@@ -1,0 +1,1407 @@
+/* =========================================================================
+   EXTRA FLAT PRINT-PRESS OMR TEMPLATES (modules/omr-templates-extra.js)
+   Strictly flat authentic board/exam print designs (ZERO 2D/3D shadows,
+   gradients, bevels, or rounded pill effects).
+   Templates:
+   1. bseb_official — Bihar School Examination Board (BSEB) Flat Replica
+   2. nta_clean     — NTA / JEE / NEET Minimal Open Flat Sheet
+   3. upsc_minimal  — UPSC / BPSC Split-Band (1–50 / 51–100 in 5×10 columns)
+   4. ssc_dual      — SSC / Railway / Banking Ledger (4×25 Single-Row Zebra)
+   ========================================================================= */
+window.YouNexOmrTemplatesExtra = {
+  /* --- Shared Flat Print Helpers --- */
+  drawFiducialsAndTracks(ctx, spec, opticalBlack) {
+    const cSize = 34;
+    ctx.fillStyle = opticalBlack;
+    spec.corners.forEach(pt => {
+      ctx.fillRect(pt.x - cSize / 2, pt.y - cSize / 2, cSize, cSize);
+    });
+    const trackStartY = 104, trackEndY = 1310, trackCount = 44;
+    const trackStep = (trackEndY - trackStartY) / (trackCount - 1);
+    for (let i = 0; i < trackCount; i++) {
+      const cy = trackStartY + i * trackStep;
+      ctx.fillRect(52, cy - 3.5, 22, 7);
+      ctx.fillRect(926, cy - 3.5, 22, 7);
+    }
+  },
+
+  drawDigitBoxes(ctx, x, y, count, boxW, boxH, gap, valueStr, borderCol, textCol, monoFont) {
+    const val = String(valueStr || "").replace(/\s+/g, "").slice(0, count);
+    ctx.save();
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < count; i++) {
+      const bx = x + i * (boxW + gap);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(bx, y, boxW, boxH);
+      ctx.strokeRect(bx, y, boxW, boxH);
+      if (val[i]) {
+        ctx.fillStyle = textCol;
+        ctx.font = `700 ${Math.min(16, Math.round(boxH * 0.6))}px ${monoFont}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(val[i], bx + boxW / 2, y + boxH / 2 + 0.5);
+      }
+    }
+    ctx.restore();
+  },
+
+  drawFlatBarcode(ctx, x, y, w, h, seedText, color) {
+    const str = String(seedText || "0001");
+    let hash = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    ctx.fillStyle = color;
+    let cx = x;
+    let step = 0;
+    while (cx < x + w - 2) {
+      hash = Math.imul(hash ^ (hash >>> 15), 2246822507 + step);
+      const isEdge = cx < x + 6 || cx > x + w - 10;
+      const bw = isEdge ? 2 : ((Math.abs(hash) % 3) + 1.2);
+      const gap = isEdge ? 2 : ((Math.abs(hash >> 3) % 3) + 1.6);
+      if (cx + bw <= x + w) ctx.fillRect(cx, y, bw, h);
+      cx += bw + gap;
+      step++;
+    }
+  },
+
+  async drawLogoOrInitials(ctx, engine, logoUrl, instName, x, y, size, theme, sansDisplay) {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(x, y, size, size);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x, y, size, size);
+    if (logoUrl) {
+      const bmp = await engine.loadSafeImage(logoUrl);
+      if (bmp) {
+        const sc = Math.min((size - 8) / bmp.width, (size - 8) / bmp.height);
+        const lw = bmp.width * sc, lh = bmp.height * sc;
+        ctx.drawImage(bmp, x + (size - lw) / 2, y + (size - lh) / 2, lw, lh);
+        return;
+      }
+    }
+    const initials = instName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "OM";
+    ctx.fillStyle = theme.primary;
+    ctx.font = `800 ${Math.round(size * 0.36)}px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(initials, x + size / 2, y + size / 2 + 1);
+  },
+
+  async drawPhotoBox(ctx, engine, student, isBlank, x, y, w, h, theme, sansBody, labelSub = "PASTE PHOTO") {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(x, y, w, h);
+
+    if (!isBlank && student?.photoUrl) {
+      const pBmp = await engine.loadSafeImage(student.photoUrl);
+      if (pBmp) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 2, y + 2, w - 4, h - 4);
+        ctx.clip();
+        engine.drawImageCover(ctx, pBmp, x + 2, y + 2, w - 4, h - 4);
+        ctx.restore();
+        return;
+      }
+    }
+    ctx.save();
+    ctx.strokeStyle = theme.borderLight;
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+    ctx.restore();
+    ctx.fillStyle = theme.mutedText;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 9.5px ${sansBody}`;
+    ctx.fillText("PHOTO", x + w / 2, y + h / 2 - 8);
+    ctx.font = `600 8.5px ${sansBody}`;
+    ctx.fillText(labelSub, x + w / 2, y + h / 2 + 7);
+  },
+
+  async drawQrModule(ctx, engine, qrPayload, wrapX, wrapY, wrapW, wrapH, qrBox, theme, monoFont, caption = "SCAN QR VERIFY") {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(wrapX, wrapY, wrapW, wrapH);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(wrapX, wrapY, wrapW, wrapH);
+
+    const qrImg = await engine.generateQrImage(qrPayload, qrBox.size);
+    const maxDraw = Math.min(qrBox.size, wrapW - 14, wrapH - 22);
+    const drawX = wrapX + Math.round((wrapW - maxDraw) / 2);
+    const drawY = wrapY + Math.max(5, Math.round((wrapH - 14 - maxDraw) / 2));
+    if (qrImg) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qrImg, drawX, drawY, maxDraw, maxDraw);
+      ctx.imageSmoothingEnabled = true;
+    } else {
+      ctx.strokeStyle = theme.opticalBlack;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(drawX + 6, drawY + 6, maxDraw - 12, maxDraw - 12);
+      ctx.fillStyle = theme.opticalBlack;
+      ctx.font = `700 11px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("QR", drawX + maxDraw / 2, drawY + maxDraw / 2);
+    }
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 7.8px ${monoFont}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(caption, wrapX + wrapW / 2, wrapY + wrapH - 6.5);
+  },
+
+  drawWrongIconsRow(ctx, startX, y, spacing, r, theme) {
+    for (let k = 0; k < 4; k++) {
+      const bx = startX + k * spacing;
+      ctx.beginPath();
+      ctx.arc(bx, y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = theme.bubbleStroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.strokeStyle = theme.opticalBlack;
+      ctx.fillStyle = theme.opticalBlack;
+      ctx.lineWidth = 1.4;
+      if (k === 0) {
+        ctx.beginPath();
+        ctx.moveTo(bx - r * 0.48, y);
+        ctx.lineTo(bx - r * 0.12, y + r * 0.45);
+        ctx.lineTo(bx + r * 0.55, y - r * 0.45);
+        ctx.stroke();
+      } else if (k === 1) {
+        ctx.beginPath();
+        ctx.moveTo(bx - r * 0.45, y - r * 0.45);
+        ctx.lineTo(bx + r * 0.45, y + r * 0.45);
+        ctx.moveTo(bx + r * 0.45, y - r * 0.45);
+        ctx.lineTo(bx - r * 0.45, y + r * 0.45);
+        ctx.stroke();
+      } else if (k === 2) {
+        ctx.beginPath();
+        ctx.arc(bx, y, Math.max(2.2, r * 0.34), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(bx, y, r, -Math.PI / 2, Math.PI / 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  },
+
+  drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, qFontSize, bubLetterSize) {
+    spec.questions.forEach(q => {
+      ctx.fillStyle = theme.dataText;
+      ctx.font = `700 ${qFontSize}px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(q.qNum), q.qNumX, q.cy + 0.5);
+
+      const ansChoice = filledAnswers ? String(filledAnswers[q.qNum] || "").toUpperCase() : "";
+      q.options.forEach(opt => {
+        const isFilled = ansChoice === opt.letter;
+        ctx.beginPath();
+        ctx.arc(opt.cx, opt.cy, opt.r, 0, Math.PI * 2);
+        if (isFilled) {
+          ctx.fillStyle = theme.opticalBlack;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.strokeStyle = theme.bubbleStroke;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+          ctx.fillStyle = theme.bubbleLetter;
+          ctx.font = `700 ${bubLetterSize}px ${sansDisplay}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(opt.letter, opt.cx, opt.cy + 0.5);
+        }
+      });
+    });
+  },
+
+  commonCtx(engine, tpl, opts) {
+    const W = engine.SHEET_WIDTH;
+    const H = engine.SHEET_HEIGHT;
+    const maxQ = engine.normalizeQCount(opts.numQuestions || opts.qCount || 100);
+    const spec = engine.getLayoutSpec(tpl, maxQ);
+    const theme = engine.getTheme(opts.theme || opts.omrTheme || (tpl === "bseb_official" ? "bseb_pink" : "bw_laser"));
+    const student = opts.student || null;
+    const isBlank = !student || Boolean(opts.isBlank);
+    const instName = String(opts.title || window.EduSaaS?.tenantMeta?.name || "COACHING INSTITUTE").trim();
+    const examName = String(opts.examName || "").trim();
+    const batchName = String(opts.batch || student?.batch || "").trim();
+    const subject = String(opts.subject || "").trim();
+    const subjectCode = String(opts.subjectCode || "").trim();
+    const shift = String(opts.shift || "FIRST").trim();
+    const examDateRaw = opts.examDate || "";
+    const examDate = examDateRaw
+      ? (window.EduSaaS?.formatDMY ? window.EduSaaS.formatDMY(examDateRaw).replace(/-/g, "/") : examDateRaw)
+      : (isBlank ? "" : (window.EduSaaS?.formatDMY ? window.EduSaaS.formatDMY(window.EduSaaS.today()).replace(/-/g, "/") : ""));
+    const totalMarks = String(opts.totalMarks ?? maxQ);
+    const examCenter = String(opts.examCenter || window.EduSaaS?.tenantMeta?.city || "").trim();
+    const serialCode = String(opts.serialCode || student?._serialCode || (isBlank ? "BLANK" : "SR-001"));
+    const genderLabel = String(opts.genderLabel || student?._genderLabel || student?.gender || "").trim();
+    const assignedSet = String(opts.assignedSet || "").trim().toUpperCase();
+    const roomSeat = String(opts.roomSeat || "").trim();
+    const filledSet = String(opts.filledSet || "").trim().toUpperCase();
+    const filledAnswers = opts.filledAnswers || null;
+    const logoUrl = opts.logoUrl ?? (window.EduSaaS?.tenantMeta?.logoUrl || "");
+    const qrTag = engine.getQrTemplateTag(tpl) || "BO";
+    const qrPayload = String(opts.qrPayload || `Q|${student?.id || "BLANK"}|${serialCode}|${assignedSet}|${opts.examId || "OMR"}|${qrTag}`);
+    const rollNoVal = isBlank ? "" : String(student?.admNo || student?.rollNo || "");
+    const regNoVal = isBlank ? "" : String(student?.regNo || (student?._serialNum ? `2651${String(student._serialNum).padStart(4, "0")}` : ""));
+    return {
+      W, H, maxQ, spec, theme, student, isBlank, instName, examName, batchName, subject, subjectCode,
+      shift, examDate, totalMarks, examCenter, serialCode, genderLabel, assignedSet, roomSeat,
+      filledSet, filledAnswers, logoUrl, qrPayload, rollNoVal, regNoVal,
+      sansDisplay: "'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif",
+      sansBody: "'DM Sans', 'Noto Sans Devanagari', sans-serif",
+      monoFont: "'JetBrains Mono', monospace",
+      serifFont: "Georgia, 'Times New Roman', 'Noto Sans Devanagari', serif"
+    };
+  },
+
+  async render(engine, tpl, canvas, opts = {}) {
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 900))]);
+      }
+    } catch (_) {}
+
+    const scale = Number(opts.scale || 4.0);
+    canvas.width = Math.round(engine.SHEET_WIDTH * scale);
+    canvas.height = Math.round(engine.SHEET_HEIGHT * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.scale(scale, scale);
+
+    const d = this.commonCtx(engine, tpl, opts);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, d.W, d.H);
+    this.drawFiducialsAndTracks(ctx, d.spec, d.theme.opticalBlack);
+
+    if (tpl === "bseb_official") await this.renderBsebOfficial(ctx, engine, d, opts);
+    else if (tpl === "nta_clean") await this.renderNtaClean(ctx, engine, d, opts);
+    else if (tpl === "upsc_minimal") await this.renderUpscMinimal(ctx, engine, d, opts);
+    else await this.renderSscDual(ctx, engine, d, opts);
+
+    ctx.restore();
+    return d.spec;
+  },
+
+  /* =========================================================================
+     1. BIHAR SCHOOL EXAMINATION BOARD (BSEB) AUTHENTIC FLAT REPLICA
+     ========================================================================= */
+  async renderBsebOfficial(ctx, engine, d, opts) {
+    const { W, maxQ, spec, theme, student, isBlank, instName, examName, batchName, subject, subjectCode, shift, examDate, totalMarks, examCenter, serialCode, assignedSet, roomSeat, filledSet, filledAnswers, logoUrl, qrPayload, rollNoVal, regNoVal, sansDisplay, sansBody, monoFont, serifFont } = d;
+    const examSubtitle = String(opts.examSubtitle || "BIHAR BOARD PATTERN  •  OMR ANSWER SHEET").trim();
+    const innerL = 90, innerR = 910, innerW = 820;
+
+    // Classic flat double-ruled board outer border (zero rounding, zero shadow)
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(innerL, 46, innerW, 1280);
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(innerL + 3, 49, innerW - 6, 1274);
+
+    // Top Header Band (y: 52..128)
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(innerL + 4, 52, innerW - 8, 76);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(innerL + 4, 128);
+    ctx.lineTo(innerR - 4, 128);
+    ctx.stroke();
+
+    await this.drawLogoOrInitials(ctx, engine, logoUrl, instName, 102, 58, 62, theme, sansDisplay);
+
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.labelText;
+    engine.drawFittedText(ctx, "BIHAR SCHOOL EXAMINATION PATTERN", 456, 65, 540, "700", 9.5, 8, sansDisplay, "center");
+    ctx.fillStyle = theme.headerText;
+    engine.drawFittedText(ctx, instName.toUpperCase(), 456, 86, 540, "800", 23, 14, serifFont, "center");
+    ctx.fillStyle = theme.primary;
+    engine.drawFittedText(ctx, examSubtitle, 456, 107, 540, "700", 10.5, 8.5, sansBody, "center");
+    const subMeta = [examName, batchName ? `Batch: ${batchName}` : "", `${maxQ} Objective Qs`].filter(Boolean).join("  |  ");
+    ctx.fillStyle = theme.labelText;
+    engine.drawFittedText(ctx, subMeta, 456, 120, 540, "600", 9.5, 8, sansBody, "center");
+
+    // Right Serial Barcode Stub (x: 742..900, y: 57..123)
+    const bcX = 742, bcY = 57, bcW = 158, bcH = 66;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(bcX, bcY, bcW, bcH);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bcX, bcY, bcW, bcH);
+    ctx.fillStyle = theme.headerFill;
+    ctx.fillRect(bcX, bcY, bcW, 15);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8.2px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("OMR SHEET SERIAL NO.", bcX + bcW / 2, bcY + 8);
+    this.drawFlatBarcode(ctx, bcX + 12, bcY + 19, bcW - 24, 24, serialCode, theme.opticalBlack);
+    ctx.fillStyle = theme.opticalBlack;
+    engine.drawFittedText(ctx, serialCode, bcX + bcW / 2, bcY + 55, bcW - 12, "800", 13.5, 10, monoFont, "center");
+
+    // Authentic Numbered BSEB Fields 1–8 (y: 134..294)
+    const tblX = 96, tblY = 134, tblW = 562, tblH = 160;
+    const rh = tblH / 5; // 32
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(tblX, tblY, tblW, tblH);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(tblX, tblY, tblW, tblH);
+
+    const drawRowLine = (y) => {
+      ctx.strokeStyle = theme.borderLight;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(tblX, y);
+      ctx.lineTo(tblX + tblW, y);
+      ctx.stroke();
+    };
+    const drawInlineCell = (x, y, w, h, label, value, writableBlank) => {
+      ctx.fillStyle = theme.labelText;
+      ctx.font = `700 9.5px ${sansBody}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const lw = Math.min(w * 0.56, ctx.measureText(label).width + 4);
+      ctx.fillText(label, x + 7, y + h / 2, lw);
+      const vx = x + lw + 8;
+      if (writableBlank || !value) {
+        ctx.save();
+        ctx.strokeStyle = theme.borderLight;
+        ctx.setLineDash([2, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(vx, y + h - 7);
+        ctx.lineTo(x + w - 8, y + h - 7);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = theme.dataText;
+        engine.drawFittedText(ctx, value, vx, y + h / 2, Math.max(30, x + w - vx - 7), "700", 12, 9, sansDisplay, "left");
+      }
+    };
+
+    // Row 1: Candidate Name
+    drawInlineCell(tblX, tblY, tblW, rh, "1. Name of Candidate:", isBlank ? "" : String(student?.name || "").toUpperCase(), isBlank);
+    drawRowLine(tblY + rh);
+
+    // Row 2: 2. Roll Code (5 digit boxes) | 3. Roll Number (6 digit boxes)
+    const r2Y = tblY + rh;
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(tblX + 266, r2Y); ctx.lineTo(tblX + 266, r2Y + rh); ctx.stroke();
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 9.2px ${sansBody}`;
+    ctx.textAlign = "left";
+    ctx.fillText("2. Roll Code:", tblX + 7, r2Y + rh / 2);
+    this.drawDigitBoxes(ctx, tblX + 132, r2Y + 5, 5, 22, 22, 3, isBlank ? "" : (opts.rollCode || ""), theme.border, theme.dataText, monoFont);
+
+    ctx.fillStyle = theme.labelText;
+    ctx.fillText("3. Roll No.:", tblX + 273, r2Y + rh / 2);
+    this.drawDigitBoxes(ctx, tblX + 394, r2Y + 5, 6, 23, 22, 3, String(rollNoVal || "").replace(/[^0-9A-Za-z]/g, "").slice(-6), theme.border, theme.dataText, monoFont);
+    drawRowLine(tblY + rh * 2);
+
+    // Row 3: 4. Subject Code (3 boxes) | 5. Registration No
+    const r3Y = tblY + rh * 2;
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(tblX + 266, r3Y); ctx.lineTo(tblX + 266, r3Y + rh); ctx.stroke();
+    ctx.fillStyle = theme.labelText;
+    ctx.fillText("4. Subject Code:", tblX + 7, r3Y + rh / 2);
+    this.drawDigitBoxes(ctx, tblX + 168, r3Y + 5, 3, 24, 22, 4, String(subjectCode || "").replace(/[^0-9]/g, "").slice(0, 3), theme.border, theme.dataText, monoFont);
+    drawInlineCell(tblX + 266, r3Y, tblW - 266, rh, "5. Reg. No.:", regNoVal, isBlank);
+    drawRowLine(tblY + rh * 3);
+
+    // Row 4: 6. Subject | 7. Shift
+    const r4Y = tblY + rh * 3;
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(tblX + 320, r4Y); ctx.lineTo(tblX + 320, r4Y + rh); ctx.stroke();
+    drawInlineCell(tblX, r4Y, 320, rh, "6. Subject:", subject.toUpperCase(), !subject);
+    drawInlineCell(tblX + 320, r4Y, tblW - 320, rh, "7. Shift:", shift.toUpperCase(), false);
+    drawRowLine(tblY + rh * 4);
+
+    // Row 5: 8. Exam Date | Centre
+    const r5Y = tblY + rh * 4;
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(tblX + 266, r5Y); ctx.lineTo(tblX + 266, r5Y + rh); ctx.stroke();
+    drawInlineCell(tblX, r5Y, 266, rh, "8. Exam Date:", examDate, !examDate);
+    drawInlineCell(tblX + 266, r5Y, tblW - 266, rh, "Centre / Seat:", [examCenter, roomSeat].filter(Boolean).join(" • "), !examCenter && !roomSeat);
+
+    // Right Photo + QR + Marks Bar (x: 666..904)
+    await this.drawPhotoBox(ctx, engine, student, isBlank, 666, 134, 100, 124, theme, sansBody, "PASTE PHOTO");
+    await this.drawQrModule(ctx, engine, qrPayload, 774, 134, 130, 124, spec.qrBox, theme, monoFont, "SCAN QR VERIFY");
+    ctx.fillStyle = theme.headerFill;
+    ctx.fillRect(666, 264, 238, 30);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(666, 264, 238, 30);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 10.5px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`TOTAL MARKS: ${totalMarks}  |  Qs: ${maxQ}`, 666 + 119, 279);
+
+    // Middle 3-Panel BSEB Strip (y: 300..446)
+    const mY = 300, mH = 146;
+
+    // 9. Booklet Serial (10 boxes) + Centre Line (x: 96..358, w: 262)
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(96, mY, 262, mH);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(96, mY, 262, 22);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(96, mY, 262, mH);
+    ctx.beginPath(); ctx.moveTo(96, mY + 22); ctx.lineTo(358, mY + 22); ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 9px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("9. Booklet Serial No.", 103, mY + 11);
+    this.drawDigitBoxes(ctx, 105, mY + 34, 10, 22, 28, 2.6, isBlank ? "" : (opts.bookletSerial || ""), theme.border, theme.dataText, monoFont);
+
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(96, mY + 76, 262, 20);
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath();
+    ctx.moveTo(96, mY + 76); ctx.lineTo(358, mY + 76);
+    ctx.moveTo(96, mY + 96); ctx.lineTo(358, mY + 96);
+    ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8.8px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("Name of Exam Centre", 103, mY + 86);
+    if (!isBlank && examCenter) {
+      ctx.fillStyle = theme.dataText;
+      engine.drawFittedText(ctx, examCenter, 104, mY + 121, 246, "600", 11.5, 9, sansBody, "left");
+    } else {
+      ctx.save();
+      ctx.strokeStyle = theme.borderLight;
+      ctx.setLineDash([2, 2.5]);
+      ctx.beginPath(); ctx.moveTo(106, mY + 128); ctx.lineTo(348, mY + 128); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 10. Official BSEB Set Code A–J (2 rows × 5 columns — x: 364..660, w: 296)
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(364, mY, 296, mH);
+    ctx.fillStyle = theme.headerFill;
+    ctx.fillRect(364, mY, 296, 22);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(364, mY, 296, mH);
+    ctx.beginPath(); ctx.moveTo(364, mY + 22); ctx.lineTo(660, mY + 22); ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 9px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("10. Question Paper Set Code (A–J)", 512, mY + 11);
+
+    // Sub-row: Write-in Set Box
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 8.8px ${sansBody}`;
+    ctx.textAlign = "right";
+    ctx.fillText("Write Set:", 492, mY + 34);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(498, mY + 25, 32, 17);
+    if (filledSet || (!isBlank && assignedSet)) {
+      ctx.fillStyle = theme.opticalBlack;
+      ctx.font = `800 12px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.fillText(filledSet || assignedSet, 514, mY + 34);
+    }
+    ctx.fillStyle = theme.mutedText;
+    ctx.font = `600 8px ${sansBody}`;
+    ctx.textAlign = "left";
+    ctx.fillText("(Darken 1 Circle)", 538, mY + 34);
+
+    spec.setBubbles.forEach(sb => {
+      ctx.fillStyle = theme.labelText;
+      ctx.font = `700 8.2px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`SET-${sb.letter}`, sb.cx, sb.cy - 16.5);
+
+      ctx.beginPath();
+      ctx.arc(sb.cx, sb.cy, sb.r, 0, Math.PI * 2);
+      if (filledSet === sb.letter) {
+        ctx.fillStyle = theme.opticalBlack;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = theme.bubbleStroke;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = theme.bubbleLetter;
+        ctx.font = `700 10.5px ${sansDisplay}`;
+        ctx.fillText(sb.letter, sb.cx, sb.cy + 0.5);
+      }
+    });
+
+    // Right: Flat Marking Method Box (x: 666..904, w: 238)
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(666, mY, 238, mH);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(666, mY, 238, 22);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(666, mY, 238, mH);
+    ctx.beginPath(); ctx.moveTo(666, mY + 22); ctx.lineTo(904, mY + 22); ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 9px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("Marking Method", 785, mY + 11);
+
+    ctx.fillStyle = "#15803d";
+    ctx.font = `700 9.5px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("CORRECT:", 676, mY + 48);
+    for (let k = 0; k < 4; k++) {
+      const bx = 788 + k * 28;
+      ctx.beginPath();
+      ctx.arc(bx, mY + 48, 8.2, 0, Math.PI * 2);
+      if (k === 1) { ctx.fillStyle = theme.opticalBlack; ctx.fill(); }
+      else { ctx.strokeStyle = theme.bubbleStroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+    }
+    ctx.fillStyle = "#b91c1c";
+    ctx.font = `700 9.5px ${sansDisplay}`;
+    ctx.fillText("WRONG:", 676, mY + 82);
+    this.drawWrongIconsRow(ctx, 788, mY + 82, 28, 8.2, theme);
+
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `600 8.5px ${sansBody}`;
+    ctx.textAlign = "center";
+    ctx.fillText("Darken the complete circle properly.", 785, mY + 114);
+    ctx.fillText("Use Blue/Black Ball Pen only • No Whitener", 785, mY + 130);
+
+    // Flat Instruction Strip (y: 452..474)
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(96, 452, 808, 22);
+    ctx.strokeStyle = theme.borderLight;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(96, 452, 808, 22);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8.6px ${sansBody}`;
+    ctx.textAlign = "center";
+    ctx.fillText(`INSTRUCTIONS: For Q.1 to Q.${maxQ}, darken only ONE circle completely. Do not fold, staple, pin, or use whitener on this OMR sheet.`, 500, 463);
+
+    // Full-Width BSEB Objective Answer Grid (x: 94..906, y: 480..1246)
+    const g = spec.grid;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(g.left, 480, g.width, g.bodyBottom - 480);
+    ctx.fillStyle = theme.headerFill;
+    ctx.fillRect(g.left, 480, g.width, 26);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(g.left, 480, g.width, g.bodyBottom - 480);
+    ctx.beginPath(); ctx.moveTo(g.left, 506); ctx.lineTo(g.right, 506); ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `800 11.5px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText(`ANSWERS TO OBJECTIVE QUESTIONS (Q.1 – Q.${maxQ})`, g.left + g.width / 2, 493.5);
+
+    const optLetters = ["A", "B", "C", "D"];
+    for (let c = 0; c < g.cols; c++) {
+      const colStartX = g.left + c * g.colWidth;
+      const colStartQ = c * g.rowsPerCol + 1;
+      if (colStartQ > maxQ) break;
+
+      ctx.fillStyle = theme.subHeaderFill;
+      ctx.fillRect(colStartX + (c > 0 ? 1 : 0), 506, g.colWidth - (c > 0 ? 1 : 0), 28);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(colStartX, g.bodyTop); ctx.lineTo(colStartX + g.colWidth, g.bodyTop); ctx.stroke();
+
+      const rowsInCol = Math.min(g.rowsPerCol, maxQ - colStartQ + 1);
+      for (let r = 0; r < rowsInCol; r++) {
+        const ry = g.bodyTop + r * g.rowH;
+        if (Math.floor(r / 5) % 2 === 1) {
+          ctx.fillStyle = theme.bandTint;
+          ctx.fillRect(colStartX + 1, ry, g.colWidth - 2, g.rowH);
+        }
+        if (r > 0 && r % 5 === 0) {
+          ctx.strokeStyle = theme.borderLight;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(colStartX + 3, ry); ctx.lineTo(colStartX + g.colWidth - 3, ry); ctx.stroke();
+        }
+      }
+      if (c > 0) {
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(colStartX, 506); ctx.lineTo(colStartX, g.bodyBottom); ctx.stroke();
+      }
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 11px ${sansDisplay}`;
+      ctx.textAlign = "center";
+      ctx.fillText("Q.", colStartX + g.qNumOff, 520.5);
+      for (let o = 0; o < 4; o++) ctx.fillText(optLetters[o], colStartX + g.bubStartOff + o * g.optSpacing, 520.5);
+    }
+
+    this.drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, maxQ <= 20 ? 16 : (maxQ <= 50 ? 14 : 12.5), maxQ <= 20 ? 12.5 : (maxQ <= 50 ? 11 : 10));
+
+    // Bottom Official Marks + 3-Signature Bar (y: 1254..1320)
+    const fY = 1254, fH = 66;
+    const cols = [
+      { w: 196, hi: `MARKS OBTAINED ( / ${totalMarks})` },
+      { w: 205, hi: "CANDIDATE SIGNATURE" },
+      { w: 205, hi: "INVIGILATOR SIGNATURE" },
+      { w: 206, hi: "EXAMINER SIGNATURE" }
+    ];
+    let fx = g.left;
+    cols.forEach((col, i) => {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(fx, fY, col.w, fH);
+      ctx.fillStyle = theme.subHeaderFill;
+      ctx.fillRect(fx, fY + fH - 20, col.w, 20);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(fx, fY, col.w, fH);
+      ctx.strokeStyle = theme.borderLight;
+      ctx.beginPath(); ctx.moveTo(fx, fY + fH - 20); ctx.lineTo(fx + col.w, fY + fH - 20); ctx.stroke();
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 8.5px ${sansDisplay}`;
+      ctx.textAlign = "center";
+      ctx.fillText(col.hi, fx + col.w / 2, fY + fH - 9.5);
+      if (i === 0) {
+        ctx.fillStyle = theme.dataText;
+        ctx.font = `700 18px ${monoFont}`;
+        ctx.fillText(`_____ / ${totalMarks}`, fx + col.w / 2, fY + 25);
+      }
+      fx += col.w;
+    });
+
+    const footerCredit = String(opts.footerCredit || `${instName.toUpperCase()}  •  BIHAR BOARD PATTERN OMR SHEET  •  DO NOT FOLD OR USE WHITENER`).trim();
+    ctx.fillStyle = theme.mutedText;
+    engine.drawFittedText(ctx, footerCredit, W / 2, 1354, 780, "700", 9.5, 8, sansDisplay, "center");
+  },
+
+  /* =========================================================================
+     2. NTA / JEE / NEET CLEAN MINIMAL FLAT SHEET
+     ========================================================================= */
+  async renderNtaClean(ctx, engine, d, opts) {
+    const { W, maxQ, spec, theme, student, isBlank, instName, examName, batchName, subject, subjectCode, shift, examDate, totalMarks, roomSeat, assignedSet, filledSet, filledAnswers, logoUrl, qrPayload, rollNoVal, sansDisplay, sansBody, monoFont } = d;
+    const examSubtitle = String(opts.examSubtitle || "OPTICAL RESPONSE SHEET  •  TEST BOOKLET ANSWER SHEET").trim();
+    const innerL = 90, innerR = 910, innerW = 820;
+
+    // Minimal flat top & bottom rules (NO heavy outer frame — classic NTA airy sheet!)
+    ctx.fillStyle = theme.opticalBlack;
+    ctx.fillRect(innerL, 46, innerW, 2.5);
+    ctx.fillRect(innerL, 126, innerW, 1.5);
+
+    await this.drawLogoOrInitials(ctx, engine, logoUrl, instName, innerL, 56, 60, theme, sansDisplay);
+
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.dataText;
+    engine.drawFittedText(ctx, instName.toUpperCase(), 456, 72, 540, "800", 23, 14, sansDisplay, "center");
+    ctx.fillStyle = theme.primary;
+    engine.drawFittedText(ctx, examSubtitle, 456, 95, 540, "700", 11, 8.5, sansBody, "center");
+    ctx.fillStyle = theme.mutedText;
+    const ntaSub = [examName || "ALL INDIA TEST PATTERN", batchName, `${maxQ} Qs • ${totalMarks} Marks`].filter(Boolean).join("   •   ");
+    engine.drawFittedText(ctx, ntaSub, 456, 114, 540, "600", 9.5, 8, sansBody, "center");
+
+    // Top-Right Flat Square Test Booklet Code Box
+    ctx.strokeStyle = theme.opticalBlack;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(innerR - 110, 54, 110, 64);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(innerR - 109, 55, 108, 17);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("BOOKLET CODE", innerR - 55, 63.5);
+    ctx.fillStyle = theme.opticalBlack;
+    ctx.font = `800 32px ${monoFont}`;
+    ctx.fillText(filledSet || (!isBlank && assignedSet ? assignedSet : ""), innerR - 55, 96);
+
+    // Open 2-Column Identity + Photo + QR (y: 138..272)
+    // Left Digit Boxes (Roll No & Booklet No)
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 8.5px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("ROLL NUMBER", innerL, 145);
+    this.drawDigitBoxes(ctx, innerL, 155, 8, 30, 28, 3, String(rollNoVal || "").replace(/[^0-9A-Za-z]/g, "").slice(-8), theme.border, theme.dataText, monoFont);
+
+    ctx.fillStyle = theme.labelText;
+    ctx.fillText("TEST BOOKLET NO.", innerL + 290, 145);
+    this.drawDigitBoxes(ctx, innerL + 290, 155, 8, 30, 28, 3, isBlank ? "" : String(opts.bookletSerial || "").slice(-8), theme.border, theme.dataText, monoFont);
+
+    // Clean flat bottom-ruled fields
+    const drawRuledLine = (x, y, w, label, val) => {
+      ctx.fillStyle = theme.mutedText;
+      ctx.font = `700 8px ${sansDisplay}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(label, x, y);
+      ctx.strokeStyle = theme.borderLight;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, y + 29); ctx.lineTo(x + w, y + 29); ctx.stroke();
+      if (val) {
+        ctx.fillStyle = theme.dataText;
+        ctx.textBaseline = "middle";
+        engine.drawFittedText(ctx, val, x, y + 20, w - 6, "700", 12.5, 9, sansDisplay, "left");
+      }
+    };
+    drawRuledLine(innerL, 194, 340, "CANDIDATE'S NAME (IN CAPITAL LETTERS)", isBlank ? "" : String(student?.name || "").toUpperCase());
+    drawRuledLine(innerL + 356, 194, 210, "BATCH / COURSE", batchName);
+    drawRuledLine(innerL, 232, 235, "SUBJECT & CODE", [subject.toUpperCase(), subjectCode].filter(Boolean).join(" • "));
+    drawRuledLine(innerL + 251, 232, 170, "EXAM DATE", examDate);
+    drawRuledLine(innerL + 437, 232, 129, "SHIFT / SEAT", [shift, roomSeat].filter(Boolean).join(" • "));
+
+    // Right Photo & High-Res QR (y: 138..272)
+    await this.drawPhotoBox(ctx, engine, student, isBlank, 676, 138, 100, 128, theme, sansBody, "PASTE PHOTO");
+    await this.drawQrModule(ctx, engine, qrPayload, 786, 138, 124, 128, spec.qrBox, theme, monoFont, "QR VERIFY");
+
+    // Flat Open Horizontal Set Code Bar (y: 282..340)
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(innerL, 282, innerW, 58);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(innerL + 1, 283, 174, 56);
+    ctx.beginPath(); ctx.moveTo(innerL + 175, 282); ctx.lineTo(innerL + 175, 340); ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 10.5px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("TEST BOOKLET CODE", innerL + 87, 303);
+    ctx.fillStyle = theme.mutedText;
+    ctx.font = `600 8.5px ${sansBody}`;
+    ctx.fillText("Darken ONLY 1 Circle (A–J)", innerL + 87, 321);
+
+    spec.setBubbles.forEach(sb => {
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 9.5px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.fillText(sb.letter, sb.cx, 296);
+
+      ctx.beginPath();
+      ctx.arc(sb.cx, sb.cy, sb.r, 0, Math.PI * 2);
+      if (filledSet === sb.letter) {
+        ctx.fillStyle = theme.opticalBlack;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = theme.bubbleStroke;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = theme.bubbleLetter;
+        ctx.font = `700 11px ${sansDisplay}`;
+        ctx.fillText(sb.letter, sb.cx, sb.cy + 0.5);
+      }
+    });
+
+    // Flat Minimal Instructions & Marking Method Strip (y: 348..410)
+    ctx.strokeStyle = theme.borderLight;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(innerL, 348, innerW, 62);
+    ctx.fillStyle = "#15803d";
+    ctx.font = `700 9.5px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("✓ CORRECT:", innerL + 16, 368);
+    for (let k = 0; k < 4; k++) {
+      const bx = innerL + 108 + k * 28;
+      ctx.beginPath(); ctx.arc(bx, 368, 8.2, 0, Math.PI * 2);
+      if (k === 1) { ctx.fillStyle = theme.opticalBlack; ctx.fill(); }
+      else { ctx.strokeStyle = theme.bubbleStroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+    }
+    ctx.fillStyle = "#b91c1c";
+    ctx.font = `700 9.5px ${sansDisplay}`;
+    ctx.fillText("✕ WRONG:", innerL + 16, 394);
+    this.drawWrongIconsRow(ctx, innerL + 108, 394, 28, 8.2, theme);
+
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(innerL + 236, 358); ctx.lineTo(innerL + 236, 400); ctx.stroke();
+    ctx.fillStyle = theme.dataText;
+    ctx.font = `600 9px ${sansBody}`;
+    ctx.fillText("1. Use Blue or Black Ball Point Pen only to darken circles completely.", innerL + 252, 363);
+    ctx.fillText("2. Do not make any stray marks, ticks, or use whitener / correction fluid.", innerL + 252, 380);
+    ctx.fillText("3. Keep the sheet flat — do not fold, crease, or staple this answer sheet.", innerL + 252, 397);
+
+    // Open Minimal Answer Grid (y: 422..1234 — flat soft headers, 5-row hairlines only!)
+    const g = spec.grid;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(g.left, 422, g.width, g.bodyBottom - 422);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(g.left, 422, g.width, g.bodyBottom - 422);
+
+    const optLetters = ["A", "B", "C", "D"];
+    for (let c = 0; c < g.cols; c++) {
+      const colStartX = g.left + c * g.colWidth;
+      const colStartQ = c * g.rowsPerCol + 1;
+      if (colStartQ > maxQ) break;
+      const colEndQ = Math.min(maxQ, (c + 1) * g.rowsPerCol);
+
+      ctx.fillStyle = theme.subHeaderFill;
+      ctx.fillRect(colStartX + (c > 0 ? 1 : 0), 423, g.colWidth - (c > 0 ? 1 : 0), 21);
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 9.5px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.fillText(`Q.${String(colStartQ).padStart(2, "0")}–${String(colEndQ).padStart(2, "0")}`, colStartX + g.colWidth / 2, 434);
+
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(colStartX, 444); ctx.lineTo(colStartX + g.colWidth, 444);
+      ctx.moveTo(colStartX, g.bodyTop); ctx.lineTo(colStartX + g.colWidth, g.bodyTop);
+      ctx.stroke();
+
+      ctx.fillStyle = theme.labelText;
+      ctx.font = `700 10.5px ${sansDisplay}`;
+      ctx.fillText("Q#", colStartX + g.qNumOff, 456);
+      for (let o = 0; o < 4; o++) ctx.fillText(optLetters[o], colStartX + g.bubStartOff + o * g.optSpacing, 456);
+
+      const rowsInCol = Math.min(g.rowsPerCol, maxQ - colStartQ + 1);
+      for (let r = 1; r < rowsInCol; r++) {
+        if (r % 5 === 0) {
+          const ry = g.bodyTop + r * g.rowH;
+          ctx.strokeStyle = theme.borderLight;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(colStartX + 6, ry); ctx.lineTo(colStartX + g.colWidth - 6, ry); ctx.stroke();
+        }
+      }
+      if (c > 0) {
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(colStartX, 422); ctx.lineTo(colStartX, g.bodyBottom); ctx.stroke();
+      }
+    }
+
+    this.drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, maxQ <= 20 ? 16.5 : (maxQ <= 50 ? 14 : 12.8), maxQ <= 20 ? 12.5 : (maxQ <= 50 ? 11 : 10.2));
+
+    // Bottom Declaration + Left Thumb Impression (LTI) + Signatures (y: 1246..1326)
+    const fY = 1246, fH = 80;
+    ctx.strokeStyle = theme.opticalBlack;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(innerL, fY, innerW, fH);
+    const dividers = [innerL + 310, innerL + 430, innerL + 620];
+    dividers.forEach(dx => {
+      ctx.strokeStyle = theme.borderLight;
+      ctx.beginPath(); ctx.moveTo(dx, fY); ctx.lineTo(dx, fY + fH); ctx.stroke();
+    });
+
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 8.5px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("DECLARATION & SCORE SUMMARY", innerL + 10, fY + 14);
+    ctx.fillStyle = theme.mutedText;
+    ctx.font = `500 7.6px ${sansBody}`;
+    ctx.fillText("I certify that the particulars filled above are correct.", innerL + 10, fY + 30);
+    ctx.fillStyle = theme.dataText;
+    ctx.font = `700 10.5px ${monoFont}`;
+    ctx.fillText(`MARKS: ______ / ${totalMarks}    QS: ${maxQ}`, innerL + 10, fY + 58);
+
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 7.8px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("LEFT THUMB (LTI)", innerL + 370, fY + fH - 12);
+    ctx.fillText("CANDIDATE SIGNATURE", innerL + 525, fY + fH - 12);
+    ctx.fillText("INVIGILATOR SIGNATURE", innerL + 715, fY + fH - 12);
+
+    const footerCredit = String(opts.footerCredit || `${instName.toUpperCase()}  •  CLEAN MINIMAL OMR ANSWER SHEET  •  HANDLE WITH CARE`).trim();
+    ctx.fillStyle = theme.mutedText;
+    engine.drawFittedText(ctx, footerCredit, W / 2, 1354, 780, "700", 9.5, 8, sansDisplay, "center");
+  },
+
+  /* =========================================================================
+     3. UPSC / BPSC SPLIT-BAND FLAT SHEET (Q.1–50 TOP + Q.51–100 BOTTOM!)
+     ========================================================================= */
+  async renderUpscMinimal(ctx, engine, d, opts) {
+    const { W, maxQ, spec, theme, student, isBlank, instName, examName, batchName, subject, subjectCode, shift, examDate, totalMarks, examCenter, serialCode, assignedSet, roomSeat, filledSet, filledAnswers, logoUrl, qrPayload, rollNoVal, regNoVal, sansDisplay, sansBody, monoFont, serifFont } = d;
+    const examSubtitle = String(opts.examSubtitle || "SPLIT-BAND OBJECTIVE ANSWER SHEET  •  SECTION I & II").trim();
+    const innerL = 90, innerR = 910, innerW = 820;
+
+    // Classic Commission Double-Rule Header (y: 46..126)
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(innerL, 46, innerW, 80);
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(innerL + 3, 49, innerW - 6, 74);
+
+    await this.drawLogoOrInitials(ctx, engine, logoUrl, instName, 100, 56, 60, theme, sansDisplay);
+
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.headerText;
+    engine.drawFittedText(ctx, instName.toUpperCase(), 456, 70, 540, "800", 22, 14, serifFont, "center");
+    ctx.fillStyle = theme.primary;
+    engine.drawFittedText(ctx, examSubtitle, 456, 93, 540, "700", 10.5, 8.5, sansDisplay, "center");
+    ctx.fillStyle = theme.labelText;
+    engine.drawFittedText(ctx, [examName || "PRELIMINARY EXAMINATION TEST SERIES", batchName, `MARKS: ${totalMarks}`].filter(Boolean).join("  •  "), 456, 111, 540, "600", 9, 8, sansBody, "center");
+
+    // Right Serial Box
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(innerR - 148, 56, 138, 60);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(innerR - 147, 57, 136, 16);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("SHEET SERIAL NO.", innerR - 79, 65);
+    ctx.fillStyle = theme.opticalBlack;
+    engine.drawFittedText(ctx, serialCode, innerR - 79, 92, 126, "800", 16, 11, monoFont, "center");
+    ctx.fillStyle = theme.mutedText;
+    ctx.font = `700 8px ${sansBody}`;
+    ctx.fillText(isBlank ? "BLANK COPY" : (assignedSet ? `SERIES-${assignedSet}` : "OFFICIAL COPY"), innerR - 79, 108);
+
+    // Horizontal Candidate Ledger + Photo + QR (y: 134..266)
+    const idW = 576, idH = 132;
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(innerL, 134, idW, idH);
+
+    const cell = (x, y, w, h, lbl, val, blank) => {
+      ctx.strokeStyle = theme.borderLight;
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = theme.mutedText;
+      ctx.font = `700 7.8px ${sansDisplay}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(lbl, x + 8, y + 6, w - 14);
+      if (!blank && val) {
+        ctx.fillStyle = theme.dataText;
+        ctx.textBaseline = "middle";
+        engine.drawFittedText(ctx, val, x + 8, y + h - 14, w - 14, "700", 12.5, 9, sansDisplay, "left");
+      }
+    };
+    cell(innerL, 134, idW, 44, "NAME OF CANDIDATE", isBlank ? "" : String(student?.name || "").toUpperCase(), isBlank);
+    cell(innerL, 178, 192, 44, "ROLL NUMBER", rollNoVal, isBlank);
+    cell(innerL + 192, 178, 192, 44, "BATCH / COURSE", batchName, isBlank && !batchName);
+    cell(innerL + 384, 178, 192, 44, "REGISTRATION NO.", regNoVal, isBlank);
+    cell(innerL, 222, 192, 44, "SUBJECT & CODE", [subject.toUpperCase(), subjectCode].filter(Boolean).join(" • "), !subject);
+    cell(innerL + 192, 222, 132, 44, "DATE", examDate, !examDate);
+    cell(innerL + 324, 222, 86, 44, "SHIFT", shift.toUpperCase(), false);
+    cell(innerL + 410, 222, 166, 44, "CENTRE / SEAT", [examCenter, roomSeat].filter(Boolean).join(" • "), !examCenter && !roomSeat);
+
+    await this.drawPhotoBox(ctx, engine, student, isBlank, 676, 134, 100, 132, theme, sansBody, "PASTE PHOTO");
+    await this.drawQrModule(ctx, engine, qrPayload, 786, 134, 124, 132, spec.qrBox, theme, monoFont, "SCAN QR VERIFY");
+
+    // Booklet Serial + Booklet Series A–J (2×5) Strip (y: 274..376)
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(innerL, 274, 314, 102);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(innerL + 1, 275, 312, 20);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8.8px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("TEST BOOKLET SERIAL NO. (10 DIGITS)", innerL + 10, 285);
+    this.drawDigitBoxes(ctx, innerL + 11, 307, 10, 26, 30, 3.4, "", theme.border, theme.dataText, monoFont);
+    ctx.fillStyle = theme.mutedText;
+    ctx.font = `600 8px ${sansBody}`;
+    ctx.textAlign = "center";
+    ctx.fillText("Enter exact serial printed on your booklet cover", innerL + 157, 358);
+
+    // Right: Test Booklet Series A–J (2 rows × 5 columns — x: 414..910, w: 496)
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(414, 274, 496, 102);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(415, 275, 494, 20);
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8.8px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("TEST BOOKLET SERIES (A–J)", 662, 285);
+
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 8px ${sansDisplay}`;
+    ctx.fillText("WRITE", 454, 308);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(434, 316, 40, 38);
+    if (filledSet || (!isBlank && assignedSet)) {
+      ctx.fillStyle = theme.opticalBlack;
+      ctx.font = `800 18px ${monoFont}`;
+      ctx.fillText(filledSet || assignedSet, 454, 336);
+    }
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(490, 298); ctx.lineTo(490, 370); ctx.stroke();
+
+    spec.setBubbles.forEach(sb => {
+      ctx.fillStyle = theme.labelText;
+      ctx.font = `700 9px ${monoFont}`;
+      ctx.textAlign = "right";
+      ctx.fillText(sb.letter, sb.cx - 17, sb.cy + 0.5);
+
+      ctx.beginPath();
+      ctx.arc(sb.cx, sb.cy, sb.r, 0, Math.PI * 2);
+      if (filledSet === sb.letter) {
+        ctx.fillStyle = theme.opticalBlack;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = theme.bubbleStroke;
+        ctx.lineWidth = 1.35;
+        ctx.stroke();
+        ctx.fillStyle = theme.bubbleLetter;
+        ctx.font = `700 10.5px ${sansDisplay}`;
+        ctx.textAlign = "center";
+        ctx.fillText(sb.letter, sb.cx, sb.cy + 0.5);
+      }
+    });
+
+    // Flat Single-Row Marking Guide (y: 384..414)
+    ctx.strokeStyle = theme.borderLight;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(innerL, 384, innerW, 30);
+    ctx.fillStyle = "#15803d";
+    ctx.font = `700 9px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("✓ CORRECT:", innerL + 12, 399);
+    ctx.beginPath(); ctx.arc(innerL + 84, 399, 7.5, 0, Math.PI * 2); ctx.fillStyle = theme.opticalBlack; ctx.fill();
+    ctx.fillStyle = "#b91c1c";
+    ctx.fillText("✕ WRONG:", innerL + 114, 399);
+    this.drawWrongIconsRow(ctx, innerL + 186, 399, 25, 7.5, theme);
+    ctx.fillStyle = theme.dataText;
+    ctx.font = `600 8.8px ${sansBody}`;
+    ctx.textAlign = "right";
+    ctx.fillText("Use Black/Blue Ball Pen only • Darken completely • Do not fold, staple or use whitener", innerR - 12, 399);
+
+    // TWO-TIER SPLIT-BAND ANSWER MATRIX (Unique UPSC/BPSC Design!)
+    const g = spec.grid;
+    const drawBand = (bandTop, bodyTop, title, startQBase, countInBand, maxRow) => {
+      const bandBodyH = maxRow * g.rowH;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(g.left, bandTop, g.width, (bodyTop - bandTop) + bandBodyH);
+      ctx.fillStyle = theme.headerFill;
+      ctx.fillRect(g.left, bandTop, g.width, 26);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(g.left, bandTop, g.width, (bodyTop - bandTop) + bandBodyH);
+      ctx.beginPath(); ctx.moveTo(g.left, bandTop + 26); ctx.lineTo(g.right, bandTop + 26); ctx.stroke();
+
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `800 10.5px ${sansDisplay}`;
+      ctx.textAlign = "center";
+      ctx.fillText(title, g.left + g.width / 2, bandTop + 13.5);
+
+      const optLetters = ["A", "B", "C", "D"];
+      for (let c = 0; c < g.cols; c++) {
+        const colStartX = g.left + c * g.colWidth;
+        const firstQ = startQBase + c * g.rowsPerCol;
+        if (firstQ > startQBase + countInBand - 1) break;
+        ctx.fillStyle = theme.subHeaderFill;
+        ctx.fillRect(colStartX + (c > 0 ? 1 : 0), bandTop + 26, g.colWidth - (c > 0 ? 1 : 0), bodyTop - (bandTop + 26));
+        ctx.strokeStyle = theme.borderLight;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(colStartX, bodyTop); ctx.lineTo(colStartX + g.colWidth, bodyTop); ctx.stroke();
+
+        // Subtle mid-band horizontal line after row 5!
+        const midY = bodyTop + 5 * g.rowH;
+        if (midY < bodyTop + bandBodyH) {
+          ctx.fillStyle = theme.bandTint;
+          ctx.fillRect(colStartX + 1, midY, g.colWidth - 2, bandBodyH - 5 * g.rowH);
+          ctx.strokeStyle = theme.borderLight;
+          ctx.beginPath(); ctx.moveTo(colStartX + 3, midY); ctx.lineTo(colStartX + g.colWidth - 3, midY); ctx.stroke();
+        }
+        if (c > 0) {
+          ctx.strokeStyle = theme.border;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(colStartX, bandTop + 26); ctx.lineTo(colStartX, bodyTop + bandBodyH); ctx.stroke();
+        }
+        ctx.fillStyle = theme.headerText;
+        ctx.font = `700 10.5px ${sansDisplay}`;
+        ctx.fillText("Q.", colStartX + g.qNumOff, bandTop + 38);
+        for (let o = 0; o < 4; o++) ctx.fillText(optLetters[o], colStartX + g.bubStartOff + o * g.optSpacing, bandTop + 38);
+      }
+    };
+
+    if (g.isSplit) {
+      drawBand(424, g.bodyTop, "SECTION I  —  QUESTIONS 1 TO 50  (5 × 10 COMPACT BLOCKS)", 1, 50, 10);
+      // Clean flat double separator between Section I & Section II
+      ctx.strokeStyle = theme.borderLight;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(innerL, 827); ctx.lineTo(innerR, 827);
+      ctx.moveTo(innerL, 831); ctx.lineTo(innerR, 831);
+      ctx.stroke();
+      drawBand(839, g.band2Top, `SECTION II  —  QUESTIONS 51 TO ${maxQ}`, 51, maxQ - 50, 10);
+    } else {
+      drawBand(424, g.bodyTop, `OBJECTIVE ANSWERS  —  QUESTIONS 1 TO ${maxQ}`, 1, maxQ, 10);
+    }
+
+    this.drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, maxQ <= 20 ? 16 : (g.isSplit ? 12.5 : 14), maxQ <= 20 ? 12.5 : (g.isSplit ? 10 : 11));
+
+    // Flat Commission Footer (y: 1254..1326)
+    const fY = 1254, fH = 72;
+    const fCols = [
+      { w: 196, t: `MARKS OBTAINED / ${totalMarks}` },
+      { w: 208, t: "CANDIDATE SIGNATURE" },
+      { w: 208, t: "INVIGILATOR SIGNATURE" },
+      { w: 208, t: "EXAMINER SIGNATURE" }
+    ];
+    let fx = innerL;
+    fCols.forEach((c, i) => {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(fx, fY, c.w, fH);
+      ctx.fillStyle = theme.subHeaderFill;
+      ctx.fillRect(fx, fY + fH - 22, c.w, 22);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(fx, fY, c.w, fH);
+      ctx.strokeStyle = theme.borderLight;
+      ctx.beginPath(); ctx.moveTo(fx, fY + fH - 22); ctx.lineTo(fx + c.w, fY + fH - 22); ctx.stroke();
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 8.2px ${sansDisplay}`;
+      ctx.textAlign = "center";
+      ctx.fillText(c.t, fx + c.w / 2, fY + fH - 10.5);
+      if (i === 0) {
+        ctx.fillStyle = theme.dataText;
+        ctx.font = `700 18px ${monoFont}`;
+        ctx.fillText(`_____ / ${totalMarks}`, fx + c.w / 2, fY + 26);
+      }
+      fx += c.w;
+    });
+
+    const footerCredit = String(opts.footerCredit || `${instName.toUpperCase()}  •  SPLIT-BAND OBJECTIVE OMR SHEET  •  NO FOLDING OR WHITENER`).trim();
+    ctx.fillStyle = theme.mutedText;
+    engine.drawFittedText(ctx, footerCredit, W / 2, 1354, 780, "700", 9.5, 8, sansDisplay, "center");
+  },
+
+  /* =========================================================================
+     4. SSC / RAILWAY / BANKING FLAT PRECISION LEDGER (4×25 SINGLE-ROW ZEBRA)
+     ========================================================================= */
+  async renderSscDual(ctx, engine, d, opts) {
+    const { W, maxQ, spec, theme, student, isBlank, instName, examName, batchName, subject, subjectCode, shift, examDate, totalMarks, examCenter, serialCode, assignedSet, roomSeat, filledSet, filledAnswers, logoUrl, qrPayload, rollNoVal, regNoVal, sansDisplay, sansBody, monoFont } = d;
+    const examSubtitle = String(opts.examSubtitle || "STANDARD OPTICAL RESPONSE SHEET  •  FLAT LEDGER EDITION").trim();
+    const innerL = 90, innerR = 910, innerW = 820;
+
+    // Flat Square Masthead Box (y: 46..126)
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(innerL, 46, innerW, 80);
+    ctx.fillStyle = theme.headerFill;
+    ctx.fillRect(innerL, 46, innerW, 18);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(innerL, 46, innerW, 80);
+    ctx.beginPath(); ctx.moveTo(innerL, 64); ctx.lineTo(innerR, 64); ctx.stroke();
+
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `700 8.5px ${monoFont}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`PHOTOCOPY-SAFE FLAT LEDGER OMR  •  ${maxQ} QUESTIONS  •  MAX MARKS: ${totalMarks}`, W / 2, 55);
+
+    await this.drawLogoOrInitials(ctx, engine, logoUrl, instName, 100, 70, 48, theme, sansDisplay);
+    ctx.fillStyle = theme.dataText;
+    engine.drawFittedText(ctx, instName.toUpperCase(), 160, 84, 560, "800", 21, 14, sansDisplay, "left");
+    ctx.fillStyle = theme.mutedText;
+    engine.drawFittedText(ctx, `${examSubtitle}${examName ? "  •  " + examName : ""}`, 160, 107, 560, "600", 9.8, 8, sansBody, "left");
+
+    ctx.strokeStyle = theme.borderLight;
+    ctx.beginPath(); ctx.moveTo(innerR - 166, 64); ctx.lineTo(innerR - 166, 126); ctx.stroke();
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 7.8px ${monoFont}`;
+    ctx.textAlign = "center";
+    ctx.fillText("SERIAL NO.", innerR - 83, 75);
+    ctx.fillStyle = theme.opticalBlack;
+    engine.drawFittedText(ctx, serialCode, innerR - 83, 96, 150, "800", 17, 11, monoFont, "center");
+    ctx.fillStyle = theme.mutedText;
+    ctx.font = `700 8px ${sansBody}`;
+    ctx.fillText(isBlank ? "BLANK" : (assignedSet ? `SET-${assignedSet}` : "PRE-PRINTED"), innerR - 83, 114);
+
+    // Compact 5-Row Ledger Form + Photo + QR (y: 132..282, h: 150)
+    const lW = 576, lRowH = 30;
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(innerL, 132, lW, 150);
+
+    const lCell = (x, y, w, h, lbl, val, blank) => {
+      ctx.strokeStyle = theme.borderLight;
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = theme.labelText;
+      ctx.font = `700 8.5px ${sansDisplay}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const lw = Math.min(w * 0.48, ctx.measureText(lbl).width + 3);
+      ctx.fillText(lbl, x + 7, y + h / 2, lw);
+      if (!blank && val) {
+        ctx.fillStyle = theme.dataText;
+        engine.drawFittedText(ctx, val, x + lw + 10, y + h / 2, Math.max(24, w - lw - 16), "700", 11.2, 8.5, sansDisplay, "left");
+      }
+    };
+    lCell(innerL, 132, lW, lRowH, "NAME:", isBlank ? "" : String(student?.name || "").toUpperCase(), isBlank);
+    lCell(innerL, 162, 192, lRowH, "ROLL NO.:", rollNoVal, isBlank);
+    lCell(innerL + 192, 162, 192, lRowH, "REG. NO.:", regNoVal, isBlank);
+    lCell(innerL + 384, 162, 192, lRowH, "BATCH:", batchName, isBlank && !batchName);
+    lCell(innerL, 192, 260, lRowH, "SUBJECT:", subject.toUpperCase(), !subject);
+    lCell(innerL + 260, 192, 136, lRowH, "CODE:", subjectCode, !subjectCode);
+    lCell(innerL + 396, 192, 180, lRowH, "SHIFT:", shift.toUpperCase(), false);
+    lCell(innerL, 222, 192, lRowH, "DATE:", examDate, !examDate);
+    lCell(innerL + 192, 222, 130, lRowH, "SEAT:", roomSeat, !roomSeat);
+    lCell(innerL + 322, 222, 254, lRowH, "CENTRE:", examCenter, !examCenter);
+
+    // Row 5 inside ledger: 10-Digit Booklet Serial Boxes
+    ctx.strokeStyle = theme.borderLight;
+    ctx.strokeRect(innerL, 252, lW, lRowH);
+    ctx.fillStyle = theme.labelText;
+    ctx.font = `700 8.5px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("BOOKLET SERIAL NO. (10 DIGITS):", innerL + 7, 267);
+    this.drawDigitBoxes(ctx, innerL + 198, 256, 10, 26, 22, 4, "", theme.border, theme.dataText, monoFont);
+
+    await this.drawPhotoBox(ctx, engine, student, isBlank, 676, 132, 100, 150, theme, sansBody, "PHOTO");
+    await this.drawQrModule(ctx, engine, qrPayload, 786, 132, 124, 150, spec.qrBox, theme, monoFont, "SCAN QR VERIFY");
+
+    // Flat Horizontal Set Code Bar (y: 288..342)
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(innerL, 288, innerW, 54);
+    ctx.fillStyle = theme.subHeaderFill;
+    ctx.fillRect(innerL + 1, 289, 174, 52);
+    ctx.beginPath(); ctx.moveTo(innerL + 175, 288); ctx.lineTo(innerL + 175, 342); ctx.stroke();
+    ctx.fillStyle = theme.headerText;
+    ctx.font = `800 10.5px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.fillText("SET CODE (A–J)", innerL + 64, 315);
+    ctx.strokeStyle = theme.border;
+    ctx.strokeRect(innerL + 128, 300, 34, 30);
+    if (filledSet || (!isBlank && assignedSet)) {
+      ctx.fillStyle = theme.opticalBlack;
+      ctx.font = `800 16px ${monoFont}`;
+      ctx.fillText(filledSet || assignedSet, innerL + 145, 316);
+    }
+
+    spec.setBubbles.forEach((sb, idx) => {
+      if (idx % 2 === 1) {
+        const bL = sb.cx - 31;
+        const bR = idx === spec.setBubbles.length - 1 ? innerR - 1 : sb.cx + 31;
+        ctx.fillStyle = theme.bandTint;
+        ctx.fillRect(bL, 289, bR - bL, 52);
+      }
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 9px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.fillText(sb.letter, sb.cx, 299);
+      ctx.beginPath();
+      ctx.arc(sb.cx, sb.cy, sb.r, 0, Math.PI * 2);
+      if (filledSet === sb.letter) { ctx.fillStyle = theme.opticalBlack; ctx.fill(); }
+      else {
+        ctx.fillStyle = "#FFFFFF"; ctx.fill();
+        ctx.strokeStyle = theme.bubbleStroke; ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.fillStyle = theme.bubbleLetter; ctx.font = `700 10.5px ${sansDisplay}`; ctx.fillText(sb.letter, sb.cx, sb.cy + 0.5);
+      }
+    });
+
+    // Single-Row Instruction Strip (y: 348..380)
+    ctx.strokeStyle = theme.borderLight;
+    ctx.strokeRect(innerL, 348, innerW, 32);
+    ctx.fillStyle = "#15803d";
+    ctx.font = `700 9px ${sansDisplay}`;
+    ctx.textAlign = "left";
+    ctx.fillText("✓ CORRECT:", innerL + 12, 364);
+    ctx.beginPath(); ctx.arc(innerL + 84, 364, 7.5, 0, Math.PI * 2); ctx.fillStyle = theme.opticalBlack; ctx.fill();
+    ctx.fillStyle = "#b91c1c";
+    ctx.fillText("✕ WRONG:", innerL + 114, 364);
+    this.drawWrongIconsRow(ctx, innerL + 186, 364, 25, 7.5, theme);
+    ctx.fillStyle = theme.dataText;
+    ctx.font = `600 8.8px ${sansBody}`;
+    ctx.textAlign = "right";
+    ctx.fillText("Blue/Black Ball Pen only • Single-row zebra tracking • Do not fold or use whitener", innerR - 12, 364);
+
+    // 4-Column × 25-Row Single-Row Zebra Precision Answer Ledger (y: 388..1250)
+    const g = spec.grid;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(g.left, 388, g.width, g.bodyBottom - 388);
+    ctx.strokeStyle = theme.border;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(g.left, 388, g.width, g.bodyBottom - 388);
+
+    const optLetters = ["A", "B", "C", "D"];
+    for (let c = 0; c < g.cols; c++) {
+      const colStartX = g.left + c * g.colWidth;
+      const colStartQ = c * g.rowsPerCol + 1;
+      if (colStartQ > maxQ) break;
+      const colEndQ = Math.min(maxQ, (c + 1) * g.rowsPerCol);
+
+      ctx.fillStyle = theme.headerFill;
+      ctx.fillRect(colStartX + (c > 0 ? 1 : 0), 389, g.colWidth - (c > 0 ? 1 : 0), 23);
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `800 10.5px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.fillText(`Q.${String(colStartQ).padStart(2, "0")} – ${String(colEndQ).padStart(2, "0")}`, colStartX + g.colWidth / 2, 400.5);
+
+      ctx.fillStyle = theme.subHeaderFill;
+      ctx.fillRect(colStartX + (c > 0 ? 1 : 0), 412, g.colWidth - (c > 0 ? 1 : 0), 26);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(colStartX, 412); ctx.lineTo(colStartX + g.colWidth, 412);
+      ctx.moveTo(colStartX, g.bodyTop); ctx.lineTo(colStartX + g.colWidth, g.bodyTop);
+      ctx.stroke();
+
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 11px ${sansDisplay}`;
+      ctx.fillText("Q#", colStartX + g.qNumOff, 425);
+      for (let o = 0; o < 4; o++) ctx.fillText(optLetters[o], colStartX + g.bubStartOff + o * g.optSpacing, 425);
+
+      // Unique Single-Row Alternating Zebra Tracks (every even row!) + crisp 5-row divider
+      const rowsInCol = Math.min(g.rowsPerCol, maxQ - colStartQ + 1);
+      for (let r = 0; r < rowsInCol; r++) {
+        const ry = g.bodyTop + r * g.rowH;
+        if (r % 2 === 1) {
+          ctx.fillStyle = theme.bandTint;
+          ctx.fillRect(colStartX + 1, ry, g.colWidth - 2, g.rowH);
+        }
+        if (r > 0 && r % 5 === 0) {
+          ctx.strokeStyle = theme.borderLight;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(colStartX + 2, ry); ctx.lineTo(colStartX + g.colWidth - 2, ry); ctx.stroke();
+        }
+      }
+      if (c > 0) {
+        ctx.strokeStyle = theme.border;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(colStartX, 388); ctx.lineTo(colStartX, g.bodyBottom); ctx.stroke();
+      }
+    }
+
+    this.drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, maxQ <= 20 ? 16.5 : 12.5, maxQ <= 20 ? 12.5 : 10);
+
+    // Compact Evaluation + 3-Sign Ledger (y: 1258..1326)
+    const fY = 1258, fH = 68;
+    const fCols = [
+      { w: 94, t: "ATTEMPTED" },
+      { w: 94, t: "CORRECT (+)" },
+      { w: 94, t: "WRONG (−)" },
+      { w: 112, t: `MARKS / ${totalMarks}` },
+      { w: 142, t: "CANDIDATE SIGN" },
+      { w: 142, t: "INVIGILATOR SIGN" },
+      { w: 142, t: "EXAMINER SIGN" }
+    ];
+    let fx = innerL;
+    fCols.forEach(c => {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(fx, fY, c.w, fH);
+      ctx.fillStyle = theme.subHeaderFill;
+      ctx.fillRect(fx, fY + fH - 20, c.w, 20);
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(fx, fY, c.w, fH);
+      ctx.strokeStyle = theme.borderLight;
+      ctx.beginPath(); ctx.moveTo(fx, fY + fH - 20); ctx.lineTo(fx + c.w, fY + fH - 20); ctx.stroke();
+      ctx.fillStyle = theme.headerText;
+      ctx.font = `700 7.6px ${sansDisplay}`;
+      ctx.textAlign = "center";
+      ctx.fillText(c.t, fx + c.w / 2, fY + fH - 9.5);
+      fx += c.w;
+    });
+
+    const footerCredit = String(opts.footerCredit || `${instName.toUpperCase()}  •  SSC/RAILWAY FLAT LEDGER OMR  •  PHOTOCOPY-SAFE PRINT`).trim();
+    ctx.fillStyle = theme.mutedText;
+    engine.drawFittedText(ctx, footerCredit, W / 2, 1354, 780, "700", 9.5, 8, sansDisplay, "center");
+  }
+};
