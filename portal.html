@@ -10,7 +10,7 @@
   <meta name="application-name" content="You Nex Coaching Admin ERP" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#f6f5f1" />
   <meta name="geo.region" content="IN" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -141,7 +141,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="/younex-auth.css" />
@@ -169,7 +169,7 @@
             referrerpolicy="no-referrer"
             onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
           />
-          <span style="display:none;font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.03em;">You Nex</span>
+          <span style="display:none;font-family:'IBM Plex Sans',sans-serif;font-size:20px;font-weight:700;letter-spacing:-0.02em;">You Nex</span>
         </a>
         <nav class="yn-header-links" aria-label="Portal Navigation">
           <a href="/">Website</a>
@@ -259,7 +259,7 @@
             <button type="button" class="yn-btn-cobalt" id="adminSignInBtn" onclick="EduSaaS.login()">
               <span class="material-icons-round">login</span> Sign In with Password
             </button>
-            <div id="admin2faNote" style="display:none;margin-top:8px;padding:7px 10px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:12px;font-weight:600;">2-Step Email OTP 2FA Active — password verify hone ke baad OTP verify hoga.</div>
+            <div id="admin2faNote" style="display:none;margin-top:8px;padding:7px 10px;border-radius:6px;background:var(--primary-soft);border:1px solid var(--info-border);color:var(--info-text);font-size:12px;font-weight:600;">2-Step Email OTP 2FA Active — password verify hone ke baad OTP verify hoga.</div>
           </div>
 
           <div id="adminOtpBox" style="display:none;">
@@ -278,7 +278,7 @@
           </div>
 
           <p class="yn-auth-note">
-            First-time login? Switch to the <b>Email OTP</b> tab above for instant passwordless sign-in. New institute? <a href="/#plans" style="color:#1d4ed8;font-weight:600;text-decoration:none;">View You Nex Plans</a>.
+            First-time login? Switch to the <b>Email OTP</b> tab above for instant passwordless sign-in. New institute? <a href="/#plans" style="color:#0f5c52;font-weight:600;text-decoration:none;">View You Nex Plans</a>.
           </p>
 
           <div id="authError" class="yn-auth-err" role="alert"></div>
@@ -324,10 +324,10 @@
 
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:#38bdf8;">school</span></div>
+        <div class="brand-img" id="brandLogoBox"><span class="material-icons-round" style="color:var(--primary);">school</span></div>
         <div class="brand-text" style="min-width:0;">
-          <div id="brandCoachingName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching ERP</div>
-          <div id="brandTenantMeta" style="font-size:11px;color:#94a3b8;">You Nex Tenant</div>
+          <div id="brandCoachingName" style="font-weight:700;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaching ERP</div>
+          <div id="brandTenantMeta" style="font-size:11px;color:var(--muted);">You Nex Tenant</div>
         </div>
         <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Toggle Compact Sidebar" aria-label="Toggle Compact Sidebar" onclick="EduSaaS.toggleSidebarCollapse()">
           <span class="material-icons-round" id="sidebarCollapseIco">chevron_left</span>
@@ -385,10 +385,10 @@
               </div>
               <div class="tb-pop-head">Institute Brand Color</div>
               <div class="accent-grid">
-                <button type="button" class="accent-dot" data-acc="cobalt" style="background:#1a56db;" title="Cobalt Blue" onclick="EduSaaS.setBrandAccent('cobalt')"></button>
-                <button type="button" class="accent-dot" data-acc="emerald" style="background:#059669;" title="Emerald Green" onclick="EduSaaS.setBrandAccent('emerald')"></button>
-                <button type="button" class="accent-dot" data-acc="indigo" style="background:#4f46e5;" title="Royal Indigo" onclick="EduSaaS.setBrandAccent('indigo')"></button>
-                <button type="button" class="accent-dot" data-acc="crimson" style="background:#be123c;" title="Crimson Red" onclick="EduSaaS.setBrandAccent('crimson')"></button>
+                <button type="button" class="accent-dot" data-acc="cobalt" style="background:#0f5c52;" title="Forest Teal" onclick="EduSaaS.setBrandAccent('cobalt')"></button>
+                <button type="button" class="accent-dot" data-acc="emerald" style="background:#0a443d;" title="Deep Pine" onclick="EduSaaS.setBrandAccent('emerald')"></button>
+                <button type="button" class="accent-dot" data-acc="indigo" style="background:#2d3a8c;" title="Slate Indigo" onclick="EduSaaS.setBrandAccent('indigo')"></button>
+                <button type="button" class="accent-dot" data-acc="crimson" style="background:#9b2226;" title="Oxblood Red" onclick="EduSaaS.setBrandAccent('crimson')"></button>
               </div>
             </div>
           </div>

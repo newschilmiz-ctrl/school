@@ -410,14 +410,14 @@
     bar.id = "ynDemoBanner";
     bar.style.cssText = [
       "position:fixed", "bottom:12px", "right:12px", "z-index:940",
-      "background:#0f172a", "color:#ffffff", "border:1px solid #334155",
-      "border-radius:10px", "padding:8px 12px", "display:flex", "align-items:center",
-      "gap:10px", "font-size:12px", "font-weight:600", "box-shadow:0 12px 28px rgba(15,23,42,0.28)",
-      "font-family:'Plus Jakarta Sans',system-ui,sans-serif"
+      "background:#18181b", "color:#f6f5f1", "border:1px solid #3f3f46",
+      "border-radius:6px", "padding:7px 10px", "display:flex", "align-items:center",
+      "gap:10px", "font-size:12px", "font-weight:500", "box-shadow:0 8px 20px rgba(24,24,27,0.22)",
+      "font-family:'IBM Plex Sans',system-ui,sans-serif"
     ].join(";");
     bar.innerHTML = `
       <span>Interactive Demo (${roleLabel}) · Sample data only</span>
-      <a href="/" style="background:#1d4ed8;color:#fff;padding:4px 10px;border-radius:6px;text-decoration:none;font-size:11.5px;font-weight:700;white-space:nowrap;">Exit Demo</a>
+      <a href="/" style="background:#0f5c52;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none;font-size:11.5px;font-weight:600;white-space:nowrap;">Exit Demo</a>
     `;
     document.body.appendChild(bar);
   }

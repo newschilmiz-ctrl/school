@@ -325,7 +325,7 @@ EduSaaS.registerModule({
           <rect x="${outX.toFixed(1)}" y="${outY.toFixed(1)}" width="${barW}" height="${outH}" rx="4" fill="var(--warning)" opacity="0.88">
             <title>${m.label}: Outflow ₹${m.outflow.toLocaleString("en-IN")}</title>
           </rect>
-          ${m.income > 0 ? `<text x="${(inX + barW / 2).toFixed(1)}" y="${Math.max(11, inY - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)">${fmtCompact(m.income)}</text>` : ""}
+          ${m.income > 0 ? `<text x="${(inX + barW / 2).toFixed(1)}" y="${Math.max(12, inY - 6).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="'IBM Plex Mono',monospace" fill="var(--muted)">${fmtCompact(m.income)}</text>` : ""}
           <text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">${m.label}</text>
         </g>
       `;

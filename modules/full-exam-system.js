@@ -5403,7 +5403,7 @@ EduSaaS.registerModule({
               <td>
                 <div class="fe-list-name" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span>${app.esc(ex.name || ex.title)}</span>
-                  ${ex.examCode ? `<button type="button" title="Copy 4-digit Exam ID" onclick="event.stopPropagation();FullExamMod.copyExamCode('${app.esc(ex.examCode)}')" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;cursor:pointer;">#${app.esc(ex.examCode)}</button>` : ""}
+                  ${ex.examCode ? `<button type="button" title="Copy 4-digit Exam ID" onclick="event.stopPropagation();FullExamMod.copyExamCode('${app.esc(ex.examCode)}')" style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;cursor:pointer;">#${app.esc(ex.examCode)}</button>` : ""}
                 </div>
               </td>
               <td>${app.esc(ex.batch)} · <span style="color:var(--primary);font-weight:600;">${app.esc(ex.subject)}</span></td>
@@ -5427,7 +5427,7 @@ EduSaaS.registerModule({
                   <div style="min-width:0;">
                     <div class="fe-mob-exam-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                       <span>${app.esc(ex.name || ex.title)}</span>
-                      ${ex.examCode ? `<span onclick="event.stopPropagation();FullExamMod.copyExamCode('${app.esc(ex.examCode)}')" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;">#${app.esc(ex.examCode)}</span>` : ""}
+                      ${ex.examCode ? `<span onclick="event.stopPropagation();FullExamMod.copyExamCode('${app.esc(ex.examCode)}')" style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;">#${app.esc(ex.examCode)}</span>` : ""}
                     </div>
                     <div class="fe-mob-exam-sub">${app.esc(ex.batch)} · ${app.esc(ex.subject)} · ${app.formatDMY(ex.date)} · ${ex.totalMarks} Marks</div>
                   </div>
@@ -5558,7 +5558,7 @@ EduSaaS.registerModule({
             </div>
             <div class="fe-dtb-meta" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span>${app.esc(exam.batch)} · ${app.esc(exam.subject)} · ${app.formatDMY(exam.date)} · ${exam.totalMarks}M</span>
-              ${exam.examCode ? `<button type="button" onclick="FullExamMod.copyExamCode('${app.esc(exam.examCode)}')" title="Copy Quick Scan Exam ID" style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:1px 6px;cursor:pointer;">ID #${app.esc(exam.examCode)}</button>` : ""}
+              ${exam.examCode ? `<button type="button" onclick="FullExamMod.copyExamCode('${app.esc(exam.examCode)}')" title="Copy Quick Scan Exam ID" style="font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:var(--primary);background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;cursor:pointer;">ID #${app.esc(exam.examCode)}</button>` : ""}
             </div>
           </div>
 
@@ -6373,7 +6373,7 @@ EduSaaS.registerModule({
             return `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;margin-bottom:12px;border-radius:10px;border:1px solid ${ks.hasKeys ? 'var(--border)' : '#f59e0b'};background:${ks.hasKeys ? 'var(--surface)' : '#fffbeb'};">
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;">
-                  ${exam.examCode ? `<button type="button" onclick="FullExamMod.copyExamCode('${app.esc(exam.examCode)}')" title="Copy Exam ID" style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;color:var(--primary);background:var(--card);border:1px solid var(--border);border-radius:6px;padding:2px 8px;cursor:pointer;">Exam ID #${app.esc(exam.examCode)}</button>` : ""}
+                  ${exam.examCode ? `<button type="button" onclick="FullExamMod.copyExamCode('${app.esc(exam.examCode)}')" title="Copy Exam ID" style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:var(--primary);background:var(--card);border:1px solid var(--border);border-radius:4px;padding:2px 8px;cursor:pointer;">Exam ID #${app.esc(exam.examCode)}</button>` : ""}
                   <span style="font-weight:700;color:${ks.hasKeys ? '#166534' : '#b45309'};">
                     ${ks.hasKeys
                       ? `Answer Key Fetched: ${app.esc(ks.rangeLabel)} · ${ks.qCount} Qs · +${Number(exam.marksPerQ || 1)} / -${Number(exam.negativeMark || 0)}`
