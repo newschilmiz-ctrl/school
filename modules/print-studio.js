@@ -10,10 +10,10 @@ window.PrintStudioMod = {
   idSession: `${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(-2)}`,
   admitBatch: "ALL",
   admitExamId: "",
-  centerDocType: "omr", // omr | idcards | admit | notice
+  centerDocType: "omr", // omr | qpaper | idcards | admit | notice
   centerExamId: "",
-  centerOmrTpl: "apex_grid",
-  centerOmrQs: 50,
+  centerOmrTpl: "board_press",
+  centerOmrQs: 100,
   centerBatch: "ALL",
 
   ID_THEMES: {
@@ -243,20 +243,22 @@ window.PrintStudioMod = {
       const qCount = Number(ex?.numQuestions || ex?.qCount || ex?.totalQs || this.centerOmrQs || 50);
       const canvas = document.createElement("canvas");
       const opts = {
-        templateId: this.centerOmrTpl || ex?.omrTemplate || "apex_grid",
-        theme: ex?.omrTheme || "royal_indigo",
+        templateId: this.centerOmrTpl || ex?.omrTemplate || "board_press",
+        theme: (this.centerOmrTpl === "board_press") ? "bw_laser" : (ex?.omrTheme || "royal_indigo"),
         isBlank: true,
         title: m.name || "COACHING INSTITUTE",
-        examName: ex?.name || "Weekly Practice OMR Test",
+        pressTitle: ex?.name || m.name || "ACADEMIC EVALUATION TEST",
+        examName: ex?.name || "Academic Evaluation Test",
         subject: ex?.subject || "General Assessment",
-        subjectCode: ex?.examCode || "",
+        subjectCode: ex?.examCode || "320",
         batch: ex?.batch || "",
         examDate: ex?.date ? EduSaaS.formatDMY(ex.date) : EduSaaS.formatDMY(EduSaaS.today()),
         numQuestions: qCount,
         qCount: qCount,
-        scale: 2.0
+        totalMarks: Number(ex?.totalMarks || qCount),
+        scale: 3.0
       };
-      host.innerHTML = `<div style="padding:40px;background:#2c2c2a;color:#c8c5bc;border-radius:8px;text-align:center;font-size:13px;">Rendering crisp A4 OMR preview...</div>`;
+      host.innerHTML = `<div style="padding:40px;background:#2c2c2a;color:#c8c5bc;border-radius:8px;text-align:center;font-size:13px;">Rendering crisp 300+ DPI A4 OMR preview...</div>`;
       try {
         await window.YouNexOmrEngine.renderOmrSheet(canvas, opts);
         const dataUrl = canvas.toDataURL("image/png");
@@ -271,6 +273,56 @@ window.PrintStudioMod = {
       } catch (err) {
         host.innerHTML = `<div style="padding:28px;background:#2b2b27;color:#fca5a5;border-radius:8px;text-align:center;">OMR preview error: ${EduSaaS.esc(err?.message || "Failed")}</div>`;
       }
+      return;
+    }
+
+    if (type === "qpaper") {
+      if (!window.YouNexPaperEngine || typeof window.YouNexPaperEngine.buildPaperHtml !== "function") {
+        host.innerHTML = `<div style="padding:28px;background:#2b2b27;color:#f4f3ef;border-radius:8px;text-align:center;">Question Paper Engine loading...</div>`;
+        return;
+      }
+      const ex = this.centerExamId ? ((EduSaaS.data.fullExams || {})[this.centerExamId] || null) : null;
+      const sampleQs = Array.isArray(ex?.questions) && ex.questions.length > 0
+        ? ex.questions
+        : [
+            { q: "Which layer of the Earth's atmosphere contains the ozone shield?", a: "Troposphere", b: "Stratosphere", c: "Mesosphere", d: "Thermosphere" },
+            { q: "The Tropic of Cancer passes through how many Indian states?", a: "6 States", b: "7 States", c: "8 States", d: "9 States" },
+            { q: "Which river is known as the 'Dakshin Ganga'?", a: "Krishna", b: "Kaveri", c: "Godavari", d: "Mahanadi" },
+            { q: "Which soil is most suitable for cotton cultivation in India?", a: "Alluvial Soil", b: "Black Regur Soil", c: "Laterite Soil", d: "Red Soil" },
+            { q: "What is the standard Meridian of India?", a: "82°30' E", b: "75°30' E", c: "90°00' E", d: "68°30' E" },
+            { q: "Which mountain range separates Europe from Asia?", a: "Alps", b: "Andes", c: "Ural Mountains", d: "Rockies" },
+            { q: "The highest peak of the Eastern Ghats is:", a: "Anamudi", b: "Jindhagada", c: "Doda Betta", d: "Mahendragiri" },
+            { q: "Which plateau is known as the 'Storehouse of Minerals'?", a: "Deccan Plateau", b: "Malwa Plateau", c: "Chota Nagpur", d: "Ladakh" },
+            { q: "Monsoon winds in India are caused mainly by:", a: "Ocean currents", b: "Seasonal wind reversal", c: "Earthquakes", d: "Tides" },
+            { q: "Which strait separates India from Sri Lanka?", a: "Malacca Strait", b: "Palk Strait", c: "Hormuz Strait", d: "Bering Strait" },
+            { q: "Jim Corbett National Park is located in which state?", a: "Assam", b: "Uttarakhand", c: "Gujarat", d: "Rajasthan" },
+            { q: "Which is the largest freshwater lake in India?", a: "Chilika Lake", b: "Wular Lake", c: "Sambhar Lake", d: "Pulicat Lake" }
+          ];
+      const examObj = ex || {
+        name: "Academic Evaluation Test",
+        subject: "General Studies & Geography",
+        totalMarks: sampleQs.length,
+        durationMin: 60,
+        date: EduSaaS.today()
+      };
+      const cfg = {
+        templateId: "classic_2col",
+        headerText: "QUESTION PAPER",
+        instructions: "Each question carries 1 mark. Choose the correct option (A / B / C / D) and darken your answer on the OMR sheet.",
+        addressText: "★ ALL THE BEST ★",
+        sideWatermark: m.name || "OFFICIAL EXAM PAPER",
+        smartOptionCols: true,
+        columnFlow: "col"
+      };
+      const styleHtml = window.YouNexPaperEngine.getPaperStyles("classic_2col");
+      const bodyHtml = window.YouNexPaperEngine.buildPaperHtml(examObj, cfg, "A", sampleQs, [], null, true);
+      window.YouNexPrintViewer.mount(host, {
+        html: styleHtml + bodyHtml,
+        title: `${examObj.name} - Question Paper (Set A)`,
+        docType: "Question Paper",
+        compact: true,
+        zoomMode: "fit-width"
+      });
       return;
     }
 
@@ -683,12 +735,13 @@ EduSaaS.registerModule({
                 <label>Document Type</label>
                 <select onchange="PrintStudioMod.centerDocType=this.value;EduSaaS.renderAll()">
                   <option value="omr" ${PrintStudioMod.centerDocType === 'omr' ? 'selected' : ''}>A4 OMR Sheet (Blank / Exam)</option>
+                  <option value="qpaper" ${PrintStudioMod.centerDocType === 'qpaper' ? 'selected' : ''}>Question Paper (Board Press Set A)</option>
                   <option value="idcards" ${PrintStudioMod.centerDocType === 'idcards' ? 'selected' : ''}>Student Portrait ID Cards (3×3)</option>
                   <option value="admit" ${PrintStudioMod.centerDocType === 'admit' ? 'selected' : ''}>Batch Admit Cards</option>
                   <option value="notice" ${PrintStudioMod.centerDocType === 'notice' ? 'selected' : ''}>Official Coaching Notice</option>
                 </select>
               </div>
-              ${(PrintStudioMod.centerDocType === 'omr' || PrintStudioMod.centerDocType === 'admit') ? `
+              ${(PrintStudioMod.centerDocType === 'omr' || PrintStudioMod.centerDocType === 'qpaper' || PrintStudioMod.centerDocType === 'admit') ? `
                 <div class="form-group" style="margin:0;">
                   <label>Link Exam (Optional)</label>
                   <select onchange="PrintStudioMod.centerExamId=this.value;PrintStudioMod.refreshPrintCenter()">
@@ -701,6 +754,7 @@ EduSaaS.registerModule({
                 <div class="form-group" style="margin:0;">
                   <label>OMR Template</label>
                   <select onchange="PrintStudioMod.centerOmrTpl=this.value;PrintStudioMod.refreshPrintCenter()">
+                    <option value="board_press" ${PrintStudioMod.centerOmrTpl === 'board_press' ? 'selected' : ''}>Board Press Pure B&amp;W (Barcode + Photo)</option>
                     <option value="apex_grid" ${PrintStudioMod.centerOmrTpl === 'apex_grid' ? 'selected' : ''}>Apex Modern Matrix</option>
                     <option value="bseb_official" ${PrintStudioMod.centerOmrTpl === 'bseb_official' ? 'selected' : ''}>BSEB Official Board</option>
                     <option value="nta_clean" ${PrintStudioMod.centerOmrTpl === 'nta_clean' ? 'selected' : ''}>NTA Clean Grid</option>

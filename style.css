@@ -3099,6 +3099,10 @@ body.ynpv-body-lock {
   padding: 0 !important;
 }
 
+.ynpv-sheet-paper > .yn-qp-sheet {
+  margin: 7mm auto !important;
+}
+
 .ynpv-sheet-paper .id-qr-slot,
 .ynpv-sheet-paper .admit-qr-slot {
   overflow: hidden;

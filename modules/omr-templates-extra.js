@@ -230,7 +230,7 @@ window.YouNexOmrTemplatesExtra = {
     const H = engine.SHEET_HEIGHT;
     const maxQ = engine.normalizeQCount(opts.numQuestions || opts.qCount || 100);
     const spec = engine.getLayoutSpec(tpl, maxQ);
-    const theme = engine.getTheme(opts.theme || opts.omrTheme || (tpl === "bseb_official" ? "bseb_pink" : "bw_laser"));
+    const theme = engine.getTheme(tpl === "board_press" ? "bw_laser" : (opts.theme || opts.omrTheme || (tpl === "bseb_official" ? "bseb_pink" : "bw_laser")));
     const student = opts.student || null;
     const isBlank = !student || Boolean(opts.isBlank);
     const instName = String(opts.title || window.EduSaaS?.tenantMeta?.name || "COACHING INSTITUTE").trim();
@@ -288,13 +288,295 @@ window.YouNexOmrTemplatesExtra = {
     ctx.fillRect(0, 0, d.W, d.H);
     this.drawFiducialsAndTracks(ctx, d.spec, d.theme.opticalBlack);
 
-    if (tpl === "bseb_official") await this.renderBsebOfficial(ctx, engine, d, opts);
+    if (tpl === "board_press") await this.renderBoardPress(ctx, engine, d, opts);
+    else if (tpl === "bseb_official") await this.renderBsebOfficial(ctx, engine, d, opts);
     else if (tpl === "nta_clean") await this.renderNtaClean(ctx, engine, d, opts);
     else if (tpl === "upsc_minimal") await this.renderUpscMinimal(ctx, engine, d, opts);
     else await this.renderSscDual(ctx, engine, d, opts);
 
     ctx.restore();
     return d.spec;
+  },
+
+  drawCropBrackets(ctx, x, y, w, h, len = 12, color = "#000000", lw = 1.4) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+    // Top-right
+    ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+    // Bottom-left
+    ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
+    // Bottom-right
+    ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawVerticalBarcode(ctx, x, y, w, h, seedText, color = "#000000") {
+    const str = String(seedText || "26510002");
+    let hash = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    ctx.fillStyle = color;
+    let cy = y;
+    let step = 0;
+    while (cy < y + h - 2) {
+      hash = Math.imul(hash ^ (hash >>> 15), 2246822507 + step);
+      const isEdge = cy < y + 7 || cy > y + h - 10;
+      const bh = isEdge ? 2.2 : ((Math.abs(hash) % 3) + 1.15);
+      const gap = isEdge ? 2.0 : ((Math.abs(hash >> 3) % 3) + 1.35);
+      if (cy + bh <= y + h) ctx.fillRect(x, cy, w, bh);
+      cy += bh + gap;
+      step++;
+    }
+  },
+
+  /* =========================================================================
+     0. BOARD PRESS PURE B&W REPLICA (Exact High-Contrast Offset Print Aesthetic)
+     - Centered bold heading, L-bracket crop-marked barcodes (H + 2×V)
+     - Passport photo box + crisp QR code right underneath
+     - Numbered candidate fields 1–7 + bold instruction + heavy MARKS box
+     - Solid black header bar, left single vertical SET-A..SET-J column,
+       #E6E6E6 column headers, hairline jet-black bubbles & vertical dividers
+     ========================================================================= */
+  async renderBoardPress(ctx, engine, d, opts) {
+    const { W, maxQ, spec, student, isBlank, instName, examName, subject, subjectCode, shift, examDate, totalMarks, serialCode, filledSet, filledAnswers, qrPayload, rollNoVal, regNoVal, sansDisplay, sansBody, monoFont } = d;
+    const black = "#000000";
+    const heading = String(opts.pressTitle || examName || instName || "ACADEMIC EVALUATION TEST").trim().toUpperCase();
+
+    // 1. Crisp bold centered title (y: 44..94)
+    ctx.fillStyle = black;
+    ctx.textBaseline = "middle";
+    engine.drawFittedText(ctx, heading, W / 2, 68, 760, "900", 33, 20, sansDisplay, "center");
+
+    // 2. Center horizontal barcode inside L-bracket crop marks
+    this.drawCropBrackets(ctx, 396, 114, 206, 86, 16, black, 1.3);
+    this.drawFlatBarcode(ctx, 434, 141, 130, 32, `${serialCode}-${subjectCode || "OMR"}`, black);
+
+    // 3. Right passport photo box flanked by two vertical barcodes with L-brackets
+    this.drawCropBrackets(ctx, 672, 112, 52, 144, 13, black, 1.3);
+    this.drawVerticalBarcode(ctx, 682, 126, 32, 116, `L-${rollNoVal || serialCode}`, black);
+
+    await this.drawPhotoBox(
+      ctx,
+      engine,
+      student,
+      isBlank,
+      740,
+      118,
+      96,
+      132,
+      { border: black, opticalBlack: black, mutedText: "#666666", borderLight: "#b4b4b4", labelText: "#333333" },
+      sansBody,
+      "AFFIX HERE"
+    );
+
+    this.drawCropBrackets(ctx, 852, 112, 52, 144, 13, black, 1.3);
+    this.drawVerticalBarcode(ctx, 862, 126, 32, 116, `R-${regNoVal || serialCode}`, black);
+
+    // 4. Crisp high-contrast QR Code centered directly below the photo box
+    const qrImg = await engine.generateQrImage(qrPayload, 320);
+    const qb = spec.qrBox;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(qb.x - 4, qb.y - 4, qb.size + 8, qb.size + 8);
+    if (qrImg) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qrImg, qb.x, qb.y, qb.size, qb.size);
+      ctx.imageSmoothingEnabled = true;
+    } else {
+      ctx.strokeStyle = black;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(qb.x + 2, qb.y + 2, qb.size - 4, qb.size - 4);
+      ctx.fillStyle = black;
+      ctx.font = `800 12px ${monoFont}`;
+      ctx.textAlign = "center";
+      ctx.fillText("QR", qb.x + qb.size / 2, qb.y + qb.size / 2);
+    }
+
+    // 5. Left & Middle Numbered Candidate Info Fields (1–7, crisp pure black)
+    const drawPressField = (x, y, maxW, label, val) => {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = black;
+      ctx.font = `800 14px ${sansDisplay}`;
+      const lw = ctx.measureText(label).width;
+      ctx.fillText(label, x, y);
+      const vx = x + lw + 6;
+      const vw = Math.max(40, maxW - lw - 6);
+      if (isBlank || !val) {
+        ctx.save();
+        ctx.strokeStyle = "#555555";
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([2, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(vx, y + 6);
+        ctx.lineTo(x + maxW, y + 6);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        engine.drawFittedText(ctx, String(val), vx, y, vw, "700", 14, 10.5, sansBody, "left");
+      }
+    };
+
+    const candName = isBlank ? "" : String(student?.name || "");
+    drawPressField(108, 224, 266, "1. Candidate's Name :-", candName);
+    drawPressField(108, 262, 266, "2. Roll No. :-", rollNoVal);
+    drawPressField(108, 300, 266, "3. Subject Code :-", subjectCode || (opts.examCode || ""));
+
+    drawPressField(390, 224, 268, "5. Registration No. :-", regNoVal);
+    drawPressField(390, 262, 268, "6. Shift :-", isBlank ? (opts.shift || "FIRST") : shift);
+    drawPressField(390, 300, 268, "7. Exam Date :-", examDate);
+
+    drawPressField(108, 340, 550, "4. Subject :-", subject || "General Assessment");
+
+    // 6. Instruction text + heavy-bordered MARKS box (y: 406..478)
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = black;
+    ctx.font = `800 14.5px ${sansDisplay}`;
+    ctx.fillText("Instruction: Candidate must darken Question Paper Set Code", 306, 429);
+    ctx.fillText("below (Sr. 10), otherwise result may be invalid.", 306, 452);
+
+    const mx = 758, my = 406, mw = 148, mh = 72;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(mx, my, mw, mh);
+    ctx.beginPath();
+    ctx.moveTo(mx, my + 34);
+    ctx.lineTo(mx + mw, my + 34);
+    ctx.stroke();
+    ctx.fillStyle = black;
+    ctx.textAlign = "center";
+    ctx.font = `800 15.5px ${sansDisplay}`;
+    ctx.fillText("MARKS", mx + mw / 2, my + 18);
+    ctx.font = `900 20px ${monoFont}`;
+    ctx.fillText(String(totalMarks || maxQ), mx + mw / 2, my + 54);
+
+    // 7. Left vertical rotated margin line (outside main grid, between timing track & grid border)
+    ctx.save();
+    ctx.translate(92, 904);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = black;
+    ctx.font = `800 15.5px ${sansDisplay}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const sideText = String(opts.sideCredit || `EXAMINATION OMR SHEET  •  ${instName.toUpperCase()}`).trim();
+    engine.drawFittedText(ctx, sideText, 0, 0, 680, "800", 15, 11, sansDisplay, "center");
+    ctx.restore();
+
+    // 8. Main Heavy Jet-Black Bordered Answer Grid Container (x: 108..906, y: 492..1308)
+    const boxL = 108, boxT = 492, boxR = 906, boxB = 1308;
+    const setDivX = 236;
+    const g = spec.grid;
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(boxL, boxT, boxR - boxL, boxB - boxT);
+
+    // Solid black top header bar (y: 492..534)
+    ctx.fillStyle = black;
+    ctx.fillRect(boxL, boxT, boxR - boxL, 42);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.font = `800 15px ${sansDisplay}`;
+    ctx.fillText("10. Set Code", boxL + 12, boxT + 21);
+    ctx.textAlign = "center";
+    ctx.font = `800 16px ${sansDisplay}`;
+    ctx.fillText("Objective Question Answers  (For answering objective questions)", (setDivX + boxR) / 2, boxT + 21);
+
+    // Grey #E6E6E6 sub-header strip across answer columns (y: 534..564)
+    ctx.fillStyle = "#E6E6E6";
+    ctx.fillRect(setDivX, 534, boxR - setDivX, g.bodyTop - 534);
+
+    // Vertical separator between Set column and Question columns
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(setDivX, boxT);
+    ctx.lineTo(setDivX, boxB);
+    ctx.stroke();
+
+    // Horizontal line below grey sub-header strip
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(setDivX, g.bodyTop);
+    ctx.lineTo(boxR, g.bodyTop);
+    ctx.stroke();
+
+    // Draw column headers (No.  A B C D) and crisp vertical dividers
+    const optLetters = ["A", "B", "C", "D"];
+    for (let c = 0; c < g.cols; c++) {
+      const colX = g.left + c * g.colWidth;
+      if (c > 0) {
+        ctx.strokeStyle = black;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(colX, 534);
+        ctx.lineTo(colX, boxB);
+        ctx.stroke();
+      }
+      ctx.fillStyle = black;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 12.5px ${sansDisplay}`;
+      ctx.fillText("No.", colX + g.qNumOff, 549);
+      for (let o = 0; o < 4; o++) {
+        ctx.fillText(optLetters[o], colX + g.bubStartOff + o * g.optSpacing, 549);
+      }
+    }
+
+    // Left vertical SET-A .. SET-J bubbles
+    spec.setBubbles.forEach(sb => {
+      ctx.fillStyle = black;
+      ctx.font = `800 14.5px ${sansDisplay}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`SET-${sb.letter}`, boxL + 16, sb.cy + 0.5);
+
+      const isFilled = filledSet === sb.letter;
+      ctx.beginPath();
+      ctx.arc(sb.cx, sb.cy, sb.r, 0, Math.PI * 2);
+      if (isFilled) {
+        ctx.fillStyle = black;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = black;
+        ctx.lineWidth = 1.35;
+        ctx.stroke();
+        ctx.fillStyle = black;
+        ctx.font = `700 12px ${sansDisplay}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(sb.letter, sb.cx, sb.cy + 0.5);
+      }
+    });
+
+    // Crisp Question Numbers & Jet-Black Circular Bubbles
+    this.drawBubbles(
+      ctx,
+      spec,
+      filledAnswers,
+      { dataText: black, opticalBlack: black, bubbleStroke: black, bubbleLetter: black },
+      maxQ,
+      sansDisplay,
+      monoFont,
+      maxQ <= 20 ? 16.5 : (maxQ <= 50 ? 13.5 : 12.5),
+      maxQ <= 20 ? 12.5 : (maxQ <= 50 ? 11.0 : 9.8)
+    );
+
+    // Outer heavy jet-black frame drawn last so corners stay razor-sharp
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(boxL, boxT, boxR - boxL, boxB - boxT);
   },
 
   /* =========================================================================

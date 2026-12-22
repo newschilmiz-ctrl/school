@@ -11,9 +11,13 @@ function loadOmrEngine() {
   return sandbox.window.YouNexOmrEngine;
 }
 
-test("normalizeTemplateId, getQrTemplateTag, getTemplateIdFromQrTag and isModernTemplate handle all 7 templates", () => {
+test("normalizeTemplateId, getQrTemplateTag, getTemplateIdFromQrTag and isModernTemplate handle all 8 templates", () => {
   const engine = loadOmrEngine();
   const cases = [
+    ["board_press", "board_press", "BP", true],
+    ["press", "board_press", "BP", true],
+    ["bw_board", "board_press", "BP", true],
+    ["BP", "board_press", "BP", true],
     ["bseb_official", "bseb_official", "BO", true],
     ["bseb_replica", "bseb_official", "BO", true],
     ["bihar_board", "bseb_official", "BO", true],
@@ -51,11 +55,42 @@ test("normalizeTemplateId, getQrTemplateTag, getTemplateIdFromQrTag and isModern
   }
 
   // Round-trip QR tag → template ID
-  for (const tpl of ["bseb_official", "nta_clean", "upsc_minimal", "ssc_dual", "apex_grid", "bseb_pro", "legacy"]) {
+  for (const tpl of ["board_press", "bseb_official", "nta_clean", "upsc_minimal", "ssc_dual", "apex_grid", "bseb_pro", "legacy"]) {
     const tag = engine.getQrTemplateTag(tpl);
     assert.equal(engine.getTemplateIdFromQrTag(tag), tpl, `QR tag round-trip for ${tpl}`);
   }
-  assert.equal(engine.TEMPLATES.length, 7);
+  assert.equal(engine.TEMPLATES.length, 8);
+});
+
+test("board_press pure B&W template has exact corners, left vertical Set A-J bar, crisp QR crop, and zero overlaps", () => {
+  const engine = loadOmrEngine();
+  const bseb100 = engine.getLayoutSpec("bseb_pro", 100);
+  for (const qCount of [20, 50, 80, 100]) {
+    const spec = engine.getLayoutSpec("board_press", qCount);
+    assert.equal(spec.templateId, "board_press");
+    assert.equal(JSON.stringify(spec.corners), JSON.stringify(bseb100.corners));
+    assert.equal(spec.setBubbles.length, 10);
+    assert.equal(spec.questions.length, qCount);
+    const { qrBox, qrCropPrimary, qrCropWide } = spec;
+    assert.ok(qrBox.x >= qrCropPrimary.x && qrBox.x + qrBox.size <= qrCropPrimary.x + qrCropPrimary.w);
+    assert.ok(qrCropPrimary.x >= qrCropWide.x && qrCropPrimary.x + qrCropPrimary.w <= qrCropWide.x + qrCropWide.w);
+    for (let i = 0; i < spec.setBubbles.length; i++) {
+      for (let j = i + 1; j < spec.setBubbles.length; j++) {
+        const a = spec.setBubbles[i], b = spec.setBubbles[j];
+        assert.ok(Math.hypot(a.cx - b.cx, a.cy - b.cy) > a.r + b.r + 12);
+      }
+    }
+    const allOpts = spec.questions.flatMap(q => q.options);
+    for (let i = 0; i < allOpts.length; i++) {
+      const a = allOpts[i];
+      assert.ok(a.cx + a.r < spec.grid.right && a.cx - a.r > spec.grid.left);
+      for (let j = i + 1; j < allOpts.length; j++) {
+        const b = allOpts[j];
+        if (Math.abs(a.cy - b.cy) > 30 || Math.abs(a.cx - b.cx) > 35) continue;
+        assert.ok(Math.hypot(a.cx - b.cx, a.cy - b.cy) > a.r + b.r + 2.5, `Overlap Q opt ${qCount}`);
+      }
+    }
+  }
 });
 
 test("all 4 OMR ink themes expose valid hex tokens", () => {

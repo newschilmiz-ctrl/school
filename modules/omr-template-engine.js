@@ -98,6 +98,7 @@ window.YouNexOmrEngine = {
   },
 
   TEMPLATES: [
+    { id: "board_press", label: "Board Press Pure B&W (Barcode + Photo)", shortLabel: "Board Press", qrTag: "BP" },
     { id: "bseb_official", label: "Bihar Board (BSEB) Official Flat", shortLabel: "BSEB Official", qrTag: "BO" },
     { id: "nta_clean", label: "NTA / NEET Clean Minimal Flat", shortLabel: "NTA Clean", qrTag: "NT" },
     { id: "upsc_minimal", label: "UPSC / BPSC Split-Band (1–50 / 51–100)", shortLabel: "UPSC Split", qrTag: "UP" },
@@ -123,6 +124,7 @@ window.YouNexOmrEngine = {
 
   getQrTemplateTag(templateId) {
     const id = this.normalizeTemplateId(templateId);
+    if (id === "board_press") return "BP";
     if (id === "bseb_official") return "BO";
     if (id === "nta_clean") return "NT";
     if (id === "upsc_minimal") return "UP";
@@ -134,6 +136,7 @@ window.YouNexOmrEngine = {
 
   getTemplateIdFromQrTag(tag) {
     const t = String(tag || "").trim().toUpperCase();
+    if (t === "BP") return "board_press";
     if (t === "BO") return "bseb_official";
     if (t === "NT") return "nta_clean";
     if (t === "UP") return "upsc_minimal";
@@ -150,6 +153,7 @@ window.YouNexOmrEngine = {
   normalizeTemplateId(raw) {
     const v = String(raw || "").trim().toLowerCase();
     if (v === "legacy" || v === "classic" || v === "standard" || v === "rollbubble") return "legacy";
+    if (v === "board_press" || v === "press" || v === "bw_board" || v === "academic_press" || v === "bp") return "board_press";
     if (v === "bseb_official" || v === "bseb_replica" || v === "bihar_board" || v === "bo") return "bseb_official";
     if (v === "nta_clean" || v === "nta" || v === "neet" || v === "jee" || v === "nt") return "nta_clean";
     if (v === "upsc_minimal" || v === "upsc" || v === "bpsc" || v === "split_band" || v === "up") return "upsc_minimal";
@@ -220,14 +224,55 @@ window.YouNexOmrEngine = {
       };
     }
 
-    if (tpl === "bseb_official" || tpl === "nta_clean" || tpl === "upsc_minimal" || tpl === "ssc_dual") {
-      // Exact shared coordinates for the 4 authentic flat print-press templates
+    if (tpl === "board_press" || tpl === "bseb_official" || tpl === "nta_clean" || tpl === "upsc_minimal" || tpl === "ssc_dual") {
+      // Exact shared coordinates for authentic flat print-press templates
       const corners = [
         { x: 63, y: 63 },
         { x: 937, y: 63 },
         { x: 937, y: 1351 },
         { x: 63, y: 1351 }
       ];
+
+      if (tpl === "board_press") {
+        // Pure B&W Print-Press Replica: Dual vertical barcodes + photo + QR + left Set A–J column + 5 answer columns
+        const qrBox = { x: 744, y: 270, size: 88 };
+        const qrCropPrimary = { x: 728, y: 256, w: 120, h: 116 };
+        const qrCropWide = { x: 696, y: 242, w: 184, h: 146 };
+        const setBubbles = this.ALL_SETS.map((letter, i) => ({
+          letter,
+          cx: 206,
+          cy: 568 + i * 56,
+          r: 12.2
+        }));
+        const gridLeft = 236, gridRight = 906, gridWidth = gridRight - gridLeft; // 670
+        const bodyTop = 564, bodyBottom = 1306;
+        let cols = 5, rowsPerCol = 20, bubbleR = 10.2, optSpacing = 24.5, qNumOff = 17, bubStartOff = 44, rowH = 37;
+        if (maxQ <= 20) {
+          cols = 2; rowsPerCol = 10; bubbleR = 14.0; optSpacing = 60; qNumOff = 46; bubStartOff = 128; rowH = 74;
+        } else if (maxQ <= 50) {
+          cols = 3; rowsPerCol = 17; bubbleR = 12.2; optSpacing = 41; qNumOff = 29; bubStartOff = 78; rowH = 43.5;
+        } else if (maxQ <= 80) {
+          cols = 4; rowsPerCol = 20; bubbleR = 11.2; optSpacing = 31; qNumOff = 22; bubStartOff = 56; rowH = 37;
+        }
+        const colWidth = gridWidth / cols;
+        const dividers = Array.from({ length: cols + 1 }, (_, c) => Math.round(gridLeft + c * colWidth));
+        const questions = [];
+        for (let q = 1; q <= maxQ; q++) {
+          const col = Math.floor((q - 1) / rowsPerCol);
+          const row = (q - 1) % rowsPerCol;
+          const colStartX = gridLeft + col * colWidth;
+          const bStartX = colStartX + bubStartOff;
+          const cy = bodyTop + row * rowH + rowH / 2;
+          questions.push({
+            qNum: q, col, row, colStartX, qNumX: colStartX + qNumOff, cy, r: bubbleR,
+            options: ["A", "B", "C", "D"].map((lt, o) => ({ letter: lt, cx: bStartX + o * optSpacing, cy, r: bubbleR }))
+          });
+        }
+        return {
+          templateId: "board_press", width: W, height: H, corners, qrBox, qrCropPrimary, qrCropWide, setBubbles, questions,
+          grid: { left: gridLeft, right: gridRight, width: gridWidth, bodyTop, bodyBottom, cols, rowsPerCol, colWidth, rowH, bubbleR, optSpacing, qNumOff, bubStartOff, dividers }
+        };
+      }
 
       if (tpl === "bseb_official") {
         // Authentic Bihar School Examination Board (BSEB) Flat Replica
@@ -1414,7 +1459,7 @@ window.YouNexOmrEngine = {
       return this.renderApexGridOmr(canvas, opts);
     }
     if (
-      (tpl === "bseb_official" || tpl === "nta_clean" || tpl === "upsc_minimal" || tpl === "ssc_dual") &&
+      (tpl === "board_press" || tpl === "bseb_official" || tpl === "nta_clean" || tpl === "upsc_minimal" || tpl === "ssc_dual") &&
       window.YouNexOmrTemplatesExtra &&
       typeof window.YouNexOmrTemplatesExtra.render === "function"
     ) {

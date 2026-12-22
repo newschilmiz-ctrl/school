@@ -20,9 +20,12 @@
 
   function detectDocumentMeta(html) {
     const raw = String(html || "");
-    const isFullBleed = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet|bsb-sheet|bsb-port-rot-page/i.test(raw);
-    const isPortraitRotated = /bsb-port-rot-page|data-bsb-print="portrait-rotated"/i.test(raw);
-    const isLandscape = !isPortraitRotated && /data-bsb-layout="landscape"|bsb-sheet\s+is-land|bsb-ruled-sheet\s+is-land|yn-eco2-sheet|size:\s*(?:A4\s+landscape|297mm\s+210mm)/i.test(raw);
+    const { styleHtml, bodyHtml } = extractStyleAndBody(raw);
+    const isFullBleed = /omr-a4-page|omr-full-a4-sheet|yn-qp-sheet|yn-eco2-sheet|yn-pdf-sheet|bsb-sheet|bsb-port-rot-page/i.test(bodyHtml);
+    const isPortraitRotated = /bsb-port-rot-page|data-bsb-print="portrait-rotated"/i.test(bodyHtml);
+    const bodyHasLandscape = /data-bsb-layout="landscape"|bsb-sheet\s+is-land|bsb-ruled-sheet\s+is-land|yn-eco2-sheet/i.test(bodyHtml);
+    const styleHasLandscape = /@page\s*\{[^}]*size:\s*(?:A4\s+landscape|297mm\s+210mm)/i.test(styleHtml);
+    const isLandscape = !isPortraitRotated && (bodyHasLandscape || styleHasLandscape);
     const orientation = isLandscape ? "landscape" : "portrait";
     const defaultMarginMm = isFullBleed ? 0 : 9;
     return {

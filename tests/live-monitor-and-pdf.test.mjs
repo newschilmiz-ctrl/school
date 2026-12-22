@@ -11,10 +11,10 @@ test('computeOptimalPdfScale picks Ultra-HD 4.0x for small batches and safe scal
   assert.equal(utils.computeOptimalPdfScale(16, 'omr'), 3.5);
   assert.equal(utils.computeOptimalPdfScale(40, 'omr'), 3.0);
 
-  assert.equal(utils.computeOptimalPdfScale(1, 'paper'), 2.2);
-  assert.equal(utils.computeOptimalPdfScale(6, 'paper'), 2.2);
-  assert.equal(utils.computeOptimalPdfScale(12, 'paper'), 2.0);
-  assert.equal(utils.computeOptimalPdfScale(30, 'paper'), 1.75);
+  assert.equal(utils.computeOptimalPdfScale(1, 'paper'), 3.125);
+  assert.equal(utils.computeOptimalPdfScale(12, 'paper'), 3.125);
+  assert.equal(utils.computeOptimalPdfScale(20, 'paper'), 2.75);
+  assert.equal(utils.computeOptimalPdfScale(30, 'paper'), 2.4);
 });
 
 test('computePreviewFitScale scales 3-part landscape sheet without horizontal overflow', () => {

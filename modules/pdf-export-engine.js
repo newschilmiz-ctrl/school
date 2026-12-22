@@ -18,7 +18,7 @@ window.YouNexPdfEngine = {
     }
     const n = Math.max(1, Number(pageCount || 1));
     if (kind === "omr") return n <= 8 ? 4.0 : (n <= 24 ? 3.5 : 3.0);
-    return n <= 6 ? 2.2 : (n <= 18 ? 2.0 : 1.75);
+    return n <= 12 ? 3.125 : (n <= 24 ? 2.75 : 2.4);
   },
 
   sanitizeFileName(rawName, fallback = "YouNex_Document") {
@@ -302,7 +302,7 @@ window.YouNexPdfEngine = {
       }
 
       const captureScale = Number(scale || this.getAdaptiveScale(sheets.length, "paper"));
-      const dpiLabel = captureScale >= 3.0 ? `${Math.round(captureScale * 96)} DPI HD` : `${Math.round(captureScale * 96)} DPI Fast`;
+      const dpiLabel = `${Math.round(captureScale * 96)} DPI Lossless`;
       const pdf = new JsPDF({ orientation: effectiveOrientation, unit: "mm", format: "a4", compress: true });
 
       for (let i = 0; i < sheets.length; i++) {
@@ -346,12 +346,12 @@ window.YouNexPdfEngine = {
           outCanvas = rotCanvas;
         }
 
-        // High-quality JPEG encodes 6x-8x faster and cuts PDF size by ~90% for crisp B&W text papers
-        const imgDataUrl = outCanvas.toDataURL("image/jpeg", 0.92);
+        // Lossless PNG preserves razor-sharp black-on-white typography, Devanagari matras, hairlines & barcodes with zero JPEG artifacts
+        const imgDataUrl = outCanvas.toDataURL("image/png");
         if (i > 0) pdf.addPage("a4", effectiveOrientation);
 
         const box = this.fitBoxInPage(outCanvas.width, outCanvas.height, pageW, pageH, marginMm);
-        pdf.addImage(imgDataUrl, "JPEG", box.x, box.y, box.w, box.h, undefined, "FAST");
+        pdf.addImage(imgDataUrl, "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
 
         canvas.width = 1;
         canvas.height = 1;

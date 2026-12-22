@@ -25,6 +25,10 @@ test("detectDocumentMeta identifies portrait, landscape, rotated booklet, and fu
   assert.equal(receipt.orientation, "portrait");
   assert.equal(receipt.isFullBleed, false);
   assert.equal(receipt.defaultMarginMm, 9);
+
+  const classicWithSharedCss = U.detectDocumentMeta(`<style>@page { size: A4 portrait; } .yn-eco2-sheet{width:286mm;}</style><div class="yn-qp-sheet">Set A</div>`);
+  assert.equal(classicWithSharedCss.orientation, "portrait");
+  assert.equal(classicWithSharedCss.isFullBleed, true);
 });
 
 test("extractStyleAndBody separates inline style tags from document markup cleanly", () => {

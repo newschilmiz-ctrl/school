@@ -1362,7 +1362,7 @@ const YouNexPaperEngine = {
         <div class="yn-qp-meta">
           <div><span>Total Questions</span><b>: ${totalQ}</b></div>
           <div><span>Total Marks</span><b>: ${totalMarks}</b></div>
-          <div><span>Time Allowed</span><b>: ${timeMin} Min</b></div>
+          <div><span>Time Allowed</span><b>: ${timeMin} Minutes</b></div>
         </div>
       </div>
       ${(cfg.runByText || cfg.directorText) ? `
@@ -1379,15 +1379,16 @@ const YouNexPaperEngine = {
           <span><b>Date:</b> ${this.escHtml(this.formatDateText(exam.date))}</span>
         </div>
       ` : ""}
-      <div class="yn-qp-instr"><b>निर्देश : </b>${this.escHtml(cfg.instructions)}</div>
+      <div class="yn-qp-instr"><b>Instructions : </b>${this.escHtml(cfg.instructions || "Each question carries 1 mark. Choose the correct option (A / B / C / D) and darken your answer on the OMR sheet.")}</div>
     `;
     const headNextHtml = `
       <div class="yn-qp-minihead">
-        <span>${this.escHtml(exam.name)} — ${this.escHtml(exam.subject)}</span>
-        <b>SET CODE : ${this.escHtml(setName)} (Page 2)</b>
+        <span>${this.escHtml(exam.name || "")}${exam.subject ? ` — ${this.escHtml(exam.subject)}` : ""}</span>
+        <b>SET CODE : ${this.escHtml(setName)}</b>
       </div>
     `;
-    const footHtml = `<div class="yn-qp-footer">${this.escHtml(cfg.addressText)}</div>`;
+    const footText = String(cfg.addressText || "").trim();
+    const footHtml = `<div class="yn-qp-footer">${footText ? this.escHtml(footText) : "★ ALL THE BEST ★"}</div>`;
 
     const liveMetrics = this.measureMcqLayoutLive({
       templateId: "classic_2col",
@@ -1457,57 +1458,58 @@ const YouNexPaperEngine = {
         .yn-qp-sheet {
           position: relative; width: 196mm; min-height: 282mm;
           margin: 0 auto 10px auto; padding: 7.5mm 8.5mm 8.5mm 8.5mm;
-          box-sizing: border-box; border: 1.5px solid #000; background: #fff; color: #000;
+          box-sizing: border-box; border: 1.6px solid #000; background: #fff; color: #000;
           font-family: 'DM Sans', 'Noto Sans Devanagari', Arial, sans-serif;
+          -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
           overflow: hidden; display: flex; flex-direction: column;
         }
         @media print { .yn-qp-sheet { margin: 6mm auto 0 auto !important; } }
         .yn-qp-wm {
           position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-          font-size: 360px; font-weight: 900; color: rgba(0,0,0,0.045); pointer-events: none; user-select: none; z-index: 0;
+          font-size: 380px; font-weight: 900; color: rgba(0,0,0,0.065); pointer-events: none; user-select: none; z-index: 0;
         }
         .yn-qp-vleft, .yn-qp-vright {
-          position: absolute; top: 50%; font-size: 9.5px; font-weight: 700; letter-spacing: 1.8px;
-          color: rgba(0,0,0,0.24); white-space: nowrap; pointer-events: none; z-index: 1;
+          position: absolute; top: 50%; font-size: 9.5px; font-weight: 700; letter-spacing: 2px;
+          color: rgba(0,0,0,0.28); white-space: nowrap; pointer-events: none; z-index: 1; text-transform: uppercase;
         }
         .yn-qp-vleft { left: 2mm; transform: translate(-42%, -50%) rotate(-90deg); }
         .yn-qp-vright { right: 2mm; transform: translate(42%, -50%) rotate(90deg); }
 
         /* Shared Question & Smart Options Grid (Crisp border-based divider never vanishes in PDF/print) */
-        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr); gap: 8px; padding-bottom: 4px; }
+        .yn-qp-body { position: relative; z-index: 2; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr); gap: 8.5px; padding-bottom: 5px; }
         .yn-qp-divider { width: 0; border-left: 1.25px solid #000; align-self: stretch; justify-self: center; }
-        .yn-qp-col { display: flex; flex-direction: column; gap: 6px; padding-bottom: 2px; }
-        .yn-qp-q { font-size: 10.6px; line-height: 1.38; padding-bottom: 1.5px; break-inside: avoid; }
+        .yn-qp-col { display: flex; flex-direction: column; gap: 6.5px; padding-bottom: 2px; }
+        .yn-qp-q { font-size: 10.6px; line-height: 1.4; padding-bottom: 1.5px; break-inside: avoid; }
         .yn-qp-q-compact { font-size: 8.7px; line-height: 1.28; padding-bottom: 1px; }
         .yn-qp-qline { display: flex; gap: 4px; margin-bottom: 2px; }
-        .yn-qp-qnum { font-weight: 800; min-width: 17px; font-variant-numeric: tabular-nums; }
+        .yn-qp-qnum { font-weight: 800; min-width: 18px; font-variant-numeric: tabular-nums; }
         .yn-qp-q-compact .yn-qp-qnum { min-width: 14px; }
         .yn-qp-qtxt { font-weight: 600; flex: 1; word-break: break-word; }
-        .yn-qp-opts { display: grid; gap: 1.5px 6px; padding-left: 19px; font-size: 10.2px; }
+        .yn-qp-opts { display: grid; gap: 1.8px 7px; padding-left: 20px; font-size: 10.2px; }
         .yn-qp-q-compact .yn-qp-opts { padding-left: 14px; font-size: 8.3px; gap: 1px 4px; }
         .yn-opts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         .yn-opts-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .yn-opts-1 { grid-template-columns: 1fr; }
         .yn-opt-tag { font-weight: 700; }
 
-        /* Classic Header & Meta */
-        .yn-qp-head { position: relative; z-index: 2; display: grid; grid-template-columns: 74px 1fr 164px; gap: 10px; align-items: start; margin-bottom: 6px; }
-        .yn-qp-setlbl { font-size: 10px; font-weight: 800; text-align: center; margin-bottom: 3px; }
-        .yn-qp-setbox { width: 72px; height: 72px; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 900; line-height: 1; }
-        .yn-qp-center { text-align: center; padding-top: 2px; }
-        .yn-qp-title { font-family: Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 900; letter-spacing: .5px; line-height: 1.1; }
-        .yn-qp-orn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 5px auto; max-width: 240px; }
-        .yn-qp-orn span { flex: 1; height: 2px; background: #000; }
-        .yn-qp-orn i { font-style: normal; font-size: 10px; }
-        .yn-qp-pill { display: inline-block; background: #000; color: #fff; font-size: 10.5px; font-weight: 800; padding: 3px 13px; border-radius: 3px; letter-spacing: .4px; }
-        .yn-qp-submeta { font-size: 10.5px; font-weight: 700; margin-top: 4px; color: #1e293b; }
-        .yn-qp-meta { border: 1.2px solid #000; border-radius: 4px; padding: 5px 8px; font-size: 10.5px; line-height: 1.55; font-variant-numeric: tabular-nums; }
-        .yn-qp-meta > div { display: flex; justify-content: space-between; gap: 4px; }
-        .yn-qp-credit { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; margin: 2px 0 5px; }
-        .yn-qp-stubar { position: relative; z-index: 2; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; border: 1px solid #000; background: #f8fafc; border-radius: 3px; padding: 4px 8px; font-size: 10px; margin-bottom: 5px; }
-        .yn-qp-instr { position: relative; z-index: 2; border: 1.2px solid #000; border-radius: 4px; padding: 5px 9px; font-size: 10.5px; line-height: 1.4; margin-bottom: 7px; }
-        .yn-qp-minihead { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.2px solid #000; padding-bottom: 4px; margin-bottom: 7px; font-size: 11px; }
-        .yn-qp-footer { position: relative; z-index: 2; border-top: 1.25px solid #000; margin-top: auto; padding-top: 5px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
+        /* Classic Board Press Header & Meta (Zero Overflow, Crisp B&W Offset Aesthetic) */
+        .yn-qp-head { position: relative; z-index: 2; display: grid; grid-template-columns: 74px minmax(0, 1fr) 184px; gap: 10px; align-items: center; padding-bottom: 7px; border-bottom: 1.6px solid #000; margin-bottom: 7px; }
+        .yn-qp-setlbl { font-size: 9.5px; font-weight: 800; text-align: center; letter-spacing: .5px; margin-bottom: 3px; }
+        .yn-qp-setbox { width: 68px; height: 68px; margin: 0 auto; background: #fff; color: #000; border: 2.8px solid #000; display: flex; align-items: center; justify-content: center; font-size: 46px; font-weight: 900; line-height: 1; }
+        .yn-qp-center { text-align: center; padding-top: 1px; }
+        .yn-qp-title { font-family: 'Plus Jakarta Sans', 'DM Sans', Arial, sans-serif; font-size: 25px; font-weight: 900; letter-spacing: .6px; line-height: 1.08; text-transform: uppercase; }
+        .yn-qp-orn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 5px auto 6px; max-width: 248px; }
+        .yn-qp-orn span { flex: 1; height: 1.8px; background: #000; }
+        .yn-qp-orn i { font-style: normal; font-size: 10px; line-height: 1; }
+        .yn-qp-pill { display: inline-block; background: #000; color: #fff; font-size: 10px; font-weight: 800; padding: 3.5px 15px; border-radius: 999px; letter-spacing: .5px; }
+        .yn-qp-submeta { font-size: 10px; font-weight: 700; margin-top: 4px; color: #111; }
+        .yn-qp-meta { border: 1.3px solid #000; border-radius: 4px; padding: 5px 8px; font-size: 10px; line-height: 1.62; font-variant-numeric: tabular-nums; box-sizing: border-box; }
+        .yn-qp-meta > div { display: flex; justify-content: space-between; align-items: center; gap: 6px; white-space: nowrap; }
+        .yn-qp-credit { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; margin: 2px 0 5px; }
+        .yn-qp-stubar { position: relative; z-index: 2; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; border: 1.1px solid #000; background: #f8fafc; border-radius: 3px; padding: 4px 8px; font-size: 10px; margin-bottom: 5px; }
+        .yn-qp-instr { position: relative; z-index: 2; border: 1.3px solid #000; border-radius: 4px; padding: 6px 10px; font-size: 10.2px; line-height: 1.42; margin-bottom: 8px; }
+        .yn-qp-minihead { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.4px solid #000; padding-bottom: 4px; margin-bottom: 8px; font-size: 11px; font-weight: 700; }
+        .yn-qp-footer { position: relative; z-index: 2; border-top: 1.35px solid #000; margin-top: auto; padding-top: 5px; text-align: center; font-size: 11.5px; font-weight: 800; letter-spacing: .8px; }
 
         /* 1. AUTHENTIC BSEB BOOKLET COVER & RUNNING BARS */
         .yn-bseb-cover { border: 2.5px double #000; padding: 10mm 11mm; }
