@@ -3,13 +3,18 @@
                   CERTIFICATES & BRANDED MARKETING POSTER MAKER)
    ========================================================================= */
 window.PrintStudioMod = {
-  subTab: "idcards", // idcards | admit | report | certificates | poster
+  subTab: "center", // center | idcards | admit | report | certificates | poster
   idBatch: "ALL",
   idStudent: "ALL",
   idTheme: "navy",
   idSession: `${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(-2)}`,
   admitBatch: "ALL",
   admitExamId: "",
+  centerDocType: "omr", // omr | idcards | admit | notice
+  centerExamId: "",
+  centerOmrTpl: "apex_grid",
+  centerOmrQs: 50,
+  centerBatch: "ALL",
 
   ID_THEMES: {
     navy: { name: "Classic Navy", primary: "#0f172a", accent: "#d97706", accentText: "#1e3a8a", soft: "#eff6ff" },
@@ -118,13 +123,171 @@ window.PrintStudioMod = {
       : `ID-Cards-${this.idBatch === "ALL" ? "All-Batches" : this.idBatch}`;
 
     EduSaaS.printA4(pagesHtml.join(""), label);
+  },
 
-    setTimeout(() => {
-      document.querySelectorAll("#printArea .id-qr-slot").forEach(el => {
-        el.innerHTML = "";
-        new QRCode(el, { text: el.dataset.qr, width: 38, height: 38, correctLevel: QRCode.CorrectLevel.M });
-      });
-    }, 80);
+  buildBatchIdCardsHtml(batchName = "ALL", studentId = "ALL") {
+    const m = EduSaaS.tenantMeta;
+    let stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.status === "Active" && (batchName === "ALL" || s.batch === batchName))
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    if (studentId !== "ALL") stus = stus.filter(s => s.id === studentId);
+    if (!stus.length) {
+      stus = [{
+        id: "DEMO", admNo: "1", name: "Sample Student", batch: batchName === "ALL" ? "Morning Batch" : batchName,
+        course: Object.values(EduSaaS.data.courses || {})[0]?.name || "Foundation Course", father: "Guardian Name", mobile: m.mobile || "9876543210"
+      }];
+    }
+    const pagesHtml = [];
+    for (let i = 0; i < stus.length; i += 9) {
+      const chunk = stus.slice(i, i + 9);
+      pagesHtml.push(`
+        <div class="a4-page-break" style="display:grid;grid-template-columns:repeat(3,58mm);justify-content:center;gap:5.5mm;padding:6mm 0;box-sizing:border-box;">
+          ${chunk.map(s => this.buildPortraitIdCard(s, m, this.idTheme, this.idSession, "id-qr-slot")).join("")}
+        </div>
+      `);
+    }
+    return {
+      html: pagesHtml.join(""),
+      title: `ID-Cards-${batchName === "ALL" ? "All-Batches" : batchName}`,
+      docType: "ID Cards"
+    };
+  },
+
+  buildAdmitCardsHtml(batchName = "ALL", examId = "") {
+    const m = EduSaaS.tenantMeta;
+    const ex = examId ? ((EduSaaS.data.fullExams || {})[examId] || (EduSaaS.data.exams || {})[examId]) : null;
+    const targetBatch = ex?.batch || batchName || "ALL";
+    let stus = Object.values(EduSaaS.data.students || {})
+      .filter(s => s.status === "Active" && (targetBatch === "ALL" || s.batch === targetBatch))
+      .sort((a, b) => String(a.admNo ?? "").localeCompare(String(b.admNo ?? ""), undefined, { numeric: true }));
+    if (!stus.length) {
+      stus = [{ id: "DEMO", admNo: "1", name: "Sample Student", father: "Guardian Name", batch: targetBatch === "ALL" ? "Morning Batch" : targetBatch, course: "Foundation Course" }];
+    }
+    const examTitle = ex ? (ex.name || ex.title) : "Monthly OMR Assessment Test";
+    const examDate = ex ? (ex.date || EduSaaS.today()) : EduSaaS.today();
+    const examTime = ex?.examTime || "10:00 AM — 01:00 PM";
+    const center = ex?.examCenter || m.city || "Main Coaching Campus";
+    const logo = m.logoUrl ? `<img src="${EduSaaS.esc(m.logoUrl)}" style="width:40px;height:40px;border-radius:6px;object-fit:cover;border:1px solid #e2dfd6;"/>` : "";
+    const pages = [];
+    for (let i = 0; i < stus.length; i += 3) {
+      const cards = stus.slice(i, i + 3).map(s => `
+        <div style="border:1.5px solid #18181b;border-radius:6px;padding:12px 14px;margin-bottom:12px;page-break-inside:avoid;font-family:'IBM Plex Sans','Noto Sans Devanagari',sans-serif;background:#fff;">
+          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1.5px solid #0f5c52;padding-bottom:7px;margin-bottom:9px;">
+            <div style="display:flex;align-items:center;gap:9px;">${logo}<div><div style="font-size:14px;font-weight:700;text-transform:uppercase;color:#18181b;">${EduSaaS.esc(m.name || "Coaching Institute")}</div><div style="font-size:10.5px;color:#66655f;">${EduSaaS.esc(center)}</div></div></div>
+            <div style="text-align:right;"><div style="background:#18181b;color:#fff;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;display:inline-block;">ADMIT CARD</div><div style="font-size:10.5px;font-weight:700;color:#0f5c52;margin-top:2px;">Roll #${EduSaaS.esc(s.admNo)}</div></div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;">
+            <div style="font-size:11.5px;line-height:1.65;color:#18181b;">
+              <div><b>Exam:</b> ${EduSaaS.esc(examTitle)}</div>
+              <div><b>Student:</b> ${EduSaaS.esc(s.name)}${s.father ? ` · <b>Father:</b> ${EduSaaS.esc(s.father)}` : ""}</div>
+              <div><b>Batch:</b> ${EduSaaS.esc(s.batch || "—")} · <b>Date:</b> ${EduSaaS.formatDMY(examDate)} (${EduSaaS.esc(examTime)})</div>
+            </div>
+            <div class="admit-qr-slot" data-qr="ADMIT:${EduSaaS.esc(s.id)}|ROLL:${EduSaaS.esc(s.admNo)}" style="width:48px;height:48px;flex-shrink:0;border:1px solid #e2dfd6;padding:3px;border-radius:4px;"></div>
+          </div>
+        </div>
+      `).join("");
+      pages.push(`<div class="a4-page-break" style="padding:8mm 10mm;box-sizing:border-box;">${cards}</div>`);
+    }
+    return {
+      html: pages.join(""),
+      title: `Admit-Cards-${examTitle}`,
+      docType: "Admit Cards"
+    };
+  },
+
+  buildNoticeSheetHtml() {
+    const m = EduSaaS.tenantMeta;
+    const today = EduSaaS.formatDMY ? EduSaaS.formatDMY(EduSaaS.today()) : EduSaaS.today();
+    return {
+      html: `
+        <div class="a4-page-break" style="padding:14mm 16mm;font-family:'IBM Plex Sans','Noto Sans Devanagari',sans-serif;color:#18181b;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f5c52;padding-bottom:10px;margin-bottom:16px;">
+            <div>
+              <div style="font-size:20px;font-weight:700;text-transform:uppercase;">${EduSaaS.esc(m.name || "Coaching Institute")}</div>
+              <div style="font-size:12px;color:#66655f;">${EduSaaS.esc(m.city || "")}${m.mobile ? " · Mob: " + EduSaaS.esc(m.mobile) : ""}</div>
+            </div>
+            <div style="text-align:right;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#66655f;">
+              <div style="font-weight:700;color:#0f5c52;font-size:12px;">OFFICIAL NOTICE</div>
+              <div>Date: ${EduSaaS.esc(today)}</div>
+            </div>
+          </div>
+          <h2 style="font-size:16px;font-weight:700;margin:0 0 12px;text-align:center;text-transform:uppercase;">Important Announcement — Upcoming Weekly Test</h2>
+          <p style="font-size:13px;line-height:1.8;margin:0 0 14px;">All students are informed that the next offline OMR Assessment Test will be conducted as per the scheduled batch timing. Students must carry their Portrait ID Card, Admit Card, and a blue/black ballpoint pen.</p>
+          <ul style="font-size:13px;line-height:1.9;padding-left:20px;margin:0 0 28px;">
+            <li>Reporting time: 15 minutes before the exam starts.</li>
+            <li>Use dark black/blue ballpoint pen only to fill OMR bubbles.</li>
+            <li>Results will be published digitally with rank list.</li>
+          </ul>
+          <div style="display:flex;justify-content:flex-end;margin-top:44px;">
+            <div style="text-align:center;border-top:1px solid #18181b;padding-top:6px;min-width:160px;font-size:12px;font-weight:700;">Director / Controller of Exams</div>
+          </div>
+        </div>
+      `,
+      title: `Official-Notice-${today}`,
+      docType: "Notice"
+    };
+  },
+
+  async refreshPrintCenter() {
+    const host = document.getElementById("pcViewerHost");
+    if (!host || !window.YouNexPrintViewer) return;
+    const type = this.centerDocType || "omr";
+    const m = EduSaaS.tenantMeta || {};
+
+    if (type === "omr") {
+      if (!window.YouNexOmrEngine || typeof window.YouNexOmrEngine.renderOmrSheet !== "function") {
+        host.innerHTML = `<div style="padding:28px;background:#2b2b27;color:#f4f3ef;border-radius:8px;text-align:center;">OMR Template Engine loading...</div>`;
+        return;
+      }
+      const ex = this.centerExamId ? ((EduSaaS.data.fullExams || {})[this.centerExamId] || null) : null;
+      const qCount = Number(ex?.numQuestions || ex?.qCount || ex?.totalQs || this.centerOmrQs || 50);
+      const canvas = document.createElement("canvas");
+      const opts = {
+        templateId: this.centerOmrTpl || ex?.omrTemplate || "apex_grid",
+        theme: ex?.omrTheme || "royal_indigo",
+        isBlank: true,
+        title: m.name || "COACHING INSTITUTE",
+        examName: ex?.name || "Weekly Practice OMR Test",
+        subject: ex?.subject || "General Assessment",
+        subjectCode: ex?.examCode || "",
+        batch: ex?.batch || "",
+        examDate: ex?.date ? EduSaaS.formatDMY(ex.date) : EduSaaS.formatDMY(EduSaaS.today()),
+        numQuestions: qCount,
+        qCount: qCount,
+        scale: 2.0
+      };
+      host.innerHTML = `<div style="padding:40px;background:#2c2c2a;color:#c8c5bc;border-radius:8px;text-align:center;font-size:13px;">Rendering crisp A4 OMR preview...</div>`;
+      try {
+        await window.YouNexOmrEngine.renderOmrSheet(canvas, opts);
+        const dataUrl = canvas.toDataURL("image/png");
+        const omrHtml = `<div class="omr-a4-page" style="width:210mm;height:297mm;background:#ffffff;margin:0;padding:0;overflow:hidden;"><img src="${dataUrl}" alt="A4 OMR Sheet" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`;
+        window.YouNexPrintViewer.mount(host, {
+          html: omrHtml,
+          title: `${opts.examName} - OMR (${qCount}Q)`,
+          docType: "OMR Sheet",
+          compact: true,
+          zoomMode: "fit-width"
+        });
+      } catch (err) {
+        host.innerHTML = `<div style="padding:28px;background:#2b2b27;color:#fca5a5;border-radius:8px;text-align:center;">OMR preview error: ${EduSaaS.esc(err?.message || "Failed")}</div>`;
+      }
+      return;
+    }
+
+    if (type === "idcards") {
+      const doc = this.buildBatchIdCardsHtml(this.centerBatch || "ALL", "ALL");
+      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      return;
+    }
+
+    if (type === "admit") {
+      const doc = this.buildAdmitCardsHtml(this.centerBatch || "ALL", this.centerExamId || "");
+      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      return;
+    }
+
+    const doc = this.buildNoticeSheetHtml();
+    window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
   },
 
   onAdmitExamChange(examId) {
@@ -498,17 +661,94 @@ EduSaaS.registerModule({
 
     el.innerHTML = `<div class="card">
       <div class="card-header">
-        <div class="card-title">A4 Print Studio (Portrait ID Cards, Admit Cards, Report Cards &amp; Posters)</div>
+        <div class="card-title">A4 Print Studio &amp; Embedded Document Viewer</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn ${t === 'idcards' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='idcards';EduSaaS.renderAll()">1. Portrait ID Cards</button>
-          <button class="btn ${t === 'admit' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='admit';EduSaaS.renderAll()">2. Admit Cards</button>
-          <button class="btn ${t === 'report' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='report';EduSaaS.renderAll()">3. Report Card</button>
-          <button class="btn ${t === 'certificates' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='certificates';EduSaaS.renderAll()">4. Certificates ${certUnlocked ? '' : '(PRO)'}</button>
-          <button class="btn ${t === 'poster' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='poster';EduSaaS.renderAll()">5. Marketing Poster</button>
+          <button class="btn ${t === 'center' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='center';EduSaaS.renderAll()">Print Center</button>
+          <button class="btn ${t === 'idcards' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='idcards';EduSaaS.renderAll()">Portrait ID Cards</button>
+          <button class="btn ${t === 'admit' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='admit';EduSaaS.renderAll()">Admit Cards</button>
+          <button class="btn ${t === 'report' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='report';EduSaaS.renderAll()">Report Card</button>
+          <button class="btn ${t === 'certificates' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='certificates';EduSaaS.renderAll()">Certificates ${certUnlocked ? '' : '(PRO)'}</button>
+          <button class="btn ${t === 'poster' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="PrintStudioMod.subTab='poster';EduSaaS.renderAll()">Poster</button>
         </div>
       </div>
 
-      ${t === "idcards" ? `
+      ${t === "center" ? (() => {
+        const allEx = Object.values(app.data.fullExams || {});
+        const recents = window.YouNexPrintViewer ? window.YouNexPrintViewer.getRecentPrints().slice(0, 5) : [];
+        return `
+          <div class="pc-layout">
+            <div class="pc-controls">
+              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--primary);">Document Setup</div>
+              <div class="form-group" style="margin:0;">
+                <label>Document Type</label>
+                <select onchange="PrintStudioMod.centerDocType=this.value;EduSaaS.renderAll()">
+                  <option value="omr" ${PrintStudioMod.centerDocType === 'omr' ? 'selected' : ''}>A4 OMR Sheet (Blank / Exam)</option>
+                  <option value="idcards" ${PrintStudioMod.centerDocType === 'idcards' ? 'selected' : ''}>Student Portrait ID Cards (3×3)</option>
+                  <option value="admit" ${PrintStudioMod.centerDocType === 'admit' ? 'selected' : ''}>Batch Admit Cards</option>
+                  <option value="notice" ${PrintStudioMod.centerDocType === 'notice' ? 'selected' : ''}>Official Coaching Notice</option>
+                </select>
+              </div>
+              ${(PrintStudioMod.centerDocType === 'omr' || PrintStudioMod.centerDocType === 'admit') ? `
+                <div class="form-group" style="margin:0;">
+                  <label>Link Exam (Optional)</label>
+                  <select onchange="PrintStudioMod.centerExamId=this.value;PrintStudioMod.refreshPrintCenter()">
+                    <option value="">-- Practice / Standalone --</option>
+                    ${allEx.map(ex => `<option value="${app.esc(ex.id)}" ${PrintStudioMod.centerExamId === ex.id ? 'selected' : ''}>${app.esc(ex.examCode ? `[${ex.examCode}] ` : '')}${app.esc(ex.name || ex.title)}</option>`).join("")}
+                  </select>
+                </div>
+              ` : ''}
+              ${PrintStudioMod.centerDocType === 'omr' ? `
+                <div class="form-group" style="margin:0;">
+                  <label>OMR Template</label>
+                  <select onchange="PrintStudioMod.centerOmrTpl=this.value;PrintStudioMod.refreshPrintCenter()">
+                    <option value="apex_grid" ${PrintStudioMod.centerOmrTpl === 'apex_grid' ? 'selected' : ''}>Apex Modern Matrix</option>
+                    <option value="bseb_official" ${PrintStudioMod.centerOmrTpl === 'bseb_official' ? 'selected' : ''}>BSEB Official Board</option>
+                    <option value="nta_clean" ${PrintStudioMod.centerOmrTpl === 'nta_clean' ? 'selected' : ''}>NTA Clean Grid</option>
+                    <option value="upsc_minimal" ${PrintStudioMod.centerOmrTpl === 'upsc_minimal' ? 'selected' : ''}>UPSC Minimal Sheet</option>
+                    <option value="ssc_dual" ${PrintStudioMod.centerOmrTpl === 'ssc_dual' ? 'selected' : ''}>SSC Dual Column</option>
+                    <option value="bseb_pro" ${PrintStudioMod.centerOmrTpl === 'bseb_pro' ? 'selected' : ''}>Classic Board Pro</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label>Question Count</label>
+                  <select onchange="PrintStudioMod.centerOmrQs=Number(this.value)||50;PrintStudioMod.refreshPrintCenter()">
+                    ${[20, 50, 70, 80, 100].map(q => `<option value="${q}" ${Number(PrintStudioMod.centerOmrQs) === q ? 'selected' : ''}>${q} Questions</option>`).join("")}
+                  </select>
+                </div>
+              ` : ''}
+              ${(PrintStudioMod.centerDocType === 'idcards' || PrintStudioMod.centerDocType === 'admit') ? `
+                <div class="form-group" style="margin:0;">
+                  <label>Target Batch</label>
+                  <select onchange="PrintStudioMod.centerBatch=this.value;PrintStudioMod.refreshPrintCenter()">
+                    <option value="ALL" ${PrintStudioMod.centerBatch === 'ALL' ? 'selected' : ''}>All Active Batches (${stus.length})</option>
+                    ${batches.map(b => `<option value="${app.esc(b.name)}" ${PrintStudioMod.centerBatch === b.name ? 'selected' : ''}>${app.esc(b.name)}</option>`).join("")}
+                  </select>
+                </div>
+              ` : ''}
+              <button class="btn btn-primary btn-sm" style="width:100%;" onclick="PrintStudioMod.refreshPrintCenter()">
+                <span class="material-icons-round" style="font-size:16px;">refresh</span> Refresh Live Preview
+              </button>
+              ${recents.length ? `
+                <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;">
+                  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);margin-bottom:6px;">Recent Prints</div>
+                  <div class="pc-recent-list">
+                    ${recents.map(r => `
+                      <div class="pc-recent-item">
+                        <span class="pc-recent-title" title="${app.esc(r.title)}">${app.esc(r.title)}</span>
+                        <span class="pc-recent-meta">${app.esc(r.docType)} · ${r.pages}p</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                </div>
+              ` : ''}
+              <div style="font-size:11.5px;color:var(--muted);line-height:1.5;border-top:1px solid var(--border);padding-top:8px;">
+                Tip: Question Papers, Answer Keys, Receipts, aur Hall Packs par bhi <b>Print</b> dabane par yahi viewer automatic khulega.
+              </div>
+            </div>
+            <div class="pc-preview-host" id="pcViewerHost"></div>
+          </div>
+        `;
+      })() : t === "idcards" ? `
         <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(240px,0.85fr);gap:20px;align-items:start;" class="grid-2">
           <div>
             <div class="form-grid">
@@ -628,6 +868,9 @@ QR Attendance &amp; Instant Parent WhatsApp Alerts</textarea></div>
       `}
     </div>`;
 
+    if (t === "center") {
+      setTimeout(() => PrintStudioMod.refreshPrintCenter(), 20);
+    }
     if (t === "idcards" && typeof QRCode !== "undefined") {
       const qrBox = el.querySelector(".preview-id-qr");
       if (qrBox && qrBox.dataset.qr) {
