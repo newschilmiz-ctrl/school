@@ -12,7 +12,7 @@ window.PrintStudioMod = {
   admitExamId: "",
   centerDocType: "omr", // omr | qpaper | idcards | admit | notice
   centerExamId: "",
-  centerOmrTpl: "board_press",
+  centerOmrTpl: "bseb_matric",
   centerOmrQs: 100,
   centerBatch: "ALL",
 
@@ -243,8 +243,8 @@ window.PrintStudioMod = {
       const qCount = Number(ex?.numQuestions || ex?.qCount || ex?.totalQs || this.centerOmrQs || 50);
       const canvas = document.createElement("canvas");
       const opts = {
-        templateId: this.centerOmrTpl || ex?.omrTemplate || "board_press",
-        theme: (this.centerOmrTpl === "board_press") ? "bw_laser" : (ex?.omrTheme || "royal_indigo"),
+        templateId: this.centerOmrTpl || ex?.omrTemplate || "bseb_matric",
+        theme: (this.centerOmrTpl === "bseb_matric" || this.centerOmrTpl === "board_press") ? "bw_laser" : (ex?.omrTheme || "royal_indigo"),
         isBlank: true,
         title: m.name || "COACHING INSTITUTE",
         pressTitle: ex?.name || m.name || "ACADEMIC EVALUATION TEST",
@@ -754,6 +754,7 @@ EduSaaS.registerModule({
                 <div class="form-group" style="margin:0;">
                   <label>OMR Template</label>
                   <select onchange="PrintStudioMod.centerOmrTpl=this.value;PrintStudioMod.refreshPrintCenter()">
+                    <option value="bseb_matric" ${PrintStudioMod.centerOmrTpl === 'bseb_matric' ? 'selected' : ''}>Bihar Board 10th Matric (Exact Replica)</option>
                     <option value="board_press" ${PrintStudioMod.centerOmrTpl === 'board_press' ? 'selected' : ''}>Board Press Pure B&amp;W (Barcode + Photo)</option>
                     <option value="apex_grid" ${PrintStudioMod.centerOmrTpl === 'apex_grid' ? 'selected' : ''}>Apex Modern Matrix</option>
                     <option value="bseb_official" ${PrintStudioMod.centerOmrTpl === 'bseb_official' ? 'selected' : ''}>BSEB Official Board</option>

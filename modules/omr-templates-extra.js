@@ -193,13 +193,14 @@ window.YouNexOmrTemplatesExtra = {
     }
   },
 
-  drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, qFontSize, bubLetterSize) {
+  drawBubbles(ctx, spec, filledAnswers, theme, maxQ, sansDisplay, monoFont, qFontSize, bubLetterSize, opts = {}) {
+    const pad3 = Boolean(opts && opts.pad3);
     spec.questions.forEach(q => {
       ctx.fillStyle = theme.dataText;
       ctx.font = `700 ${qFontSize}px ${monoFont}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(q.qNum), q.qNumX, q.cy + 0.5);
+      ctx.fillText(pad3 ? String(q.qNum).padStart(3, "0") : String(q.qNum), q.qNumX, q.cy + 0.5);
 
       const ansChoice = filledAnswers ? String(filledAnswers[q.qNum] || "").toUpperCase() : "";
       q.options.forEach(opt => {
@@ -230,7 +231,7 @@ window.YouNexOmrTemplatesExtra = {
     const H = engine.SHEET_HEIGHT;
     const maxQ = engine.normalizeQCount(opts.numQuestions || opts.qCount || 100);
     const spec = engine.getLayoutSpec(tpl, maxQ);
-    const theme = engine.getTheme(tpl === "board_press" ? "bw_laser" : (opts.theme || opts.omrTheme || (tpl === "bseb_official" ? "bseb_pink" : "bw_laser")));
+    const theme = engine.getTheme((tpl === "bseb_matric" || tpl === "board_press") ? "bw_laser" : (opts.theme || opts.omrTheme || (tpl === "bseb_official" ? "bseb_pink" : "bw_laser")));
     const student = opts.student || null;
     const isBlank = !student || Boolean(opts.isBlank);
     const instName = String(opts.title || window.EduSaaS?.tenantMeta?.name || "COACHING INSTITUTE").trim();
@@ -288,7 +289,8 @@ window.YouNexOmrTemplatesExtra = {
     ctx.fillRect(0, 0, d.W, d.H);
     this.drawFiducialsAndTracks(ctx, d.spec, d.theme.opticalBlack);
 
-    if (tpl === "board_press") await this.renderBoardPress(ctx, engine, d, opts);
+    if (tpl === "bseb_matric") await this.renderBsebMatric(ctx, engine, d, opts);
+    else if (tpl === "board_press") await this.renderBoardPress(ctx, engine, d, opts);
     else if (tpl === "bseb_official") await this.renderBsebOfficial(ctx, engine, d, opts);
     else if (tpl === "nta_clean") await this.renderNtaClean(ctx, engine, d, opts);
     else if (tpl === "upsc_minimal") await this.renderUpscMinimal(ctx, engine, d, opts);
@@ -296,6 +298,378 @@ window.YouNexOmrTemplatesExtra = {
 
     ctx.restore();
     return d.spec;
+  },
+
+  /* =========================================================================
+     00. BIHAR BOARD (BSEB) CLASS 10th MATRIC EXACT REPLICA (Pure Vector B&W)
+     Faithful to the official BSEB Class 10th OMR Answer Sheet layout:
+     - Devanagari + English official header & ball-pen instructions
+     - OMR Number rounded box + L-bracket horizontal barcode + QR + 3×8 blank box
+     - Numbered fields 1–7, Field 8 (3-3-4 Booklet Serial boxes), Field 9 Centre
+     - Vertical barcode w/ L-brackets & rotated serial + Passport Photo box
+     - 3 Signature/Stamp boxes (Examinee, Invigilator, Double-wide Centre Stamp)
+     - Left Set Code card w/ Hindi instructions, write-in box & vertical SET-A..J
+     - Right 5 separate boxed columns with zero-padded 001..100 crisp bubbles
+     ========================================================================= */
+  async renderBsebMatric(ctx, engine, d, opts) {
+    const { W, maxQ, spec, student, isBlank, subject, subjectCode, shift, examDate, serialCode, filledSet, filledAnswers, qrPayload, rollNoVal, regNoVal, sansDisplay, sansBody, monoFont } = d;
+    const black = "#000000";
+    const devFont = "'Noto Sans Devanagari', 'DM Sans', sans-serif";
+    const yearStr = String(new Date().getFullYear());
+    const omrNum = String(opts.omrNumber || (!isBlank && serialCode !== "BLANK" ? serialCode : "1234567890")).slice(0, 12);
+    const boardTitle = String(opts.bsebBoardTitle || "बिहार विद्यालय परीक्षा समिति").trim();
+    const examSubtitle = String(opts.bsebExamLine || `वार्षिक माध्यमिक परीक्षा, ${yearStr} (कक्षा-दसवीं)`).trim();
+
+    // 1. Centered Official Header (y: 44..128)
+    ctx.fillStyle = black;
+    ctx.textBaseline = "middle";
+    engine.drawFittedText(ctx, boardTitle, W / 2, 54, 700, "800", 29, 20, devFont, "center");
+    engine.drawFittedText(ctx, examSubtitle, W / 2, 80, 680, "700", 14.5, 11, devFont, "center");
+    engine.drawFittedText(ctx, "ओ. एम. आर. उत्तर पत्रक (OMR ANSWER SHEET)", W / 2, 97, 680, "700", 12.2, 10, devFont, "center");
+    engine.drawFittedText(
+      ctx,
+      'परीक्षार्थी पीछे की तरफ "परीक्षार्थियों के लिए निर्देश" अवश्य पढ़ें। (Examinees must read "Instructions for Examinees" on the back side)',
+      W / 2,
+      113,
+      780,
+      "600",
+      9.4,
+      7.8,
+      devFont,
+      "center"
+    );
+    engine.drawFittedText(
+      ctx,
+      "नीले/काले बॉल पेन से लिखें तथा उचित गोले को नीले/काले बॉल पेन से पूरा भरें (Write and darken the appropriate circles with Blue/Black Ball pen)",
+      W / 2,
+      126,
+      790,
+      "600",
+      9.2,
+      7.6,
+      devFont,
+      "center"
+    );
+
+    // 2. Top Verification Row (y: 138..228)
+    // 2a. Left Rounded OMR Number Box (x: 112..262, y: 142..216)
+    ctx.save();
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(112, 142, 150, 74, 10);
+    else ctx.rect(112, 142, 150, 74);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = black;
+    ctx.textAlign = "center";
+    ctx.font = `700 13px ${devFont}`;
+    ctx.fillText("ओ.एम.आर. संख्या", 187, 160);
+    ctx.font = `600 10.5px ${sansBody}`;
+    ctx.fillText("(OMR Number)", 187, 177);
+    engine.drawFittedText(ctx, isBlank ? "" : omrNum, 187, 198, 134, "800", 13.5, 10, monoFont, "center");
+    if (isBlank) {
+      ctx.font = `800 13px ${monoFont}`;
+      ctx.fillText(omrNum, 187, 198);
+    }
+
+    // 2b. Center Horizontal Barcode inside L-brackets (x: 288..486, y: 142..216)
+    this.drawCropBrackets(ctx, 288, 142, 198, 74, 13, black, 1.15);
+    this.drawFlatBarcode(ctx, 304, 153, 166, 36, omrNum, black);
+    ctx.fillStyle = black;
+    ctx.textAlign = "center";
+    ctx.font = `800 12.5px ${monoFont}`;
+    ctx.fillText(omrNum, 387, 202);
+
+    // 2c. Scanner QR Code cleanly nestled in open gap (x: 538..622, y: 138..222)
+    const qrImg = await engine.generateQrImage(qrPayload, 320);
+    const qb = spec.qrBox;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(qb.x - 2, qb.y - 2, qb.size + 4, qb.size + 4);
+    if (qrImg) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qrImg, qb.x, qb.y, qb.size, qb.size);
+      ctx.imageSmoothingEnabled = true;
+    } else {
+      ctx.strokeStyle = black;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(qb.x, qb.y, qb.size, qb.size);
+      ctx.fillStyle = black;
+      ctx.font = `700 11px ${monoFont}`;
+      ctx.fillText("QR", qb.x + qb.size / 2, qb.y + qb.size / 2);
+    }
+
+    // 2d. Iconic Right Top "Please do not write in this box" 3×8 matrix (x: 696..896, y: 138..264)
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(696, 138, 200, 126);
+    ctx.beginPath();
+    ctx.moveTo(696, 174);
+    ctx.lineTo(896, 174);
+    ctx.stroke();
+    ctx.fillStyle = black;
+    ctx.textAlign = "center";
+    ctx.font = `700 10px ${devFont}`;
+    ctx.fillText("कृपया इस बॉक्स में कुछ नहीं लिखें", 796, 151);
+    ctx.font = `700 9.5px ${sansBody}`;
+    ctx.fillText("(Please do not write in this box)", 796, 165);
+
+    const filledMatrix = [
+      [0, 1, 0, 0, 0, 1, 0, 0],
+      [0, 0, 0, 0, 1, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 0]
+    ];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cx = 716 + c * 22.8;
+        const cy = 194 + r * 26;
+        if (filledMatrix[r][c]) {
+          ctx.fillStyle = black;
+          ctx.fillRect(cx - 7.5, cy - 7.5, 15, 15);
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 7.2, 0, Math.PI * 2);
+          ctx.strokeStyle = black;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 3. Numbered Candidate Info Fields 1–7 (y: 238..342)
+    const drawBsebField = (x, y, valX, maxValW, label, val) => {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = black;
+      ctx.font = `700 11.5px ${devFont}`;
+      ctx.fillText(label, x, y);
+      if (isBlank || !val) {
+        ctx.save();
+        ctx.strokeStyle = "#666666";
+        ctx.lineWidth = 0.9;
+        ctx.setLineDash([2, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(valX, y + 6);
+        ctx.lineTo(valX + maxValW, y + 6);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        engine.drawFittedText(ctx, String(val).toUpperCase(), valX, y, maxValW, "800", 12, 9.5, sansDisplay, "left");
+      }
+    };
+
+    const candName = isBlank ? "" : String(student?.name || "");
+    const rollCodeCombo = isBlank ? "" : (opts.rollCode ? `${opts.rollCode}/${rollNoVal}` : rollNoVal);
+    drawBsebField(92, 242, 246, 178, "1. परीक्षार्थी का नाम", candName);
+    drawBsebField(92, 268, 246, 178, "2. रौल कोड/रौल नम्बर", rollCodeCombo);
+    drawBsebField(92, 294, 246, 178, "3. विषय कोड", subjectCode || opts.examCode || "");
+    drawBsebField(92, 320, 246, 178, "4. विषय", subject || "");
+
+    drawBsebField(442, 242, 560, 126, "5. पंजीयन संख्या", regNoVal);
+    drawBsebField(442, 268, 560, 126, "6. पाली", isBlank ? (opts.shift || "FIRST") : shift);
+    drawBsebField(442, 294, 560, 126, "7. परीक्षा की तिथि", examDate ? examDate.replace(/\//g, ".") : "");
+
+    // 4. Field 8 (3-3-4 Booklet Serial Boxes) & Field 9 (Examination Centre)
+    ctx.textAlign = "left";
+    ctx.fillStyle = black;
+    ctx.font = `700 11.5px ${devFont}`;
+    ctx.fillText("8. प्रश्न पत्र क्रमांक लिखें (Write Question Booklet Serial Number)", 92, 366);
+
+    const drawGroupBoxes = (gx, gy, count, bw, bh) => {
+      ctx.strokeStyle = black;
+      ctx.lineWidth = 1.15;
+      for (let i = 0; i < count; i++) {
+        ctx.strokeRect(gx + i * bw, gy, bw, bh);
+      }
+    };
+    const bw = 34, bh = 38;
+    drawGroupBoxes(114, 382, 3, bw, bh);
+    ctx.fillStyle = black;
+    ctx.fillRect(220, 405, 8, 2);
+    drawGroupBoxes(232, 382, 3, bw, bh);
+    ctx.fillRect(338, 405, 8, 2);
+    drawGroupBoxes(350, 382, 4, bw, bh);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = black;
+    ctx.font = `700 11.5px ${devFont}`;
+    ctx.fillText("9. परीक्षा केंद्र का नाम (Name of the Examination Centre)", 92, 464);
+    ctx.save();
+    ctx.strokeStyle = "#555555";
+    ctx.lineWidth = 0.9;
+    ctx.setLineDash([2, 2.5]);
+    ctx.beginPath();
+    ctx.moveTo(108, 492);
+    ctx.lineTo(506, 492);
+    ctx.stroke();
+    ctx.restore();
+    if (!isBlank && opts.examCenter) {
+      engine.drawFittedText(ctx, String(opts.examCenter), 112, 483, 390, "700", 12, 9.5, sansBody, "left");
+    }
+
+    // 5. Tall Vertical Barcode w/ L-Brackets + Rotated Digits (x: 562..644, y: 344..498)
+    this.drawCropBrackets(ctx, 560, 342, 86, 158, 12, black, 1.15);
+    this.drawVerticalBarcode(ctx, 578, 358, 34, 126, `V-${omrNum}`, black);
+    ctx.save();
+    ctx.translate(626, 421);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = black;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `800 12.5px ${monoFont}`;
+    ctx.fillText(omrNum, 0, 0);
+    ctx.restore();
+
+    // 6. Right Student Passport Photo Box (x: 702..890, y: 326..514)
+    await this.drawPhotoBox(
+      ctx,
+      engine,
+      student,
+      isBlank,
+      702,
+      326,
+      188,
+      188,
+      { border: black, opticalBlack: black, mutedText: "#555555", borderLight: "#b4b4b4", labelText: "#333333" },
+      sansBody,
+      "AFFIX HERE"
+    );
+
+    // 7. Three Signature & Centre Superintendent Stamp Boxes Row (y: 534..658)
+    const sigBoxes = [
+      { x: 92, w: 190, h1: "परीक्षार्थी का पूर्ण हस्ताक्षर", h2: "(Full Signature of the Examinee)", stampNote: false },
+      { x: 294, w: 190, h1: "वीक्षक का पूर्ण हस्ताक्षर", h2: "(Invigilator's Full Signature)", stampNote: false },
+      { x: 496, w: 400, h1: "केन्द्राधीक्षक की मुहर", h2: "(Facsimile stamp of the Centre Superintendent)", stampNote: true }
+    ];
+    sigBoxes.forEach(b => {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(b.x, 534, b.w, 124);
+      ctx.strokeStyle = black;
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(b.x, 534, b.w, 124);
+      ctx.beginPath();
+      ctx.moveTo(b.x, 622);
+      ctx.lineTo(b.x + b.w, 622);
+      ctx.stroke();
+
+      if (b.stampNote) {
+        ctx.fillStyle = "#444444";
+        ctx.textAlign = "center";
+        ctx.font = `600 12.5px ${devFont}`;
+        ctx.fillText("केन्द्राधीक्षक की मुहर इस बॉक्स के अन्दर ही", b.x + b.w / 2, 570);
+        ctx.fillText("रहनी चाहिए, बाहर कदापि नहीं।", b.x + b.w / 2, 590);
+      }
+
+      ctx.fillStyle = black;
+      ctx.textAlign = "center";
+      ctx.font = `700 11px ${devFont}`;
+      ctx.fillText(b.h1, b.x + b.w / 2, 634);
+      ctx.font = `600 9.5px ${sansBody}`;
+      ctx.fillText(b.h2, b.x + b.w / 2, 649);
+    });
+
+    // 8. Left Set Code Panel (x: 92..240, y: 678..1312)
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(92, 678, 148, 634);
+    ctx.beginPath();
+    ctx.moveTo(92, 730); ctx.lineTo(240, 730);
+    ctx.moveTo(92, 916); ctx.lineTo(240, 916);
+    ctx.moveTo(92, 1002); ctx.lineTo(240, 1002);
+    ctx.stroke();
+
+    ctx.fillStyle = black;
+    ctx.textAlign = "center";
+    ctx.font = `800 11.2px ${devFont}`;
+    ctx.fillText("10. प्रश्न पत्र सेट कोड", 166, 697);
+    ctx.font = `700 10px ${sansDisplay}`;
+    ctx.fillText("Question Paper Set Code", 166, 715);
+
+    const setInstrLines = [
+      "जिस सेट कोड का प्रश्न पत्र",
+      "आपको मिला है उस सेट कोड",
+      "के गोलक को नीले / काले",
+      "बॉल पेन से नीचे पूरा भरें",
+      "अन्यथा आपके इस विषय के",
+      "उत्तर की जाँच नहीं की जाएगी",
+      "तथा आपको शून्य अंक",
+      "दिया जा सकता है :-"
+    ];
+    ctx.font = `600 10px ${devFont}`;
+    setInstrLines.forEach((line, i) => {
+      ctx.fillText(line, 166, 750 + i * 20.5);
+    });
+
+    ctx.font = `700 9.6px ${devFont}`;
+    ctx.fillText("सही सेट कोड को नीचे बॉक्स", 166, 932);
+    ctx.fillText("में लिखें एवं गोलक को नीले/", 166, 949);
+    ctx.fillText("काले बॉल पेन से पूरा भरें", 166, 966);
+    ctx.strokeStyle = black;
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(148, 974, 36, 22);
+    if (filledSet) {
+      ctx.font = `900 14px ${sansDisplay}`;
+      ctx.fillText(filledSet, 166, 986);
+    }
+
+    spec.setBubbles.forEach(sb => {
+      ctx.fillStyle = black;
+      ctx.textAlign = "left";
+      ctx.font = `800 12px ${sansDisplay}`;
+      ctx.fillText(`SET-${sb.letter}`, 114, sb.cy + 0.5);
+
+      const isFilled = filledSet === sb.letter;
+      ctx.beginPath();
+      ctx.arc(sb.cx, sb.cy, sb.r, 0, Math.PI * 2);
+      if (isFilled) {
+        ctx.fillStyle = black;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = black;
+        ctx.lineWidth = 1.15;
+        ctx.stroke();
+        ctx.fillStyle = black;
+        ctx.textAlign = "center";
+        ctx.font = `700 9.2px ${sansDisplay}`;
+        ctx.fillText(sb.letter, sb.cx, sb.cy + 0.5);
+      }
+    });
+
+    // 9. Right Objective Questions Header + Iconic Flanking Black Anchor Squares
+    ctx.fillStyle = black;
+    ctx.fillRect(256, 689, 14, 14);
+    ctx.fillRect(892, 689, 14, 14);
+    ctx.textAlign = "center";
+    ctx.font = `800 12.8px ${devFont}`;
+    ctx.fillText("वस्तुनिष्ठ प्रश्नों के उत्तर देने के लिए सही गोले को नीले / काले बॉल पेन से पूरा भरें", 581, 688);
+    ctx.font = `700 10.6px ${sansDisplay}`;
+    ctx.fillText("(For answering objective questions, darken the appropriate circle with Blue/Black Ball pen)", 581, 707);
+
+    // 10. Five Crisp Individual Boxed Columns (001-020, 021-040, ..., 081-100)
+    const g = spec.grid;
+    for (let c = 0; c < g.cols; c++) {
+      const colX = g.left + c * (g.colWidth + g.colGap);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(colX, g.bodyTop, g.colWidth, g.bodyBottom - g.bodyTop);
+      ctx.strokeStyle = black;
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(colX, g.bodyTop, g.colWidth, g.bodyBottom - g.bodyTop);
+    }
+
+    this.drawBubbles(
+      ctx,
+      spec,
+      filledAnswers,
+      { dataText: black, opticalBlack: black, bubbleStroke: black, bubbleLetter: black },
+      maxQ,
+      sansDisplay,
+      monoFont,
+      maxQ <= 20 ? 15 : (maxQ <= 50 ? 12 : 10.8),
+      maxQ <= 20 ? 11.5 : (maxQ <= 50 ? 9.6 : 8.5),
+      { pad3: true }
+    );
   },
 
   drawCropBrackets(ctx, x, y, w, h, len = 12, color = "#000000", lw = 1.4) {
