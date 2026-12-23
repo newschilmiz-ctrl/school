@@ -90,40 +90,33 @@ window.YouNexLiveOmr = {
     const examTitle = this.options.examName || "Live OMR Scanner";
     const div = document.createElement("div");
     div.id = "younexLiveOmrOverlay";
-    div.style.cssText = [
-      "position:fixed", "inset:0", "z-index:99999",
-      "background:#020617", "color:#f8fafc",
-      "display:flex", "flex-direction:column",
-      "font-family:Inter,system-ui,-apple-system,sans-serif",
-      "user-select:none", "-webkit-user-select:none",
-      "touch-action:manipulation"
-    ].join(";");
+    div.className = "yn-cam-overlay";
 
     div.innerHTML = `
       <!-- TOP BAR -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:rgba(15,23,42,0.92);border-bottom:1px solid rgba(148,163,184,0.18);z-index:3;">
-        <div style="min-width:0;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="width:9px;height:9px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;display:inline-block;"></span>
-            <span style="font-size:13.5px;font-weight:800;letter-spacing:0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this.continuousMode ? "RAPID BATCH SCANNER · 3-FRAME LOCK" : "LIVE OMR SCANNER · 3-FRAME LOCK"}</span>
+      <div class="yn-cam-top">
+        <div class="yn-cam-brand">
+          <div class="yn-cam-title-row">
+            <span class="yn-cam-dot" style="background:#10b981;box-shadow:0 0 6px #10b981;"></span>
+            <span class="yn-cam-title">${this.continuousMode ? "RAPID BATCH OMR" : "LIVE OMR SCANNER"}</span>
           </div>
-          <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(examTitle)}</div>
+          <div class="yn-cam-sub">${this._esc(examTitle)}</div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <button id="ynLiveTorchBtn" onclick="YouNexLiveOmr.toggleTorch()" style="display:none;align-items:center;gap:4px;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">
-            <span class="material-icons-round" style="font-size:16px;">flashlight_on</span> Flash
+        <div class="yn-cam-top-actions">
+          <button id="ynLiveTorchBtn" class="yn-cam-ico-btn" onclick="YouNexLiveOmr.toggleTorch()" title="Flashlight" style="display:none;">
+            <span class="material-icons-round">flashlight_on</span><span class="yn-cam-btn-lbl">Flash</span>
           </button>
-          <button onclick="YouNexLiveOmr.switchCamera()" title="Switch Camera" style="display:inline-flex;align-items:center;gap:4px;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">
-            <span class="material-icons-round" style="font-size:16px;">cameraswitch</span>
+          <button class="yn-cam-ico-btn" onclick="YouNexLiveOmr.switchCamera()" title="Switch Camera">
+            <span class="material-icons-round">cameraswitch</span>
           </button>
-          <button onclick="YouNexLiveOmr.close()" style="display:inline-flex;align-items:center;gap:4px;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:800;cursor:pointer;">
-            <span class="material-icons-round" style="font-size:16px;">close</span> Close
+          <button class="yn-cam-close-btn" onclick="YouNexLiveOmr.close()">
+            <span class="material-icons-round">close</span> Close
           </button>
         </div>
       </div>
 
       <!-- LIVE CAMERA VIEWFINDER STAGE -->
-      <div id="ynLiveStage" style="position:relative;flex:1;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;">
+      <div id="ynLiveStage" class="yn-cam-stage">
         <video id="ynLiveVideo" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;"></video>
         <canvas id="ynLiveCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
 
@@ -131,28 +124,28 @@ window.YouNexLiveOmr = {
         <div id="ynLiveFlash" style="position:absolute;inset:0;background:#10b981;opacity:0;pointer-events:none;transition:opacity 0.22s ease;"></div>
 
         <!-- LIVE STATUS TELEMETRY BAR -->
-        <div style="position:absolute;top:12px;left:12px;right:12px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:2;">
-          <div id="ynLiveStatusPill" style="background:rgba(15,23,42,0.86);backdrop-filter:blur(6px);border:1px solid rgba(148,163,184,0.35);border-radius:10px;padding:7px 14px;font-size:12.5px;font-weight:800;color:#fde68a;text-align:center;max-width:94%;">
-            Starting Rear HD Camera...
+        <div class="yn-cam-hud">
+          <div id="ynLiveStatusPill" class="yn-cam-status">
+            Starting Rear Camera...
           </div>
-          <div id="ynLiveMetricsRow" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
-            <span id="ynLiveCornerTag" style="background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#cbd5e1;">Corners: 0/4</span>
-            <span id="ynLiveFocusTag" style="background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#cbd5e1;">Focus: --</span>
-            <span id="ynLiveSteadyTag" style="background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#cbd5e1;">3-Frame Lock: 0/3</span>
+          <div id="ynLiveMetricsRow" class="yn-cam-metrics">
+            <span id="ynLiveCornerTag" class="yn-cam-chip">Corners: 0/4</span>
+            <span id="ynLiveFocusTag" class="yn-cam-chip">Focus: --</span>
+            <span id="ynLiveSteadyTag" class="yn-cam-chip">Lock: 0/3</span>
           </div>
         </div>
 
         <!-- CONTINUOUS MODE INSTANT RESULT POPUP -->
-        <div id="ynLiveResultCard" style="display:none;position:absolute;left:12px;right:12px;bottom:14px;z-index:4;background:rgba(15,23,42,0.96);border:2px solid #10b981;border-radius:14px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.65);max-width:520px;margin:0 auto;"></div>
+        <div id="ynLiveResultCard" class="yn-cam-result"></div>
 
         <!-- CAMERA ERROR / FALLBACK PANEL -->
-        <div id="ynLiveErrorBox" style="display:none;position:absolute;inset:16px;z-index:5;background:rgba(15,23,42,0.96);border:1px solid #475569;border-radius:14px;padding:24px;max-width:420px;margin:auto;height:fit-content;text-align:center;">
-          <span class="material-icons-round" style="font-size:42px;color:#f59e0b;">no_photography</span>
-          <div id="ynLiveErrorTitle" style="font-size:15px;font-weight:800;margin-top:8px;">Camera Access Unavailable</div>
-          <div id="ynLiveErrorMsg" style="font-size:12.5px;color:#cbd5e1;margin-top:6px;line-height:1.5;"></div>
-          <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
-            <button onclick="YouNexLiveOmr._startCamera()" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Retry Camera</button>
-            <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">${this._esc(this.options.closeLabel || "Use Upload / Photo")}</button>
+        <div id="ynLiveErrorBox" class="yn-cam-err">
+          <span class="material-icons-round" style="font-size:34px;color:#f59e0b;">no_photography</span>
+          <div id="ynLiveErrorTitle" style="font-size:13.5px;font-weight:800;margin-top:6px;">Camera Access Unavailable</div>
+          <div id="ynLiveErrorMsg" style="font-size:11.5px;color:#cbd5e1;margin-top:4px;line-height:1.4;"></div>
+          <div style="display:flex;gap:6px;justify-content:center;margin-top:11px;flex-wrap:wrap;">
+            <button onclick="YouNexLiveOmr._startCamera()" style="background:#2563eb;color:#fff;border:none;border-radius:7px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">Retry Camera</button>
+            <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:7px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">${this._esc(this.options.closeLabel || "Upload Photo")}</button>
           </div>
         </div>
 
@@ -160,25 +153,25 @@ window.YouNexLiveOmr = {
       </div>
 
       <!-- BOTTOM CONTROL DOCK -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 10px;background:rgba(15,23,42,0.96);border-top:1px solid rgba(148,163,184,0.18);z-index:3;">
-        <button id="ynLiveAutoBtn" onclick="YouNexLiveOmr.toggleAutoCapture()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:74px;">
-          <span class="material-icons-round" style="font-size:18px;">auto_awesome</span>
-          <span id="ynLiveAutoLabel">Auto-Lock: ON</span>
+      <div class="yn-cam-dock">
+        <button id="ynLiveAutoBtn" class="yn-cam-dock-btn" onclick="YouNexLiveOmr.toggleAutoCapture()" style="background:#064e3b;color:#a7f3d0;border:1px solid #10b981;">
+          <span class="material-icons-round">auto_awesome</span>
+          <span id="ynLiveAutoLabel">Auto: ON</span>
         </button>
 
-        <button id="ynLiveShutterBtn" onclick="YouNexLiveOmr.triggerManualCapture()" title="Capture & Verify Now" style="width:58px;height:58px;border-radius:50%;background:#fff;border:4px solid #10b981;box-shadow:0 0 0 3px rgba(16,185,129,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
-          <span class="material-icons-round" style="font-size:26px;color:#0f172a;">document_scanner</span>
+        <button id="ynLiveBatchBtn" class="yn-cam-dock-btn" onclick="YouNexLiveOmr.toggleContinuousMode()" style="background:${this.continuousMode ? '#1d4ed8' : '#1e293b'};color:${this.continuousMode ? '#dbeafe' : '#cbd5e1'};border:1px solid ${this.continuousMode ? '#3b82f6' : '#475569'};">
+          <span class="material-icons-round">burst_mode</span>
+          <span id="ynLiveBatchLabel">${this.continuousMode ? 'Batch: ON' : 'Single'}</span>
         </button>
 
-        <button id="ynLiveBatchBtn" onclick="YouNexLiveOmr.toggleContinuousMode()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:${this.continuousMode ? '#1d4ed8' : '#1e293b'};color:${this.continuousMode ? '#dbeafe' : '#cbd5e1'};border:1px solid ${this.continuousMode ? '#3b82f6' : '#475569'};border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:78px;">
-          <span class="material-icons-round" style="font-size:18px;">burst_mode</span>
-          <span id="ynLiveBatchLabel">${this.continuousMode ? 'Rapid Batch: ON' : 'Single Sheet'}</span>
+        <button id="ynLiveShutterBtn" class="yn-cam-shutter" onclick="YouNexLiveOmr.triggerManualCapture()" title="Capture & Verify Now" style="border:3px solid #10b981;box-shadow:0 0 0 2px rgba(16,185,129,0.28);">
+          <span class="material-icons-round">document_scanner</span>
         </button>
 
         <button id="ynOmrLiveViewBtn" type="button" class="yn-live-dock-btn ${window.YouNexLiveMonitor?.isBroadcasting ? 'is-casting' : ''}" title="Live WebRTC View & Marks Table" aria-label="Live View and Marks Entry" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleScannerDrawer('omr')">
           <span id="ynOmrLiveDot" class="yn-live-dock-dot" style="background:${window.YouNexLiveMonitor?.isBroadcasting ? '#10b981' : '#64748b'};"></span>
-          <span class="material-icons-round" style="font-size:18px;">cast_connected</span>
-          <span style="display:inline-flex;align-items:center;gap:3px;">Live View <b id="ynOmrLiveCount" style="background:rgba(56,189,248,0.2);color:#7dd3fc;padding:0 4px;border-radius:4px;font-size:10px;">${window.YouNexLiveMonitor?.entries?.length || 0}</b></span>
+          <span class="material-icons-round">cast_connected</span>
+          <span style="display:inline-flex;align-items:center;gap:2px;">Live <b id="ynOmrLiveCount" style="background:rgba(56,189,248,0.22);color:#7dd3fc;padding:0 3px;border-radius:3px;font-size:8.5px;">${window.YouNexLiveMonitor?.entries?.length || 0}</b></span>
         </button>
       </div>
     `;
@@ -311,7 +304,7 @@ window.YouNexLiveOmr = {
     this.autoCapture = !this.autoCapture;
     const btn = document.getElementById("ynLiveAutoBtn");
     const lbl = document.getElementById("ynLiveAutoLabel");
-    if (lbl) lbl.textContent = this.autoCapture ? "Auto-Lock: ON" : "Auto-Lock: OFF";
+    if (lbl) lbl.textContent = this.autoCapture ? "Auto: ON" : "Auto: OFF";
     if (btn) {
       btn.style.background = this.autoCapture ? "#064e3b" : "#1e293b";
       btn.style.color = this.autoCapture ? "#a7f3d0" : "#cbd5e1";
@@ -323,7 +316,7 @@ window.YouNexLiveOmr = {
     this.continuousMode = !this.continuousMode;
     const btn = document.getElementById("ynLiveBatchBtn");
     const lbl = document.getElementById("ynLiveBatchLabel");
-    if (lbl) lbl.textContent = this.continuousMode ? `Rapid Batch (${this.scannedSessionCount})` : "Single Sheet";
+    if (lbl) lbl.textContent = this.continuousMode ? `Batch (${this.scannedSessionCount})` : "Single";
     if (btn) {
       btn.style.background = this.continuousMode ? "#1d4ed8" : "#1e293b";
       btn.style.color = this.continuousMode ? "#dbeafe" : "#cbd5e1";
@@ -529,7 +522,7 @@ window.YouNexLiveOmr = {
         this.scannedSessionCount++;
         if (this.continuousMode) {
           const lbl = document.getElementById("ynLiveBatchLabel");
-          if (lbl) lbl.textContent = `Rapid Batch (${this.scannedSessionCount})`;
+          if (lbl) lbl.textContent = `Batch (${this.scannedSessionCount})`;
           this._showContinuousResultCard(res);
           this.cooldownUntil = Date.now() + 2600;
           this.busyEvaluating = false;
@@ -562,13 +555,13 @@ window.YouNexLiveOmr = {
       card.style.display = "block";
       card.innerHTML = `
         <div>
-          <div style="font-size:11.5px;font-weight:900;color:#f87171;">✕ SCAN REJECTED — SAVE BLOCKED</div>
-          <div style="font-size:14px;font-weight:800;color:#fff;margin-top:3px;">${this._esc(res.rejectTitle || "Invalid / Unregistered OMR")}</div>
-          <div style="font-size:11.5px;color:#fecaca;margin-top:4px;line-height:1.45;">${this._esc(res.rejectReason || "Sirf is exam ki QR-registered OMR sheet (chaaron black corners + dono side timing marks) hi scan hogi.")}</div>
+          <div style="font-size:10px;font-weight:800;color:#f87171;">✕ SCAN REJECTED — SAVE BLOCKED</div>
+          <div style="font-size:12.5px;font-weight:800;color:#fff;margin-top:2px;">${this._esc(res.rejectTitle || "Invalid / Unregistered OMR")}</div>
+          <div style="font-size:10.5px;color:#fecaca;margin-top:2px;line-height:1.35;">${this._esc(res.rejectReason || "Sirf is exam ki QR-registered OMR sheet hi scan hogi.")}</div>
         </div>
-        <div style="display:flex;gap:8px;margin-top:10px;">
-          <button onclick="document.getElementById('ynLiveResultCard').style.display='none';YouNexLiveOmr.cooldownUntil=Date.now()+400;" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:8px;padding:8px;font-size:12px;font-weight:800;cursor:pointer;">Dobara Sahi Scan Karein</button>
-          <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Close</button>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <button onclick="document.getElementById('ynLiveResultCard').style.display='none';YouNexLiveOmr.cooldownUntil=Date.now()+400;" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:7px;padding:6px;font-size:11px;font-weight:700;cursor:pointer;">Retry Scan</button>
+          <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;">Close</button>
         </div>
       `;
       return;
@@ -582,30 +575,30 @@ window.YouNexLiveOmr = {
     card.style.borderColor = ok ? "#10b981" : "#f59e0b";
     card.style.display = "block";
     card.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-        <div>
-          <div style="font-size:11px;font-weight:800;color:${ok ? '#34d399' : '#fbbf24'};">
-            ✓ REGISTERED OMR VERIFIED · ${res.framesUsed || 3}-FRAME CONSENSUS (${res.consensusPct || 100}%)
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:9.5px;font-weight:800;color:${ok ? '#34d399' : '#fbbf24'};">
+            ✓ VERIFIED · ${res.framesUsed || 3}F (${res.consensusPct || 100}%)
           </div>
-          <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${this._esc(res.studentName || "Verified Student")}</div>
-          <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">
+          <div style="font-size:13px;font-weight:800;color:#fff;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this._esc(res.studentName || "Verified Student")}</div>
+          <div style="font-size:10px;color:#cbd5e1;margin-top:1px;">
             SET-${this._esc(res.set || "A")}
             ${hideMarks
-              ? `· <b style="color:#94a3b8;">Score Hidden (Privacy)</b>`
-              : `· <b style="color:#34d399;">${res.correct || 0}✓</b> · <b style="color:#f87171;">${res.wrong || 0}✕</b>`}
-            ${res.reviewCount ? `· <b style="color:#fbbf24;">${res.reviewCount} Flagged</b>` : '· <b style="color:#34d399;">0 Flagged</b>'}
+              ? `· <b style="color:#94a3b8;">Score Hidden</b>`
+              : `· <b style="color:#34d399;">${res.correct || 0}✓</b> <b style="color:#f87171;">${res.wrong || 0}✕</b>`}
+            ${res.reviewCount ? `· <b style="color:#fbbf24;">${res.reviewCount} Flag</b>` : '· <b style="color:#34d399;">0 Flag</b>'}
           </div>
         </div>
-        <div style="text-align:right;">
+        <div style="text-align:right;flex-shrink:0;">
           ${hideMarks
-            ? `<div style="display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:800;color:#cbd5e1;background:rgba(100,116,139,0.28);border:1px solid rgba(148,163,184,0.35);border-radius:8px;padding:5px 9px;"><span class="material-icons-round" style="font-size:15px;">visibility_off</span> Hidden</div>`
-            : `<div style="font-size:20px;font-weight:900;color:#38bdf8;">${res.finalScore}/${res.totalMarks}</div>`}
-          <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${res.saved ? 'Auto-Saved ✓' : 'Queued'}</div>
+            ? `<div style="display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;color:#cbd5e1;background:rgba(100,116,139,0.28);border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:3px 7px;"><span class="material-icons-round" style="font-size:13px;">visibility_off</span> Hidden</div>`
+            : `<div style="font-size:16px;font-weight:900;color:#38bdf8;line-height:1.1;">${res.finalScore}/${res.totalMarks}</div>`}
+          <div style="font-size:9.5px;color:#94a3b8;margin-top:1px;">${res.saved ? 'Saved ✓' : 'Queued'}</div>
         </div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:10px;">
-        <button onclick="document.getElementById('ynLiveResultCard').style.display='none';YouNexLiveOmr.cooldownUntil=Date.now()+400;" style="flex:1;background:#10b981;color:#022c22;border:none;border-radius:8px;padding:8px;font-size:12px;font-weight:800;cursor:pointer;">Scan Next Sheet →</button>
-        <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Inspect Sheet</button>
+      <div style="display:flex;gap:6px;margin-top:8px;">
+        <button onclick="document.getElementById('ynLiveResultCard').style.display='none';YouNexLiveOmr.cooldownUntil=Date.now()+400;" style="flex:1;background:#10b981;color:#022c22;border:none;border-radius:7px;padding:6px;font-size:11px;font-weight:800;cursor:pointer;">Next Sheet →</button>
+        <button onclick="YouNexLiveOmr.close()" style="background:#334155;color:#fff;border:none;border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;">Inspect</button>
       </div>
     `;
   },

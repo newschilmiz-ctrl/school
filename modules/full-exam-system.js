@@ -6784,21 +6784,21 @@ EduSaaS.registerModule({
           ` : ""}
 
           ${!st.img ? `
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
-              <div onclick="FullExamMod.openLiveOmrScanner(false)" style="background:linear-gradient(135deg,#064e3b,#047857);color:#fff;border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;box-shadow:0 8px 20px rgba(5,150,105,0.22);">
-                <span class="material-icons-round" style="font-size:40px;color:#6ee7b7;">videocam</span>
-                <div style="font-size:15px;font-weight:800;margin-top:6px;">Start Live Camera OMR Scan</div>
-                <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Strict 4-corner + L/R timing auto-lock · Registered OMR QR only · 3-Frame Verification</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">
+              <div onclick="FullExamMod.openLiveOmrScanner(false)" style="background:linear-gradient(135deg,#064e3b,#047857);color:#fff;border-radius:10px;padding:15px 12px;text-align:center;cursor:pointer;box-shadow:0 6px 16px rgba(5,150,105,0.2);">
+                <span class="material-icons-round" style="font-size:28px;color:#6ee7b7;">videocam</span>
+                <div style="font-size:13px;font-weight:800;margin-top:4px;">Start Live Camera Scan</div>
+                <div style="font-size:10.5px;color:#d1fae5;margin-top:2px;">4-corner + L/R auto-lock · 3-Frame verification</div>
               </div>
-              <label class="yn-dropzone">
-                <span class="material-icons-round" style="font-size:40px;color:var(--primary);">qr_code_scanner</span>
-                <div style="font-size:15px;font-weight:800;margin-top:6px;color:var(--text);">Upload Registered OMR Photo</div>
-                <div style="font-size:12px;color:var(--muted);margin-top:4px;">Poori sheet (chaaron black corners + QR) dikhni chahiye — cut ya unregistered OMR auto-reject hoga</div>
+              <label class="yn-dropzone" style="padding:15px 12px;border-radius:10px;">
+                <span class="material-icons-round" style="font-size:28px;color:var(--primary);">qr_code_scanner</span>
+                <div style="font-size:13px;font-weight:800;margin-top:4px;color:var(--text);">Upload OMR Photo</div>
+                <div style="font-size:10.5px;color:var(--muted);margin-top:2px;">Poori sheet (4 corners + QR) clear dikhni chahiye</div>
                 <input type="file" accept="image/*" style="display:none;" onchange="FullExamMod.handleOmrImageInput(this)" />
               </label>
             </div>
-            <div style="text-align:center;margin-top:10px;">
-              <button class="btn btn-outline btn-sm" onclick="FullExamMod.downloadSampleFilledPng()">Download Filled Test OMR PNG</button>
+            <div style="text-align:center;margin-top:8px;">
+              <button class="btn btn-outline btn-sm" style="font-size:11px;padding:5px 10px;" onclick="FullExamMod.downloadSampleFilledPng()">Download Sample OMR PNG</button>
             </div>
           ` : st.rejected ? `
             <div class="yn-callout yn-callout-danger" style="border-width:1.5px;border-radius:12px;padding:14px;margin-bottom:12px;">

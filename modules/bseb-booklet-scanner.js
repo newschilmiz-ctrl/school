@@ -2129,62 +2129,62 @@ window.YouNexBsebScanner = {
     const examName = this.cam.options.examName || "BSEB उत्तरपुस्तिका Scanner";
     const div = document.createElement("div");
     div.id = "younexBsebCamOverlay";
-    div.style.cssText = "position:fixed;inset:0;z-index:99999;background:#020617;color:#f8fafc;display:flex;flex-direction:column;font-family:Inter,system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;";
+    div.className = "yn-cam-overlay";
 
     div.innerHTML = `
       <!-- TOP BAR -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:rgba(15,23,42,0.94);border-bottom:1px solid rgba(148,163,184,0.2);z-index:3;">
-        <div style="min-width:0;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="width:9px;height:9px;border-radius:50%;background:#ec4899;box-shadow:0 0 8px #ec4899;display:inline-block;"></span>
-            <span style="font-size:13.5px;font-weight:800;letter-spacing:0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">LIVE उत्तरपुस्तिका SCANNER · 3-FRAME LOCK</span>
+      <div class="yn-cam-top">
+        <div class="yn-cam-brand">
+          <div class="yn-cam-title-row">
+            <span class="yn-cam-dot" style="background:#ec4899;box-shadow:0 0 6px #ec4899;"></span>
+            <span class="yn-cam-title">LIVE उत्तरपुस्तिका</span>
           </div>
-          <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this.esc(examName)} · Registered QR/Code-39 Only</div>
+          <div class="yn-cam-sub">${this.esc(examName)}</div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <button id="ynBsebTorchBtn" onclick="YouNexBsebScanner.toggleTorch()" style="display:none;align-items:center;gap:4px;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">
-            <span class="material-icons-round" style="font-size:16px;">flashlight_on</span> Flash
+        <div class="yn-cam-top-actions">
+          <button id="ynBsebTorchBtn" class="yn-cam-ico-btn" onclick="YouNexBsebScanner.toggleTorch()" title="Flashlight" style="display:none;">
+            <span class="material-icons-round">flashlight_on</span><span class="yn-cam-btn-lbl">Flash</span>
           </button>
-          <button onclick="YouNexBsebScanner.switchCamera()" title="Switch Camera" style="display:inline-flex;align-items:center;gap:4px;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">
-            <span class="material-icons-round" style="font-size:16px;">cameraswitch</span>
+          <button class="yn-cam-ico-btn" onclick="YouNexBsebScanner.switchCamera()" title="Switch Camera">
+            <span class="material-icons-round">cameraswitch</span>
           </button>
-          <button onclick="YouNexBsebScanner.closeLiveCamera()" style="display:inline-flex;align-items:center;gap:4px;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:800;cursor:pointer;">
-            <span class="material-icons-round" style="font-size:16px;">close</span> Close
+          <button class="yn-cam-close-btn" onclick="YouNexBsebScanner.closeLiveCamera()">
+            <span class="material-icons-round">close</span> Close
           </button>
         </div>
       </div>
 
       <!-- LIVE CAMERA VIEWFINDER STAGE WITH AR POLYGON OVERLAY -->
-      <div id="ynBsebStage" style="position:relative;flex:1;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;">
+      <div id="ynBsebStage" class="yn-cam-stage">
         <video id="ynBsebVideo" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;"></video>
         <canvas id="ynBsebCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
 
         <!-- SHUTTER FLASH FEEDBACK -->
         <div id="ynBsebFlash" style="position:absolute;inset:0;background:#10b981;opacity:0;pointer-events:none;transition:opacity 0.22s ease;"></div>
 
-        <!-- LIVE TELEMETRY BAR (CORNERS · FOCUS · 3-FRAME LOCK) -->
-        <div style="position:absolute;top:12px;left:12px;right:12px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:2;">
-          <div id="ynBsebStatus" style="background:rgba(15,23,42,0.88);backdrop-filter:blur(6px);border:1px solid rgba(244,114,182,0.4);border-radius:10px;padding:7px 14px;font-size:12.5px;font-weight:800;color:#fde68a;text-align:center;max-width:94%;">
-            Starting Rear HD Camera...
+        <!-- LIVE TELEMETRY BAR -->
+        <div class="yn-cam-hud">
+          <div id="ynBsebStatus" class="yn-cam-status" style="border-color:rgba(244,114,182,0.4);">
+            Starting Rear Camera...
           </div>
-          <div id="ynBsebMetricsRow" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
-            <span id="ynBsebCornerTag" style="background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#cbd5e1;">Corners: 0/4</span>
-            <span id="ynBsebFocusTag" style="background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#cbd5e1;">Focus: --</span>
-            <span id="ynBsebSteadyTag" style="background:rgba(15,23,42,0.82);border:1px solid rgba(148,163,184,0.3);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;color:#cbd5e1;">3-Frame Lock: 0/3</span>
+          <div id="ynBsebMetricsRow" class="yn-cam-metrics">
+            <span id="ynBsebCornerTag" class="yn-cam-chip">Corners: 0/4</span>
+            <span id="ynBsebFocusTag" class="yn-cam-chip">Focus: --</span>
+            <span id="ynBsebSteadyTag" class="yn-cam-chip">Lock: 0/3</span>
           </div>
         </div>
 
-        <!-- CONTINUOUS MODE INSTANT RESULT POPUP (VERIFIED OR REJECTED) -->
-        <div id="ynBsebBatchCard" style="display:none;position:absolute;left:12px;right:12px;bottom:14px;z-index:4;background:rgba(15,23,42,0.96);border:2px solid #10b981;border-radius:14px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,0.65);max-width:520px;margin:0 auto;"></div>
+        <!-- CONTINUOUS MODE INSTANT RESULT POPUP -->
+        <div id="ynBsebBatchCard" class="yn-cam-result"></div>
 
         <!-- CAMERA ERROR PANEL -->
-        <div id="ynBsebCamErr" style="display:none;position:absolute;inset:16px;z-index:5;background:rgba(15,23,42,0.96);border:1px solid #475569;border-radius:14px;padding:24px;max-width:420px;margin:auto;height:fit-content;text-align:center;">
-          <span class="material-icons-round" style="font-size:42px;color:#f59e0b;">no_photography</span>
-          <div id="ynBsebCamErrTitle" style="font-size:15px;font-weight:800;margin-top:8px;">Camera Access Unavailable</div>
-          <div id="ynBsebCamErrMsg" style="font-size:12.5px;color:#cbd5e1;margin-top:6px;line-height:1.5;"></div>
-          <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
-            <button onclick="YouNexBsebScanner._startCameraStream()" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Retry Camera</button>
-            <button onclick="YouNexBsebScanner.closeLiveCamera()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">Use Photo Upload</button>
+        <div id="ynBsebCamErr" class="yn-cam-err">
+          <span class="material-icons-round" style="font-size:34px;color:#f59e0b;">no_photography</span>
+          <div id="ynBsebCamErrTitle" style="font-size:13.5px;font-weight:800;margin-top:6px;">Camera Access Unavailable</div>
+          <div id="ynBsebCamErrMsg" style="font-size:11.5px;color:#cbd5e1;margin-top:4px;line-height:1.4;"></div>
+          <div style="display:flex;gap:6px;justify-content:center;margin-top:11px;flex-wrap:wrap;">
+            <button onclick="YouNexBsebScanner._startCameraStream()" style="background:#2563eb;color:#fff;border:none;border-radius:7px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">Retry Camera</button>
+            <button onclick="YouNexBsebScanner.closeLiveCamera()" style="background:#334155;color:#fff;border:none;border-radius:7px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">Upload Photo</button>
           </div>
         </div>
 
@@ -2192,25 +2192,25 @@ window.YouNexBsebScanner = {
       </div>
 
       <!-- BOTTOM CONTROL DOCK -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 10px;background:rgba(15,23,42,0.96);border-top:1px solid rgba(148,163,184,0.2);z-index:3;">
-        <button id="ynBsebAutoBtn" onclick="YouNexBsebScanner.toggleAutoScan()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:74px;">
-          <span class="material-icons-round" style="font-size:18px;">auto_awesome</span>
-          <span id="ynBsebAutoLbl">Auto-Lock: ON</span>
+      <div class="yn-cam-dock">
+        <button id="ynBsebAutoBtn" class="yn-cam-dock-btn" onclick="YouNexBsebScanner.toggleAutoScan()" style="background:#064e3b;color:#a7f3d0;border:1px solid #10b981;">
+          <span class="material-icons-round">auto_awesome</span>
+          <span id="ynBsebAutoLbl">Auto: ON</span>
         </button>
 
-        <button id="ynBsebShutterBtn" onclick="YouNexBsebScanner.captureNow()" title="Capture & Verify Now" style="width:58px;height:58px;border-radius:50%;background:#fff;border:4px solid #ec4899;box-shadow:0 0 0 3px rgba(236,72,153,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
-          <span class="material-icons-round" style="font-size:26px;color:#0f172a;">document_scanner</span>
+        <button id="ynBsebContBtn" class="yn-cam-dock-btn" onclick="YouNexBsebScanner.toggleContinuous()" style="background:${this.cam.continuousMode ? "#1d4ed8" : "#1e293b"};color:${this.cam.continuousMode ? "#dbeafe" : "#cbd5e1"};border:1px solid ${this.cam.continuousMode ? "#3b82f6" : "#475569"};">
+          <span class="material-icons-round">burst_mode</span>
+          <span id="ynBsebContLbl">${this.cam.continuousMode ? "Batch: ON" : "Single"}</span>
         </button>
 
-        <button id="ynBsebContBtn" onclick="YouNexBsebScanner.toggleContinuous()" style="display:flex;flex-direction:column;align-items:center;gap:2px;background:${this.cam.continuousMode ? "#1d4ed8" : "#1e293b"};color:${this.cam.continuousMode ? "#dbeafe" : "#cbd5e1"};border:1px solid ${this.cam.continuousMode ? "#3b82f6" : "#475569"};border-radius:10px;padding:7px 8px;font-size:10.5px;font-weight:800;cursor:pointer;min-width:78px;">
-          <span class="material-icons-round" style="font-size:18px;">burst_mode</span>
-          <span id="ynBsebContLbl">${this.cam.continuousMode ? "Rapid Batch: ON" : "Single Booklet"}</span>
+        <button id="ynBsebShutterBtn" class="yn-cam-shutter" onclick="YouNexBsebScanner.captureNow()" title="Capture & Verify Now" style="border:3px solid #ec4899;box-shadow:0 0 0 2px rgba(236,72,153,0.28);">
+          <span class="material-icons-round">document_scanner</span>
         </button>
 
         <button id="ynBsebLiveViewBtn" type="button" class="yn-live-dock-btn ${window.YouNexLiveMonitor?.isBroadcasting ? "is-casting" : ""}" title="Live WebRTC View & Marks Table" aria-label="Live View and Marks Entry" onclick="if(window.YouNexLiveMonitor)YouNexLiveMonitor.toggleScannerDrawer('bseb')">
           <span id="ynBsebLiveDot" class="yn-live-dock-dot" style="background:${window.YouNexLiveMonitor?.isBroadcasting ? "#10b981" : "#64748b"};"></span>
-          <span class="material-icons-round" style="font-size:18px;">cast_connected</span>
-          <span style="display:inline-flex;align-items:center;gap:3px;">Live View <b id="ynBsebLiveCount" style="background:rgba(56,189,248,0.2);color:#7dd3fc;padding:0 4px;border-radius:4px;font-size:10px;">${window.YouNexLiveMonitor?.entries?.length || 0}</b></span>
+          <span class="material-icons-round">cast_connected</span>
+          <span style="display:inline-flex;align-items:center;gap:2px;">Live <b id="ynBsebLiveCount" style="background:rgba(56,189,248,0.22);color:#7dd3fc;padding:0 3px;border-radius:3px;font-size:8.5px;">${window.YouNexLiveMonitor?.entries?.length || 0}</b></span>
         </button>
       </div>
     `;
@@ -2323,7 +2323,7 @@ window.YouNexBsebScanner = {
     this.cam.autoScan = !this.cam.autoScan;
     const lbl = document.getElementById("ynBsebAutoLbl");
     const btn = document.getElementById("ynBsebAutoBtn");
-    if (lbl) lbl.textContent = this.cam.autoScan ? "Auto-Lock: ON" : "Auto-Lock: OFF";
+    if (lbl) lbl.textContent = this.cam.autoScan ? "Auto: ON" : "Auto: OFF";
     if (btn) {
       btn.style.background = this.cam.autoScan ? "#064e3b" : "#1e293b";
       btn.style.color = this.cam.autoScan ? "#a7f3d0" : "#cbd5e1";
@@ -2335,7 +2335,7 @@ window.YouNexBsebScanner = {
     this.cam.continuousMode = !this.cam.continuousMode;
     const lbl = document.getElementById("ynBsebContLbl");
     const btn = document.getElementById("ynBsebContBtn");
-    if (lbl) lbl.textContent = this.cam.continuousMode ? `Rapid Batch (${this.cam.sessionCount})` : "Single Booklet";
+    if (lbl) lbl.textContent = this.cam.continuousMode ? `Batch (${this.cam.sessionCount})` : "Single";
     if (btn) {
       btn.style.background = this.cam.continuousMode ? "#1d4ed8" : "#1e293b";
       btn.style.color = this.cam.continuousMode ? "#dbeafe" : "#cbd5e1";

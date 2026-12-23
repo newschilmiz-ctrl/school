@@ -251,43 +251,53 @@ EduSaaS.registerModule({
 
     el.innerHTML = `
       <style>
-        .qs-wrap{max-width:640px;margin:14px auto 28px;display:flex;flex-direction:column;gap:14px;}
-        .qs-hero{background:var(--surface,#fff);border:1px solid var(--border);border-radius:8px;padding:28px 24px 24px;text-align:center;}
-        .qs-ico{width:46px;height:46px;border-radius:6px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:var(--surface-2,#efede7);border:1px solid var(--border);color:var(--text);}
-        .qs-title{font-size:19px;font-weight:700;color:var(--text);letter-spacing:-0.015em;margin:0;}
-        .qs-sub{font-size:13px;color:var(--muted);margin:6px auto 20px;max-width:430px;line-height:1.45;}
-        .qs-digits{display:flex;justify-content:center;gap:10px;margin:0 auto 18px;}
-        .qs-digit{width:62px;height:70px;border:1px solid var(--border-strong,#c8c4b8);border-radius:6px;background:var(--surface-2,#efede7);color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:28px;font-weight:700;text-align:center;outline:none;transition:border-color .12s,box-shadow .12s,background .12s;}
+        .qs-wrap{max-width:520px;margin:8px auto 18px;display:flex;flex-direction:column;gap:10px;}
+        .qs-hero{background:var(--surface,#fff);border:1px solid var(--border);border-radius:10px;padding:18px 16px 16px;text-align:center;}
+        .qs-ico{width:36px;height:36px;border-radius:8px;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;background:var(--surface-2,#efede7);border:1px solid var(--border);color:var(--primary,#0f5c4d);}
+        .qs-title{font-size:16px;font-weight:700;color:var(--text);letter-spacing:-0.015em;margin:0;}
+        .qs-sub{font-size:11.5px;color:var(--muted);margin:4px auto 13px;max-width:340px;line-height:1.38;}
+        .qs-digits{display:flex;justify-content:center;gap:8px;margin:0 auto 13px;}
+        .qs-digit{width:48px;height:54px;border:1px solid var(--border-strong,#c8c4b8);border-radius:8px;background:var(--surface-2,#efede7);color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:700;text-align:center;outline:none;transition:border-color .12s,box-shadow .12s,background .12s;}
         .qs-digit:focus{border-color:var(--primary);background:var(--surface,#fff);box-shadow:0 0 0 2px var(--primary-soft);}
-        .qs-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;}
-        .qs-err{margin:14px auto 0;max-width:460px;background:var(--danger-bg,#fbf0f0);border:1px solid var(--danger-border,#e9c2c2);color:var(--danger-text,#991b1b);border-radius:6px;padding:9px 12px;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;}
-        .qs-warn-card{background:var(--surface,#fff);border:1px solid var(--warning-border,#ebd29d);border-radius:8px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;}
-        .qs-warn-head{display:flex;align-items:flex-start;gap:12px;}
-        .qs-warn-ico{width:34px;height:34px;border-radius:6px;background:var(--warning-bg,#fdf6e9);border:1px solid var(--warning-border,#ebd29d);color:var(--warning-text,#92400e);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-        .qs-recent{background:var(--surface,#fff);border:1px solid var(--border);border-radius:8px;overflow:hidden;}
-        .qs-recent-hd{padding:11px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--table-head,#f3f1ec);}
-        .qs-recent-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;background:transparent;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;}
+        .qs-actions{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;}
+        .qs-actions .btn{padding:7px 14px;font-size:12px;border-radius:7px;}
+        .qs-err{margin:10px auto 0;max-width:420px;background:var(--danger-bg,#fbf0f0);border:1px solid var(--danger-border,#e9c2c2);color:var(--danger-text,#991b1b);border-radius:6px;padding:7px 10px;font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;}
+        .qs-warn-card{background:var(--surface,#fff);border:1px solid var(--warning-border,#ebd29d);border-radius:8px;padding:12px 13px;display:flex;flex-direction:column;gap:9px;}
+        .qs-warn-head{display:flex;align-items:flex-start;gap:9px;}
+        .qs-warn-ico{width:28px;height:28px;border-radius:6px;background:var(--warning-bg,#fdf6e9);border:1px solid var(--warning-border,#ebd29d);color:var(--warning-text,#92400e);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+        .qs-recent{background:var(--surface,#fff);border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+        .qs-recent-hd{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--table-head,#f3f1ec);}
+        .qs-recent-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;background:transparent;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;}
         .qs-recent-row:last-child{border-bottom:0;}
         .qs-recent-row:hover{background:var(--row-hover,#f9f8f4);}
-        .qs-code-badge{font-family:'IBM Plex Mono',monospace;font-size:12.5px;font-weight:700;color:var(--text);background:var(--surface-2,#efede7);border:1px solid var(--border-strong,#c8c4b8);border-radius:4px;padding:3px 8px;white-space:nowrap;flex-shrink:0;}
-        .qs-meta-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
-        .qs-key-tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap;border:1px solid transparent;}
+        .qs-code-badge{font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:var(--text);background:var(--surface-2,#efede7);border:1px solid var(--border-strong,#c8c4b8);border-radius:5px;padding:2px 6px;white-space:nowrap;flex-shrink:0;}
+        .qs-meta-right{display:flex;align-items:center;gap:4px;flex-shrink:0;}
+        .qs-key-tag{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;white-space:nowrap;border:1px solid transparent;}
         .qs-key-tag.ok{background:var(--success-bg,#edf7f2);color:var(--success-text,#065f46);border-color:var(--success-border,#b6dfd0);}
         .qs-key-tag.miss{background:var(--warning-bg,#fdf6e9);color:var(--warning-text,#92400e);border-color:var(--warning-border,#ebd29d);}
+        .qs-ex-name{font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .qs-ex-meta{font-size:10.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
         @media (max-width:520px){
-          .qs-hero{padding:22px 16px 20px;}
-          .qs-digit{width:54px;height:62px;font-size:26px;gap:8px;}
-          .qs-digits{gap:8px;}
-          .qs-recent-row{flex-wrap:wrap;gap:8px;}
-          .qs-meta-right{width:100%;justify-content:space-between;}
+          .qs-wrap{margin:2px auto 16px;gap:8px;}
+          .qs-hero{padding:14px 12px 13px;border-radius:9px;}
+          .qs-ico{width:32px;height:32px;margin-bottom:6px;}
+          .qs-title{font-size:14.5px;}
+          .qs-sub{font-size:11px;margin:3px auto 11px;}
+          .qs-digits{gap:7px;margin-bottom:11px;}
+          .qs-digit{width:44px;height:48px;font-size:20px;border-radius:7px;}
+          .qs-actions .btn{padding:6px 12px;font-size:11.5px;width:auto;}
+          .qs-recent-hd{padding:7px 10px;}
+          .qs-recent-row{padding:8px 10px;gap:6px;}
+          .qs-ex-name{font-size:12px;}
+          .qs-ex-meta{font-size:10px;}
         }
       </style>
 
       <div class="qs-wrap">
         <div class="qs-hero">
-          <div class="qs-ico"><span class="material-icons-round" style="font-size:26px;">qr_code_scanner</span></div>
+          <div class="qs-ico"><span class="material-icons-round" style="font-size:19px;">qr_code_scanner</span></div>
           <h2 class="qs-title">Quick OMR Scanner</h2>
-          <p class="qs-sub">Enter the 4-digit Exam ID to auto-fetch Answer Keys and open Rapid Batch Scanner directly.</p>
+          <p class="qs-sub">Enter 4-digit Exam ID to auto-fetch Answer Keys and launch Rapid Batch Scanner.</p>
 
           <div class="qs-digits" onpaste="QuickScannerMod.handlePaste(event)">
             ${[0, 1, 2, 3].map(i => `
@@ -309,7 +319,7 @@ EduSaaS.registerModule({
 
           <div class="qs-actions">
             <button type="button" class="btn btn-primary" onclick="QuickScannerMod.lookupAndLaunch()">
-              <span class="material-icons-round" style="font-size:17px;">burst_mode</span> Open Rapid Batch Scanner
+              <span class="material-icons-round" style="font-size:15px;">burst_mode</span> Open Batch Scanner
             </button>
             ${qs.codeInput ? `<button type="button" class="btn btn-outline" onclick="QuickScannerMod.clearEntry()">Clear</button>` : ""}
           </div>
@@ -355,16 +365,16 @@ EduSaaS.registerModule({
             const ks = meta ? meta.keySummary : { hasKeys: false, rangeLabel: "No Keys", qCount: 0 };
             return `
               <button type="button" class="qs-recent-row" onclick="QuickScannerMod.lookupAndLaunch('${app.esc(code)}')">
-                <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
                   <span class="qs-code-badge">#${app.esc(code)}</span>
-                  <div style="min-width:0;">
-                    <div style="font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.esc(ex.name || ex.title)}</div>
-                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${app.esc(ex.batch || "")}${ex.subject ? ` · ${app.esc(ex.subject)}` : ""} · ${app.formatDMY(ex.date)}</div>
+                  <div style="min-width:0;flex:1;">
+                    <div class="qs-ex-name">${app.esc(ex.name || ex.title)}</div>
+                    <div class="qs-ex-meta">${app.esc(ex.batch || "")}${ex.subject ? ` · ${app.esc(ex.subject)}` : ""} · ${app.formatDMY(ex.date)}</div>
                   </div>
                 </div>
                 <div class="qs-meta-right">
                   <span class="qs-key-tag ${ks.hasKeys ? 'ok' : 'miss'}">${ks.hasKeys ? `${app.esc(ks.rangeLabel)} · ${ks.qCount}Q` : "No Key"}</span>
-                  <span class="material-icons-round" style="font-size:18px;color:var(--muted);">chevron_right</span>
+                  <span class="material-icons-round" style="font-size:16px;color:var(--muted);">chevron_right</span>
                 </div>
               </button>
             `;
