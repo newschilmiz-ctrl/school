@@ -1,5 +1,5 @@
 /* You Nex Progressive Web App Service Worker */
-const CACHE_NAME = "younex-pwa-v47";
+const CACHE_NAME = "younex-pwa-v48";
 const CORE_ASSETS = [
   "/",
   "/portal.html",
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   "/younex-pwa.js",
   "/demo-sandbox.js",
   "/modules/admission-helpers.js",
+  "/modules/photo-capture-crop.js",
   "/modules/admission-confirm-letter.js",
   "/modules/attendance-utils.js",
   "/modules/live-monitor-utils.js",

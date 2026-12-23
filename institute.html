@@ -22,6 +22,7 @@
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script src="/younex-loader.js" data-label="Loading Institute Portal..."></script>
   <script src="/db-config.js"></script>
+  <script src="/modules/photo-capture-crop.js"></script>
   <script src="/younex-otp.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/younex-pwa.js" defer></script>
@@ -1782,8 +1783,14 @@
                     <input class="input" id="corAddress" oninput="renderCorrectionDiffPreview()" />
                   </div>
                   <div class="field full">
-                    <label for="corPhoto">Upload New Passport Photo (Optional — leave blank to keep current photo)</label>
-                    <input class="input" id="corPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;" onchange="renderCorrectionDiffPreview()" />
+                    <label for="corPhoto">Upload / Capture New Passport Photo (Auto ≤5KB — optional)</label>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                      <div id="corPhotoPreview" style="width:50px;height:64px;border-radius:6px;border:1px solid var(--rule);background:#f8fafc;overflow:hidden;display:none;flex-shrink:0;"></div>
+                      <input class="input" id="corPhoto" type="file" accept="image/jpeg,image/png,image/webp" style="padding:8px 10px;flex:1;min-width:190px;" onchange="onCorPhotoSelected(this)" />
+                      <button type="button" class="btn btn-outline btn-sm" onclick="captureCorPhoto()">Camera</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="corCropBtn" style="display:none;" onclick="cropCorPhoto()">Crop</button>
+                      <span id="corPhotoKb" style="font-size:11.5px;font-weight:700;color:#047857;"></span>
+                    </div>
                   </div>
                   <div class="field full">
                     <label for="corReason">Reason for Correction *</label>
@@ -2153,13 +2160,12 @@
     function onCorCourseChanged() {
       const cSel = document.getElementById("corCourse");
       const courseName = cSel ? cSel.value : "";
-      const courseSubs = getCourseSubjectsForInstitute(courseName);
       renderSubjectsCheckboxGrid(
         "corSubjectsWrap",
         "corSubjectsGrid",
         "cor-sub-chk",
         courseName,
-        courseSubs,
+        [],
         "updateSubjectGridStyles('corSubjectsGrid','cor-sub-chk');renderCorrectionDiffPreview();"
       );
       renderCorrectionDiffPreview();
@@ -2583,23 +2589,99 @@
       return `${base}${sep}track=${encodeURIComponent(refNo)}#tracker`;
     }
 
+    function applyCorCroppedPhoto(res) {
+      if (!res || !res.file) return;
+      const inp = document.getElementById("corPhoto");
+      state.corCroppedPhotoFile = res.file;
+      state.corRawPhotoSource = res.dataUrl || res.file;
+      if (window.YouNexPhotoTool && inp) window.YouNexPhotoTool.assignFileToInput(inp, res.file);
+      const pv = document.getElementById("corPhotoPreview");
+      if (pv) {
+        pv.style.display = "block";
+        pv.innerHTML = `<img src="${res.dataUrl}" alt="New Photo" style="width:100%;height:100%;object-fit:cover;" />`;
+      }
+      const cropBtn = document.getElementById("corCropBtn");
+      if (cropBtn) cropBtn.style.display = "inline-flex";
+      const kb = document.getElementById("corPhotoKb");
+      if (kb) kb.textContent = `✓ ${res.sizeKB} KB`;
+      renderCorrectionDiffPreview();
+    }
+
+    async function onCorPhotoSelected(inp) {
+      const f = inp && inp.files && inp.files[0];
+      if (!f) {
+        state.corCroppedPhotoFile = null;
+        state.corRawPhotoSource = null;
+        const pv = document.getElementById("corPhotoPreview");
+        if (pv) pv.style.display = "none";
+        const cropBtn = document.getElementById("corCropBtn");
+        if (cropBtn) cropBtn.style.display = "none";
+        const kb = document.getElementById("corPhotoKb");
+        if (kb) kb.textContent = "";
+        renderCorrectionDiffPreview();
+        return;
+      }
+      state.corRawPhotoSource = f;
+      if (window.YouNexPhotoTool && typeof window.YouNexPhotoTool.openCropper === "function") {
+        const res = await window.YouNexPhotoTool.openCropper(f, {
+          title: "Crop New Passport Photo",
+          targetKB: 5,
+          maxDim: 220,
+          fileName: f.name || "student_photo.jpg"
+        });
+        if (res) applyCorCroppedPhoto(res);
+        else inp.value = "";
+        return;
+      }
+      renderCorrectionDiffPreview();
+    }
+
+    async function captureCorPhoto() {
+      if (!window.YouNexPhotoTool) return;
+      const res = await window.YouNexPhotoTool.openCamera({
+        title: "Capture Passport Photo",
+        targetKB: 5,
+        maxDim: 220,
+        autoCrop: true
+      });
+      if (res) applyCorCroppedPhoto(res);
+    }
+
+    async function cropCorPhoto() {
+      if (!window.YouNexPhotoTool) return;
+      const inp = document.getElementById("corPhoto");
+      const src = state.corRawPhotoSource || (inp && inp.files && inp.files[0]) || state.corCroppedPhotoFile;
+      if (!src) return;
+      const res = await window.YouNexPhotoTool.openCropper(src, {
+        title: "Crop New Passport Photo",
+        targetKB: 5,
+        maxDim: 220,
+        fileName: "student_photo.jpg"
+      });
+      if (res) applyCorCroppedPhoto(res);
+    }
+
     async function uploadStudentPhotoIfSelected(fileInputId) {
       const inp = document.getElementById(fileInputId);
-      if (!inp || !inp.files || !inp.files[0]) return "";
-      const file = inp.files[0];
+      const file = (fileInputId === "corPhoto" && state.corCroppedPhotoFile)
+        ? state.corCroppedPhotoFile
+        : (inp && inp.files && inp.files[0]);
+      if (!file) return { url: "", publicId: "" };
       if (state.isDemo) {
-        return await new Promise((resolve) => {
+        const compressed = await YouNexDB.compressImage(file, 220, 5);
+        const url = await new Promise((resolve) => {
           const r = new FileReader();
           r.onload = () => resolve(String(r.result || ""));
           r.onerror = () => resolve("");
-          r.readAsDataURL(file);
+          r.readAsDataURL(compressed || file);
         });
+        return { url, publicId: "" };
       }
-      return await YouNexDB.uploadFile(file, {
+      return await YouNexDB.uploadFileWithMeta(file, {
         imagesOnly: true,
-        maxDim: 500,
-        targetKB: 40,
-        label: "Uploading passport photo..."
+        maxDim: 220,
+        targetKB: 5,
+        label: "Compressing & uploading photo (≤5KB)..."
       });
     }
 
@@ -3183,13 +3265,12 @@
           bSel.value = current.batch;
         }
         const initialCorSubs = parseSubjectsList(current.subjects);
-        const corSubPool = getCourseSubjectsForInstitute(current.course);
         renderSubjectsCheckboxGrid(
           "corSubjectsWrap",
           "corSubjectsGrid",
           "cor-sub-chk",
           current.course,
-          initialCorSubs.length ? initialCorSubs : corSubPool,
+          initialCorSubs,
           "updateSubjectGridStyles('corSubjectsGrid','cor-sub-chk');renderCorrectionDiffPreview();"
         );
         current.subjects = getCheckedSubjectsFromGrid("corSubjectsGrid", "cor-sub-chk").join(", ");
@@ -3306,8 +3387,11 @@
 
       try {
         if (changes.photoUrl) {
-          const uploadedUrl = await uploadStudentPhotoIfSelected("corPhoto");
-          changes.photoUrl = { old: state.corTarget.current.photoUrl || "", next: uploadedUrl };
+          const upMeta = await uploadStudentPhotoIfSelected("corPhoto");
+          changes.photoUrl = { old: state.corTarget.current.photoUrl || "", next: upMeta.url || "" };
+          if (upMeta.publicId) {
+            changes.photoPublicId = { old: state.corTarget.current.photoPublicId || "", next: upMeta.publicId };
+          }
         }
 
         const corId = `COR-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 899999)}`;

@@ -212,6 +212,7 @@ window.StudentsMod = {
       selectedSubjects: Array.isArray(adm.selectedSubjects) && adm.selectedSubjects.length ? adm.selectedSubjects : (adm.subjects || []),
       address: adm.address || adm.city || "",
       photoUrl: adm.photoUrl || "",
+      photoPublicId: adm.photoPublicId || "",
       couponCode: adm.couponCode || "",
       discount: Number(adm.discountAmount || 0)
     });
@@ -265,8 +266,8 @@ window.StudentsMod = {
     }
     const subGrid = document.getElementById("smSubjectsGrid");
     if (subGrid) {
-      const courseSubs = this.getSubjectsForCourse(courseName);
-      subGrid.innerHTML = this.buildModalSubjectsHtml(courseName, courseSubs);
+      // Do not auto-select all subjects on course switch; let admin/student choose explicitly
+      subGrid.innerHTML = this.buildModalSubjectsHtml(courseName, []);
       this.toggleAllSubjectsHint();
     }
     this.applyAdmissionCoupon();
@@ -298,18 +299,21 @@ window.StudentsMod = {
     const defaultEmail = s ? (s.email || "") : (prefill?.email || "");
     const isEmailVerified = s ? Boolean(s.emailVerified) : Boolean(prefill?.emailVerified);
     const isApprovingOnline = Boolean(!s && prefill?.refNo);
-    const courseSubjects = this.getSubjectsForCourse(defaultCourse);
     const rawPreSubs = s
       ? (Array.isArray(s.selectedSubjects) && s.selectedSubjects.length ? s.selectedSubjects : (s.subjects || ""))
       : (prefill?.selectedSubjects || prefill?.subjects || "");
     const parsedPreSubs = this.parseSelectedSubjects(rawPreSubs);
-    const initialSelectedSubs = parsedPreSubs.length ? parsedPreSubs : courseSubjects;
+    // Keep saved subjects for existing/online admissions; leave blank (0 selected) for fresh manual entry
+    const initialSelectedSubs = parsedPreSubs;
+    const existingPhotoUrl = s ? (s.photoUrl || "") : (prefill?.photoUrl || "");
+    const existingPhotoPublicId = s ? (s.photoPublicId || "") : (prefill?.photoPublicId || "");
 
     EduSaaS.modal(
       s ? `Edit Student — ${s.name}` : (isApprovingOnline ? `Approve Online Admission — ${prefill.refNo}` : "New Student Admission (Serial Roll No)"),
       `
       <input type="hidden" id="smId" value="${EduSaaS.esc(editId)}" />
-      <input type="hidden" id="smExistingPhoto" value="${EduSaaS.esc(s ? (s.photoUrl || '') : (prefill?.photoUrl || ''))}" />
+      <input type="hidden" id="smExistingPhoto" value="${EduSaaS.esc(existingPhotoUrl)}" />
+      <input type="hidden" id="smExistingPhotoPublicId" value="${EduSaaS.esc(existingPhotoPublicId)}" />
       <input type="hidden" id="smPrefillEnqId" value="${EduSaaS.esc(prefill?.enqId || '')}" />
       <input type="hidden" id="smOnlineRefNo" value="${EduSaaS.esc(s ? (s.onlineRefNo || '') : (prefill?.refNo || ''))}" />
       <input type="hidden" id="smEmailVerFlag" value="${isEmailVerified ? '1' : '0'}" />
@@ -324,10 +328,10 @@ window.StudentsMod = {
         <div class="form-group"><label>Student Mobile *</label><input class="input" id="smMobile" value="${EduSaaS.esc(s ? s.mobile : (prefill?.mobile || ''))}" placeholder="98XXXXXXXX" /></div>
         <div class="form-group"><label>Parent / Guardian Mobile</label><input class="input" id="smParentMob" value="${EduSaaS.esc(s ? (s.parentMobile || '') : (prefill?.parentMobile || ''))}" placeholder="For WhatsApp Alerts" /></div>
         <div class="form-group full">
-          <label>Student / Parent Email ID (For OTP, Roll No &amp; Admission Confirmation)</label>
+          <label id="smEmailLabel">Student / Parent Email ID (For Roll No &amp; Admission Confirmation)</label>
           <div style="display:flex;gap:8px;align-items:center;">
             <input class="input" type="email" id="smEmail" value="${EduSaaS.esc(defaultEmail)}" placeholder="e.g. student@gmail.com" oninput="StudentsMod.onAdminEmailChanged()" style="flex:1;" />
-            <button type="button" id="smVerifyEmailBtn" class="btn ${isEmailVerified ? 'btn-success' : 'btn-outline'} btn-sm" onclick="StudentsMod.verifyStudentEmailInAdmin()">
+            <button type="button" id="smVerifyEmailBtn" class="btn ${isEmailVerified ? 'btn-success' : 'btn-outline'} btn-sm" style="display:none;" onclick="StudentsMod.verifyStudentEmailInAdmin()">
               ${isEmailVerified ? '✓ Verified' : 'Verify OTP'}
             </button>
           </div>
@@ -389,7 +393,26 @@ window.StudentsMod = {
         </div>
         <div class="form-group"><label>${s && s.passwordHash ? 'Reset App Password (Blank = Keep Current)' : 'Set App Password (Optional, min 6 chars)'}</label><input type="password" class="input" id="smPwd" placeholder="${s && s.passwordHash ? 'Leave blank to keep existing' : 'Blank = Student uses Email OTP'}" autocomplete="new-password" /></div>
         ${branches.length ? `<div class="form-group"><label>Branch</label><select id="smBranch"><option value="Main Branch">Main Branch</option>${branches.map(br => `<option value="${EduSaaS.esc(br.name)}" ${s && s.branch === br.name ? 'selected' : ''}>${EduSaaS.esc(br.name)}</option>`).join("")}</select></div>` : `<input type="hidden" id="smBranch" value="${EduSaaS.esc(s ? (s.branch || 'Main Branch') : 'Main Branch')}" />`}
-        <div class="form-group full"><label>Passport Photo (~35KB) ${(s && s.photoUrl) || prefill?.photoUrl ? '(Leave blank to keep existing)' : ''}</label><input type="file" id="smPhoto" accept="image/*" class="input" /></div>
+        <div class="form-group full">
+          <label>Passport Photo (Auto ≤5KB) ${existingPhotoUrl ? '(Replace to auto-delete old photo from cloud)' : ''}</label>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px;border:1px dashed var(--border);border-radius:10px;background:var(--surface-2, #f8fafc);">
+            <div id="smPhotoPreviewBox" style="width:62px;height:78px;border-radius:6px;border:1px solid var(--border);background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:10.5px;color:var(--muted);text-align:center;">
+              ${existingPhotoUrl ? `<img src="${EduSaaS.esc(existingPhotoUrl)}" alt="Photo" style="width:100%;height:100%;object-fit:cover;" />` : '3.5×4.5<br/>Photo'}
+            </div>
+            <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:7px;">
+              <input type="file" id="smPhoto" accept="image/*" class="input" onchange="StudentsMod.onAdminPhotoSelected(this)" />
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="StudentsMod.captureAdminPhoto()">
+                  <span class="material-icons-round" style="font-size:15px;">photo_camera</span> Camera
+                </button>
+                <button type="button" class="btn btn-outline btn-sm" id="smCropPhotoBtn" style="display:${existingPhotoUrl ? 'inline-flex' : 'none'};" onclick="StudentsMod.cropAdminPhoto()">
+                  <span class="material-icons-round" style="font-size:15px;">crop</span> Crop
+                </button>
+                <span id="smPhotoSizeBadge" style="font-size:11px;font-weight:700;color:var(--success-text, #047857);"></span>
+              </div>
+            </div>
+          </div>
+        </div>
         ${!s ? `
           <div class="form-group full yn-callout yn-callout-success">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;color:var(--success-text);font-weight:600;">
@@ -407,9 +430,94 @@ window.StudentsMod = {
         <button type="button" class="btn btn-primary" onclick="StudentsMod.save()">${s ? 'Update Student' : (isApprovingOnline ? 'Approve & Send Roll No Email' : 'Save Admission')}</button>
       </div>
     `, "650px");
+    this._pendingAdminPhotoSource = null;
+    this._syncAdminEmailOtpUi();
     if ((s && s.couponCode) || prefill?.couponCode) {
       setTimeout(() => this.applyAdmissionCoupon(), 40);
     }
+  },
+
+  async _syncAdminEmailOtpUi() {
+    const btn = document.getElementById("smVerifyEmailBtn");
+    const lbl = document.getElementById("smEmailLabel");
+    if (!btn) return;
+    let otpOn = false;
+    if (window.YouNexOtp && typeof window.YouNexOtp.isFlowEnabled === "function") {
+      try { otpOn = await window.YouNexOtp.isFlowEnabled("onlineAdmission", true); } catch (_) { otpOn = false; }
+    }
+    btn.style.display = otpOn ? "" : "none";
+    if (lbl) {
+      lbl.textContent = otpOn
+        ? "Student / Parent Email ID (For OTP, Roll No & Admission Confirmation)"
+        : "Student / Parent Email ID (For Roll No & Admission Confirmation)";
+    }
+  },
+
+  _applyAdminCroppedPhoto(result) {
+    if (!result || !result.file) return;
+    const fileInp = document.getElementById("smPhoto");
+    if (window.YouNexPhotoTool) {
+      window.YouNexPhotoTool.assignFileToInput(fileInp, result.file);
+    }
+    this._pendingAdminPhotoSource = result.dataUrl || result.file;
+    const box = document.getElementById("smPhotoPreviewBox");
+    if (box) box.innerHTML = `<img src="${result.dataUrl}" alt="Photo" style="width:100%;height:100%;object-fit:cover;" />`;
+    const cropBtn = document.getElementById("smCropPhotoBtn");
+    if (cropBtn) cropBtn.style.display = "inline-flex";
+    const badge = document.getElementById("smPhotoSizeBadge");
+    if (badge) badge.textContent = `✓ ${result.sizeKB} KB (${result.width}×${result.height})`;
+  },
+
+  async onAdminPhotoSelected(inp) {
+    const f = inp && inp.files && inp.files[0];
+    if (!f) return;
+    if (window.YouNexPhotoTool && typeof window.YouNexPhotoTool.openCropper === "function") {
+      const res = await window.YouNexPhotoTool.openCropper(f, {
+        title: "Crop Student Passport Photo",
+        targetKB: 5,
+        maxDim: 220,
+        fileName: f.name || "student_photo.jpg",
+        onError: (msg) => EduSaaS.toast(msg)
+      });
+      if (res) {
+        this._applyAdminCroppedPhoto(res);
+      } else {
+        inp.value = "";
+      }
+      return;
+    }
+    const r = new FileReader();
+    r.onload = () => {
+      const box = document.getElementById("smPhotoPreviewBox");
+      if (box) box.innerHTML = `<img src="${r.result}" alt="Photo" style="width:100%;height:100%;object-fit:cover;" />`;
+    };
+    r.readAsDataURL(f);
+  },
+
+  async captureAdminPhoto() {
+    if (!window.YouNexPhotoTool) return EduSaaS.toast("Camera tool load nahi hua.");
+    const res = await window.YouNexPhotoTool.openCamera({
+      title: "Capture Student Passport Photo",
+      targetKB: 5,
+      maxDim: 220,
+      autoCrop: true
+    });
+    if (res) this._applyAdminCroppedPhoto(res);
+  },
+
+  async cropAdminPhoto() {
+    if (!window.YouNexPhotoTool) return;
+    const fileInp = document.getElementById("smPhoto");
+    const src = (fileInp && fileInp.files && fileInp.files[0]) || this._pendingAdminPhotoSource || document.getElementById("smExistingPhoto")?.value || "";
+    if (!src) return EduSaaS.toast("Pehle photo upload ya capture karein.");
+    const res = await window.YouNexPhotoTool.openCropper(src, {
+      title: "Crop Student Passport Photo",
+      targetKB: 5,
+      maxDim: 220,
+      fileName: "student_photo.jpg",
+      onError: (msg) => EduSaaS.toast(msg)
+    });
+    if (res) this._applyAdminCroppedPhoto(res);
   },
 
   openPhysicalFormModal(recordOrId = "") {
@@ -643,11 +751,22 @@ window.StudentsMod = {
       return EduSaaS.toast(`Roll No "${admNo}" is course (${selectedCourseForRoll}) me pehle se ${duplicate.name} ko assigned hai`);
     }
 
-    let photoUrl = document.getElementById("smExistingPhoto").value || "";
+    const oldPhotoUrl = document.getElementById("smExistingPhoto")?.value || "";
+    const oldPhotoPublicId = document.getElementById("smExistingPhotoPublicId")?.value || "";
+    let photoUrl = oldPhotoUrl;
+    let photoPublicId = oldPhotoPublicId;
+    let replacedOldPhoto = false;
     const fileInp = document.getElementById("smPhoto");
-    if (fileInp.files && fileInp.files[0]) {
-      EduSaaS.toast("Compressing & uploading photo...");
-      photoUrl = await EduSaaS.uploadImage(fileInp.files[0], true);
+    if (fileInp && fileInp.files && fileInp.files[0]) {
+      EduSaaS.toast("Compressing photo (≤5KB) & uploading...");
+      const upMeta = typeof EduSaaS.uploadStudentPhoto === "function"
+        ? await EduSaaS.uploadStudentPhoto(fileInp.files[0])
+        : { url: await EduSaaS.uploadImage(fileInp.files[0], true, { maxDim: 220, targetKB: 5 }), publicId: "" };
+      photoUrl = upMeta.url || "";
+      photoPublicId = upMeta.publicId || (window.YouNexDB?.extractCloudinaryPublicId ? window.YouNexDB.extractCloudinaryPublicId(photoUrl) : "");
+      if (oldPhotoUrl && oldPhotoUrl !== photoUrl) {
+        replacedOldPhoto = true;
+      }
     }
 
     const id = editId || "STU_" + Date.now();
@@ -711,10 +830,22 @@ window.StudentsMod = {
       status: stuStatus,
       appAccess: appAccessVal,
       passwordHash,
-      photoUrl
+      photoUrl,
+      photoPublicId
     };
 
     await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${EduSaaS.session.tenantId}/students/${id}`).set(savedStudentRecord);
+
+    // Auto-delete previous Cloudinary photo when replaced so storage never fills up
+    if (replacedOldPhoto && window.YouNexDB && typeof window.YouNexDB.deleteCloudinaryAsset === "function") {
+      const oldAssetRef = oldPhotoPublicId || oldPhotoUrl;
+      if (oldAssetRef) {
+        window.YouNexDB.deleteCloudinaryAsset(oldAssetRef, {
+          tenantId: EduSaaS.session.tenantId,
+          isDemo: Boolean(EduSaaS.isDemo)
+        }).catch(() => {});
+      }
+    }
 
     if (window.YouNexAuth) {
       const prevEmail = existingStu && existingStu.email ? String(existingStu.email).trim().toLowerCase() : "";
@@ -759,6 +890,8 @@ window.StudentsMod = {
         course,
         selectedSubjects,
         subjects: subjectsStr,
+        photoUrl,
+        photoPublicId,
         studentId: id,
         approvedDate: today,
         approvedAt: Date.now(),
@@ -952,7 +1085,7 @@ window.StudentsMod = {
     const stuUpdates = {};
     const admUpdates = {};
 
-    const allowedFields = ["name", "mobile", "email", "parentMobile", "father", "mother", "gender", "dob", "course", "batch", "subjects", "address", "photoUrl"];
+    const allowedFields = ["name", "mobile", "email", "parentMobile", "father", "mother", "gender", "dob", "course", "batch", "subjects", "address", "photoUrl", "photoPublicId"];
     allowedFields.forEach((key) => {
       if (changes[key] && typeof changes[key].next !== "undefined") {
         const val = String(changes[key].next);
@@ -980,9 +1113,19 @@ window.StudentsMod = {
       const found = Object.values(EduSaaS.data.students || {}).find(s => String(s.admNo || "") === String(cor.rollNo));
       if (found) targetStuId = found.id;
     }
+    let oldReplacedPhotoRef = "";
     if (targetStuId && (EduSaaS.data.students || {})[targetStuId] && Object.keys(stuUpdates).length) {
       const prevStu = (EduSaaS.data.students || {})[targetStuId];
+      if (stuUpdates.photoUrl && prevStu.photoUrl && prevStu.photoUrl !== stuUpdates.photoUrl) {
+        oldReplacedPhotoRef = prevStu.photoPublicId || prevStu.photoUrl;
+      }
       await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/students/${targetStuId}`).update(stuUpdates);
+      if (oldReplacedPhotoRef && window.YouNexDB && typeof window.YouNexDB.deleteCloudinaryAsset === "function") {
+        window.YouNexDB.deleteCloudinaryAsset(oldReplacedPhotoRef, {
+          tenantId: tid,
+          isDemo: Boolean(EduSaaS.isDemo)
+        }).catch(() => {});
+      }
       if (window.YouNexAuth && (stuUpdates.email || stuUpdates.name)) {
         const oldEm = String(prevStu.email || "").trim().toLowerCase();
         const newEm = String(stuUpdates.email || prevStu.email || "").trim().toLowerCase();

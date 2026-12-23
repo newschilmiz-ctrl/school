@@ -18,7 +18,7 @@ window.TeachHubMod = {
         </div>
         <div class="form-group"><label>Assign Batch</label><select id="mtBatch"><option value="All Batches">All My Batches</option>${TeacherApp.getMyBatches().map(b => `<option>${TeacherApp.esc(b)}</option>`).join("")}</select></div>
         <div class="form-group full"><label>Material Title *</label><input class="input" id="mtTitle" placeholder="Complete Formula & VVI Questions PDF" /></div>
-        <div class="form-group"><label>Upload PDF / Image (Cloudinary)</label><input type="file" id="mtFile" accept=".pdf,image/*,audio/*" class="input" /></div>
+        <div class="form-group"><label>Upload PDF / Image Notes (Images auto ≤30KB)</label><input type="file" id="mtFile" accept=".pdf,image/*,audio/*" class="input" /></div>
         <div class="form-group"><label>OR YouTube / Drive Link</label><input class="input" id="mtUrl" placeholder="https://youtu.be/..." /></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">

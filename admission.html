@@ -238,6 +238,45 @@
       padding: 3px 16px;
     }
 
+    .photo-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      width: 108px;
+    }
+    .photo-actions {
+      display: flex;
+      gap: 4px;
+      width: 100%;
+    }
+    .photo-act-btn {
+      flex: 1;
+      padding: 4px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 5px;
+      border: 1px solid var(--rule-strong);
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .photo-act-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); background: #eff6ff; }
+    .photo-kb-badge {
+      font-size: 10px;
+      font-weight: 700;
+      color: #047857;
+      text-align: center;
+      line-height: 1.2;
+      min-height: 12px;
+    }
+
     /* Authentic Top-Right Passport Photo Upload Frame */
     .photo-box {
       width: 106px;
@@ -707,9 +746,16 @@
       .inst-name { font-size: 1.18rem; }
       .inst-sub { font-size: 12px; }
       .inst-doc-line { font-size: 10px; letter-spacing: 0.04em; padding: 2px 8px; margin-top: 6px; white-space: nowrap; }
-      .photo-box {
+      .photo-col {
         grid-column: 1 / -1;
         width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .photo-box {
+        flex: 1 1 170px;
+        width: auto;
         height: 54px;
         flex-direction: row;
         justify-content: flex-start;
@@ -717,6 +763,9 @@
         padding: 6px 12px;
         text-align: left;
       }
+      .photo-actions { width: auto; flex: 0 0 auto; }
+      .photo-act-btn { padding: 8px 11px; font-size: 11.5px; }
+      .photo-kb-badge { width: 100%; text-align: left; }
       .photo-box img { width: 40px; height: 42px; border: 1px solid var(--rule); flex-shrink: 0; }
       .photo-ph { padding: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
       .photo-ph strong { display: inline; margin: 0; font-size: 12px; }
@@ -792,15 +841,22 @@
               <div class="inst-sub" id="instMeta"></div>
               <div class="inst-doc-line" id="instDocLine">Student Admission Form</div>
             </div>
-            <label class="photo-box" id="photoUploadBox" title="Upload Passport Size Photo (JPG/PNG)">
-              <img id="photoPreviewImg" alt="Student Passport Photo" />
-              <div class="photo-ph">
-                <strong>Passport Photo</strong>
-                JPG / PNG (Optional)
-                <span>Tap to Upload</span>
+            <div class="photo-col">
+              <label class="photo-box" id="photoUploadBox" title="Upload Passport Size Photo (Auto ≤5KB)">
+                <img id="photoPreviewImg" alt="Student Passport Photo" />
+                <div class="photo-ph">
+                  <strong>Passport Photo</strong>
+                  Auto ≤5KB
+                  <span>Tap to Upload</span>
+                </div>
+                <input id="fPhoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewAdmissionPhoto(this)" />
+              </label>
+              <div class="photo-actions">
+                <button type="button" class="photo-act-btn" onclick="captureAdmissionPhoto()" title="Capture photo using mobile camera">Camera</button>
+                <button type="button" class="photo-act-btn" id="btnCropAdmissionPhoto" onclick="cropAdmissionPhoto()" style="display:none;" title="Crop passport photo">Crop</button>
               </div>
-              <input id="fPhoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewAdmissionPhoto(this)" />
-            </label>
+              <div id="photoSizeBadge" class="photo-kb-badge"></div>
+            </div>
           </div>
 
           <div class="form-meta-bar">
@@ -984,6 +1040,7 @@
   </footer>
 
   <script src="/db-config.js"></script>
+  <script src="/modules/photo-capture-crop.js"></script>
   <script src="/younex-otp.js"></script>
   <script src="/demo-sandbox.js"></script>
   <script src="/modules/pdf-export-engine.js"></script>
@@ -1839,23 +1896,28 @@
       btn.textContent = "Submitting Admission Form...";
 
       let photoUrl = "";
+      let photoPublicId = "";
       const photoInp = document.getElementById("fPhoto");
-      if (photoInp && photoInp.files && photoInp.files[0]) {
+      const activePhotoFile = state.croppedPhotoFile || (photoInp && photoInp.files && photoInp.files[0]) || null;
+      if (activePhotoFile) {
         try {
           if (state.isDemo) {
+            const compressed = await window.YouNexDB.compressImage(activePhotoFile, 220, 5);
             photoUrl = await new Promise((resolve) => {
               const r = new FileReader();
               r.onload = () => resolve(String(r.result || ""));
               r.onerror = () => resolve("");
-              r.readAsDataURL(photoInp.files[0]);
+              r.readAsDataURL(compressed || activePhotoFile);
             });
           } else {
-            photoUrl = await window.YouNexDB.uploadFile(photoInp.files[0], {
+            const up = await window.YouNexDB.uploadFileWithMeta(activePhotoFile, {
               imagesOnly: true,
-              maxDim: 500,
-              targetKB: 40,
-              label: "Uploading passport photo..."
+              maxDim: 220,
+              targetKB: 5,
+              label: "Compressing & uploading photo (≤5KB)..."
             });
+            photoUrl = up.url || "";
+            photoPublicId = up.publicId || "";
           }
         } catch (uErr) {
           btn.disabled = false;
@@ -1906,6 +1968,7 @@
         address,
         city: address,
         photoUrl,
+        photoPublicId,
         note: rawNote,
         couponCode: usedCoupon,
         originalFee: origFee,
@@ -2020,22 +2083,91 @@
       }
     }
 
-    function previewAdmissionPhoto(inp) {
+    function applyCroppedAdmissionPhoto(res) {
+      if (!res || !res.file) return;
+      const inp = document.getElementById("fPhoto");
       const box = document.getElementById("photoUploadBox");
       const img = document.getElementById("photoPreviewImg");
+      const cropBtn = document.getElementById("btnCropAdmissionPhoto");
+      const badge = document.getElementById("photoSizeBadge");
+      state.croppedPhotoFile = res.file;
+      state.rawPhotoSource = res.dataUrl || res.file;
+      if (window.YouNexPhotoTool && inp) {
+        window.YouNexPhotoTool.assignFileToInput(inp, res.file);
+      }
+      if (img && box) {
+        img.src = res.dataUrl;
+        box.classList.add("has-photo");
+      }
+      if (cropBtn) cropBtn.style.display = "inline-flex";
+      if (badge) badge.textContent = `✓ ${res.sizeKB} KB`;
+    }
+
+    async function previewAdmissionPhoto(inp) {
+      const box = document.getElementById("photoUploadBox");
+      const img = document.getElementById("photoPreviewImg");
+      const cropBtn = document.getElementById("btnCropAdmissionPhoto");
+      const badge = document.getElementById("photoSizeBadge");
       if (!box || !img) return;
       const file = inp && inp.files && inp.files[0];
       if (!file) {
+        state.croppedPhotoFile = null;
+        state.rawPhotoSource = null;
         box.classList.remove("has-photo");
         img.removeAttribute("src");
+        if (cropBtn) cropBtn.style.display = "none";
+        if (badge) badge.textContent = "";
         return;
       }
+      state.rawPhotoSource = file;
+      if (window.YouNexPhotoTool && typeof window.YouNexPhotoTool.openCropper === "function") {
+        const cropped = await window.YouNexPhotoTool.openCropper(file, {
+          title: "Crop Passport Photo",
+          targetKB: 5,
+          maxDim: 220,
+          fileName: file.name || "passport_photo.jpg"
+        });
+        if (cropped) {
+          applyCroppedAdmissionPhoto(cropped);
+        } else {
+          inp.value = "";
+        }
+        return;
+      }
+      const compressed = await window.YouNexDB.compressImage(file, 220, 5);
+      state.croppedPhotoFile = compressed || file;
       const reader = new FileReader();
       reader.onload = () => {
         img.src = String(reader.result || "");
         box.classList.add("has-photo");
+        if (badge) badge.textContent = `✓ ${((compressed || file).size / 1024).toFixed(1)} KB`;
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(compressed || file);
+    }
+
+    async function captureAdmissionPhoto() {
+      if (!window.YouNexPhotoTool) return;
+      const res = await window.YouNexPhotoTool.openCamera({
+        title: "Capture Passport Photo",
+        targetKB: 5,
+        maxDim: 220,
+        autoCrop: true
+      });
+      if (res) applyCroppedAdmissionPhoto(res);
+    }
+
+    async function cropAdmissionPhoto() {
+      if (!window.YouNexPhotoTool) return;
+      const inp = document.getElementById("fPhoto");
+      const src = state.rawPhotoSource || (inp && inp.files && inp.files[0]) || state.croppedPhotoFile;
+      if (!src) return;
+      const res = await window.YouNexPhotoTool.openCropper(src, {
+        title: "Crop Passport Photo",
+        targetKB: 5,
+        maxDim: 220,
+        fileName: "passport_photo.jpg"
+      });
+      if (res) applyCroppedAdmissionPhoto(res);
     }
 
     loadInstitute();

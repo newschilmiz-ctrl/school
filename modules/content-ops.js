@@ -269,7 +269,7 @@ window.ContentOpsMod = {
         <div class="form-group"><label>Chapter / Topic</label><input class="input" id="mtChap" placeholder="Chapter 1: Number System" /></div>
       </div>
       <div class="form-group"><label>URL (YouTube / Google Drive / Direct PDF Link)</label><input class="input" id="mtUrl" placeholder="https://youtube.com/... or https://drive.google.com/..." /></div>
-      <div class="form-group"><label>OR Upload PDF / Image File directly</label><input type="file" id="mtFile" class="input" accept=".pdf,image/*" /></div>
+      <div class="form-group"><label>OR Upload PDF / Image Notes directly (Images auto ≤30KB)</label><input type="file" id="mtFile" class="input" accept=".pdf,image/*" /></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn btn-outline" onclick="EduSaaS.closeModal()">Cancel</button>
         <button class="btn btn-primary" id="btnSaveMat" onclick="ContentOpsMod.saveMaterial()">Publish Material</button>
@@ -294,8 +294,8 @@ window.ContentOpsMod = {
       if (fileInp.files && fileInp.files[0]) {
         const f = fileInp.files[0];
         const isImg = f.type.startsWith("image/");
-        EduSaaS.toast("Uploading file to cloud...");
-        url = await EduSaaS.uploadImage(f, isImg);
+        EduSaaS.toast(isImg ? "Compressing notes image (≤30KB) & uploading..." : "Uploading PDF to cloud...");
+        url = await EduSaaS.uploadImage(f, isImg, { maxDim: 1000, targetKB: 30, label: "Compressing notes (≤30KB)..." });
       }
       const id = "MAT_" + Date.now();
       const chapter = document.getElementById("mtChap").value.trim() || "Unit 1";

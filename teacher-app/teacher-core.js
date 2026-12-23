@@ -156,12 +156,17 @@ window.TeacherApp = {
     setTimeout(() => window.print(), 250);
   },
 
-  compressImage(file, maxDim = 800, targetKB = 50) {
+  compressImage(file, maxDim = 1000, targetKB = 30) {
     return window.YouNexDB.compressImage(file, maxDim, targetKB);
   },
 
-  async uploadFile(file, compress = true) {
-    return await window.YouNexDB.uploadFile(file, { compress, maxDim: 800, targetKB: 50 });
+  async uploadFile(file, compress = true, opts = {}) {
+    return await window.YouNexDB.uploadFile(file, {
+      compress,
+      maxDim: opts.maxDim || 1000,
+      targetKB: opts.targetKB || 30,
+      label: opts.label || "Compressing & uploading (≤30KB)..."
+    });
   },
 
   log(action, details) {

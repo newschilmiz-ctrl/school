@@ -86,37 +86,119 @@
     return await res.json();
   }
 
-  function compressImage(file, maxDim = 900, targetKB = 60, preserveTransparency = false) {
+  const PHOTO_TARGET_KB = 5;
+  const NOTES_TARGET_KB = 30;
+  const PHOTO_MAX_DIM = 220;
+  const NOTES_MAX_DIM = 1000;
+
+  function extractCloudinaryPublicId(rawUrl) {
+    const s = String(rawUrl || "").trim();
+    if (!s) return "";
+    // Accept raw public_id directly if not a URL
+    if (!/^https?:\/\//i.test(s)) {
+      return /^[A-Za-z0-9_./-]{2,180}$/.test(s) && !s.includes("..") ? s : "";
+    }
+    try {
+      const lowerRaw = s.toLowerCase();
+      if (lowerRaw.includes("..") || lowerRaw.includes("%2e%2e")) return "";
+      const u = new URL(s);
+      const host = u.hostname.toLowerCase();
+      if (host !== "res.cloudinary.com" && host !== "cloudinary.com" && !host.endsWith(".cloudinary.com")) return "";
+      const marker = "/upload/";
+      const idx = u.pathname.indexOf(marker);
+      if (idx === -1) return "";
+      let rest = u.pathname.slice(idx + marker.length);
+      // Strip optional transformation segments before version or asset id
+      const parts = rest.split("/").filter(Boolean);
+      let startIdx = 0;
+      const vIdx = parts.findIndex((p) => /^v\d+$/.test(p));
+      if (vIdx >= 0) {
+        startIdx = vIdx + 1;
+      } else {
+        while (startIdx < parts.length - 1 && /^[a-z]{1,4}_[^/]+/.test(parts[startIdx])) {
+          startIdx++;
+        }
+      }
+      const idPath = parts.slice(startIdx).join("/");
+      const noExt = idPath.replace(/\.[a-z0-9]{2,5}$/i, "");
+      if (!noExt) return "";
+      const decoded = decodeURIComponent(noExt);
+      if (!decoded || decoded.includes("..") || !/^[A-Za-z0-9_./-]{2,180}$/.test(decoded)) return "";
+      return decoded;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function compressCanvas(canvas, targetKB = PHOTO_TARGET_KB, fileName = "upload.jpg", minDim = 84) {
+    return new Promise((resolve) => {
+      if (!canvas || !canvas.width || !canvas.height) return resolve(null);
+      const maxBytes = Math.max(1024, Number(targetKB || PHOTO_TARGET_KB) * 1024);
+      const outName = String(fileName || "upload.jpg").replace(/\.\w+$/, ".jpg");
+      const qualities = [0.84, 0.72, 0.60, 0.48, 0.36, 0.26, 0.18];
+      let work = canvas;
+      let bestBlob = null;
+
+      const encode = (cv, q) => new Promise((res) => {
+        try { cv.toBlob((b) => res(b), "image/jpeg", q); } catch (_) { res(null); }
+      });
+
+      (async () => {
+        for (let pass = 0; pass < 7; pass++) {
+          for (let i = 0; i < qualities.length; i++) {
+            const blob = await encode(work, qualities[i]);
+            if (!blob) continue;
+            if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
+            if (blob.size <= maxBytes) {
+              return resolve(new File([blob], outName, { type: "image/jpeg" }));
+            }
+          }
+          const nextW = Math.round(work.width * 0.8);
+          const nextH = Math.round(work.height * 0.8);
+          if (Math.max(nextW, nextH) < minDim) break;
+          const small = document.createElement("canvas");
+          small.width = Math.max(48, nextW);
+          small.height = Math.max(48, nextH);
+          const sctx = small.getContext("2d");
+          sctx.fillStyle = "#ffffff";
+          sctx.fillRect(0, 0, small.width, small.height);
+          sctx.imageSmoothingEnabled = true;
+          sctx.imageSmoothingQuality = "high";
+          sctx.drawImage(work, 0, 0, small.width, small.height);
+          work = small;
+        }
+        resolve(bestBlob ? new File([bestBlob], outName, { type: "image/jpeg" }) : null);
+      })();
+    });
+  }
+
+  function compressImage(file, maxDim = NOTES_MAX_DIM, targetKB = NOTES_TARGET_KB, preserveTransparency = false) {
     return new Promise(resolve => {
       if (!file || !file.type || !file.type.startsWith("image/")) return resolve(file);
       if (preserveTransparency && file.type === "image/png") return resolve(file);
       const reader = new FileReader();
       reader.onload = e => {
         const img = new Image();
-        img.onload = () => {
+        img.onload = async () => {
           let w = img.width, h = img.height;
           if (w > maxDim || h > maxDim) {
-            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            if (w > h) { h = Math.max(1, Math.round((h * maxDim) / w)); w = maxDim; }
+            else { w = Math.max(1, Math.round((w * maxDim) / h)); h = maxDim; }
           }
           const c = document.createElement("canvas");
           c.width = w;
           c.height = h;
-          c.getContext("2d").drawImage(img, 0, 0, w, h);
-          let q = 0.80;
-          const step = () => {
-            c.toBlob(blob => {
-              if (!blob) return resolve(file);
-              if (blob.size / 1024 > targetKB && q > 0.35) {
-                q -= 0.12;
-                step();
-              } else {
-                const outName = (file.name || "upload.jpg").replace(/\.\w+$/, ".jpg");
-                resolve(new File([blob], outName, { type: "image/jpeg" }));
-              }
-            }, "image/jpeg", q);
-          };
-          step();
+          const ctx = c.getContext("2d");
+          // Solid white backdrop prevents black artifacts on transparent PNG/WebP
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const minDim = Number(targetKB) <= 8 ? 84 : 260;
+          const out = await compressCanvas(c, targetKB, file.name || "upload.jpg", minDim);
+          resolve(out || file);
         };
         img.onerror = () => resolve(file);
         img.src = e.target.result;
@@ -126,7 +208,7 @@
     });
   }
 
-  async function uploadFile(file, opts = {}) {
+  async function uploadFileWithMeta(file, opts = {}) {
     if (!file) throw new Error("No file selected");
     const isImage = file.type && file.type.startsWith("image/");
     const maxMB = isImage ? MEDIA_CONFIG.maxImageMB : MEDIA_CONFIG.maxDocMB;
@@ -150,7 +232,7 @@
     try {
       const shouldCompress = opts.compress !== false && isImage;
       const finalFile = shouldCompress
-        ? await compressImage(file, opts.maxDim || 900, opts.targetKB || 60, Boolean(opts.preserveTransparency))
+        ? await compressImage(file, opts.maxDim || NOTES_MAX_DIM, opts.targetKB || NOTES_TARGET_KB, Boolean(opts.preserveTransparency))
         : file;
 
       if (loader && typeof loader.updateTask === "function") {
@@ -160,6 +242,7 @@
       const fd = new FormData();
       fd.append("file", finalFile);
       fd.append("upload_preset", MEDIA_CONFIG.uploadPreset);
+      if (opts.folder) fd.append("folder", String(opts.folder).replace(/[^a-zA-Z0-9/_-]/g, ""));
       const endpoint = isImage ? "image/upload" : "auto/upload";
       const url = `https://api.cloudinary.com/v1_1/${MEDIA_CONFIG.cloudName}/${endpoint}`;
 
@@ -195,12 +278,66 @@
       if (loader && typeof loader.endTask === "function") {
         loader.endTask("Upload Complete");
       }
-      return data.secure_url;
+      return {
+        url: data.secure_url,
+        publicId: data.public_id || extractCloudinaryPublicId(data.secure_url),
+        sizeBytes: Number(finalFile.size || data.bytes || 0),
+        sizeKB: Number((Number(finalFile.size || data.bytes || 0) / 1024).toFixed(1))
+      };
     } catch (err) {
       if (loader && typeof loader.failTask === "function") {
         loader.failTask();
       }
       throw err;
+    }
+  }
+
+  async function uploadFile(file, opts = {}) {
+    const res = await uploadFileWithMeta(file, opts);
+    return res.url;
+  }
+
+  /* Securely deletes a replaced Cloudinary image via the server-side Google Apps Script endpoint.
+     API Key & Secret live exclusively in Apps Script Script Properties (never in browser code). */
+  async function deleteCloudinaryAsset(publicIdOrUrl, opts = {}) {
+    const publicId = extractCloudinaryPublicId(publicIdOrUrl);
+    if (!publicId) return { ok: false, deleted: false, reason: "invalid_public_id" };
+    if (opts.isDemo) return { ok: true, deleted: false, reason: "demo_skipped" };
+
+    let scriptUrl = String(opts.scriptUrl || "").trim();
+    if (!scriptUrl && global.YouNexOtp && typeof global.YouNexOtp.getConfig === "function") {
+      try {
+        const cfg = await global.YouNexOtp.getConfig(false);
+        if (cfg && cfg.scriptUrl) scriptUrl = String(cfg.scriptUrl).trim();
+      } catch (_) {}
+    }
+    if (!scriptUrl) {
+      return { ok: false, deleted: false, reason: "backend_endpoint_not_configured", publicId };
+    }
+    if (global.YouNexOtp && typeof global.YouNexOtp.isValidScriptUrl === "function" && !global.YouNexOtp.isValidScriptUrl(scriptUrl)) {
+      return { ok: false, deleted: false, reason: "invalid_backend_url", publicId };
+    }
+
+    try {
+      const resp = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "delete_cloudinary_asset",
+          publicId,
+          cloudName: MEDIA_CONFIG.cloudName,
+          tenantId: String(opts.tenantId || "").trim().toUpperCase()
+        })
+      });
+      const json = await resp.json().catch(() => ({}));
+      return {
+        ok: Boolean(json && json.ok),
+        deleted: Boolean(json && json.deleted),
+        publicId,
+        reason: (json && (json.result || json.error || json.reason)) || (resp.ok ? "ok" : `http_${resp.status}`)
+      };
+    } catch (err) {
+      return { ok: false, deleted: false, publicId, reason: err?.message || "network_error" };
     }
   }
 
@@ -1085,6 +1222,10 @@
     TENANT_ROOT,
     CLOUDINARY_CLOUD: MEDIA_CONFIG.cloudName,
     CLOUDINARY_PRESET: MEDIA_CONFIG.uploadPreset,
+    PHOTO_TARGET_KB,
+    NOTES_TARGET_KB,
+    PHOTO_MAX_DIM,
+    NOTES_MAX_DIM,
     init: ensureApp,
     getDB,
     getAuth,
@@ -1092,8 +1233,12 @@
     saasRef,
     tenantRef,
     fetchJson,
+    extractCloudinaryPublicId,
+    compressCanvas,
     compressImage,
+    uploadFileWithMeta,
     uploadFile,
+    deleteCloudinaryAsset,
     deriveDefaultPin,
     verifyPin,
     safeOpenExternal,

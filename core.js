@@ -321,39 +321,27 @@ window.EduSaaS = {
     }, 150);
   },
 
-  compressImage(file, maxDim = 480, targetKB = 35) {
-    return new Promise(resolve => {
-      if (!file || !file.type.startsWith("image/")) return resolve(file);
-      const r = new FileReader();
-      r.onload = e => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-            else { w = Math.round((w * maxDim) / h); h = maxDim; }
-          }
-          const c = document.createElement("canvas");
-          c.width = w; c.height = h;
-          c.getContext("2d").drawImage(img, 0, 0, w, h);
-          let q = 0.78;
-          const step = () => {
-            c.toBlob(blob => {
-              if (!blob) return resolve(file);
-              if (blob.size / 1024 > targetKB && q > 0.35) { q -= 0.12; step(); }
-              else resolve(new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }));
-            }, "image/jpeg", q);
-          };
-          step();
-        };
-        img.src = e.target.result;
-      };
-      r.readAsDataURL(file);
+  compressImage(file, maxDim = 1000, targetKB = 30) {
+    return window.YouNexDB.compressImage(file, maxDim, targetKB);
+  },
+
+  async uploadImage(file, compress = true, opts = {}) {
+    return await window.YouNexDB.uploadFile(file, {
+      compress,
+      maxDim: opts.maxDim || 1000,
+      targetKB: opts.targetKB || 30,
+      label: opts.label || "Compressing & uploading (≤30KB)..."
     });
   },
 
-  async uploadImage(file, compress = true) {
-    return await window.YouNexDB.uploadFile(file, { compress, maxDim: 900, targetKB: 60 });
+  async uploadStudentPhoto(file, opts = {}) {
+    return await window.YouNexDB.uploadFileWithMeta(file, {
+      imagesOnly: true,
+      compress: true,
+      maxDim: opts.maxDim || 220,
+      targetKB: opts.targetKB || 5,
+      label: opts.label || "Compressing passport photo (≤5KB)..."
+    });
   },
 
   log(action, details) {

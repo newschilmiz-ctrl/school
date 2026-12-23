@@ -63,7 +63,8 @@ function doGet() {
       "results",
       "notices",
       "teacher_alerts",
-      "test_email"
+      "test_email",
+      "cloudinary_delete"
     ],
     status: quota >= 0 ? "ready" : "authorization_required"
   });
@@ -110,6 +111,9 @@ function doPost(e) {
     }
     if (action === "batch_notify") {
       return handleBatchNotify(data);
+    }
+    if (action === "delete_cloudinary_asset") {
+      return handleDeleteCloudinaryAsset(data);
     }
     return jsonResponse({ ok: false, error: "Unsupported action." });
   } catch (err) {
@@ -1668,4 +1672,74 @@ function jsonResponse(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Securely deletes a replaced image from Cloudinary using signed destroy API.
+ * Required Apps Script -> Project Settings -> Script Properties:
+ *   - CLOUDINARY_CLOUD_NAME  (e.g. dckmi2k1j)
+ *   - CLOUDINARY_API_KEY
+ *   - CLOUDINARY_API_SECRET
+ */
+function handleDeleteCloudinaryAsset(data) {
+  try {
+    var publicId = String(data && data.publicId ? data.publicId : "").trim();
+    if (!publicId || publicId.length > 180 || publicId.indexOf("..") !== -1 || !/^[A-Za-z0-9_./-]+$/.test(publicId)) {
+      return jsonResponse({ ok: false, deleted: false, error: "Invalid public_id." });
+    }
+
+    var props = PropertiesService.getScriptProperties();
+    var cloudName = String(props.getProperty("CLOUDINARY_CLOUD_NAME") || "").trim();
+    var apiKey = String(props.getProperty("CLOUDINARY_API_KEY") || "").trim();
+    var apiSecret = String(props.getProperty("CLOUDINARY_API_SECRET") || "").trim();
+
+    if (!cloudName || !/^[A-Za-z0-9_-]{2,64}$/.test(cloudName) || !apiKey || !apiSecret) {
+      return jsonResponse({
+        ok: false,
+        deleted: false,
+        reason: "cloudinary_credentials_not_configured",
+        error: "Add valid CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in Apps Script Project Settings -> Script Properties."
+      });
+    }
+
+    var timestamp = String(Math.floor(Date.now() / 1000));
+    var signBase = "invalidate=true&public_id=" + publicId + "&timestamp=" + timestamp + apiSecret;
+    var rawDigest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_1, signBase, Utilities.Charset.UTF_8);
+    var signature = rawDigest.map(function (b) {
+      var v = (b < 0 ? b + 256 : b).toString(16);
+      return v.length === 1 ? "0" + v : v;
+    }).join("");
+
+    var destroyUrl = "https://api.cloudinary.com/v1_1/" + encodeURIComponent(cloudName) + "/image/destroy";
+    var res = UrlFetchApp.fetch(destroyUrl, {
+      method: "post",
+      muteHttpExceptions: true,
+      payload: {
+        public_id: publicId,
+        invalidate: "true",
+        api_key: apiKey,
+        timestamp: timestamp,
+        signature: signature
+      }
+    });
+
+    var code = res.getResponseCode();
+    var parsed = {};
+    try { parsed = JSON.parse(res.getContentText() || "{}"); } catch (e) {}
+    var result = String(parsed.result || "");
+    var deleted = code >= 200 && code < 300 && (result === "ok" || result === "not found");
+
+    return jsonResponse({
+      ok: deleted,
+      deleted: result === "ok",
+      result: result || ("http_" + code),
+      error: deleted ? "" : String((parsed.error && parsed.error.message) || ("HTTP " + code))
+    });
+  } catch (err) {
+    return jsonResponse({
+      ok: false,
+      deleted: false,
+      error: String(err && err.message ? err.message : err)
+    });
+  }
 }
