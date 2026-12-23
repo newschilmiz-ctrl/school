@@ -172,5 +172,13 @@ test("Duplex sheet planning pads odd pages, picks exact binding edge, and orders
   assert.equal(sumCopy.orientation, "landscape");
   assert.equal(sumCopy.physicalPapers, 1);
   assert.equal(sumCopy.paperSavedPct, 50);
+
+  assert.equal(U.getPrintOutputOrientation("landscape", true), "portrait");
+  assert.equal(U.getPrintOutputOrientation("landscape", false), "landscape");
+  assert.equal(U.getPrintOutputOrientation("portrait", true), "portrait");
+
+  const rotHtml = U.wrapPortraitRotatedSheetHtml("<div>2-IN-1</div>", 0.955);
+  assert.match(rotHtml, /ynpv-port-rot-page/);
+  assert.match(rotHtml, /rotate\(90deg\)\s*scale\(0\.955\)/);
 });
 

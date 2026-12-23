@@ -3554,3 +3554,41 @@ body.ynpv-body-lock {
   font-weight: 700;
   color: #0f766e;
 }
+
+/* 90° Rotated A4 Portrait Safe Print Wrapper (उत्तरपुस्तिका Booklet Style) */
+.ynpv-port-rot-page {
+  width: 210mm;
+  height: 297mm;
+  box-sizing: border-box;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  margin: 0 auto;
+}
+
+.ynpv-port-rot-inner {
+  width: 297mm;
+  height: 210mm;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ynpv-rot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 4px;
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+

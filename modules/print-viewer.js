@@ -116,6 +116,8 @@ window.YouNexPrintViewer = {
       layoutMode,
       duplexMode,
       duplexPass,
+      rotateToPortrait90: options.rotateToPortrait90 !== undefined ? Boolean(options.rotateToPortrait90) : true,
+      previewRotated90: Boolean(options.previewRotated90),
       pages: rawPages,
       sheetMeta: [],
       totalPages: Math.max(1, rawPages.length),
@@ -141,34 +143,47 @@ window.YouNexPrintViewer = {
   recomputeSheets(state) {
     const U = this.getUtils();
     const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
-    state.orientation = U.getImposedOrientation(state.sourceOrientation, isTwoUp ? state.layoutMode : "1up");
+    const logicalOrientation = U.getImposedOrientation(state.sourceOrientation, isTwoUp ? state.layoutMode : "1up");
+    const shouldRotatePrint = logicalOrientation === "landscape" && Boolean(state.rotateToPortrait90);
+    const shouldRotatePreview = shouldRotatePrint && Boolean(state.previewRotated90);
+    state.logicalOrientation = logicalOrientation;
+    state.shouldRotatePrint = shouldRotatePrint;
+    state.shouldRotatePreview = shouldRotatePreview;
+    state.outputOrientation = U.getPrintOutputOrientation(logicalOrientation, shouldRotatePrint);
+    // Viewer canvas orientation switches to portrait only when previewing 90° rotated physical sheet
+    state.orientation = shouldRotatePreview ? "portrait" : logicalOrientation;
 
     let logicalSheets = [];
     if (isTwoUp) {
       const pairs = U.buildTwoUpPairs(state.rawPages, state.layoutMode);
-      logicalSheets = pairs.map((pair) => ({
-        html: U.wrapTwoUpSheetHtml({
+      logicalSheets = pairs.map((pair) => {
+        const inner = U.wrapTwoUpSheetHtml({
           leftHtml: pair.leftHtml,
           rightHtml: pair.rightHtml,
           sourceOrientation: state.sourceOrientation,
           isBlankRight: pair.isBlankRight,
           isCopyPair: pair.isCopyPair,
           innerMarginMm: state.isFullBleed ? 0 : state.marginMm
-        }),
-        thumbLabel: pair.thumbLabel,
-        isCopyPair: pair.isCopyPair,
-        isTwoUp: true
-      }));
+        });
+        return {
+          html: shouldRotatePreview ? U.wrapPortraitRotatedSheetHtml(inner, 0.955) : inner,
+          rawSheetHtml: inner,
+          thumbLabel: pair.thumbLabel,
+          isCopyPair: pair.isCopyPair,
+          isTwoUp: true
+        };
+      });
     } else {
       logicalSheets = state.rawPages.map((html, idx) => ({
-        html,
+        html: shouldRotatePreview ? U.wrapPortraitRotatedSheetHtml(html, 0.955) : html,
+        rawSheetHtml: html,
         thumbLabel: `${idx + 1}`,
         isCopyPair: false,
         isTwoUp: false
       }));
     }
 
-    const plan = U.computeDuplexSheetPlan(logicalSheets.length, state.duplexMode, state.orientation);
+    const plan = U.computeDuplexSheetPlan(logicalSheets.length, state.duplexMode, state.outputOrientation);
     const activePass = state.duplexMode === "off" ? "all" : state.duplexPass;
     const indices = U.selectDuplexPassIndices(plan.paddedSheets, activePass);
 
@@ -192,6 +207,7 @@ window.YouNexPrintViewer = {
         isBlankBack,
         isTwoUp: Boolean(logical && logical.isTwoUp),
         isCopyPair: Boolean(logical && logical.isCopyPair),
+        isRotated90: Boolean(shouldRotatePreview && !isBlankBack),
         thumbLabel: state.duplexMode !== "off"
           ? `S${sideInfo.sheetNum} ${sideInfo.side === "front" ? "F" : "B"}`
           : (logical ? logical.thumbLabel : String(idx + 1)),
@@ -214,11 +230,15 @@ window.YouNexPrintViewer = {
       duplexMode: state.duplexMode,
       sourceOrientation: state.sourceOrientation
     });
+    state.summary.rotateToPortrait90 = shouldRotatePrint;
+    state.summary.outputOrientation = state.outputOrientation;
   },
 
   formatStatusText(state) {
     const s = state.summary || { sourcePages: state.rawPages.length, logicalSheets: state.totalPages, physicalPapers: state.totalPages, paperSavedPct: 0 };
-    const orientTxt = state.orientation === "landscape" ? "A4 Landscape (297 × 210 mm)" : "A4 Portrait (210 × 297 mm)";
+    const orientTxt = state.shouldRotatePrint
+      ? "90° on A4 Portrait (Booklet Print)"
+      : (state.orientation === "landscape" ? "A4 Landscape (297 × 210 mm)" : "A4 Portrait (210 × 297 mm)");
     const layoutTxt = state.isNativeTwoUp
       ? "Native 2-in-1"
       : (state.layoutMode === "2up_copy" ? "2-in-1 Cut Copies" : (state.layoutMode === "2up_seq" ? "2-in-1 Sequential" : (state.isFullBleed ? "Full-Bleed 0mm" : `${state.marginMm}mm Margin`)));
@@ -238,7 +258,7 @@ window.YouNexPrintViewer = {
   rerenderKeepingShell(state, notify = true) {
     this.cleanupState(state);
     this.recomputeSheets(state);
-    if (state.layoutMode !== "1up" && state.zoomMode === "fit-width" && window.innerWidth >= 900 && state.orientation === "landscape") {
+    if (state.layoutMode !== "1up" && state.zoomMode === "fit-width" && window.innerWidth >= 900) {
       state.zoomMode = "fit-page";
     }
     this.renderShell(state);
@@ -248,6 +268,8 @@ window.YouNexPrintViewer = {
           layoutMode: state.layoutMode,
           duplexMode: state.duplexMode,
           duplexPass: state.duplexPass,
+          rotateToPortrait90: state.rotateToPortrait90,
+          previewRotated90: state.previewRotated90,
           summary: state.summary
         });
       } catch (_) {}
@@ -341,6 +363,11 @@ window.YouNexPrintViewer = {
           </div>
 
           <div class="ynpv-tb-group ynpv-tb-right">
+            ${state.shouldRotatePrint ? `
+              <button type="button" class="ynpv-btn ${state.previewRotated90 ? "is-active" : ""}" data-act="toggle-rot90-preview" title="${state.previewRotated90 ? "Show Upright Reading Preview" : "Preview 90° Rotated Print Sheet (उत्तरपुस्तिका Style)"}" aria-label="Toggle 90 Degree Print Preview">
+                <span class="material-icons-round">rotate_90_degrees_cw</span>
+              </button>
+            ` : ""}
             <button type="button" class="ynpv-btn" data-act="fullscreen" title="Fullscreen Preview" aria-label="Fullscreen Preview">
               <span class="material-icons-round">${state.isFullscreen ? "fullscreen_exit" : "fullscreen"}</span>
             </button>
@@ -400,14 +427,20 @@ window.YouNexPrintViewer = {
                       <span class="ynpv-duplex-flip">${sm.flipMode === "long" ? "Long-Edge Flip" : "Short-Edge Flip"} · Bind ${sm.bindEdge}</span>
                     </div>`
                   : "";
+                const rotBadgeHtml = (!state.duplexMode || state.duplexMode === "off") && state.shouldRotatePrint && idx === 0
+                  ? `<div class="ynpv-rot-badge" aria-hidden="true">
+                      <span class="material-icons-round" style="font-size:13px;">rotate_90_degrees_cw</span>
+                      <span>${state.previewRotated90 ? "90° Rotated A4 Portrait Preview (Exact Print Output)" : "Prints 90° Rotated on A4 Portrait (उत्तरपुस्तिका Style)"}</span>
+                    </div>`
+                  : "";
                 const bindClass = sm.bindEdge && sm.bindEdge !== "none" ? `has-bind bind-${sm.bindEdge}` : "";
                 return `
                   <div class="ynpv-sheet-wrap">
-                    ${badgeHtml}
+                    ${badgeHtml || rotBadgeHtml}
                     <div class="ynpv-sheet-outer ${bindClass}" data-page-outer="${idx + 1}">
-                      <div class="ynpv-sheet-paper ${(state.isFullBleed || sm.isTwoUp || sm.isBlankBack) ? "is-fullbleed" : ""} ${sm.isTwoUp ? "is-two-up" : ""}"
+                      <div class="ynpv-sheet-paper ${(state.isFullBleed || sm.isTwoUp || sm.isBlankBack) ? "is-fullbleed" : ""} ${(sm.isTwoUp || sm.isRotated90) ? "is-two-up" : ""}"
                            data-page-paper="${idx + 1}"
-                           style="width:${pageMm.w}mm;min-height:${pageMm.h}mm;height:${sm.isTwoUp || sm.isBlankBack ? `${pageMm.h}mm` : "auto"};padding:${padMm}mm;">
+                           style="width:${pageMm.w}mm;min-height:${pageMm.h}mm;height:${(sm.isTwoUp || sm.isBlankBack || sm.isRotated90) ? `${pageMm.h}mm` : "auto"};padding:${padMm}mm;">
                         ${pageHtml}
                       </div>
                     </div>
@@ -542,6 +575,9 @@ window.YouNexPrintViewer = {
         const curPct = Math.round(state.scale * 100);
         state.zoomMode = String(Math.max(30, curPct - 15));
         this.applyScale(state);
+      } else if (act === "toggle-rot90-preview") {
+        state.previewRotated90 = !state.previewRotated90;
+        this.rerenderKeepingShell(state, true);
       } else if (act === "fullscreen") {
         state.isFullscreen = !state.isFullscreen;
         shell.classList.toggle("is-fullscreen", state.isFullscreen);
@@ -640,10 +676,17 @@ window.YouNexPrintViewer = {
     return links.join("\n");
   },
 
-  getHydratedPagesHtml(state) {
+  getHydratedPagesHtml(state, opts = {}) {
+    const unwrapRot90 = Boolean(opts.unwrapRot90);
     const shell = state.hostEl.querySelector(`#${state.uid}`);
     if (!shell) return state.pages;
-    return Array.from(shell.querySelectorAll("[data-page-paper]")).map(p => p.innerHTML);
+    return Array.from(shell.querySelectorAll("[data-page-paper]")).map((p) => {
+      if (unwrapRot90) {
+        const inner = p.querySelector(".ynpv-port-rot-inner");
+        if (inner) return inner.innerHTML;
+      }
+      return p.innerHTML;
+    });
   },
 
   getTwoUpPrintCss() {
@@ -725,16 +768,68 @@ window.YouNexPrintViewer = {
         height: 100%;
         background: #ffffff;
       }
+      .ynpv-port-rot-page {
+        width: 210mm;
+        height: 297mm;
+        box-sizing: border-box;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+        margin: 0 auto;
+      }
+      .ynpv-port-rot-inner {
+        width: 297mm;
+        height: 210mm;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
     `;
+  },
+
+  buildOutputSheets(state, opts = {}) {
+    const U = this.getUtils();
+    const forCanvasPdf = Boolean(opts.forCanvasPdf);
+    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
+    const logicalOrientation = state.logicalOrientation || (isTwoUp ? U.getImposedOrientation(state.sourceOrientation, state.layoutMode) : state.orientation);
+    const outputOrientation = state.outputOrientation || state.orientation;
+    const rotateForOutput = Boolean(state.shouldRotatePrint);
+    const useCanvasRotate = forCanvasPdf && rotateForOutput;
+    const hydrated = this.getHydratedPagesHtml(state, { unwrapRot90: useCanvasRotate });
+    const pagesHtml = hydrated.map((html, idx) => {
+      const sm = state.sheetMeta[idx] || {};
+      if (sm.isBlankBack) return html;
+      // Browser print uses crisp vector CSS .ynpv-port-rot-page wrapper;
+      // html2canvas PDF/Share captures unrotated Landscape and rotates via pure 2D Canvas.
+      if (rotateForOutput && !useCanvasRotate && !sm.isRotated90) {
+        return U.wrapPortraitRotatedSheetHtml(html, 0.955);
+      }
+      return html;
+    });
+    const captureOrientation = useCanvasRotate ? logicalOrientation : outputOrientation;
+    return {
+      isTwoUp,
+      outputOrientation,
+      captureOrientation,
+      rotateForOutput,
+      rotateLandscapeToPortrait: useCanvasRotate,
+      pageMm: U.A4_MM[outputOrientation],
+      capturePageMm: U.A4_MM[captureOrientation],
+      pdfMarginMm: useCanvasRotate ? 4.5 : 0,
+      pagesHtml
+    };
   },
 
   async printState(state) {
     const U = this.getUtils();
-    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
-    const pagesHtml = this.getHydratedPagesHtml(state);
-    const effectiveMargin = (state.isFullBleed || isTwoUp) ? 0 : state.marginMm;
+    const out = this.buildOutputSheets(state);
+    const effectiveMargin = (state.isFullBleed || out.isTwoUp || out.rotateForOutput) ? 0 : state.marginMm;
     const printCss = U.buildPrintPageCss({
-      orientation: state.orientation,
+      orientation: out.outputOrientation,
       marginMm: effectiveMargin
     });
 
@@ -742,7 +837,7 @@ window.YouNexPrintViewer = {
       title: state.title,
       docType: state.docType,
       pages: state.totalPages,
-      orientation: state.orientation
+      orientation: out.outputOrientation
     });
 
     // Clean isolated hidden-iframe A4 print (zero popup blockers, exact @page lock!)
@@ -778,7 +873,7 @@ ${state.styleHtml}
 </style>
 </head>
 <body>
-  ${pagesHtml.map(p => `<div class="ynpv-print-page">${p}</div>`).join("\n")}
+  ${out.pagesHtml.map(p => `<div class="ynpv-print-page">${p}</div>`).join("\n")}
 </body>
 </html>`;
 
@@ -819,6 +914,7 @@ ${state.styleHtml}
     const parts = [];
     if (!state.isNativeTwoUp && state.layoutMode === "2up_copy") parts.push("2in1_Copy");
     else if (!state.isNativeTwoUp && state.layoutMode === "2up_seq") parts.push("2in1");
+    if (state.shouldRotatePrint) parts.push("Rot90_A4");
     if (state.duplexMode === "long") parts.push("DuplexLong");
     else if (state.duplexMode === "short") parts.push("DuplexShort");
     if (state.duplexMode !== "off" && state.duplexPass === "odd") parts.push("FrontOnly");
@@ -827,16 +923,16 @@ ${state.styleHtml}
   },
 
   async downloadPdfState(state) {
-    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
+    const out = this.buildOutputSheets(state, { forCanvasPdf: true });
     this.saveRecentPrint({
       title: state.title,
       docType: state.docType,
       pages: state.totalPages,
-      orientation: state.orientation
+      orientation: out.outputOrientation
     });
 
     // When user enabled custom 2-in-1 or Duplex options in the viewer, always export the imposed sheets
-    const hasCustomImposition = isTwoUp || state.duplexMode !== "off";
+    const hasCustomImposition = out.isTwoUp || state.duplexMode !== "off" || out.rotateForOutput;
     if (state.onDownloadPdf && !hasCustomImposition) {
       await state.onDownloadPdf(state);
       return;
@@ -850,12 +946,11 @@ ${state.styleHtml}
       return;
     }
 
-    const pageMm = this.getUtils().A4_MM[state.orientation];
-    const pagesHtml = this.getHydratedPagesHtml(state);
-    const wrapped = pagesHtml.map((p, idx) => {
+    const wrapped = out.pagesHtml.map((p, idx) => {
       const sm = state.sheetMeta[idx] || {};
-      const padMm = (state.isFullBleed || isTwoUp || sm.isBlankBack) ? 0 : state.marginMm;
-      return `<div class="yn-pdf-sheet" style="width:${pageMm.w}mm;height:${(isTwoUp || sm.isBlankBack) ? `${pageMm.h}mm` : "auto"};min-height:${pageMm.h}mm;padding:${padMm}mm;background:#ffffff;box-sizing:border-box;overflow:hidden;">${p}</div>`;
+      const fixedBox = out.isTwoUp || out.rotateForOutput || sm.isBlankBack;
+      const padMm = (state.isFullBleed || fixedBox) ? 0 : state.marginMm;
+      return `<div class="yn-pdf-sheet" style="width:${out.capturePageMm.w}mm;height:${fixedBox ? `${out.capturePageMm.h}mm` : "auto"};min-height:${out.capturePageMm.h}mm;padding:${padMm}mm;background:#ffffff;box-sizing:border-box;overflow:hidden;">${p}</div>`;
     }).join("");
 
     const exportStyle = `${state.styleHtml}<style>${this.getTwoUpPrintCss()}</style>`;
@@ -865,8 +960,9 @@ ${state.styleHtml}
       styleHtml: exportStyle,
       bodyHtml: wrapped,
       sheetSelector: ".yn-pdf-sheet",
-      orientation: state.orientation,
-      marginMm: 0,
+      orientation: out.captureOrientation,
+      rotateLandscapeToPortrait: out.rotateLandscapeToPortrait,
+      marginMm: out.pdfMarginMm,
       filename: fname,
       bypassViewer: true
     });
@@ -874,7 +970,7 @@ ${state.styleHtml}
 
   async sharePdfState(state) {
     const engine = window.YouNexPdfEngine;
-    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
+    const out = this.buildOutputSheets(state, { forCanvasPdf: true });
     if (!navigator.share || !engine || !engine.isHtmlPdfReady()) {
       await this.downloadPdfState(state);
       return;
@@ -882,18 +978,17 @@ ${state.styleHtml}
     try {
       const fname = `${state.title}${this.buildExportFileSuffix(state)}`;
       const safeName = engine.sanitizeFileName(fname, "YouNex_Document");
-      const pagesHtml = this.getHydratedPagesHtml(state);
       const JsPDF = engine.getJsPDFConstructor();
       const h2c = window.html2canvas;
-      const pdf = new JsPDF({ orientation: state.orientation, unit: "mm", format: "a4", compress: true });
-      const pageMm = this.getUtils().A4_MM[state.orientation];
+      const pdf = new JsPDF({ orientation: out.outputOrientation, unit: "mm", format: "a4", compress: true });
 
       const stage = document.createElement("div");
-      stage.style.cssText = `position:fixed;left:-24000px;top:0;width:${pageMm.w}mm;background:#fff;z-index:-1;`;
-      stage.innerHTML = `${state.styleHtml}<style>${this.getTwoUpPrintCss()}</style>${pagesHtml.map((p, idx) => {
+      stage.style.cssText = `position:fixed;left:-24000px;top:0;width:${out.capturePageMm.w}mm;background:#fff;z-index:-1;`;
+      stage.innerHTML = `${state.styleHtml}<style>${this.getTwoUpPrintCss()}</style>${out.pagesHtml.map((p, idx) => {
         const sm = state.sheetMeta[idx] || {};
-        const padMm = (state.isFullBleed || isTwoUp || sm.isBlankBack) ? 0 : state.marginMm;
-        return `<div class="ynpv-share-pg" style="width:${pageMm.w}mm;height:${(isTwoUp || sm.isBlankBack) ? `${pageMm.h}mm` : "auto"};min-height:${pageMm.h}mm;padding:${padMm}mm;box-sizing:border-box;background:#fff;overflow:hidden;">${p}</div>`;
+        const fixedBox = out.isTwoUp || out.rotateForOutput || sm.isBlankBack;
+        const padMm = (state.isFullBleed || fixedBox) ? 0 : state.marginMm;
+        return `<div class="ynpv-share-pg" style="width:${out.capturePageMm.w}mm;height:${fixedBox ? `${out.capturePageMm.h}mm` : "auto"};min-height:${out.capturePageMm.h}mm;padding:${padMm}mm;box-sizing:border-box;background:#fff;overflow:hidden;">${p}</div>`;
       }).join("")}`;
       document.body.appendChild(stage);
 
@@ -905,11 +1000,31 @@ ${state.styleHtml}
           const el = els[i];
           const sz = engine.getCaptureSize(el);
           const canvas = await h2c(el, { scale: sc, useCORS: true, backgroundColor: "#ffffff", logging: false, width: sz.w, height: sz.h, windowWidth: sz.w, windowHeight: sz.h });
-          if (i > 0) pdf.addPage("a4", state.orientation);
-          const box = engine.fitBoxInPage(canvas.width, canvas.height, pageMm.w, pageMm.h, 0);
-          pdf.addImage(canvas.toDataURL("image/png"), "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
+          let drawCanvas = canvas;
+          let rotCanvas = null;
+          if (out.rotateLandscapeToPortrait) {
+            rotCanvas = document.createElement("canvas");
+            rotCanvas.width = canvas.height;
+            rotCanvas.height = canvas.width;
+            const rctx = rotCanvas.getContext("2d");
+            rctx.imageSmoothingEnabled = true;
+            rctx.imageSmoothingQuality = "high";
+            rctx.fillStyle = "#ffffff";
+            rctx.fillRect(0, 0, rotCanvas.width, rotCanvas.height);
+            rctx.translate(rotCanvas.width, 0);
+            rctx.rotate(Math.PI / 2);
+            rctx.drawImage(canvas, 0, 0);
+            drawCanvas = rotCanvas;
+          }
+          if (i > 0) pdf.addPage("a4", out.outputOrientation);
+          const box = engine.fitBoxInPage(drawCanvas.width, drawCanvas.height, out.pageMm.w, out.pageMm.h, out.pdfMarginMm);
+          pdf.addImage(drawCanvas.toDataURL("image/png"), "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
           canvas.width = 1;
           canvas.height = 1;
+          if (rotCanvas) {
+            rotCanvas.width = 1;
+            rotCanvas.height = 1;
+          }
         }
         const blob = pdf.output("blob");
         const file = new File([blob], safeName, { type: "application/pdf" });

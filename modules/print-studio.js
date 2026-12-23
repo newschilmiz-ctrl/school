@@ -18,6 +18,7 @@ window.PrintStudioMod = {
   centerPaperLayout: "1up", // 1up | 2up_copy | 2up_seq
   centerDuplexMode: "off", // off | long | short
   centerDuplexPass: "all", // all | odd | even_rev
+  centerRotate90: true, // true => 90° rotated inside A4 Portrait (उत्तरपुस्तिका booklet style)
   centerLastSummary: null,
   _mountedViewerState: null,
 
@@ -393,7 +394,8 @@ window.PrintStudioMod = {
     const isCopy = summary.layoutMode === "2up_copy";
     const isSeq = summary.layoutMode === "2up_seq";
     const isDuplex = summary.duplexMode !== "off";
-    const orientTxt = summary.orientation === "landscape" ? "A4 Landscape" : "A4 Portrait";
+    const isRot90 = Boolean(summary.rotateToPortrait90);
+    const orientTxt = isRot90 ? "90° A4 Portrait" : (summary.orientation === "landscape" ? "A4 Landscape" : "A4 Portrait");
 
     let headline = `${summary.physicalPapers} Physical Sheet${summary.physicalPapers === 1 ? "" : "s"} (${orientTxt})`;
     let detail = "";
@@ -404,30 +406,36 @@ window.PrintStudioMod = {
     } else if (isSeq && isDuplex) {
       detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.logicalSheets} 2-in-1 side${summary.logicalSheets === 1 ? "" : "s"} → ${summary.physicalPapers} double-sided sheet${summary.physicalPapers === 1 ? "" : "s"}`;
     } else if (isSeq) {
-      detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.logicalSheets} A4 Landscape sheet${summary.logicalSheets === 1 ? "" : "s"} (2 pages per side)`;
+      detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.logicalSheets} sheet${summary.logicalSheets === 1 ? "" : "s"} (2 pages per side)`;
     } else if (isDuplex) {
       detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.physicalPapers} double-sided sheet${summary.physicalPapers === 1 ? "" : "s"}${summary.hasBlankBack ? " (+1 blank back)" : ""}`;
     } else {
       detail = `${src} src page${src === 1 ? "" : "s"} → standard 1 page per sheet`;
     }
 
+    const rotNote = isRot90 ? "Output: 90° rotated like उत्तरपुस्तिका (no edge cut)" : "";
+    const physicalOrient = isRot90 ? "portrait" : summary.orientation;
     const flipNote = isDuplex
       ? (summary.duplexMode === "long"
-        ? (summary.orientation === "landscape" ? "Flip: Long-Edge (Calendar / Top flip)" : "Flip: Long-Edge (Book / Side flip)")
-        : (summary.orientation === "landscape" ? "Flip: Short-Edge (Book / Side flip)" : "Flip: Short-Edge (Notepad / Top flip)"))
+        ? (physicalOrient === "landscape" ? "Flip: Long-Edge (Calendar / Top flip)" : "Flip: Long-Edge (Book / Side flip)")
+        : (physicalOrient === "landscape" ? "Flip: Short-Edge (Book / Side flip)" : "Flip: Short-Edge (Notepad / Top flip)"))
       : "";
 
     const saveHtml = summary.paperSavedPct > 0
       ? `<span class="pc-save-tag">Approx. ${summary.paperSavedPct}% paper saved</span>`
       : "";
 
-    return `<strong>${EduSaaS.esc(headline)}</strong><div>${EduSaaS.esc(detail)}</div>${flipNote ? `<div style="margin-top:2px;opacity:0.9;">${EduSaaS.esc(flipNote)}</div>` : ""}${saveHtml}`;
+    return `<strong>${EduSaaS.esc(headline)}</strong><div>${EduSaaS.esc(detail)}</div>${rotNote ? `<div style="margin-top:2px;font-weight:600;">${EduSaaS.esc(rotNote)}</div>` : ""}${flipNote ? `<div style="margin-top:2px;opacity:0.9;">${EduSaaS.esc(flipNote)}</div>` : ""}${saveHtml}`;
   },
 
   syncCenterImpositionUi(summary) {
     this.centerLastSummary = summary || null;
     const layoutSel = document.getElementById("pcPaperLayoutSel");
     if (layoutSel) layoutSel.value = this.centerPaperLayout;
+    const rotWrap = document.getElementById("pcRot90Wrap");
+    if (rotWrap) rotWrap.style.display = (this.centerDocType === "qpaper" && this.centerPaperLayout !== "1up") ? "" : "none";
+    const rotSel = document.getElementById("pcRot90Sel");
+    if (rotSel) rotSel.value = this.centerRotate90 ? "rot90" : "land";
     const duplexSel = document.getElementById("pcDuplexModeSel");
     if (duplexSel) duplexSel.value = this.centerDuplexMode;
     const passWrap = document.getElementById("pcDuplexPassWrap");
@@ -441,19 +449,21 @@ window.PrintStudioMod = {
     }
   },
 
-  applyCenterImposition({ layoutMode, duplexMode, duplexPass } = {}) {
+  applyCenterImposition({ layoutMode, duplexMode, duplexPass, rotateToPortrait90 } = {}) {
     if (typeof layoutMode === "string") this.centerPaperLayout = layoutMode;
     if (typeof duplexMode === "string") {
       this.centerDuplexMode = duplexMode;
       if (duplexMode === "off") this.centerDuplexPass = "all";
     }
     if (typeof duplexPass === "string") this.centerDuplexPass = duplexPass;
+    if (typeof rotateToPortrait90 === "boolean") this.centerRotate90 = rotateToPortrait90;
 
     const st = this._mountedViewerState;
     if (st && window.YouNexPrintViewer && document.getElementById("pcViewerHost")?.contains(st.hostEl.firstElementChild || st.hostEl)) {
       if (!st.isNativeTwoUp) st.layoutMode = window.YouNexPrintViewerUtils.normalizeLayoutMode(this.centerPaperLayout);
       st.duplexMode = window.YouNexPrintViewerUtils.normalizeDuplexMode(this.centerDuplexMode);
       st.duplexPass = st.duplexMode === "off" ? "all" : window.YouNexPrintViewerUtils.normalizeDuplexPass(this.centerDuplexPass);
+      st.rotateToPortrait90 = Boolean(this.centerRotate90);
       st.currentPage = 1;
       window.YouNexPrintViewer.rerenderKeepingShell(st, false);
       this.syncCenterImpositionUi(st.summary);
@@ -471,11 +481,13 @@ window.PrintStudioMod = {
       layoutMode: isQp ? this.centerPaperLayout : "1up",
       duplexMode: this.centerDuplexMode,
       duplexPass: this.centerDuplexMode === "off" ? "all" : this.centerDuplexPass,
+      rotateToPortrait90: Boolean(this.centerRotate90),
       zoomMode: (isQp && this.centerPaperLayout !== "1up") ? "fit-page" : "fit-width",
-      onOptionsChange: ({ layoutMode, duplexMode, duplexPass, summary }) => {
+      onOptionsChange: ({ layoutMode, duplexMode, duplexPass, rotateToPortrait90, summary }) => {
         if (this.centerDocType === "qpaper") this.centerPaperLayout = layoutMode;
         this.centerDuplexMode = duplexMode;
         this.centerDuplexPass = duplexPass;
+        if (typeof rotateToPortrait90 === "boolean") this.centerRotate90 = rotateToPortrait90;
         this.syncCenterImpositionUi(summary);
       }
     };
@@ -1090,6 +1102,13 @@ EduSaaS.registerModule({
                       <option value="1up" ${PrintStudioMod.centerPaperLayout === '1up' ? 'selected' : ''}>Standard (1 Page / Sheet)</option>
                       <option value="2up_copy" ${PrintStudioMod.centerPaperLayout === '2up_copy' ? 'selected' : ''}>2-in-1 Copy (Cut-to-2 · ✂)</option>
                       <option value="2up_seq" ${PrintStudioMod.centerPaperLayout === '2up_seq' ? 'selected' : ''}>2-in-1 Sequential (P1 + P2)</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="pcRot90Wrap" style="margin:0;display:${PrintStudioMod.centerPaperLayout !== '1up' ? '' : 'none'};">
+                    <label>Print Sheet Orientation</label>
+                    <select id="pcRot90Sel" onchange="PrintStudioMod.applyCenterImposition({ rotateToPortrait90: this.value === 'rot90' })">
+                      <option value="rot90" ${PrintStudioMod.centerRotate90 ? 'selected' : ''}>90° A4 Portrait (Booklet)</option>
+                      <option value="land" ${!PrintStudioMod.centerRotate90 ? 'selected' : ''}>True A4 Landscape (297×210)</option>
                     </select>
                   </div>
                 ` : ''}

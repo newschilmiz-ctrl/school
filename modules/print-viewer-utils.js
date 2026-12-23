@@ -434,6 +434,23 @@
     `;
   }
 
+  function getPrintOutputOrientation(logicalOrientation = "portrait", rotateToPortrait90 = false) {
+    const logic = logicalOrientation === "landscape" ? "landscape" : "portrait";
+    if (logic === "landscape" && rotateToPortrait90) return "portrait";
+    return logic;
+  }
+
+  function wrapPortraitRotatedSheetHtml(innerLandscapeHtml = "", scale = 0.955) {
+    const safeScale = Math.max(0.8, Math.min(1, Number(scale) || 0.955));
+    return `
+      <div class="ynpv-port-rot-page" data-ynpv-rot90="1">
+        <div class="ynpv-port-rot-inner" style="transform:rotate(90deg) scale(${safeScale});transform-origin:center center;">
+          ${innerLandscapeHtml}
+        </div>
+      </div>
+    `;
+  }
+
   return {
     A4_MM,
     MM_TO_PX,
@@ -457,6 +474,8 @@
     computeDuplexSheetPlan,
     selectDuplexPassIndices,
     computePrintSummary,
-    wrapTwoUpSheetHtml
+    wrapTwoUpSheetHtml,
+    getPrintOutputOrientation,
+    wrapPortraitRotatedSheetHtml
   };
 });
