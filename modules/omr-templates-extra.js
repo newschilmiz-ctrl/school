@@ -399,42 +399,57 @@ window.YouNexOmrTemplatesExtra = {
       ctx.fillText("QR", qb.x + qb.size / 2, qb.y + qb.size / 2);
     }
 
-    // 2d. Iconic Right Top "Please do not write in this box" 3×8 matrix (x: 696..896, y: 138..264)
+    // 2d. Dynamic 24-Bit BSEB Litho Security Matrix "Please do not write in this box" (3×8)
+    const lm = spec.lithoMatrix || { box: { x: 696, y: 138, w: 200, h: 126 }, rows: 3, cols: 8, cells: [] };
     ctx.strokeStyle = black;
     ctx.lineWidth = 1.2;
-    ctx.strokeRect(696, 138, 200, 126);
+    ctx.strokeRect(lm.box.x, lm.box.y, lm.box.w, lm.box.h);
     ctx.beginPath();
-    ctx.moveTo(696, 174);
-    ctx.lineTo(896, 174);
+    ctx.moveTo(lm.box.x, lm.box.y + 36);
+    ctx.lineTo(lm.box.x + lm.box.w, lm.box.y + 36);
     ctx.stroke();
     ctx.fillStyle = black;
     ctx.textAlign = "center";
     ctx.font = `700 10px ${devFont}`;
-    ctx.fillText("कृपया इस बॉक्स में कुछ नहीं लिखें", 796, 151);
+    ctx.fillText("कृपया इस बॉक्स में कुछ नहीं लिखें", lm.box.x + lm.box.w / 2, lm.box.y + 13);
     ctx.font = `700 9.5px ${sansBody}`;
-    ctx.fillText("(Please do not write in this box)", 796, 165);
+    ctx.fillText("(Please do not write in this box)", lm.box.x + lm.box.w / 2, lm.box.y + 27);
 
-    const filledMatrix = [
-      [0, 1, 0, 0, 0, 1, 0, 0],
-      [0, 0, 0, 0, 1, 0, 0, 0],
-      [0, 0, 0, 0, 0, 0, 1, 0]
-    ];
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 8; c++) {
-        const cx = 716 + c * 22.8;
-        const cy = 194 + r * 26;
-        if (filledMatrix[r][c]) {
-          ctx.fillStyle = black;
-          ctx.fillRect(cx - 7.5, cy - 7.5, 15, 15);
-        } else {
-          ctx.beginPath();
-          ctx.arc(cx, cy, 7.2, 0, Math.PI * 2);
-          ctx.strokeStyle = black;
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
-        }
+    const lithoData = typeof engine.computeBsebLithoCode === "function"
+      ? engine.computeBsebLithoCode({
+          qrPayload,
+          stuId: student?.id || "",
+          serialCode,
+          setCode: d.assignedSet || filledSet || "",
+          examId: opts.examId || "",
+          isBlank
+        })
+      : { bits: [0,1,0,0,0,1,0,0, 0,0,0,0,1,0,0,0, 0,0,0,0,0,0,1,0], hex: "440802" };
+
+    for (let i = 0; i < 24; i++) {
+      const cell = lm.cells[i] || {
+        cx: 716 + (i % 8) * 22.8,
+        cy: 194 + Math.floor(i / 8) * 26,
+        rad: 7.2,
+        sq: 15
+      };
+      if (lithoData.bits[i]) {
+        ctx.fillStyle = black;
+        ctx.fillRect(cell.cx - cell.sq / 2, cell.cy - cell.sq / 2, cell.sq, cell.sq);
+      } else {
+        ctx.beginPath();
+        ctx.arc(cell.cx, cell.cy, cell.rad, 0, Math.PI * 2);
+        ctx.strokeStyle = black;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
       }
     }
+
+    // Crisp micro Litho ID caption in open white space directly below the security box
+    ctx.fillStyle = "#222222";
+    ctx.textAlign = "center";
+    ctx.font = `700 7.8px ${monoFont}`;
+    ctx.fillText(`LITHO ID: ${lithoData.hex}  •  SECURITY CODE`, lm.box.x + lm.box.w / 2, lm.box.y + lm.box.h + 12);
 
     // 3. Numbered Candidate Info Fields 1–7 (y: 238..342)
     const drawBsebField = (x, y, valX, maxValW, label, val) => {

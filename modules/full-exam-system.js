@@ -88,6 +88,7 @@ window.FullExamMod = {
     rejectTitle: "",
     rejectReason: "",
     alignmentReport: null,
+    lithoReport: null,
     alreadyScannedScore: null
   },
 
@@ -3665,9 +3666,19 @@ window.FullExamMod = {
     let rightLockedBars = 0;
     let gridLockedCols = 0;
     let alignmentReport = null;
+    let lithoReport = null;
     let reviewCount = 0;
     let framesUsed = 1;
     let consensusPct = 100;
+
+    const lithoMeta = (qrParsed && qrParsed.isOfficialOmrQr) ? {
+      qrPayload: qrDecoded,
+      stuId: qrParsed.stuId || "",
+      serialCode: qrParsed.serialCode || "",
+      setCode: qrParsed.qrSet || "",
+      examId: qrParsed.qrExamId || exam?.id || "",
+      isBlank: Boolean(qrParsed.isBlankSheet)
+    } : null;
 
     if (window.YouNexOmrScanner && typeof window.YouNexOmrScanner.evaluateSheetBubbles === "function") {
       const primaryEv = window.YouNexOmrScanner.evaluateSheetBubbles({
@@ -3677,7 +3688,8 @@ window.FullExamMod = {
         W,
         H: Ht,
         threshold: thresh,
-        qrAssignedSet
+        qrAssignedSet,
+        lithoMeta
       });
 
       let ev = primaryEv;
@@ -3695,7 +3707,8 @@ window.FullExamMod = {
             W,
             H: Ht,
             threshold: thresh,
-            qrAssignedSet
+            qrAssignedSet,
+            lithoMeta
           }));
         }
         evalList.push(primaryEv);
@@ -3710,6 +3723,7 @@ window.FullExamMod = {
       rightLockedBars = ev.rightLockedBars || 0;
       gridLockedCols = ev.gridLockedCols || 0;
       alignmentReport = ev.alignmentReport || primaryEv.alignmentReport || null;
+      lithoReport = ev.lithoReport || primaryEv.lithoReport || null;
       reviewCount = ev.reviewCount || 0;
       framesUsed = ev.framesUsed || 1;
       consensusPct = ev.consensusPct != null ? ev.consensusPct : 100;
@@ -3819,6 +3833,7 @@ window.FullExamMod = {
     const prevAttempt = ((EduSaaS.data.examAttempts || {})[exam.id] || {})[this.scanState.selectedStuId];
     this.scanState.alreadyScannedScore = (prevAttempt && prevAttempt.score != null) ? prevAttempt.score : null;
     this.scanState.alignmentReport = alignmentReport;
+    this.scanState.lithoReport = lithoReport;
 
     warpCtx.strokeStyle = "#10b981";
     warpCtx.lineWidth = 3;
@@ -3830,6 +3845,12 @@ window.FullExamMod = {
       warpCtx.strokeStyle = "#10b981";
       warpCtx.lineWidth = 4;
       warpCtx.strokeRect(spec.qrBox.x - 6, spec.qrBox.y - 6, spec.qrBox.size + 12, spec.qrBox.size + 12);
+    }
+
+    if (lithoReport && lithoReport.box) {
+      warpCtx.strokeStyle = lithoReport.valid ? "#10b981" : "#dc2626";
+      warpCtx.lineWidth = 4;
+      warpCtx.strokeRect(lithoReport.box.x - 4, lithoReport.box.y - 4, lithoReport.box.w + 8, lithoReport.box.h + 8);
     }
 
     this.scanState.detectedSet = finalSet;
@@ -6874,6 +6895,17 @@ EduSaaS.registerModule({
                       ⚠ Photo Quality Tip: ${app.esc(st.alignInfo.quality.hint || "Hold camera steady in clear light")}
                     </div>
                   ` : ""}
+                  ${st.lithoReport && st.lithoReport.present ? `
+                    <div style="font-size:11px;font-weight:700;margin-top:3px;color:${st.lithoReport.status === 'VERIFIED' ? 'var(--success-text)' : (st.lithoReport.status === 'MINOR_NOISE' ? 'var(--warning-text)' : 'var(--danger-text)')};">
+                      ${st.lithoReport.status === 'VERIFIED'
+                        ? `✓ Litho Security #${app.esc(st.lithoReport.scannedHex)} Verified (24/24)`
+                        : st.lithoReport.status === 'MINOR_NOISE'
+                          ? `⚠ Litho #${app.esc(st.lithoReport.expectedHex || st.lithoReport.scannedHex)} — Minor mark (${st.lithoReport.matchedBits}/24)`
+                          : st.lithoReport.status === 'TAMPERED'
+                            ? `⚠ Litho Box Tampered (${st.lithoReport.extraMarks} extra mark · Expected #${app.esc(st.lithoReport.expectedHex)}, Read #${app.esc(st.lithoReport.scannedHex)})`
+                            : `⚠ Litho Code Mismatch (Expected #${app.esc(st.lithoReport.expectedHex)}, Read #${app.esc(st.lithoReport.scannedHex)})`}
+                    </div>
+                  ` : ""}
                 </div>
               </div>
 
@@ -6901,6 +6933,15 @@ EduSaaS.registerModule({
                 `;
               })() : ""}
             </div>
+
+            ${st.lithoReport && st.lithoReport.present && !st.lithoReport.valid ? `
+              <div class="yn-callout yn-callout-danger" style="border-width:1.5px;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12px;">
+                <b>⚠ Litho Security Warning:</b>
+                ${st.lithoReport.status === "TAMPERED"
+                  ? `“कृपया इस बॉक्स में कुछ नहीं लिखें” box me pen mark ya tampering mili hai (${st.lithoReport.extraMarks} unexpected filled mark). Expected Litho #${app.esc(st.lithoReport.expectedHex)}, Read #${app.esc(st.lithoReport.scannedHex)}. Score save karne se pehle sheet verify karein.`
+                  : `Sheet ka 24-bit Litho Security Code mismatch hai (Expected #${app.esc(st.lithoReport.expectedHex)}, Read #${app.esc(st.lithoReport.scannedHex)}).`}
+              </div>
+            ` : ""}
 
             ${Object.keys(st.flaggedQuestions || {}).length > 0 ? `
               <div class="banner warn" style="margin-bottom:10px;">

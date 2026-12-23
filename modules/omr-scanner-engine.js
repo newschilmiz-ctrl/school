@@ -1178,8 +1178,86 @@ window.YouNexOmrScanner = {
     return { score, darkRatio, inkDrop, localBg };
   },
 
+  /* Read & Verify 24-bit BSEB Litho Security Control Matrix (3x8: ■ = 1, ○ = 0) */
+  evaluateLithoMatrix({ spec, sampleBuf, W = 1000, H = 1414, curl = null, lithoMeta = null }) {
+    const lm = spec && spec.lithoMatrix;
+    if (!lm || !Array.isArray(lm.cells) || lm.cells.length !== 24 || !sampleBuf) {
+      return null;
+    }
+
+    // Measure local white-paper baseline strictly inside the matrix margins (between border and cells)
+    const bgVals = [];
+    const bx0 = Math.max(0, Math.round(lm.box.x + 5));
+    const bx1 = Math.min(W - 1, Math.round(lm.box.x + lm.box.w - 5));
+    const by0 = Math.max(0, Math.round(lm.box.y + 40));
+    const by1 = Math.min(H - 1, Math.round(lm.box.y + lm.box.h - 4));
+    for (let y = by0; y <= by1; y += 2) {
+      const rOff = y * W;
+      bgVals.push(sampleBuf[rOff + bx0], sampleBuf[rOff + bx1]);
+    }
+    for (let x = bx0; x <= bx1; x += 4) {
+      bgVals.push(sampleBuf[by0 * W + x], sampleBuf[by1 * W + x]);
+    }
+    bgVals.sort((a, b) => a - b);
+    const boxBg = bgVals.length ? bgVals[Math.min(bgVals.length - 1, Math.floor(bgVals.length * 0.78))] : 238;
+    const darkCut = Math.min(168, boxBg - Math.max(24, boxBg * 0.28));
+
+    const scannedBits = [];
+    const cellMetrics = [];
+    for (let i = 0; i < 24; i++) {
+      const cell = lm.cells[i];
+      const off = curl && typeof curl.getOffset === "function" ? curl.getOffset(cell.cx, cell.cy) : { dx: 0, dy: 0 };
+      const cx = cell.cx + off.dx;
+      const cy = cell.cy + off.dy;
+      // Tight inner square [-4.8..+4.8] stays completely inside printed circle ring (r=7.2)
+      const half = 4.6;
+      let darkPx = 0, totalPx = 0, sumVal = 0;
+      for (let dy = -half; dy <= half; dy += 1) {
+        const py = Math.round(cy + dy);
+        if (py < 0 || py >= H) continue;
+        const rOff = py * W;
+        for (let dx = -half; dx <= half; dx += 1) {
+          const px = Math.round(cx + dx);
+          if (px < 0 || px >= W) continue;
+          const v = sampleBuf[rOff + px];
+          totalPx++;
+          sumVal += v;
+          if (v < darkCut) darkPx++;
+        }
+      }
+      const darkRatio = totalPx ? darkPx / totalPx : 0;
+      const meanVal = totalPx ? sumVal / totalPx : boxBg;
+      const inkDrop = Math.max(0, (boxBg - meanVal) / Math.max(35, boxBg));
+      // Solid black square gives ~0.85–0.98 inkDrop; pen scribble gives ~0.36+; empty circle gives <0.08
+      const bit = (inkDrop >= 0.34 || darkRatio >= 0.42) ? 1 : 0;
+      scannedBits.push(bit);
+      cellMetrics.push({ r: cell.r, c: cell.c, cx, cy, bit, darkRatio, inkDrop });
+    }
+
+    const engine = window.YouNexOmrEngine;
+    const verification = engine && typeof engine.verifyBsebLithoBits === "function"
+      ? engine.verifyBsebLithoBits(scannedBits, lithoMeta)
+      : {
+          present: true,
+          status: "UNSUPPORTED",
+          valid: true,
+          tampered: false,
+          expectedHex: "",
+          scannedHex: "",
+          matchedBits: 24,
+          diffBits: 0,
+          extraMarks: 0,
+          missingMarks: 0,
+          checksumOk: true,
+          scannedBits,
+          expectedBits: []
+        };
+
+    return { ...verification, box: lm.box, cells: cellMetrics, boxBg };
+  },
+
   /* Evaluate All Set Bubbles & Question Bubbles with Shadow-Adaptive Sampling + Grid Lock + Review Gate */
-  evaluateSheetBubbles({ spec, sampleBuf, grayBuf, W = 1000, H = 1414, threshold = 0.36, qrAssignedSet = "" }) {
+  evaluateSheetBubbles({ spec, sampleBuf, grayBuf, W = 1000, H = 1414, threshold = 0.36, qrAssignedSet = "", lithoMeta = null }) {
     const isBseb = window.YouNexOmrEngine?.isModernTemplate
       ? window.YouNexOmrEngine.isModernTemplate(spec.templateId)
       : spec.templateId !== "legacy";
@@ -1296,6 +1374,9 @@ window.YouNexOmrScanner = {
     });
 
     const alignmentReport = this.verifyWarpedAlignment(flatGray, spec, W, H, curl);
+    const lithoReport = spec.lithoMatrix
+      ? this.evaluateLithoMatrix({ spec, sampleBuf, W, H, curl, lithoMeta })
+      : null;
 
     return {
       finalSet,
@@ -1307,6 +1388,7 @@ window.YouNexOmrScanner = {
       rightLockedBars: curl.rightLockedBars || 0,
       gridLockedCols: curl.gridLockedCols || 0,
       alignmentReport,
+      lithoReport,
       reviewCount
     };
   },
@@ -1406,6 +1488,7 @@ window.YouNexOmrScanner = {
       finalSet,
       questions: mergedQuestions,
       lockedTimingBars: maxLockedBars,
+      lithoReport: base.lithoReport || null,
       reviewCount,
       framesUsed: nFrames,
       consensusPct

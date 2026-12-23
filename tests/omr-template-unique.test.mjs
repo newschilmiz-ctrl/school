@@ -244,3 +244,60 @@ test("bseb_pro and legacy specs remain intact and backward-compatible", () => {
   assert.equal(legacy.setBubbles.length, 10);
   assert.equal(legacy.setBubbles[0].cx, 215);
 });
+
+test("bseb_matric 24-bit Litho Security Matrix is deterministic, unique per student/set/exam, and detects tampering", () => {
+  const engine = loadOmrEngine();
+  const spec = engine.getLayoutSpec("bseb_matric", 100);
+  assert.ok(spec.lithoMatrix, "bseb_matric must expose lithoMatrix");
+  assert.equal(spec.lithoMatrix.rows, 3);
+  assert.equal(spec.lithoMatrix.cols, 8);
+  assert.equal(spec.lithoMatrix.cells.length, 24);
+  const { box } = spec.lithoMatrix;
+  for (const cell of spec.lithoMatrix.cells) {
+    assert.ok(cell.cx - cell.sq / 2 > box.x && cell.cx + cell.sq / 2 < box.x + box.w);
+    assert.ok(cell.cy - cell.sq / 2 > box.y + 36 && cell.cy + cell.sq / 2 < box.y + box.h);
+  }
+
+  const m1 = { stuId: "S1", serialCode: "M-001", setCode: "A", examId: "EX-1" };
+  const m2 = { stuId: "S2", serialCode: "M-002", setCode: "A", examId: "EX-1" };
+  const m1SetB = { stuId: "S1", serialCode: "M-001", setCode: "B", examId: "EX-1" };
+  const m1FromQr = { qrPayload: "Q|S1|M-001|A|EX-1|BM" };
+
+  const c1 = engine.computeBsebLithoCode(m1);
+  const c1Qr = engine.computeBsebLithoCode(m1FromQr);
+  const c2 = engine.computeBsebLithoCode(m2);
+  const c1B = engine.computeBsebLithoCode(m1SetB);
+  const cBlank = engine.computeBsebLithoCode({ isBlank: true });
+
+  assert.equal(c1.bits.length, 24);
+  assert.equal(c1.hex.length, 6);
+  assert.equal(c1.hex, c1Qr.hex, "QR payload seed and explicit fields must match bit-for-bit");
+  assert.notEqual(c1.hex, c2.hex, "Different students must receive different Litho codes");
+  assert.notEqual(c1.hex, c1B.hex, "Different Set codes must receive different Litho codes");
+  assert.notEqual(c1.hex, cBlank.hex, "Blank sheet must differ from registered student sheet");
+
+  // Clean scan verification
+  const okRes = engine.verifyBsebLithoBits(c1.bits, m1FromQr);
+  assert.equal(okRes.status, "VERIFIED");
+  assert.equal(okRes.valid, true);
+  assert.equal(okRes.tampered, false);
+  assert.equal(okRes.matchedBits, 24);
+  assert.equal(okRes.checksumOk, true);
+
+  // Student scribbles / marks 2 empty circles inside "Please do not write in this box"
+  const tamperedBits = [...c1.bits];
+  let flipped = 0;
+  for (let i = 0; i < tamperedBits.length && flipped < 2; i++) {
+    if (tamperedBits[i] === 0) { tamperedBits[i] = 1; flipped++; }
+  }
+  const tampRes = engine.verifyBsebLithoBits(tamperedBits, m1FromQr);
+  assert.equal(tampRes.status, "TAMPERED");
+  assert.equal(tampRes.valid, false);
+  assert.equal(tampRes.tampered, true);
+  assert.equal(tampRes.extraMarks, 2);
+
+  // Wrong student/sheet QR swap detection
+  const swapRes = engine.verifyBsebLithoBits(c2.bits, m1FromQr);
+  assert.equal(swapRes.valid, false);
+  assert.ok(swapRes.status === "MISMATCH" || swapRes.status === "TAMPERED");
+});
