@@ -103,3 +103,74 @@ test("shouldGatePdfDownload routes PDF exports through Print Studio viewer unles
   assert.equal(U.shouldGatePdfDownload({}, false), false);
   assert.equal(U.shouldGatePdfDownload(undefined, true), true);
 });
+
+test("2-in-1 imposition builds exact copy pairs, sequential pairs, and rotates A4 orientation", () => {
+  assert.equal(U.normalizeLayoutMode("2in1_copy"), "2up_copy");
+  assert.equal(U.normalizeLayoutMode("2up"), "2up_seq");
+  assert.equal(U.normalizeLayoutMode("other"), "1up");
+
+  assert.equal(U.getImposedOrientation("portrait", "1up"), "portrait");
+  assert.equal(U.getImposedOrientation("portrait", "2up_copy"), "landscape");
+  assert.equal(U.getImposedOrientation("portrait", "2up_seq"), "landscape");
+  assert.equal(U.getImposedOrientation("landscape", "2up_seq"), "portrait");
+
+  const copyPairs = U.buildTwoUpPairs(["<div>P1</div>", "<div>P2</div>"], "2up_copy");
+  assert.equal(copyPairs.length, 2);
+  assert.equal(copyPairs[0].leftHtml, copyPairs[0].rightHtml);
+  assert.equal(copyPairs[0].isCopyPair, true);
+  assert.equal(copyPairs[0].thumbLabel, "P1×2");
+
+  const seqPairs = U.buildTwoUpPairs(["<div>P1</div>", "<div>P2</div>", "<div>P3</div>"], "2up_seq");
+  assert.equal(seqPairs.length, 2);
+  assert.equal(seqPairs[0].leftLabel, "P1");
+  assert.equal(seqPairs[0].rightLabel, "P2");
+  assert.equal(seqPairs[0].isBlankRight, false);
+  assert.equal(seqPairs[1].leftLabel, "P3");
+  assert.equal(seqPairs[1].isBlankRight, true);
+
+  const wrapped = U.wrapTwoUpSheetHtml({
+    leftHtml: "<div>L</div>",
+    rightHtml: "<div>R</div>",
+    sourceOrientation: "portrait",
+    isCopyPair: true
+  });
+  assert.match(wrapped, /ynpv-2up-sheet is-side/);
+  assert.match(wrapped, /✂ CUT HERE/);
+  assert.match(wrapped, /transform:scale\(0\.678\)/);
+});
+
+test("Duplex sheet planning pads odd pages, picks exact binding edge, and orders manual duplex passes", () => {
+  // Portrait Long-Edge (book flip): left on front, right on back
+  assert.equal(U.getDuplexBindEdge("portrait", "front", "long"), "left");
+  assert.equal(U.getDuplexBindEdge("portrait", "back", "long"), "right");
+  // Portrait Short-Edge (notepad flip): top on front, bottom on back
+  assert.equal(U.getDuplexBindEdge("portrait", "front", "short"), "top");
+  assert.equal(U.getDuplexBindEdge("portrait", "back", "short"), "bottom");
+  // Landscape Long-Edge (calendar flip on 297mm edge): top on front, bottom on back
+  assert.equal(U.getDuplexBindEdge("landscape", "front", "long"), "top");
+  assert.equal(U.getDuplexBindEdge("landscape", "back", "long"), "bottom");
+
+  const plan = U.computeDuplexSheetPlan(3, "long", "portrait");
+  assert.equal(plan.logicalSheets, 3);
+  assert.equal(plan.paddedSheets, 4);
+  assert.equal(plan.physicalPapers, 2);
+  assert.equal(plan.hasBlankBack, true);
+  assert.equal(plan.sides[3].isBlank, true);
+  assert.equal(plan.sides[3].side, "back");
+
+  assert.deepEqual(U.selectDuplexPassIndices(4, "all"), [0, 1, 2, 3]);
+  assert.deepEqual(U.selectDuplexPassIndices(4, "odd"), [0, 2]);
+  assert.deepEqual(U.selectDuplexPassIndices(4, "even_rev"), [3, 1]);
+
+  const sumSeqDup = U.computePrintSummary({ sourcePages: 4, layoutMode: "2up_seq", duplexMode: "long", sourceOrientation: "portrait" });
+  assert.equal(sumSeqDup.orientation, "landscape");
+  assert.equal(sumSeqDup.logicalSheets, 2);
+  assert.equal(sumSeqDup.physicalPapers, 1);
+  assert.equal(sumSeqDup.paperSavedPct, 75);
+
+  const sumCopy = U.computePrintSummary({ sourcePages: 1, layoutMode: "2up_copy", duplexMode: "off", sourceOrientation: "portrait" });
+  assert.equal(sumCopy.orientation, "landscape");
+  assert.equal(sumCopy.physicalPapers, 1);
+  assert.equal(sumCopy.paperSavedPct, 50);
+});
+

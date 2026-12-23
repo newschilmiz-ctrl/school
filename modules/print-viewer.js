@@ -88,37 +88,170 @@ window.YouNexPrintViewer = {
     const rawHtml = String(options.html || "");
     const meta = U.detectDocumentMeta(rawHtml);
     const { styleHtml, bodyHtml } = U.extractStyleAndBody(rawHtml);
-    const pages = U.splitHtmlIntoPages(bodyHtml);
+    const rawPages = U.splitHtmlIntoPages(bodyHtml);
+    const isNativeTwoUp = /yn-eco2-sheet/i.test(bodyHtml);
     const title = U.sanitizeDocTitle(options.title || "YouNex Document");
     const docType = options.docType || U.detectDocTypeLabel(title, rawHtml);
     const isModal = Boolean(options.isModal);
-    const defaultZoom = options.zoomMode || (window.innerWidth < 768 ? "fit-width" : (meta.orientation === "landscape" ? "fit-page" : "fit-width"));
 
-    return {
+    const layoutMode = isNativeTwoUp ? "1up" : U.normalizeLayoutMode(options.layoutMode || "1up");
+    const duplexMode = U.normalizeDuplexMode(options.duplexMode || "off");
+    const duplexPass = duplexMode === "off" ? "all" : U.normalizeDuplexPass(options.duplexPass || "all");
+    const effectiveOrientation = U.getImposedOrientation(meta.orientation, layoutMode);
+    const defaultZoom = options.zoomMode || (window.innerWidth < 768 ? "fit-width" : (effectiveOrientation === "landscape" ? "fit-page" : "fit-width"));
+
+    const state = {
       hostEl,
       isModal,
+      hideImpositionControls: Boolean(options.hideImpositionControls),
       rawHtml,
       styleHtml,
       bodyHtml,
-      pages,
-      totalPages: Math.max(1, pages.length),
+      rawPages,
+      isNativeTwoUp,
+      sourceOrientation: meta.orientation,
+      orientation: effectiveOrientation,
+      isFullBleed: meta.isFullBleed,
+      marginMm: typeof options.marginMm === "number" ? options.marginMm : meta.defaultMarginMm,
+      layoutMode,
+      duplexMode,
+      duplexPass,
+      pages: rawPages,
+      sheetMeta: [],
+      totalPages: Math.max(1, rawPages.length),
       currentPage: 1,
       title,
       docType,
-      orientation: meta.orientation,
-      isFullBleed: meta.isFullBleed,
-      marginMm: typeof options.marginMm === "number" ? options.marginMm : meta.defaultMarginMm,
       zoomMode: defaultZoom,
       scale: 0.75,
-      sidebarOpen: !options.compact && window.innerWidth >= 900 && pages.length > 1,
+      sidebarOpen: !options.compact && window.innerWidth >= 900 && rawPages.length > 1,
       isFullscreen: false,
       onDownloadPdf: typeof options.onDownloadPdf === "function" ? options.onDownloadPdf : null,
+      onOptionsChange: typeof options.onOptionsChange === "function" ? options.onOptionsChange : null,
       onClose: typeof options.onClose === "function" ? options.onClose : null,
       observers: [],
       keyHandler: null,
       resizeObs: null,
       uid: "ynpv_" + Math.random().toString(36).slice(2, 9)
     };
+    this.recomputeSheets(state);
+    return state;
+  },
+
+  recomputeSheets(state) {
+    const U = this.getUtils();
+    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
+    state.orientation = U.getImposedOrientation(state.sourceOrientation, isTwoUp ? state.layoutMode : "1up");
+
+    let logicalSheets = [];
+    if (isTwoUp) {
+      const pairs = U.buildTwoUpPairs(state.rawPages, state.layoutMode);
+      logicalSheets = pairs.map((pair) => ({
+        html: U.wrapTwoUpSheetHtml({
+          leftHtml: pair.leftHtml,
+          rightHtml: pair.rightHtml,
+          sourceOrientation: state.sourceOrientation,
+          isBlankRight: pair.isBlankRight,
+          isCopyPair: pair.isCopyPair,
+          innerMarginMm: state.isFullBleed ? 0 : state.marginMm
+        }),
+        thumbLabel: pair.thumbLabel,
+        isCopyPair: pair.isCopyPair,
+        isTwoUp: true
+      }));
+    } else {
+      logicalSheets = state.rawPages.map((html, idx) => ({
+        html,
+        thumbLabel: `${idx + 1}`,
+        isCopyPair: false,
+        isTwoUp: false
+      }));
+    }
+
+    const plan = U.computeDuplexSheetPlan(logicalSheets.length, state.duplexMode, state.orientation);
+    const activePass = state.duplexMode === "off" ? "all" : state.duplexPass;
+    const indices = U.selectDuplexPassIndices(plan.paddedSheets, activePass);
+
+    const renderedPages = [];
+    const sheetMeta = [];
+    indices.forEach((idx, outIdx) => {
+      const sideInfo = plan.sides[idx];
+      const logical = logicalSheets[idx] || null;
+      const isBlankBack = !logical || sideInfo.isBlank;
+      const html = isBlankBack
+        ? `<div class="ynpv-blank-back" data-blank-back="1"><div class="ynpv-blank-back-note">Intentional Blank Back Page<span>Kept empty for Duplex Sheet ${sideInfo.sheetNum}</span></div></div>`
+        : logical.html;
+      renderedPages.push(html);
+      sheetMeta.push({
+        displayNum: outIdx + 1,
+        logicalIndex: idx,
+        sheetNum: sideInfo.sheetNum,
+        side: sideInfo.side,
+        flipMode: sideInfo.flipMode,
+        bindEdge: sideInfo.bindEdge,
+        isBlankBack,
+        isTwoUp: Boolean(logical && logical.isTwoUp),
+        isCopyPair: Boolean(logical && logical.isCopyPair),
+        thumbLabel: state.duplexMode !== "off"
+          ? `S${sideInfo.sheetNum} ${sideInfo.side === "front" ? "F" : "B"}`
+          : (logical ? logical.thumbLabel : String(idx + 1)),
+        thumbSub: isBlankBack
+          ? "Blank"
+          : (state.duplexMode !== "off"
+            ? `${sideInfo.side === "front" ? "Front" : "Back"}${logical && logical.isTwoUp ? ` (${logical.thumbLabel})` : ""}`
+            : `Page ${idx + 1}`)
+      });
+    });
+
+    state.pages = renderedPages.length ? renderedPages : [""];
+    state.sheetMeta = sheetMeta;
+    state.totalPages = state.pages.length;
+    state.currentPage = U.clampPage(state.currentPage || 1, state.totalPages);
+    state.plan = plan;
+    state.summary = U.computePrintSummary({
+      sourcePages: state.rawPages.length,
+      layoutMode: isTwoUp ? state.layoutMode : "1up",
+      duplexMode: state.duplexMode,
+      sourceOrientation: state.sourceOrientation
+    });
+  },
+
+  formatStatusText(state) {
+    const s = state.summary || { sourcePages: state.rawPages.length, logicalSheets: state.totalPages, physicalPapers: state.totalPages, paperSavedPct: 0 };
+    const orientTxt = state.orientation === "landscape" ? "A4 Landscape (297 × 210 mm)" : "A4 Portrait (210 × 297 mm)";
+    const layoutTxt = state.isNativeTwoUp
+      ? "Native 2-in-1"
+      : (state.layoutMode === "2up_copy" ? "2-in-1 Cut Copies" : (state.layoutMode === "2up_seq" ? "2-in-1 Sequential" : (state.isFullBleed ? "Full-Bleed 0mm" : `${state.marginMm}mm Margin`)));
+    const duplexTxt = state.duplexMode === "long"
+      ? " · Duplex Long-Edge"
+      : (state.duplexMode === "short" ? " · Duplex Short-Edge" : "");
+    const passTxt = state.duplexMode !== "off" && state.duplexPass === "odd"
+      ? " (Front Pass)"
+      : (state.duplexMode !== "off" && state.duplexPass === "even_rev" ? " (Back Pass Rev)" : "");
+    const saveTxt = s.paperSavedPct > 0 ? ` · ${s.paperSavedPct}% saved` : "";
+    const countTxt = s.physicalPapers !== s.sourcePages
+      ? ` · ${s.sourcePages}p → ${s.physicalPapers} sheet${s.physicalPapers === 1 ? "" : "s"}`
+      : ` · ${s.physicalPapers} sheet${s.physicalPapers === 1 ? "" : "s"}`;
+    return `${state.docType} · ${orientTxt} · ${layoutTxt}${duplexTxt}${passTxt}${countTxt}${saveTxt}`;
+  },
+
+  rerenderKeepingShell(state, notify = true) {
+    this.cleanupState(state);
+    this.recomputeSheets(state);
+    if (state.layoutMode !== "1up" && state.zoomMode === "fit-width" && window.innerWidth >= 900 && state.orientation === "landscape") {
+      state.zoomMode = "fit-page";
+    }
+    this.renderShell(state);
+    if (notify && state.onOptionsChange) {
+      try {
+        state.onOptionsChange({
+          layoutMode: state.layoutMode,
+          duplexMode: state.duplexMode,
+          duplexPass: state.duplexPass,
+          summary: state.summary
+        });
+      } catch (_) {}
+    }
   },
 
   renderShell(state) {
@@ -127,9 +260,11 @@ window.YouNexPrintViewer = {
     const docTitleSafe = this.esc(state.title);
     const docTypeSafe = this.esc(state.docType);
     const canShare = Boolean(navigator.share && navigator.canShare);
+    const isTwoUpActive = !state.isNativeTwoUp && state.layoutMode !== "1up";
+    const showMargins = !state.isFullBleed && !isTwoUpActive;
 
     state.hostEl.innerHTML = `
-      <div class="ynpv-shell ${state.isModal ? "is-modal" : "is-inline"} ${state.isFullscreen ? "is-fullscreen" : ""}" id="${state.uid}" data-orientation="${state.orientation}">
+      <div class="ynpv-shell ${state.isModal ? "is-modal" : "is-inline"} ${state.isFullscreen ? "is-fullscreen" : ""}" id="${state.uid}" data-orientation="${state.orientation}" data-layout="${state.layoutMode}" data-duplex="${state.duplexMode}">
         <div class="ynpv-toolbar" role="toolbar" aria-label="Document Print Viewer Toolbar">
           <div class="ynpv-tb-group ynpv-tb-left">
             <button type="button" class="ynpv-btn ${state.sidebarOpen ? "is-active" : ""}" data-act="toggle-sidebar" title="Toggle Pages Sidebar" aria-label="Toggle Pages Sidebar">
@@ -139,7 +274,7 @@ window.YouNexPrintViewer = {
               <button type="button" class="ynpv-btn ynpv-btn-sm" data-act="prev-page" title="Previous Page" aria-label="Previous Page">
                 <span class="material-icons-round">keyboard_arrow_up</span>
               </button>
-              <input type="number" min="1" max="${state.totalPages}" value="1" class="ynpv-page-input" data-role="page-input" aria-label="Current Page" />
+              <input type="number" min="1" max="${state.totalPages}" value="${state.currentPage}" class="ynpv-page-input" data-role="page-input" aria-label="Current Page" />
               <span class="ynpv-page-total">of ${state.totalPages}</span>
               <button type="button" class="ynpv-btn ynpv-btn-sm" data-act="next-page" title="Next Page" aria-label="Next Page">
                 <span class="material-icons-round">keyboard_arrow_down</span>
@@ -169,7 +304,33 @@ window.YouNexPrintViewer = {
               <span class="material-icons-round">add</span>
             </button>
 
-            ${!state.isFullBleed ? `
+            ${!state.hideImpositionControls ? (
+              !state.isNativeTwoUp ? `
+                <select class="ynpv-select ynpv-mode-select ${state.layoutMode !== "1up" ? "is-on" : ""}" data-role="layout-select" title="Page Layout (1-Up or 2-in-1)" aria-label="Page Layout">
+                  <option value="1up" ${state.layoutMode === "1up" ? "selected" : ""}>1-Up</option>
+                  <option value="2up_copy" ${state.layoutMode === "2up_copy" ? "selected" : ""}>2-in-1 Copy (✂)</option>
+                  <option value="2up_seq" ${state.layoutMode === "2up_seq" ? "selected" : ""}>2-in-1 (P1+P2)</option>
+                </select>
+              ` : `<span class="ynpv-orient-tag">2-in-1</span>`
+            ) : ""}
+
+            ${!state.hideImpositionControls ? `
+              <select class="ynpv-select ynpv-mode-select ${state.duplexMode !== "off" ? "is-on" : ""}" data-role="duplex-select" title="Duplex Double-Sided Printing" aria-label="Duplex Mode">
+                <option value="off" ${state.duplexMode === "off" ? "selected" : ""}>Single-Sided</option>
+                <option value="long" ${state.duplexMode === "long" ? "selected" : ""}>Duplex Long</option>
+                <option value="short" ${state.duplexMode === "short" ? "selected" : ""}>Duplex Short</option>
+              </select>
+            ` : ""}
+
+            ${!state.hideImpositionControls && state.duplexMode !== "off" && state.plan?.paddedSheets > 1 ? `
+              <select class="ynpv-select ynpv-mode-select is-pass" data-role="pass-select" title="Manual Duplex Pass" aria-label="Duplex Print Pass">
+                <option value="all" ${state.duplexPass === "all" ? "selected" : ""}>All Sides</option>
+                <option value="odd" ${state.duplexPass === "odd" ? "selected" : ""}>Front Only</option>
+                <option value="even_rev" ${state.duplexPass === "even_rev" ? "selected" : ""}>Back (Rev)</option>
+              </select>
+            ` : ""}
+
+            ${showMargins ? `
               <select class="ynpv-select ynpv-margin-select" data-role="margin-select" title="Page Margin" aria-label="Page Margin">
                 <option value="0" ${state.marginMm === 0 ? "selected" : ""}>0mm</option>
                 <option value="6" ${state.marginMm === 6 ? "selected" : ""}>6mm</option>
@@ -207,41 +368,58 @@ window.YouNexPrintViewer = {
         <div class="ynpv-workspace">
           <aside class="ynpv-sidebar ${state.sidebarOpen ? "is-open" : ""}" data-role="sidebar" aria-label="Page thumbnails">
             <div class="ynpv-sidebar-head">
-              <span>Pages (${state.totalPages})</span>
+              <span>${state.duplexMode !== "off" ? `Sides (${state.totalPages})` : `Pages (${state.totalPages})`}</span>
               <button type="button" class="ynpv-sidebar-close" data-act="toggle-sidebar" aria-label="Close sidebar">
                 <span class="material-icons-round" style="font-size:16px;">close</span>
               </button>
             </div>
             <div class="ynpv-thumb-list" data-role="thumb-list">
-              ${state.pages.map((_, idx) => `
-                <button type="button" class="ynpv-thumb ${idx === 0 ? "is-active" : ""}" data-act="jump-page" data-page="${idx + 1}">
-                  <div class="ynpv-thumb-paper ${state.orientation === "landscape" ? "is-land" : ""}">
-                    <span>${idx + 1}</span>
-                  </div>
-                  <div class="ynpv-thumb-label">Page ${idx + 1}</div>
-                </button>
-              `).join("")}
+              ${state.pages.map((_, idx) => {
+                const sm = state.sheetMeta[idx] || { thumbLabel: String(idx + 1), thumbSub: `Page ${idx + 1}`, side: "front", isBlankBack: false };
+                return `
+                  <button type="button" class="ynpv-thumb ${idx + 1 === state.currentPage ? "is-active" : ""} ${sm.side === "back" ? "is-back" : ""}" data-act="jump-page" data-page="${idx + 1}">
+                    <div class="ynpv-thumb-paper ${state.orientation === "landscape" ? "is-land" : ""} ${sm.isBlankBack ? "is-blank" : ""}">
+                      <span>${this.esc(sm.thumbLabel)}</span>
+                    </div>
+                    <div class="ynpv-thumb-label">${this.esc(sm.thumbSub)}</div>
+                  </button>
+                `;
+              }).join("")}
             </div>
           </aside>
 
           <div class="ynpv-stage" data-role="stage" tabindex="0">
             <div class="ynpv-pages-col" data-role="pages-col">
               ${this.buildScopedStyle(state.styleHtml, state.uid)}
-              ${state.pages.map((pageHtml, idx) => `
-                <div class="ynpv-sheet-outer" data-page-outer="${idx + 1}">
-                  <div class="ynpv-sheet-paper ${state.isFullBleed ? "is-fullbleed" : ""}"
-                       data-page-paper="${idx + 1}"
-                       style="width:${pageMm.w}mm;min-height:${pageMm.h}mm;padding:${state.isFullBleed ? 0 : state.marginMm}mm;">
-                    ${pageHtml}
+              ${state.pages.map((pageHtml, idx) => {
+                const sm = state.sheetMeta[idx] || { sheetNum: idx + 1, side: "front", bindEdge: "none", flipMode: "off", isBlankBack: false, isTwoUp: false };
+                const padMm = (state.isFullBleed || sm.isTwoUp || sm.isBlankBack) ? 0 : state.marginMm;
+                const badgeHtml = state.duplexMode !== "off"
+                  ? `<div class="ynpv-duplex-badge is-${sm.side}" aria-hidden="true">
+                      <span>Sheet ${sm.sheetNum} · ${sm.side === "front" ? "FRONT" : "BACK"}${sm.isBlankBack ? " (BLANK)" : ""}</span>
+                      <span class="ynpv-duplex-flip">${sm.flipMode === "long" ? "Long-Edge Flip" : "Short-Edge Flip"} · Bind ${sm.bindEdge}</span>
+                    </div>`
+                  : "";
+                const bindClass = sm.bindEdge && sm.bindEdge !== "none" ? `has-bind bind-${sm.bindEdge}` : "";
+                return `
+                  <div class="ynpv-sheet-wrap">
+                    ${badgeHtml}
+                    <div class="ynpv-sheet-outer ${bindClass}" data-page-outer="${idx + 1}">
+                      <div class="ynpv-sheet-paper ${(state.isFullBleed || sm.isTwoUp || sm.isBlankBack) ? "is-fullbleed" : ""} ${sm.isTwoUp ? "is-two-up" : ""}"
+                           data-page-paper="${idx + 1}"
+                           style="width:${pageMm.w}mm;min-height:${pageMm.h}mm;height:${sm.isTwoUp || sm.isBlankBack ? `${pageMm.h}mm` : "auto"};padding:${padMm}mm;">
+                        ${pageHtml}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              `).join("")}
+                `;
+              }).join("")}
             </div>
           </div>
         </div>
 
         <div class="ynpv-statusbar">
-          <span>${docTypeSafe} · ${state.orientation === "landscape" ? "A4 Landscape (297 × 210 mm)" : "A4 Portrait (210 × 297 mm)"} · ${state.isFullBleed ? "Full-Bleed 0mm" : `${state.marginMm}mm Margin`}</span>
+          <span data-role="status-meta">${this.esc(this.formatStatusText(state))}</span>
           <span class="tabular" data-role="zoom-status">100%</span>
         </div>
       </div>
@@ -275,7 +453,8 @@ window.YouNexPrintViewer = {
       if (!paper) return;
       paper.style.transform = `scale(${scale})`;
       paper.style.transformOrigin = "top left";
-      const actualH = Math.max(baseH, paper.scrollHeight || baseH);
+      const isFixedHeight = paper.classList.contains("is-two-up") || Boolean(paper.querySelector(".ynpv-blank-back"));
+      const actualH = isFixedHeight ? baseH : Math.max(baseH, paper.scrollHeight || baseH);
       outer.style.width = `${Math.round(baseW * scale)}px`;
       outer.style.height = `${Math.round(actualH * scale)}px`;
     });
@@ -382,18 +561,32 @@ window.YouNexPrintViewer = {
 
     shell.addEventListener("change", (e) => {
       const target = e.target;
+      const U = this.getUtils();
       if (target.dataset.role === "zoom-select") {
         state.zoomMode = target.value;
         this.applyScale(state);
+      } else if (target.dataset.role === "layout-select") {
+        state.layoutMode = U.normalizeLayoutMode(target.value);
+        state.currentPage = 1;
+        this.rerenderKeepingShell(state, true);
+      } else if (target.dataset.role === "duplex-select") {
+        state.duplexMode = U.normalizeDuplexMode(target.value);
+        if (state.duplexMode === "off") state.duplexPass = "all";
+        state.currentPage = 1;
+        this.rerenderKeepingShell(state, true);
+      } else if (target.dataset.role === "pass-select") {
+        state.duplexPass = U.normalizeDuplexPass(target.value);
+        state.currentPage = 1;
+        this.rerenderKeepingShell(state, true);
       } else if (target.dataset.role === "margin-select") {
         state.marginMm = Math.max(0, Math.min(25, Number(target.value) || 0));
         shell.querySelectorAll("[data-page-paper]").forEach((paper) => {
-          paper.style.padding = `${state.marginMm}mm`;
+          if (!paper.classList.contains("is-two-up")) {
+            paper.style.padding = `${state.marginMm}mm`;
+          }
         });
-        const sb = shell.querySelector(".ynpv-statusbar span");
-        if (sb) {
-          sb.textContent = `${state.docType} · ${state.orientation === "landscape" ? "A4 Landscape (297 × 210 mm)" : "A4 Portrait (210 × 297 mm)"} · ${state.marginMm}mm Margin`;
-        }
+        const sb = shell.querySelector('[data-role="status-meta"]');
+        if (sb) sb.textContent = this.formatStatusText(state);
         this.applyScale(state);
       } else if (target.dataset.role === "page-input") {
         this.setPage(state, Number(target.value || 1), true);
@@ -453,12 +646,96 @@ window.YouNexPrintViewer = {
     return Array.from(shell.querySelectorAll("[data-page-paper]")).map(p => p.innerHTML);
   },
 
+  getTwoUpPrintCss() {
+    return `
+      .ynpv-2up-sheet {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        justify-content: center;
+        background: #ffffff;
+        box-sizing: border-box;
+        overflow: hidden;
+      }
+      .ynpv-2up-sheet.is-side {
+        flex-direction: row;
+        width: 297mm;
+        height: 210mm;
+      }
+      .ynpv-2up-sheet.is-stacked {
+        flex-direction: column;
+        width: 210mm;
+        height: 297mm;
+      }
+      .ynpv-2up-slot {
+        flex: 1 1 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: #ffffff;
+        box-sizing: border-box;
+      }
+      .ynpv-2up-scaler {
+        position: relative;
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+      .ynpv-2up-inner {
+        box-sizing: border-box;
+        background: #ffffff;
+      }
+      .ynpv-2up-cut {
+        position: relative;
+        flex: 0 0 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 4;
+      }
+      .ynpv-2up-sheet.is-side .ynpv-2up-cut {
+        border-left: 1px dashed #64748b;
+        margin: 4mm 0;
+      }
+      .ynpv-2up-sheet.is-side .ynpv-2up-cut.is-fold {
+        border-left: 1px dashed #cbd5e1;
+      }
+      .ynpv-2up-sheet.is-stacked .ynpv-2up-cut {
+        border-top: 1px dashed #64748b;
+        margin: 0 4mm;
+      }
+      .ynpv-2up-cut span {
+        position: absolute;
+        background: #ffffff;
+        color: #475569;
+        font: 700 8px/1 'IBM Plex Sans', sans-serif;
+        letter-spacing: 0.06em;
+        padding: 3px 5px;
+        white-space: nowrap;
+      }
+      .ynpv-2up-sheet.is-side .ynpv-2up-cut span {
+        transform: rotate(-90deg);
+      }
+      .ynpv-2up-blank-note,
+      .ynpv-blank-back-note {
+        display: none !important;
+      }
+      .ynpv-blank-back {
+        width: 100%;
+        height: 100%;
+        background: #ffffff;
+      }
+    `;
+  },
+
   async printState(state) {
     const U = this.getUtils();
+    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
     const pagesHtml = this.getHydratedPagesHtml(state);
+    const effectiveMargin = (state.isFullBleed || isTwoUp) ? 0 : state.marginMm;
     const printCss = U.buildPrintPageCss({
       orientation: state.orientation,
-      marginMm: state.isFullBleed ? 0 : state.marginMm
+      marginMm: effectiveMargin
     });
 
     this.saveRecentPrint({
@@ -480,7 +757,6 @@ window.YouNexPrintViewer = {
 
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc) {
-      // Safe fallback to core directPrint
       if (window.EduSaaS?.printA4) {
         await window.EduSaaS.printA4(state.rawHtml, state.title, { directPrint: true });
       }
@@ -497,6 +773,7 @@ ${state.styleHtml}
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #ffffff; color: #18181b; font-family: 'IBM Plex Sans', 'Noto Sans Devanagari', sans-serif; }
+  ${this.getTwoUpPrintCss()}
   ${printCss}
 </style>
 </head>
@@ -509,7 +786,6 @@ ${state.styleHtml}
     doc.write(htmlDoc);
     doc.close();
 
-    // Wait briefly for fonts & images to decode cleanly inside the print frame
     const win = iframe.contentWindow;
     setTimeout(async () => {
       try {
@@ -539,7 +815,19 @@ ${state.styleHtml}
     }, 180);
   },
 
+  buildExportFileSuffix(state) {
+    const parts = [];
+    if (!state.isNativeTwoUp && state.layoutMode === "2up_copy") parts.push("2in1_Copy");
+    else if (!state.isNativeTwoUp && state.layoutMode === "2up_seq") parts.push("2in1");
+    if (state.duplexMode === "long") parts.push("DuplexLong");
+    else if (state.duplexMode === "short") parts.push("DuplexShort");
+    if (state.duplexMode !== "off" && state.duplexPass === "odd") parts.push("FrontOnly");
+    else if (state.duplexMode !== "off" && state.duplexPass === "even_rev") parts.push("BackRev");
+    return parts.length ? `_${parts.join("_")}` : "";
+  },
+
   async downloadPdfState(state) {
+    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
     this.saveRecentPrint({
       title: state.title,
       docType: state.docType,
@@ -547,7 +835,9 @@ ${state.styleHtml}
       orientation: state.orientation
     });
 
-    if (state.onDownloadPdf) {
+    // When user enabled custom 2-in-1 or Duplex options in the viewer, always export the imposed sheets
+    const hasCustomImposition = isTwoUp || state.duplexMode !== "off";
+    if (state.onDownloadPdf && !hasCustomImposition) {
       await state.onDownloadPdf(state);
       return;
     }
@@ -560,28 +850,38 @@ ${state.styleHtml}
       return;
     }
 
+    const pageMm = this.getUtils().A4_MM[state.orientation];
     const pagesHtml = this.getHydratedPagesHtml(state);
-    const wrapped = pagesHtml.map(p => `<div class="yn-pdf-sheet" style="width:${state.orientation === "landscape" ? "297mm" : "210mm"};min-height:${state.orientation === "landscape" ? "210mm" : "297mm"};padding:${state.isFullBleed ? 0 : state.marginMm}mm;background:#ffffff;box-sizing:border-box;">${p}</div>`).join("");
+    const wrapped = pagesHtml.map((p, idx) => {
+      const sm = state.sheetMeta[idx] || {};
+      const padMm = (state.isFullBleed || isTwoUp || sm.isBlankBack) ? 0 : state.marginMm;
+      return `<div class="yn-pdf-sheet" style="width:${pageMm.w}mm;height:${(isTwoUp || sm.isBlankBack) ? `${pageMm.h}mm` : "auto"};min-height:${pageMm.h}mm;padding:${padMm}mm;background:#ffffff;box-sizing:border-box;overflow:hidden;">${p}</div>`;
+    }).join("");
+
+    const exportStyle = `${state.styleHtml}<style>${this.getTwoUpPrintCss()}</style>`;
+    const fname = `${state.title}${this.buildExportFileSuffix(state)}`;
 
     await engine.downloadHtmlSheetsAsPdf({
-      styleHtml: state.styleHtml,
+      styleHtml: exportStyle,
       bodyHtml: wrapped,
       sheetSelector: ".yn-pdf-sheet",
       orientation: state.orientation,
       marginMm: 0,
-      filename: state.title,
+      filename: fname,
       bypassViewer: true
     });
   },
 
   async sharePdfState(state) {
     const engine = window.YouNexPdfEngine;
+    const isTwoUp = !state.isNativeTwoUp && state.layoutMode !== "1up";
     if (!navigator.share || !engine || !engine.isHtmlPdfReady()) {
       await this.downloadPdfState(state);
       return;
     }
     try {
-      const safeName = engine.sanitizeFileName(state.title, "YouNex_Document");
+      const fname = `${state.title}${this.buildExportFileSuffix(state)}`;
+      const safeName = engine.sanitizeFileName(fname, "YouNex_Document");
       const pagesHtml = this.getHydratedPagesHtml(state);
       const JsPDF = engine.getJsPDFConstructor();
       const h2c = window.html2canvas;
@@ -590,7 +890,11 @@ ${state.styleHtml}
 
       const stage = document.createElement("div");
       stage.style.cssText = `position:fixed;left:-24000px;top:0;width:${pageMm.w}mm;background:#fff;z-index:-1;`;
-      stage.innerHTML = `${state.styleHtml}${pagesHtml.map(p => `<div class="ynpv-share-pg" style="width:${pageMm.w}mm;min-height:${pageMm.h}mm;padding:${state.isFullBleed ? 0 : state.marginMm}mm;box-sizing:border-box;background:#fff;">${p}</div>`).join("")}`;
+      stage.innerHTML = `${state.styleHtml}<style>${this.getTwoUpPrintCss()}</style>${pagesHtml.map((p, idx) => {
+        const sm = state.sheetMeta[idx] || {};
+        const padMm = (state.isFullBleed || isTwoUp || sm.isBlankBack) ? 0 : state.marginMm;
+        return `<div class="ynpv-share-pg" style="width:${pageMm.w}mm;height:${(isTwoUp || sm.isBlankBack) ? `${pageMm.h}mm` : "auto"};min-height:${pageMm.h}mm;padding:${padMm}mm;box-sizing:border-box;background:#fff;overflow:hidden;">${p}</div>`;
+      }).join("")}`;
       document.body.appendChild(stage);
 
       try {
@@ -610,7 +914,7 @@ ${state.styleHtml}
         const blob = pdf.output("blob");
         const file = new File([blob], safeName, { type: "application/pdf" });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: state.title, files: [file] });
+          await navigator.share({ title: fname, files: [file] });
         } else {
           pdf.save(safeName);
         }

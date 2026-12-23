@@ -15,6 +15,11 @@ window.PrintStudioMod = {
   centerOmrTpl: "bseb_matric",
   centerOmrQs: 100,
   centerBatch: "ALL",
+  centerPaperLayout: "1up", // 1up | 2up_copy | 2up_seq
+  centerDuplexMode: "off", // off | long | short
+  centerDuplexPass: "all", // all | odd | even_rev
+  centerLastSummary: null,
+  _mountedViewerState: null,
 
   ID_THEMES: {
     navy: { name: "Classic Navy", primary: "#0f172a", accent: "#d97706", accentText: "#1e3a8a", soft: "#eff6ff" },
@@ -382,6 +387,100 @@ window.PrintStudioMod = {
     };
   },
 
+  getCenterSummaryText(summary) {
+    if (!summary) return "";
+    const src = summary.sourcePages || 1;
+    const isCopy = summary.layoutMode === "2up_copy";
+    const isSeq = summary.layoutMode === "2up_seq";
+    const isDuplex = summary.duplexMode !== "off";
+    const orientTxt = summary.orientation === "landscape" ? "A4 Landscape" : "A4 Portrait";
+
+    let headline = `${summary.physicalPapers} Physical Sheet${summary.physicalPapers === 1 ? "" : "s"} (${orientTxt})`;
+    let detail = "";
+    if (isCopy && isDuplex) {
+      detail = `${src} src page${src === 1 ? "" : "s"} → 2 identical copies/side, printed double-sided`;
+    } else if (isCopy) {
+      detail = `${src} src page${src === 1 ? "" : "s"} → 2 identical copies side-by-side (Cut straight down center)`;
+    } else if (isSeq && isDuplex) {
+      detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.logicalSheets} 2-in-1 side${summary.logicalSheets === 1 ? "" : "s"} → ${summary.physicalPapers} double-sided sheet${summary.physicalPapers === 1 ? "" : "s"}`;
+    } else if (isSeq) {
+      detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.logicalSheets} A4 Landscape sheet${summary.logicalSheets === 1 ? "" : "s"} (2 pages per side)`;
+    } else if (isDuplex) {
+      detail = `${src} src page${src === 1 ? "" : "s"} → ${summary.physicalPapers} double-sided sheet${summary.physicalPapers === 1 ? "" : "s"}${summary.hasBlankBack ? " (+1 blank back)" : ""}`;
+    } else {
+      detail = `${src} src page${src === 1 ? "" : "s"} → standard 1 page per sheet`;
+    }
+
+    const flipNote = isDuplex
+      ? (summary.duplexMode === "long"
+        ? (summary.orientation === "landscape" ? "Flip: Long-Edge (Calendar / Top flip)" : "Flip: Long-Edge (Book / Side flip)")
+        : (summary.orientation === "landscape" ? "Flip: Short-Edge (Book / Side flip)" : "Flip: Short-Edge (Notepad / Top flip)"))
+      : "";
+
+    const saveHtml = summary.paperSavedPct > 0
+      ? `<span class="pc-save-tag">Approx. ${summary.paperSavedPct}% paper saved</span>`
+      : "";
+
+    return `<strong>${EduSaaS.esc(headline)}</strong><div>${EduSaaS.esc(detail)}</div>${flipNote ? `<div style="margin-top:2px;opacity:0.9;">${EduSaaS.esc(flipNote)}</div>` : ""}${saveHtml}`;
+  },
+
+  syncCenterImpositionUi(summary) {
+    this.centerLastSummary = summary || null;
+    const layoutSel = document.getElementById("pcPaperLayoutSel");
+    if (layoutSel) layoutSel.value = this.centerPaperLayout;
+    const duplexSel = document.getElementById("pcDuplexModeSel");
+    if (duplexSel) duplexSel.value = this.centerDuplexMode;
+    const passWrap = document.getElementById("pcDuplexPassWrap");
+    if (passWrap) passWrap.style.display = this.centerDuplexMode !== "off" ? "" : "none";
+    const passSel = document.getElementById("pcDuplexPassSel");
+    if (passSel) passSel.value = this.centerDuplexPass;
+    const sumEl = document.getElementById("pcImpositionSummary");
+    if (sumEl && summary) {
+      sumEl.innerHTML = this.getCenterSummaryText(summary);
+      sumEl.style.display = "";
+    }
+  },
+
+  applyCenterImposition({ layoutMode, duplexMode, duplexPass } = {}) {
+    if (typeof layoutMode === "string") this.centerPaperLayout = layoutMode;
+    if (typeof duplexMode === "string") {
+      this.centerDuplexMode = duplexMode;
+      if (duplexMode === "off") this.centerDuplexPass = "all";
+    }
+    if (typeof duplexPass === "string") this.centerDuplexPass = duplexPass;
+
+    const st = this._mountedViewerState;
+    if (st && window.YouNexPrintViewer && document.getElementById("pcViewerHost")?.contains(st.hostEl.firstElementChild || st.hostEl)) {
+      if (!st.isNativeTwoUp) st.layoutMode = window.YouNexPrintViewerUtils.normalizeLayoutMode(this.centerPaperLayout);
+      st.duplexMode = window.YouNexPrintViewerUtils.normalizeDuplexMode(this.centerDuplexMode);
+      st.duplexPass = st.duplexMode === "off" ? "all" : window.YouNexPrintViewerUtils.normalizeDuplexPass(this.centerDuplexPass);
+      st.currentPage = 1;
+      window.YouNexPrintViewer.rerenderKeepingShell(st, false);
+      this.syncCenterImpositionUi(st.summary);
+      return;
+    }
+    this.refreshPrintCenter();
+  },
+
+  buildViewerOpts(base) {
+    const isQp = this.centerDocType === "qpaper";
+    return {
+      ...base,
+      compact: true,
+      hideImpositionControls: true,
+      layoutMode: isQp ? this.centerPaperLayout : "1up",
+      duplexMode: this.centerDuplexMode,
+      duplexPass: this.centerDuplexMode === "off" ? "all" : this.centerDuplexPass,
+      zoomMode: (isQp && this.centerPaperLayout !== "1up") ? "fit-page" : "fit-width",
+      onOptionsChange: ({ layoutMode, duplexMode, duplexPass, summary }) => {
+        if (this.centerDocType === "qpaper") this.centerPaperLayout = layoutMode;
+        this.centerDuplexMode = duplexMode;
+        this.centerDuplexPass = duplexPass;
+        this.syncCenterImpositionUi(summary);
+      }
+    };
+  },
+
   async refreshPrintCenter() {
     const host = document.getElementById("pcViewerHost");
     if (!host || !window.YouNexPrintViewer) return;
@@ -417,13 +516,12 @@ window.PrintStudioMod = {
         await window.YouNexOmrEngine.renderOmrSheet(canvas, opts);
         const dataUrl = canvas.toDataURL("image/png");
         const omrHtml = `<div class="omr-a4-page" style="width:210mm;height:297mm;background:#ffffff;margin:0;padding:0;overflow:hidden;"><img src="${dataUrl}" alt="A4 OMR Sheet" style="width:210mm;height:297mm;display:block;object-fit:contain;" /></div>`;
-        window.YouNexPrintViewer.mount(host, {
+        this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts({
           html: omrHtml,
           title: `${opts.examName} - OMR (${qCount}Q)`,
-          docType: "OMR Sheet",
-          compact: true,
-          zoomMode: "fit-width"
-        });
+          docType: "OMR Sheet"
+        }));
+        this.syncCenterImpositionUi(this._mountedViewerState?.summary);
       } catch (err) {
         host.innerHTML = `<div style="padding:28px;background:#2b2b27;color:#fca5a5;border-radius:8px;text-align:center;">OMR preview error: ${EduSaaS.esc(err?.message || "Failed")}</div>`;
       }
@@ -450,7 +548,35 @@ window.PrintStudioMod = {
             { q: "Monsoon winds in India are caused mainly by:", a: "Ocean currents", b: "Seasonal wind reversal", c: "Earthquakes", d: "Tides" },
             { q: "Which strait separates India from Sri Lanka?", a: "Malacca Strait", b: "Palk Strait", c: "Hormuz Strait", d: "Bering Strait" },
             { q: "Jim Corbett National Park is located in which state?", a: "Assam", b: "Uttarakhand", c: "Gujarat", d: "Rajasthan" },
-            { q: "Which is the largest freshwater lake in India?", a: "Chilika Lake", b: "Wular Lake", c: "Sambhar Lake", d: "Pulicat Lake" }
+            { q: "Which is the largest freshwater lake in India?", a: "Chilika Lake", b: "Wular Lake", c: "Sambhar Lake", d: "Pulicat Lake" },
+            { q: "Which city is known as the 'Manchester of India'?", a: "Surat", b: "Mumbai", c: "Ahmedabad", d: "Kanpur" },
+            { q: "The Sundarbans delta is formed by which rivers?", a: "Ganga and Brahmaputra", b: "Indus and Ravi", c: "Krishna and Kaveri", d: "Narmada and Tapi" },
+            { q: "Which state has the longest coastline in India?", a: "Maharashtra", b: "Tamil Nadu", c: "Andhra Pradesh", d: "Gujarat" },
+            { q: "Which planet is known as the 'Morning Star'?", a: "Mars", b: "Venus", c: "Jupiter", d: "Mercury" },
+            { q: "Kaziranga National Park is famous for which animal?", a: "Asiatic Lion", b: "One-horned Rhino", c: "Snow Leopard", d: "Bengal Tiger" },
+            { q: "Which is the highest dam in India?", a: "Bhakra Nangal", b: "Hirakud Dam", c: "Tehri Dam", d: "Sardar Sarovar" },
+            { q: "The Green Revolution in India was mainly associated with:", a: "Milk", b: "Wheat & Rice", c: "Fish", d: "Oilseeds" },
+            { q: "Which river flows through a rift valley in India?", a: "Ganga", b: "Yamuna", c: "Narmada", d: "Brahmaputra" },
+            { q: "What is the capital of Mizoram?", a: "Shillong", b: "Imphal", c: "Kohima", d: "Aizawl" },
+            { q: "Which pass connects Srinagar to Leh?", a: "Nathu La", b: "Zoji La", c: "Rohtang Pass", d: "Bhor Ghat" },
+            { q: "Which mineral is known as 'Black Gold'?", a: "Iron", b: "Copper", c: "Coal", d: "Mica" },
+            { q: "Luni river drains into which region?", a: "Bay of Bengal", b: "Arabian Sea", c: "Rann of Kutch", d: "Chilika Lake" },
+            { q: "Which Indian state receives the highest annual rainfall?", a: "Kerala", b: "Meghalaya", c: "Assam", d: "Goa" },
+            { q: "The headquarters of the Survey of India is located in:", a: "New Delhi", b: "Dehradun", c: "Kolkata", d: "Pune" },
+            { q: "Which crop is known as a 'Kharif' crop?", a: "Wheat", b: "Mustard", c: "Paddy (Rice)", d: "Barley" },
+            { q: "Which ocean is the smallest among the five major oceans?", a: "Indian Ocean", b: "Arctic Ocean", c: "Atlantic Ocean", d: "Southern Ocean" },
+            { q: "Chipko Movement was started primarily to protect:", a: "Rivers", b: "Forests", c: "Wetlands", d: "Glaciers" },
+            { q: "Which line divides India almost into two equal halves?", a: "Equator", b: "Tropic of Capricorn", c: "Tropic of Cancer", d: "Arctic Circle" },
+            { q: "Which gas makes up the largest proportion of Earth's atmosphere?", a: "Oxygen", b: "Nitrogen", c: "Carbon Dioxide", d: "Argon" },
+            { q: "The instrument used to measure atmospheric pressure is:", a: "Thermometer", b: "Barometer", c: "Hygrometer", d: "Anemometer" },
+            { q: "Which Indian river is called the 'Sorrow of Bihar'?", a: "Ganga", b: "Gandak", c: "Kosi", d: "Son" },
+            { q: "Sundar Pichai leads which global technology company?", a: "Microsoft", b: "Google / Alphabet", c: "Meta", d: "Apple" },
+            { q: "The largest desert in the world (hot desert) is:", a: "Thar Desert", b: "Gobi Desert", c: "Sahara Desert", d: "Kalahari Desert" },
+            { q: "Which latitude is known as the Arctic Circle?", a: "23.5° N", b: "66.5° N", c: "66.5° S", d: "23.5° S" },
+            { q: "Gir National Park in Gujarat is the only natural home of:", a: "Bengal Tiger", b: "Asiatic Lion", c: "Indian Leopard", d: "Clouded Leopard" },
+            { q: "Which type of soil covers the largest area in India?", a: "Black Soil", b: "Alluvial Soil", c: "Laterite Soil", d: "Mountain Soil" },
+            { q: "Which is the longest railway platform region in India?", a: "Mumbai", b: "Hubballi", c: "Chennai", d: "Jaipur" },
+            { q: "What is the SI unit of electrical resistance?", a: "Volt", b: "Ampere", c: "Ohm", d: "Watt" }
           ];
       const examObj = ex || {
         name: "Academic Evaluation Test",
@@ -470,42 +596,46 @@ window.PrintStudioMod = {
       };
       const styleHtml = window.YouNexPaperEngine.getPaperStyles("classic_2col");
       const bodyHtml = window.YouNexPaperEngine.buildPaperHtml(examObj, cfg, "A", sampleQs, [], null, true);
-      window.YouNexPrintViewer.mount(host, {
+      this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts({
         html: styleHtml + bodyHtml,
         title: `${examObj.name} - Question Paper (Set A)`,
-        docType: "Question Paper",
-        compact: true,
-        zoomMode: "fit-width"
-      });
+        docType: "Question Paper"
+      }));
+      this.syncCenterImpositionUi(this._mountedViewerState?.summary);
       return;
     }
 
     if (type === "idcards") {
       const doc = this.buildBatchIdCardsHtml(this.centerBatch || "ALL", "ALL");
-      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts(doc));
+      this.syncCenterImpositionUi(this._mountedViewerState?.summary);
       return;
     }
 
     if (type === "admit") {
       const doc = this.buildAdmitCardsHtml(this.centerBatch || "ALL", this.centerExamId || "");
-      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts(doc));
+      this.syncCenterImpositionUi(this._mountedViewerState?.summary);
       return;
     }
 
     if (type === "answerkey") {
       const doc = this.buildAnswerKeyHtml(this.centerExamId || "");
-      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts(doc));
+      this.syncCenterImpositionUi(this._mountedViewerState?.summary);
       return;
     }
 
     if (type === "receipt") {
       const doc = this.buildFeeReceiptSampleHtml();
-      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts(doc));
+      this.syncCenterImpositionUi(this._mountedViewerState?.summary);
       return;
     }
 
     const doc = this.buildNoticeSheetHtml();
-    window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+    this._mountedViewerState = window.YouNexPrintViewer.mount(host, this.buildViewerOpts(doc));
+    this.syncCenterImpositionUi(this._mountedViewerState?.summary);
   },
 
   onAdmitExamChange(examId) {
@@ -948,6 +1078,39 @@ EduSaaS.registerModule({
                   </select>
                 </div>
               ` : ''}
+              <div class="pc-imposition-box">
+                <div class="pc-imposition-head">
+                  <span class="material-icons-round" style="font-size:15px;">auto_stories</span>
+                  <span>2-in-1 &amp; Duplex Print</span>
+                </div>
+                ${PrintStudioMod.centerDocType === 'qpaper' ? `
+                  <div class="form-group" style="margin:0;">
+                    <label>Question Paper Layout</label>
+                    <select id="pcPaperLayoutSel" onchange="PrintStudioMod.applyCenterImposition({ layoutMode: this.value })">
+                      <option value="1up" ${PrintStudioMod.centerPaperLayout === '1up' ? 'selected' : ''}>Standard (1 Page / Sheet)</option>
+                      <option value="2up_copy" ${PrintStudioMod.centerPaperLayout === '2up_copy' ? 'selected' : ''}>2-in-1 Copy (Cut-to-2 · ✂)</option>
+                      <option value="2up_seq" ${PrintStudioMod.centerPaperLayout === '2up_seq' ? 'selected' : ''}>2-in-1 Sequential (P1 + P2)</option>
+                    </select>
+                  </div>
+                ` : ''}
+                <div class="form-group" style="margin:0;">
+                  <label>Duplex Printing (Both Sides)</label>
+                  <select id="pcDuplexModeSel" onchange="PrintStudioMod.applyCenterImposition({ duplexMode: this.value })">
+                    <option value="off" ${PrintStudioMod.centerDuplexMode === 'off' ? 'selected' : ''}>Single-Sided (Off)</option>
+                    <option value="long" ${PrintStudioMod.centerDuplexMode === 'long' ? 'selected' : ''}>Long-Edge (Book Flip)</option>
+                    <option value="short" ${PrintStudioMod.centerDuplexMode === 'short' ? 'selected' : ''}>Short-Edge (Notepad Flip)</option>
+                  </select>
+                </div>
+                <div class="form-group" id="pcDuplexPassWrap" style="margin:0;display:${PrintStudioMod.centerDuplexMode !== 'off' ? '' : 'none'};">
+                  <label>Manual Duplex Pass</label>
+                  <select id="pcDuplexPassSel" onchange="PrintStudioMod.applyCenterImposition({ duplexPass: this.value })">
+                    <option value="all" ${PrintStudioMod.centerDuplexPass === 'all' ? 'selected' : ''}>All Sides (Auto-Duplex)</option>
+                    <option value="odd" ${PrintStudioMod.centerDuplexPass === 'odd' ? 'selected' : ''}>Front Only (1, 3, 5…)</option>
+                    <option value="even_rev" ${PrintStudioMod.centerDuplexPass === 'even_rev' ? 'selected' : ''}>Back Only (Reversed)</option>
+                  </select>
+                </div>
+                <div class="pc-summary-card" id="pcImpositionSummary" style="display:${PrintStudioMod.centerLastSummary ? '' : 'none'};">${PrintStudioMod.centerLastSummary ? PrintStudioMod.getCenterSummaryText(PrintStudioMod.centerLastSummary) : ''}</div>
+              </div>
               <button class="btn btn-primary btn-sm" style="width:100%;" onclick="PrintStudioMod.refreshPrintCenter()">
                 <span class="material-icons-round" style="font-size:16px;">refresh</span> Refresh Live Preview
               </button>

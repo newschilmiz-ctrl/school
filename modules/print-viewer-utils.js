@@ -222,6 +222,218 @@
     return true;
   }
 
+  function normalizeLayoutMode(mode) {
+    const m = String(mode || "1up").toLowerCase();
+    if (m === "2up_copy" || m === "2in1_copy" || m === "copy2") return "2up_copy";
+    if (m === "2up_seq" || m === "2in1_seq" || m === "2up" || m === "seq2") return "2up_seq";
+    return "1up";
+  }
+
+  function normalizeDuplexMode(mode) {
+    const m = String(mode || "off").toLowerCase();
+    if (m === "long" || m === "long-edge" || m === "book") return "long";
+    if (m === "short" || m === "short-edge" || m === "notepad" || m === "tablet") return "short";
+    return "off";
+  }
+
+  function normalizeDuplexPass(pass) {
+    const p = String(pass || "all").toLowerCase();
+    if (p === "odd" || p === "front" || p === "fronts") return "odd";
+    if (p === "even_rev" || p === "back" || p === "backs" || p === "even") return "even_rev";
+    return "all";
+  }
+
+  function getImposedOrientation(sourceOrientation = "portrait", layoutMode = "1up") {
+    const src = sourceOrientation === "landscape" ? "landscape" : "portrait";
+    const lm = normalizeLayoutMode(layoutMode);
+    if (lm === "1up") return src;
+    return src === "portrait" ? "landscape" : "portrait";
+  }
+
+  function buildTwoUpPairs(pages = [], layoutMode = "2up_seq") {
+    const list = Array.isArray(pages) && pages.length ? pages : [""];
+    const lm = normalizeLayoutMode(layoutMode);
+    if (lm === "2up_copy") {
+      return list.map((html, idx) => ({
+        sheetIndex: idx,
+        leftHtml: html,
+        rightHtml: html,
+        leftLabel: `P${idx + 1}`,
+        rightLabel: `P${idx + 1}`,
+        thumbLabel: list.length > 1 ? `P${idx + 1}×2` : "1×2",
+        isBlankRight: false,
+        isCopyPair: true
+      }));
+    }
+    const pairs = [];
+    for (let i = 0; i < list.length; i += 2) {
+      const hasRight = i + 1 < list.length;
+      pairs.push({
+        sheetIndex: pairs.length,
+        leftHtml: list[i],
+        rightHtml: hasRight ? list[i + 1] : "",
+        leftLabel: `P${i + 1}`,
+        rightLabel: hasRight ? `P${i + 2}` : "Blank",
+        thumbLabel: hasRight ? `${i + 1}-${i + 2}` : `${i + 1}`,
+        isBlankRight: !hasRight,
+        isCopyPair: false
+      });
+    }
+    return pairs;
+  }
+
+  function getDuplexBindEdge(orientation = "portrait", side = "front", duplexMode = "off") {
+    const dm = normalizeDuplexMode(duplexMode);
+    if (dm === "off") return "none";
+    const isLand = orientation === "landscape";
+    const isFront = side === "front";
+    // Long edge of A4 is 297mm (left/right on Portrait, top/bottom on Landscape).
+    if ((dm === "long" && !isLand) || (dm === "short" && isLand)) {
+      return isFront ? "left" : "right";
+    }
+    return isFront ? "top" : "bottom";
+  }
+
+  function computeDuplexSheetPlan(logicalSheetCount, duplexMode = "off", orientation = "portrait") {
+    const count = Math.max(1, Math.floor(Number(logicalSheetCount) || 1));
+    const dm = normalizeDuplexMode(duplexMode);
+    if (dm === "off") {
+      const sides = [];
+      for (let i = 0; i < count; i++) {
+        sides.push({
+          index: i,
+          sheetNum: i + 1,
+          side: "front",
+          flipMode: "off",
+          isBlank: false,
+          bindEdge: "none"
+        });
+      }
+      return {
+        logicalSheets: count,
+        paddedSheets: count,
+        physicalPapers: count,
+        hasBlankBack: false,
+        sides
+      };
+    }
+
+    const paddedSheets = count % 2 === 1 ? count + 1 : count;
+    const physicalPapers = paddedSheets / 2;
+    const hasBlankBack = paddedSheets > count;
+    const sides = [];
+    for (let i = 0; i < paddedSheets; i++) {
+      const isFront = i % 2 === 0;
+      const side = isFront ? "front" : "back";
+      sides.push({
+        index: i,
+        sheetNum: Math.floor(i / 2) + 1,
+        side,
+        flipMode: dm,
+        isBlank: i >= count,
+        bindEdge: getDuplexBindEdge(orientation, side, dm)
+      });
+    }
+    return {
+      logicalSheets: count,
+      paddedSheets,
+      physicalPapers,
+      hasBlankBack,
+      sides
+    };
+  }
+
+  function selectDuplexPassIndices(totalSides, passMode = "all") {
+    const n = Math.max(0, Math.floor(Number(totalSides) || 0));
+    const pass = normalizeDuplexPass(passMode);
+    const out = [];
+    if (pass === "odd") {
+      for (let i = 0; i < n; i += 2) out.push(i);
+      return out;
+    }
+    if (pass === "even_rev") {
+      for (let i = 1; i < n; i += 2) out.push(i);
+      return out.reverse();
+    }
+    for (let i = 0; i < n; i++) out.push(i);
+    return out;
+  }
+
+  function computePrintSummary({ sourcePages = 1, layoutMode = "1up", duplexMode = "off", sourceOrientation = "portrait" } = {}) {
+    const src = Math.max(1, Math.floor(Number(sourcePages) || 1));
+    const lm = normalizeLayoutMode(layoutMode);
+    const dm = normalizeDuplexMode(duplexMode);
+    const orientation = getImposedOrientation(sourceOrientation, lm);
+
+    let logicalSheets = src;
+    if (lm === "2up_seq") {
+      logicalSheets = Math.ceil(src / 2);
+    } else if (lm === "2up_copy") {
+      // Each sheet carries 2 identical copies of one page.
+      logicalSheets = src;
+    }
+
+    const plan = computeDuplexSheetPlan(logicalSheets, dm, orientation);
+    const baselinePapers = lm === "2up_copy" ? src * 2 : src;
+    const rawSaved = baselinePapers > 0 ? Math.round(((baselinePapers - plan.physicalPapers) / baselinePapers) * 100) : 0;
+
+    return {
+      sourcePages: src,
+      layoutMode: lm,
+      duplexMode: dm,
+      orientation,
+      logicalSheets: plan.logicalSheets,
+      paddedSheets: plan.paddedSheets,
+      physicalPapers: plan.physicalPapers,
+      hasBlankBack: plan.hasBlankBack,
+      paperSavedPct: Math.max(0, rawSaved)
+    };
+  }
+
+  function wrapTwoUpSheetHtml({
+    leftHtml = "",
+    rightHtml = "",
+    sourceOrientation = "portrait",
+    isBlankRight = false,
+    isCopyPair = false,
+    innerMarginMm = 0
+  } = {}) {
+    const isSrcLand = sourceOrientation === "landscape";
+    const srcW = isSrcLand ? 297 : 210;
+    const srcH = isSrcLand ? 210 : 297;
+    // Scale 0.678 fits ISO A4 cleanly inside half-A4 (148.5 × 210 mm) with balanced outer breathing room
+    const scale = 0.678;
+    const scaledW = (srcW * scale).toFixed(2);
+    const scaledH = (srcH * scale).toFixed(2);
+    const padCss = innerMarginMm > 0 ? `padding:${innerMarginMm}mm;` : "";
+    const cutText = isCopyPair ? "✂ CUT HERE" : "FOLD / 2-IN-1";
+    const cutClass = isCopyPair ? "ynpv-2up-cut is-cut" : "ynpv-2up-cut is-fold";
+    const stackClass = isSrcLand ? "ynpv-2up-sheet is-stacked" : "ynpv-2up-sheet is-side";
+
+    const renderSlot = (content, isBlank, label) => {
+      if (isBlank) {
+        return `<div class="ynpv-2up-slot is-blank"><span class="ynpv-2up-blank-note">Blank Half Page</span></div>`;
+      }
+      return `
+        <div class="ynpv-2up-slot" data-slot="${label}">
+          <div class="ynpv-2up-scaler" style="width:${scaledW}mm;height:${scaledH}mm;">
+            <div class="ynpv-2up-inner" style="width:${srcW}mm;min-height:${srcH}mm;transform:scale(${scale});transform-origin:top left;${padCss}">
+              ${content}
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    return `
+      <div class="${stackClass}">
+        ${renderSlot(leftHtml, false, "left")}
+        <div class="${cutClass}" aria-hidden="true"><span>${cutText}</span></div>
+        ${renderSlot(rightHtml, isBlankRight, "right")}
+      </div>
+    `;
+  }
+
   return {
     A4_MM,
     MM_TO_PX,
@@ -235,6 +447,16 @@
     buildPrintPageCss,
     formatRecentPrintEntry,
     appendRecentPrint,
-    shouldGatePdfDownload
+    shouldGatePdfDownload,
+    normalizeLayoutMode,
+    normalizeDuplexMode,
+    normalizeDuplexPass,
+    getImposedOrientation,
+    buildTwoUpPairs,
+    getDuplexBindEdge,
+    computeDuplexSheetPlan,
+    selectDuplexPassIndices,
+    computePrintSummary,
+    wrapTwoUpSheetHtml
   };
 });
