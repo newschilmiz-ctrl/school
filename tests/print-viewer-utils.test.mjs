@@ -92,4 +92,14 @@ test("detectDocTypeLabel recognizes You Nex printable categories", () => {
   assert.equal(U.detectDocTypeLabel("ID-Cards-All", `<div class="id-qr-slot"></div>`), "ID Cards");
   assert.equal(U.detectDocTypeLabel("Fee Receipt #24", `<div>Receipt</div>`), "Fee Receipt");
   assert.equal(U.detectDocTypeLabel("Eco 2-Up Paper", `<div class="yn-eco2-sheet"></div>`), "Question Paper");
+  assert.equal(U.detectDocTypeLabel("Physics Answer Key Set A", `<div>Keys</div>`), "Answer Key");
+});
+
+test("shouldGatePdfDownload routes PDF exports through Print Studio viewer unless bypassed", () => {
+  assert.equal(U.shouldGatePdfDownload({}, true), true);
+  assert.equal(U.shouldGatePdfDownload({ filename: "OMR.pdf" }, true), true);
+  assert.equal(U.shouldGatePdfDownload({ bypassViewer: true }, true), false);
+  assert.equal(U.shouldGatePdfDownload({ directDownload: true }, true), false);
+  assert.equal(U.shouldGatePdfDownload({}, false), false);
+  assert.equal(U.shouldGatePdfDownload(undefined, true), true);
 });

@@ -540,6 +540,13 @@ ${state.styleHtml}
   },
 
   async downloadPdfState(state) {
+    this.saveRecentPrint({
+      title: state.title,
+      docType: state.docType,
+      pages: state.totalPages,
+      orientation: state.orientation
+    });
+
     if (state.onDownloadPdf) {
       await state.onDownloadPdf(state);
       return;
@@ -556,20 +563,14 @@ ${state.styleHtml}
     const pagesHtml = this.getHydratedPagesHtml(state);
     const wrapped = pagesHtml.map(p => `<div class="yn-pdf-sheet" style="width:${state.orientation === "landscape" ? "297mm" : "210mm"};min-height:${state.orientation === "landscape" ? "210mm" : "297mm"};padding:${state.isFullBleed ? 0 : state.marginMm}mm;background:#ffffff;box-sizing:border-box;">${p}</div>`).join("");
 
-    this.saveRecentPrint({
-      title: state.title,
-      docType: state.docType,
-      pages: state.totalPages,
-      orientation: state.orientation
-    });
-
     await engine.downloadHtmlSheetsAsPdf({
       styleHtml: state.styleHtml,
       bodyHtml: wrapped,
-      selector: ".yn-pdf-sheet",
+      sheetSelector: ".yn-pdf-sheet",
       orientation: state.orientation,
       marginMm: 0,
-      filename: state.title
+      filename: state.title,
+      bypassViewer: true
     });
   },
 
@@ -602,7 +603,7 @@ ${state.styleHtml}
           const canvas = await h2c(el, { scale: sc, useCORS: true, backgroundColor: "#ffffff", logging: false, width: sz.w, height: sz.h, windowWidth: sz.w, windowHeight: sz.h });
           if (i > 0) pdf.addPage("a4", state.orientation);
           const box = engine.fitBoxInPage(canvas.width, canvas.height, pageMm.w, pageMm.h, 0);
-          pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", box.x, box.y, box.w, box.h, undefined, "FAST");
+          pdf.addImage(canvas.toDataURL("image/png"), "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
           canvas.width = 1;
           canvas.height = 1;
         }

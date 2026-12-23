@@ -54,7 +54,8 @@
     const hay = `${title || ""} ${String(html || "").slice(0, 1200)}`.toLowerCase();
     if (/omr-a4-page|omr-full-a4-sheet|\bomr\b/.test(hay)) return "OMR Sheet";
     if (/bsb-sheet|booklet/.test(hay)) return "Exam Booklet";
-    if (/yn-eco2-sheet|yn-qp-sheet|question\s*paper|answer\s*key/.test(hay)) return "Question Paper";
+    if (/answer\s*key/.test(hay)) return "Answer Key";
+    if (/yn-eco2-sheet|yn-qp-sheet|question\s*paper/.test(hay)) return "Question Paper";
     if (/hall\s*pack|seating/.test(hay)) return "Hall Pack";
     if (/id-qr-slot|student\s*id|id-card/.test(hay)) return "ID Cards";
     if (/admit\s*card|admit-qr-slot/.test(hay)) return "Admit Cards";
@@ -213,6 +214,14 @@
     return [safe, ...filtered].slice(0, Math.max(1, maxItems));
   }
 
+  function shouldGatePdfDownload(opts = {}, hasViewer = false) {
+    if (!hasViewer) return false;
+    if (opts && (opts.bypassViewer === true || opts.directDownload === true)) {
+      return false;
+    }
+    return true;
+  }
+
   return {
     A4_MM,
     MM_TO_PX,
@@ -225,6 +234,7 @@
     sanitizeDocTitle,
     buildPrintPageCss,
     formatRecentPrintEntry,
-    appendRecentPrint
+    appendRecentPrint,
+    shouldGatePdfDownload
   };
 });

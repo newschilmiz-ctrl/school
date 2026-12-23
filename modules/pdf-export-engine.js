@@ -43,6 +43,22 @@ window.YouNexPdfEngine = {
     return Boolean(this.getJsPDFConstructor() && typeof window.html2canvas === "function");
   },
 
+  shouldOpenInViewer(opts = {}) {
+    const hasViewer = Boolean(window.YouNexPrintViewer && typeof window.YouNexPrintViewer.open === "function");
+    if (window.YouNexPrintViewerUtils && typeof window.YouNexPrintViewerUtils.shouldGatePdfDownload === "function") {
+      return window.YouNexPrintViewerUtils.shouldGatePdfDownload(opts, hasViewer);
+    }
+    return Boolean(hasViewer && !opts?.bypassViewer && !opts?.directDownload);
+  },
+
+  formatViewerTitle(filename, fallback = "YouNex Document") {
+    return String(filename || fallback)
+      .replace(/\.pdf$/i, "")
+      .replace(/_/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || fallback;
+  },
+
   async ensureFontsReady() {
     try {
       if (document.fonts && document.fonts.ready) {
@@ -144,19 +160,68 @@ window.YouNexPdfEngine = {
   /* =========================================================================
      1. ULTRA-HD OMR SHEET PDF GENERATOR (480 DPI DIRECT CANVAS -> LOSSLESS PDF)
      ========================================================================= */
-  async downloadCanvasesAsA4Pdf({
-    count,
-    renderItem,
-    filename = "OMR_Sheets_HD.pdf",
-    orientation = "portrait",
-    marginMm = 0,
-    loaderLabel = "Generating Ultra-HD OMR PDF...",
-    fallbackPrintHtml = null
-  }) {
-    const JsPDF = this.getJsPDFConstructor();
+  async downloadCanvasesAsA4Pdf(opts = {}) {
+    const {
+      count,
+      renderItem,
+      filename = "OMR_Sheets_HD.pdf",
+      orientation = "portrait",
+      marginMm = 0,
+      loaderLabel = "Generating Ultra-HD OMR PDF...",
+      fallbackPrintHtml = null
+    } = opts;
     const total = Math.max(0, Number(count || 0));
     if (!total) return false;
 
+    const isLand = orientation === "landscape";
+    const pageW = isLand ? 297 : 210;
+    const pageH = isLand ? 210 : 297;
+
+    if (this.shouldOpenInViewer(opts)) {
+      await this.ensureFontsReady();
+      const previewCount = Math.min(total, 12);
+      const previewScale = total <= 4 ? 2.5 : 2.0;
+      const previewCanvas = document.createElement("canvas");
+      const previewPages = [];
+      if (window.YouNexLoader) {
+        window.YouNexLoader.startTask("Preparing OMR Print Studio Preview...", { initialPct: 12 });
+      }
+      try {
+        for (let i = 0; i < previewCount; i++) {
+          if (window.YouNexLoader) {
+            const pct = Math.min(92, Math.round(14 + ((i + 1) / previewCount) * 76));
+            window.YouNexLoader.updateTask(pct, `Rendering OMR Preview ${i + 1} / ${previewCount}...`);
+          }
+          await renderItem(previewCanvas, i, previewScale);
+          const url = previewCanvas.toDataURL("image/png");
+          previewPages.push(
+            `<div class="omr-a4-page" style="width:${pageW}mm;height:${pageH}mm;background:#ffffff;margin:0;padding:0;overflow:hidden;"><img src="${url}" alt="OMR Sheet ${i + 1}" style="width:100%;height:100%;display:block;object-fit:contain;" /></div>`
+          );
+          if (i % 2 === 1) await this.yieldFrame();
+        }
+        if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask("Preview Ready!");
+        const cleanTitle = this.formatViewerTitle(filename, "OMR Sheets HD");
+        window.YouNexPrintViewer.open({
+          html: previewPages.join(""),
+          title: total > previewCount ? `${cleanTitle} (Preview ${previewCount}/${total})` : cleanTitle,
+          docType: "OMR Sheet",
+          onDownloadPdf: () => this.downloadCanvasesAsA4Pdf({ ...opts, bypassViewer: true })
+        });
+        if (total > previewCount && window.EduSaaS?.toast) {
+          EduSaaS.toast(`Showing first ${previewCount} of ${total} OMR pages in preview — click PDF to export all ${total} pages at Ultra-HD.`);
+        }
+        return true;
+      } catch (err) {
+        console.error("[YouNexPdfEngine] OMR preview error:", err);
+        if (window.YouNexLoader?.failTask) window.YouNexLoader.failTask();
+        // Fall through to direct download on unexpected preview failure
+      } finally {
+        previewCanvas.width = 1;
+        previewCanvas.height = 1;
+      }
+    }
+
+    const JsPDF = this.getJsPDFConstructor();
     if (!JsPDF) {
       if (typeof fallbackPrintHtml === "function") {
         await fallbackPrintHtml();
@@ -173,9 +238,6 @@ window.YouNexPdfEngine = {
       window.YouNexLoader.startTask(loaderLabel, { initialPct: 8 });
     }
 
-    const isLand = orientation === "landscape";
-    const pageW = isLand ? 297 : 210;
-    const pageH = isLand ? 210 : 297;
     const pdf = new JsPDF({ orientation, unit: "mm", format: "a4", compress: true });
     const offscreen = document.createElement("canvas");
 
@@ -225,24 +287,38 @@ window.YouNexPdfEngine = {
   /* =========================================================================
      2. ULTRA-HD QUESTION PAPER / BOOKLET COVER PDF GENERATOR (400 DPI LOSSLESS)
      ========================================================================= */
-  async downloadHtmlSheetsAsPdf({
-    styleHtml = "",
-    bodyHtml = "",
-    filename = "Question_Paper_HD.pdf",
-    orientation = "portrait",
-    rotateLandscapeToPortrait = false,
-    sheetSelector = ".yn-qp-sheet, .yn-eco2-sheet, .yn-pdf-sheet",
-    marginMm = 3.5,
-    scale = null,
-    loaderLabel = "Generating Ultra-HD 400-DPI PDF...",
-    fallbackPrint = true
-  }) {
+  async downloadHtmlSheetsAsPdf(opts = {}) {
+    const {
+      styleHtml = "",
+      bodyHtml = "",
+      filename = "Question_Paper_HD.pdf",
+      orientation = "portrait",
+      rotateLandscapeToPortrait = false,
+      sheetSelector = ".yn-qp-sheet, .yn-eco2-sheet, .yn-pdf-sheet",
+      marginMm = 3.5,
+      scale = null,
+      loaderLabel = "Generating Ultra-HD 400-DPI PDF...",
+      fallbackPrint = true,
+      docType = undefined
+    } = opts;
+
+    if (this.shouldOpenInViewer(opts)) {
+      const cleanTitle = this.formatViewerTitle(filename, "YouNex Document");
+      window.YouNexPrintViewer.open({
+        html: styleHtml + bodyHtml,
+        title: cleanTitle,
+        docType,
+        onDownloadPdf: () => this.downloadHtmlSheetsAsPdf({ ...opts, bypassViewer: true })
+      });
+      return true;
+    }
+
     const JsPDF = this.getJsPDFConstructor();
     const h2c = window.html2canvas;
 
     if (!JsPDF || typeof h2c !== "function") {
       if (fallbackPrint && window.EduSaaS?.printA4) {
-        EduSaaS.printA4(styleHtml + bodyHtml, filename.replace(/\.pdf$/i, ""));
+        EduSaaS.printA4(styleHtml + bodyHtml, filename.replace(/\.pdf$/i, ""), { directPrint: true });
         return true;
       }
       return false;
@@ -446,14 +522,64 @@ window.YouNexPdfEngine = {
   /* =========================================================================
      3. COMPLETE MERGED HALL PACK HD PDF (HTML SEATING + SLIPS + 485-DPI OMR)
      ========================================================================= */
-  async downloadMergedHallPackPdf({
-    htmlPrefix = "",
-    htmlSelector = ".yn-pdf-sheet",
-    omrCount = 0,
-    renderOmrItem,
-    filename = "Complete_Hall_Pack_HD.pdf",
-    fallbackPrint = null
-  }) {
+  async downloadMergedHallPackPdf(opts = {}) {
+    const {
+      htmlPrefix = "",
+      htmlSelector = ".yn-pdf-sheet",
+      omrCount = 0,
+      renderOmrItem,
+      filename = "Complete_Hall_Pack_HD.pdf",
+      fallbackPrint = null
+    } = opts;
+
+    if (this.shouldOpenInViewer(opts)) {
+      await this.ensureFontsReady();
+      const previewOmr = Math.min(Math.max(0, Number(omrCount || 0)), 6);
+      let omrPreviewHtml = "";
+      if (previewOmr > 0 && typeof renderOmrItem === "function") {
+        if (window.YouNexLoader) {
+          window.YouNexLoader.startTask("Preparing Hall Pack Print Studio Preview...", { initialPct: 12 });
+        }
+        const previewCanvas = document.createElement("canvas");
+        const parts = [];
+        try {
+          for (let i = 0; i < previewOmr; i++) {
+            if (window.YouNexLoader) {
+              window.YouNexLoader.updateTask(
+                Math.min(92, Math.round(15 + ((i + 1) / previewOmr) * 75)),
+                `Rendering OMR Preview ${i + 1} / ${previewOmr}...`
+              );
+            }
+            await renderOmrItem(previewCanvas, i, 1.8);
+            const url = previewCanvas.toDataURL("image/png");
+            parts.push(
+              `<div class="omr-a4-page" style="width:210mm;height:297mm;background:#ffffff;margin:0;padding:0;overflow:hidden;"><img src="${url}" alt="Hall Pack OMR ${i + 1}" style="width:100%;height:100%;display:block;object-fit:contain;" /></div>`
+            );
+            if (i % 2 === 1) await this.yieldFrame();
+          }
+          omrPreviewHtml = parts.join("");
+          if (window.YouNexLoader?.endTask) window.YouNexLoader.endTask("Hall Pack Preview Ready!");
+        } catch (err) {
+          console.error("[YouNexPdfEngine] Hall Pack preview error:", err);
+          if (window.YouNexLoader?.failTask) window.YouNexLoader.failTask();
+        } finally {
+          previewCanvas.width = 1;
+          previewCanvas.height = 1;
+        }
+      }
+      const cleanTitle = this.formatViewerTitle(filename, "Complete Hall Pack HD");
+      window.YouNexPrintViewer.open({
+        html: htmlPrefix + omrPreviewHtml,
+        title: omrCount > previewOmr ? `${cleanTitle} (OMR Preview ${previewOmr}/${omrCount})` : cleanTitle,
+        docType: "Hall Pack",
+        onDownloadPdf: () => this.downloadMergedHallPackPdf({ ...opts, bypassViewer: true })
+      });
+      if (omrCount > previewOmr && window.EduSaaS?.toast) {
+        EduSaaS.toast(`Showing first ${previewOmr} of ${omrCount} OMR sheets in preview — click PDF to export the full Hall Pack.`);
+      }
+      return true;
+    }
+
     const JsPDF = this.getJsPDFConstructor();
     const h2c = window.html2canvas;
     if (!JsPDF || typeof h2c !== "function") {
@@ -504,7 +630,7 @@ window.YouNexPdfEngine = {
         });
         if (pageAdded) pdf.addPage("a4", "portrait");
         const box = this.fitBoxInPage(canvas.width, canvas.height, 210, 297, 0);
-        pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", box.x, box.y, box.w, box.h, undefined, "FAST");
+        pdf.addImage(canvas.toDataURL("image/png"), "PNG", box.x, box.y, box.w, box.h, undefined, "FAST");
         pageAdded = true;
         canvas.width = 1;
         canvas.height = 1;

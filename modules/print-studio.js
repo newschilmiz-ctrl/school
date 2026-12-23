@@ -10,7 +10,7 @@ window.PrintStudioMod = {
   idSession: `${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(-2)}`,
   admitBatch: "ALL",
   admitExamId: "",
-  centerDocType: "omr", // omr | qpaper | idcards | admit | notice
+  centerDocType: "omr", // omr | qpaper | answerkey | idcards | admit | receipt | notice
   centerExamId: "",
   centerOmrTpl: "bseb_matric",
   centerOmrQs: 100,
@@ -195,6 +195,160 @@ window.PrintStudioMod = {
     };
   },
 
+  buildAnswerKeyHtml(examId = "") {
+    const m = EduSaaS.tenantMeta || {};
+    const ex = examId ? ((EduSaaS.data.fullExams || {})[examId] || null) : null;
+    const totalQs = Math.min(200, Math.max(10, Number(ex?.numQuestions || ex?.qCount || (Array.isArray(ex?.questions) && ex.questions.length) || 50)));
+    const examTitle = ex?.name || "Academic Evaluation Test";
+    const subject = ex?.subject || "General Studies & Science";
+    const dateText = ex?.date ? EduSaaS.formatDMY(ex.date) : EduSaaS.formatDMY(EduSaaS.today());
+    const letters = ["A", "B", "C", "D"];
+    const keyMap = ex?.answerKey || ex?.keys || {};
+    const items = [];
+    for (let i = 1; i <= totalQs; i++) {
+      let ans = "";
+      if (keyMap[i]) ans = String(keyMap[i]).toUpperCase();
+      else if (Array.isArray(ex?.questions) && ex.questions[i - 1]?.ans) ans = String(ex.questions[i - 1].ans).toUpperCase();
+      else if (Array.isArray(ex?.questions) && ex.questions[i - 1]?.answer) ans = String(ex.questions[i - 1].answer).toUpperCase();
+      else ans = letters[(i - 1) % 4];
+      items.push({ no: i, ans });
+    }
+    const cols = 4;
+    const perCol = Math.ceil(items.length / cols);
+    const colHtml = [];
+    for (let c = 0; c < cols; c++) {
+      const slice = items.slice(c * perCol, (c + 1) * perCol);
+      if (!slice.length) continue;
+      colHtml.push(`
+        <table style="width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums;">
+          <thead>
+            <tr style="background:#18181b;color:#ffffff;">
+              <th style="padding:5px 6px;border:1px solid #18181b;text-align:center;width:44%;">Q. No.</th>
+              <th style="padding:5px 6px;border:1px solid #18181b;text-align:center;">Answer</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${slice.map((row, idx) => `
+              <tr style="background:${idx % 2 === 1 ? '#f8f7f3' : '#ffffff'};">
+                <td style="padding:4px 6px;border:1px solid #cbd5e1;text-align:center;font-weight:700;">${String(row.no).padStart(3, "0")}</td>
+                <td style="padding:4px 6px;border:1px solid #cbd5e1;text-align:center;font-weight:800;color:#0f5c52;">(${EduSaaS.esc(row.ans)})</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `);
+    }
+    const isSample = !ex;
+    return {
+      html: `
+        <div class="a4-page-break" style="padding:12mm 14mm;font-family:'IBM Plex Sans','Noto Sans Devanagari',sans-serif;color:#18181b;background:#ffffff;box-sizing:border-box;">
+          <div style="border:2px solid #18181b;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div>
+              <div style="font-size:18px;font-weight:800;text-transform:uppercase;letter-spacing:0.01em;">${EduSaaS.esc(m.name || "Coaching Institute")}</div>
+              <div style="font-size:11.5px;color:#475569;margin-top:2px;">${EduSaaS.esc(examTitle)} · ${EduSaaS.esc(subject)}${isSample ? " · (Sample Pattern)" : ""}</div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div style="display:inline-block;background:#18181b;color:#ffffff;padding:4px 12px;font-size:11px;font-weight:800;letter-spacing:0.06em;">OFFICIAL ANSWER KEY</div>
+              <div style="font-size:11px;font-weight:700;color:#334155;margin-top:4px;font-variant-numeric:tabular-nums;">SET A · ${totalQs} Qs · ${EduSaaS.esc(dateText)}</div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(${colHtml.length},minmax(0,1fr));gap:10px;align-items:start;">
+            ${colHtml.join("")}
+          </div>
+          <div style="margin-top:18px;padding-top:8px;border-top:1px dashed #94a3b8;display:flex;justify-content:space-between;font-size:10.5px;color:#475569;">
+            <span>Note: Report any discrepancy to the Controller of Examinations within 24 hours.</span>
+            <span style="font-weight:700;color:#18181b;">Controller of Exams</span>
+          </div>
+        </div>
+      `,
+      title: `${examTitle} - Answer Key (Set A)`,
+      docType: "Answer Key"
+    };
+  },
+
+  buildFeeReceiptSampleHtml() {
+    const m = EduSaaS.tenantMeta || {};
+    const fees = Object.values(EduSaaS.data.fees || {}).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const latestFee = fees[0] || null;
+    const stu = latestFee
+      ? (EduSaaS.data.students || {})[latestFee.studentId]
+      : Object.values(EduSaaS.data.students || {})[0];
+    const stuName = stu?.name || "Aarav Sharma";
+    const rollNo = stu?.admNo || "101";
+    const batchName = stu?.batch || "Morning Batch";
+    const courseName = stu?.course || "Foundation Course";
+    const receiptNo = latestFee?.receiptNo || latestFee?.id || "RCP-2026-001";
+    const payDate = latestFee?.date ? EduSaaS.formatDMY(latestFee.date) : EduSaaS.formatDMY(EduSaaS.today());
+    const amount = Number(latestFee?.amount || 2500);
+    const mode = latestFee?.mode || "UPI / Online";
+    const note = latestFee?.note || "Monthly Tuition Fee Installment";
+    const netFee = Math.max(0, Number(stu?.totalFee || 12000) - Number(stu?.discount || 0));
+    const paidFee = Number(stu?.paidFee || amount);
+    const dueFee = Math.max(0, netFee - paidFee);
+    const isSample = !latestFee;
+
+    return {
+      html: `
+        <div class="a4-page-break" style="padding:14mm 15mm;font-family:'IBM Plex Sans','Noto Sans Devanagari',sans-serif;color:#18181b;background:#ffffff;box-sizing:border-box;">
+          <div style="border:2px solid #18181b;padding:18px 20px;background:#ffffff;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f5c52;padding-bottom:12px;margin-bottom:14px;">
+              <div>
+                <div style="font-size:20px;font-weight:800;text-transform:uppercase;color:#18181b;">${EduSaaS.esc(m.name || "Coaching Institute")}</div>
+                <div style="font-size:11.5px;color:#475569;margin-top:2px;">${EduSaaS.esc(m.city || "Main Campus")}${m.mobile ? " · Mob: " + EduSaaS.esc(m.mobile) : ""}</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="background:#0f5c52;color:#ffffff;padding:4px 12px;font-size:11px;font-weight:800;letter-spacing:0.06em;display:inline-block;">FEE RECEIPT${isSample ? " (SAMPLE)" : ""}</div>
+                <div style="font-size:11px;font-weight:700;margin-top:5px;font-family:'IBM Plex Mono',monospace;">No: ${EduSaaS.esc(receiptNo)}</div>
+                <div style="font-size:11px;color:#475569;margin-top:2px;">Date: ${EduSaaS.esc(payDate)}</div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;font-size:12px;background:#f8f7f3;border:1px solid #d6d3c8;padding:12px 14px;margin-bottom:14px;">
+              <div><b>Student Name:</b> ${EduSaaS.esc(stuName)}</div>
+              <div><b>Roll / Adm No:</b> #${EduSaaS.esc(rollNo)}</div>
+              <div><b>Batch:</b> ${EduSaaS.esc(batchName)}</div>
+              <div><b>Course:</b> ${EduSaaS.esc(courseName)}</div>
+            </div>
+
+            <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;font-variant-numeric:tabular-nums;">
+              <thead>
+                <tr style="background:#18181b;color:#ffffff;">
+                  <th style="padding:8px 10px;border:1px solid #18181b;text-align:left;">Particulars / Description</th>
+                  <th style="padding:8px 10px;border:1px solid #18181b;text-align:center;width:120px;">Mode</th>
+                  <th style="padding:8px 10px;border:1px solid #18181b;text-align:right;width:130px;">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding:10px;border:1px solid #cbd5e1;">${EduSaaS.esc(note)}</td>
+                  <td style="padding:10px;border:1px solid #cbd5e1;text-align:center;">${EduSaaS.esc(mode)}</td>
+                  <td style="padding:10px;border:1px solid #cbd5e1;text-align:right;font-weight:800;">₹${amount.toLocaleString("en-IN")}</td>
+                </tr>
+                <tr style="background:#f8f7f3;">
+                  <td colspan="2" style="padding:9px 10px;border:1px solid #cbd5e1;text-align:right;font-weight:800;">Total Received</td>
+                  <td style="padding:9px 10px;border:1px solid #cbd5e1;text-align:right;font-weight:900;color:#0f5c52;font-size:14px;">₹${amount.toLocaleString("en-IN")}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;border:1px dashed #94a3b8;padding:9px 12px;margin-bottom:28px;font-variant-numeric:tabular-nums;">
+              <span>Total Net Fee: <b>₹${netFee.toLocaleString("en-IN")}</b></span>
+              <span>Total Paid: <b style="color:#0f5c52;">₹${paidFee.toLocaleString("en-IN")}</b></span>
+              <span>Balance Due: <b style="color:${dueFee > 0 ? '#b91c1c' : '#0f5c52'};">₹${dueFee.toLocaleString("en-IN")}</b></span>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:34px;font-size:11.5px;">
+              <span style="color:#64748b;">This is a computer-generated fee receipt.</span>
+              <span style="border-top:1px solid #18181b;padding-top:5px;min-width:150px;text-align:center;font-weight:700;">Authorized Signatory</span>
+            </div>
+          </div>
+        </div>
+      `,
+      title: `Fee-Receipt-${receiptNo}`,
+      docType: "Fee Receipt"
+    };
+  },
+
   buildNoticeSheetHtml() {
     const m = EduSaaS.tenantMeta;
     const today = EduSaaS.formatDMY ? EduSaaS.formatDMY(EduSaaS.today()) : EduSaaS.today();
@@ -334,6 +488,18 @@ window.PrintStudioMod = {
 
     if (type === "admit") {
       const doc = this.buildAdmitCardsHtml(this.centerBatch || "ALL", this.centerExamId || "");
+      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      return;
+    }
+
+    if (type === "answerkey") {
+      const doc = this.buildAnswerKeyHtml(this.centerExamId || "");
+      window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
+      return;
+    }
+
+    if (type === "receipt") {
+      const doc = this.buildFeeReceiptSampleHtml();
       window.YouNexPrintViewer.mount(host, { ...doc, compact: true, zoomMode: "fit-width" });
       return;
     }
@@ -736,12 +902,14 @@ EduSaaS.registerModule({
                 <select onchange="PrintStudioMod.centerDocType=this.value;EduSaaS.renderAll()">
                   <option value="omr" ${PrintStudioMod.centerDocType === 'omr' ? 'selected' : ''}>A4 OMR Sheet (Blank / Exam)</option>
                   <option value="qpaper" ${PrintStudioMod.centerDocType === 'qpaper' ? 'selected' : ''}>Question Paper (Board Press Set A)</option>
+                  <option value="answerkey" ${PrintStudioMod.centerDocType === 'answerkey' ? 'selected' : ''}>Answer Key Sheet (Set A)</option>
                   <option value="idcards" ${PrintStudioMod.centerDocType === 'idcards' ? 'selected' : ''}>Student Portrait ID Cards (3×3)</option>
                   <option value="admit" ${PrintStudioMod.centerDocType === 'admit' ? 'selected' : ''}>Batch Admit Cards</option>
+                  <option value="receipt" ${PrintStudioMod.centerDocType === 'receipt' ? 'selected' : ''}>Fee Receipt (Latest / Sample)</option>
                   <option value="notice" ${PrintStudioMod.centerDocType === 'notice' ? 'selected' : ''}>Official Coaching Notice</option>
                 </select>
               </div>
-              ${(PrintStudioMod.centerDocType === 'omr' || PrintStudioMod.centerDocType === 'qpaper' || PrintStudioMod.centerDocType === 'admit') ? `
+              ${(PrintStudioMod.centerDocType === 'omr' || PrintStudioMod.centerDocType === 'qpaper' || PrintStudioMod.centerDocType === 'answerkey' || PrintStudioMod.centerDocType === 'admit') ? `
                 <div class="form-group" style="margin:0;">
                   <label>Link Exam (Optional)</label>
                   <select onchange="PrintStudioMod.centerExamId=this.value;PrintStudioMod.refreshPrintCenter()">
@@ -797,7 +965,7 @@ EduSaaS.registerModule({
                 </div>
               ` : ''}
               <div style="font-size:11.5px;color:var(--muted);line-height:1.5;border-top:1px solid var(--border);padding-top:8px;">
-                Tip: Question Papers, Answer Keys, Receipts, aur Hall Packs par bhi <b>Print</b> dabane par yahi viewer automatic khulega.
+                All PDF downloads &amp; Print actions across the entire ERP (OMR, Question Papers, Answer Keys, Admission Forms, Admit Cards, Receipts &amp; Hall Packs) now open inside this Print Studio viewer first.
               </div>
             </div>
             <div class="pc-preview-host" id="pcViewerHost"></div>
