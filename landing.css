@@ -4077,3 +4077,29 @@ body.has-studio-hero .site-header {
     opacity: 0.9 !important;
   }
 }
+
+/* ===== UI refresh: OMR sheet theme ===== */
+:root{
+  --bg:#f7f8fc; --bg-subtle:#eceef7; --surface:#fff; --header-bg:rgba(247,248,252,.94);
+  --ink:#17204a; --obsidian:#17204a; --obsidian-deep:#10173a; --obsidian-elevated:#1c2554;
+  --ink-secondary:#39416a; --muted:#596087; --border:#dde0ee; --border-strong:#bcc1dc;
+  --accent:#b81e5b; --accent-hover:#931545; --accent-tint:#fcebf2; --accent-border:#f2bdd2;
+  --accent-dark:#ff9cc0; --accent-dark-muted:#ffb8d1;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:18px;
+  --font-display:'Anek Devanagari','IBM Plex Sans',system-ui,sans-serif;
+}
+.hero-title,.section-title,.footer-cta-title{font-family:var(--font-display);font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.hero-title{font-size:clamp(2.3rem,6vw,4.2rem);line-height:1.08}
+/* bubble row under headline, one filled like an answered OMR question */
+.hero-title::after{content:"";display:block;width:136px;height:22px;margin-top:18px;
+  background:
+    radial-gradient(circle,var(--accent) 9px,transparent 10px) 76px 0/22px 22px no-repeat,
+    radial-gradient(circle,transparent 7px,var(--accent) 8px 9px,transparent 10px) 0 0/38px 22px repeat-x}
+.btn{min-height:46px;border-radius:999px}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.section{padding-block:clamp(56px,8vw,104px)}
+@media (max-width:640px){
+  .hero-actions{flex-direction:column;align-items:stretch}
+  .hero-actions .btn{width:100%;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
