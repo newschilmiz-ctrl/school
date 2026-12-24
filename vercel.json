@@ -46,6 +46,22 @@
       "continue": true
     },
     {
+      "src": "^/scanner-app/manifest\\.webmanifest$",
+      "headers": {
+        "Content-Type": "application/manifest+json; charset=utf-8"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/scanner-app/sw\\.js$",
+      "headers": {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Service-Worker-Allowed": "/scanner-app/",
+        "Cache-Control": "no-cache, no-store, must-revalidate"
+      },
+      "continue": true
+    },
+    {
       "src": "^/super-admin(/.*)?$",
       "headers": {
         "X-Robots-Tag": "noindex, nofollow, noarchive"
@@ -136,7 +152,7 @@
       "dest": "/$1.html"
     },
     {
-      "src": "^/(student-app|teacher-app|super-admin|ssc-gd)$",
+      "src": "^/(student-app|teacher-app|super-admin|ssc-gd|scanner-app)$",
       "status": 308,
       "headers": {
         "Location": "/$1/"

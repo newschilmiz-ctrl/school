@@ -68,6 +68,13 @@ const server = http.createServer((req, res) => {
     }, isHead);
   }
 
+  if (pathname === '/scanner-app/sw.js') {
+    return sendFile(res, path.join(ROOT_DIR, 'scanner-app', 'sw.js'), {
+      'Service-Worker-Allowed': '/scanner-app/',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    }, isHead);
+  }
+
   const hostHeader = String(req.headers.host || '').split(':')[0].toLowerCase();
   if (
     hostHeader === 'admin.sarkarisetu.site' &&
@@ -105,7 +112,7 @@ const server = http.createServer((req, res) => {
   }
 
   // Redirect subdirectory portals without trailing slash so relative assets resolve
-  if (pathname === '/student-app' || pathname === '/teacher-app' || pathname === '/super-admin' || pathname === '/ssc-gd') {
+  if (pathname === '/student-app' || pathname === '/teacher-app' || pathname === '/super-admin' || pathname === '/ssc-gd' || pathname === '/scanner-app') {
     res.writeHead(301, { Location: `${pathname}/${urlObj.search}` });
     res.end();
     return;

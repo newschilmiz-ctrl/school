@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>You Nex OMR Scanner — Android Camera App</title>
+  <meta name="description" content="Installable You Nex OMR Scanner Android app for Coaching Admins. Scan QR-verified OMR sheets &amp; BSEB उत्तरपुस्तिका offline with First-50 scoring, double-bubble rules, and instant verified copy view." />
+  <meta name="theme-color" content="#0b2420" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="YN Scanner" />
+
+  <meta property="og:title" content="You Nex OMR Scanner — Android Camera App" />
+  <meta property="og:description" content="Splash → Coaching Admin Login → Select Exam → Instant live camera OMR scanning with offline Exam Hall Mode." />
+  <meta property="og:type" content="website" />
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png" />
+  <link rel="manifest" href="/scanner-app/manifest.webmanifest" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+
+  <!-- Root design & scanner styles (keeps FullExamMod & live camera overlays 100% consistent) -->
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/scanner-app/scanner.css" />
+
+  <!-- Firebase v10 RTDB + QR Engine -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body class="yn-scanner-app-mode yn-sc-lock-dark">
+
+  <!-- ===================== SCREEN 1: SPLASH (YOU NEX) ===================== -->
+  <section id="scSplashScreen" class="yn-sc-screen is-active" aria-label="You Nex OMR Scanner Loading">
+    <div class="yn-splash-center">
+      <div class="yn-splash-logo-frame">
+        <img
+          src="/public/assets/aistudio/You.Nex.png"
+          alt="You Nex"
+          referrerpolicy="no-referrer"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='block';"
+        />
+        <svg viewBox="0 0 64 64" width="52" height="52" fill="none" style="display:none;" aria-hidden="true">
+          <rect x="6" y="6" width="16" height="16" rx="3" stroke="#5eead4" stroke-width="4" />
+          <rect x="42" y="6" width="16" height="16" rx="3" stroke="#5eead4" stroke-width="4" />
+          <rect x="6" y="42" width="16" height="16" rx="3" stroke="#5eead4" stroke-width="4" />
+          <circle cx="48" cy="48" r="8" fill="#34d399" />
+          <path d="M18 32h28" stroke="#ffffff" stroke-width="4" stroke-linecap="round" />
+        </svg>
+      </div>
+      <h1 class="yn-splash-brand">You Nex</h1>
+      <div class="yn-splash-sub">OMR Scanner</div>
+      <div class="yn-splash-bar-track" aria-hidden="true">
+        <div class="yn-splash-bar-fill"></div>
+      </div>
+    </div>
+    <div class="yn-splash-foot">Fast camera scanning · Offline exam hall ready</div>
+  </section>
+
+  <!-- ===================== SCREEN 2: COACHING ADMIN LOGIN ===================== -->
+  <section id="scLoginScreen" class="yn-sc-screen" aria-label="Coaching Admin Login">
+    <div class="yn-login-wrap">
+      <div class="yn-login-hero">
+        <div class="yn-login-kicker">
+          <span>You Nex</span>
+          <span aria-hidden="true">·</span>
+          <span>OMR Scanner App</span>
+        </div>
+        <h1 class="yn-login-h1">Pocket OMR scanner built for real exam halls.</h1>
+        <p class="yn-login-desc">
+          Sign in with your Coaching Admin account to load every exam, scan QR-verified sheets at high speed with 4-corner camera lock, and sync results automatically when internet returns.
+        </p>
+        <div class="yn-login-feats">
+          <div class="yn-login-feat">
+            <span class="yn-login-feat-num">01.</span>
+            <div>
+              <div class="yn-login-feat-title">Live Camera &amp; Rapid Batch Scan</div>
+              <div class="yn-login-feat-sub">3-frame focus lock, torch toggle, QR verification, and BSEB उत्तरपुस्तिका support.</div>
+            </div>
+          </div>
+          <div class="yn-login-feat">
+            <span class="yn-login-feat-num">02.</span>
+            <div>
+              <div class="yn-login-feat-title">Real Board Scoring Rules</div>
+              <div class="yn-login-feat-sub">First-50 attempt rule, double-bubble 0 marks, bonus/drop recalc, and weak topic report.</div>
+            </div>
+          </div>
+          <div class="yn-login-feat">
+            <span class="yn-login-feat-num">03.</span>
+            <div>
+              <div class="yn-login-feat-title">Offline Exam Hall Mode</div>
+              <div class="yn-login-feat-sub">Keep scanning without signal — queued sheets auto-sync safely once back online.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="yn-login-card">
+        <div class="yn-login-brand">
+          <div class="yn-login-brand-left">
+            <div class="yn-login-brand-logo">
+              <img
+                src="/public/assets/aistudio/You.Nex.png"
+                alt="You Nex"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none';"
+              />
+            </div>
+            <div>
+              <div class="yn-login-brand-title">You Nex</div>
+              <div class="yn-login-brand-sub">OMR Scanner</div>
+            </div>
+          </div>
+        </div>
+
+        <h2 class="yn-login-heading">Coaching Admin Login</h2>
+        <p class="yn-login-sub">Registered Email ID dalein — coaching aur saare exams automatically load ho jayenge.</p>
+
+        <div class="yn-seg-tabs" role="tablist" aria-label="Login Method">
+          <button type="button" id="scTabPwd" class="yn-seg-tab is-active" role="tab" aria-selected="true" onclick="ScannerApp.setLoginMode('password')">
+            <span class="material-icons-round">lock</span> Password
+          </button>
+          <button type="button" id="scTabOtp" class="yn-seg-tab" role="tab" aria-selected="false" onclick="ScannerApp.setLoginMode('otp')">
+            <span class="material-icons-round">mark_email_read</span> Email OTP
+          </button>
+        </div>
+
+        <div class="yn-sc-field">
+          <label for="scLoginEmail">Registered Email Address</label>
+          <input
+            type="email"
+            id="scLoginEmail"
+            class="yn-sc-input"
+            placeholder="owner@coaching.com"
+            autocomplete="email"
+            inputmode="email"
+            onkeydown="if(event.key==='Enter')ScannerApp.submitLogin()"
+          />
+        </div>
+
+        <div id="scPwdBox">
+          <div class="yn-sc-field">
+            <label for="scLoginPassword">Password</label>
+            <div class="yn-sc-input-wrap">
+              <input
+                type="password"
+                id="scLoginPassword"
+                class="yn-sc-input has-toggle"
+                placeholder="Enter account password"
+                autocomplete="current-password"
+                onkeydown="if(event.key==='Enter')ScannerApp.loginWithPassword()"
+              />
+              <button type="button" class="yn-sc-vis-btn" aria-label="Toggle password visibility" onclick="ScannerApp.togglePwdVis(this)">
+                <span class="material-icons-round" style="font-size:20px;">visibility</span>
+              </button>
+            </div>
+          </div>
+          <button type="button" id="scSignInBtn" class="yn-sc-primary-btn" onclick="ScannerApp.loginWithPassword()">
+            <span class="material-icons-round" style="font-size:19px;">login</span>
+            <span>Sign In to Scanner</span>
+          </button>
+          <div id="sc2faNote" class="yn-sc-2fa-note">2-Step Email OTP 2FA Active — password verify hone ke baad OTP aayega.</div>
+        </div>
+
+        <div id="scOtpBox" style="display:none;">
+          <div class="yn-sc-otp-note">
+            Aapke registered email par 6-digit OTP bheja jayega — bina password ke secure instant login.
+          </div>
+          <button type="button" id="scOtpBtn" class="yn-sc-primary-btn" onclick="ScannerApp.loginWithEmailOtp()">
+            <span class="material-icons-round" style="font-size:19px;">send</span>
+            <span>Send 6-Digit Login OTP</span>
+          </button>
+        </div>
+
+        <div id="scAuthError" class="yn-sc-error" role="alert"></div>
+
+        <div class="yn-login-links">
+          <button type="button" class="yn-link-btn muted" onclick="ScannerApp.openForgotPassword()">Forgot Password</button>
+          <a href="/scanner-app/?demo=1" class="yn-link-btn">Try Demo</a>
+          <a href="/portal" class="yn-link-btn muted">ERP Portal</a>
+        </div>
+
+        <div id="scLoginInstallSlot" class="yn-login-install-slot">
+          <div style="font-size:12.5px;color:var(--yn-muted);line-height:1.35;">
+            <b style="color:var(--yn-text);">Install Android App</b><br />Home screen icon se seedha launch karein
+          </div>
+          <button type="button" class="yn-install-btn" onclick="ScannerApp.triggerInstall()">
+            <span class="material-icons-round" style="font-size:17px;">download</span>
+            <span id="scLoginInstallLbl">Install</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SCREEN 3: ALL EXAMS LIST ===================== -->
+  <section id="scExamsScreen" class="yn-sc-screen" aria-label="Select Exam to Scan">
+    <div id="scNetBannerExams" class="yn-sc-net-banner">
+      <span class="material-icons-round" style="font-size:15px;">cloud_off</span>
+      <span>Offline — Cached exams active. Scans will queue locally &amp; auto-sync.</span>
+    </div>
+    <header class="yn-sc-topbar">
+      <div class="yn-sc-tb-left">
+        <div class="yn-sc-tb-logo">
+          <img
+            src="/public/assets/aistudio/You.Nex.png"
+            alt="You Nex"
+            referrerpolicy="no-referrer"
+            onerror="this.style.display='none';"
+          />
+        </div>
+        <div class="yn-sc-tb-text">
+          <div class="yn-sc-tb-title" id="scInstituteName">You Nex Scanner</div>
+          <div class="yn-sc-tb-sub" id="scAdminMeta">Coaching Admin</div>
+        </div>
+      </div>
+      <div class="yn-sc-tb-right">
+        <button type="button" id="scExamsSyncBtn" class="yn-sc-sync-btn" style="display:none;" onclick="ScannerApp.syncOfflineQueue()">
+          <span class="material-icons-round" style="font-size:15px;">sync</span>
+          <span id="scExamsSyncLbl">Sync (0)</span>
+        </button>
+        <button type="button" id="scHeaderInstallBtn" class="yn-install-btn compact" style="display:none;" onclick="ScannerApp.triggerInstall()">
+          <span class="material-icons-round" style="font-size:16px;">download</span>
+          <span>Install</span>
+        </button>
+        <button type="button" class="yn-sc-icon-btn" title="Refresh Exams" aria-label="Refresh Exams" onclick="ScannerApp.refreshData()">
+          <span class="material-icons-round" style="font-size:20px;">refresh</span>
+        </button>
+        <button type="button" class="yn-sc-icon-btn" title="Logout" aria-label="Logout" onclick="ScannerApp.logout()">
+          <span class="material-icons-round" style="font-size:20px;">logout</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="yn-sc-container">
+      <div class="yn-sc-head-row">
+        <div>
+          <h1 class="yn-sc-page-title">Select Exam</h1>
+          <div class="yn-sc-page-sub" id="scExamCountSub">Tap any exam to open the OMR camera scanner</div>
+        </div>
+      </div>
+
+      <div class="yn-sc-controls">
+        <div class="yn-sc-search-row">
+          <div class="yn-sc-search-box">
+            <span class="material-icons-round">search</span>
+            <input
+              type="search"
+              id="scExamSearch"
+              class="yn-sc-search-input"
+              placeholder="Search exam, batch or #ID"
+              oninput="ScannerApp.setSearch(this.value)"
+            />
+          </div>
+          <button type="button" class="yn-sc-code-btn" onclick="ScannerApp.openExamIdModal()">
+            <span class="material-icons-round" style="font-size:18px;">pin</span>
+            <span>#ID</span>
+          </button>
+        </div>
+        <div class="yn-sc-filter-row" role="tablist" aria-label="Filter Exams">
+          <button type="button" class="yn-sc-filter-btn is-active" data-filter="all" onclick="ScannerApp.setFilter('all')">All</button>
+          <button type="button" class="yn-sc-filter-btn" data-filter="ready" onclick="ScannerApp.setFilter('ready')">OMR Ready</button>
+          <button type="button" class="yn-sc-filter-btn" data-filter="scanned" onclick="ScannerApp.setFilter('scanned')">Has Scans</button>
+          <button type="button" class="yn-sc-filter-btn" data-filter="mixed" onclick="ScannerApp.setFilter('mixed')">Booklet</button>
+        </div>
+      </div>
+
+      <div id="scOfflineStrip" class="yn-sc-offline-strip">
+        <div id="scOfflineStatusText">Online · Cloud sync ready</div>
+        <button type="button" id="scOfflineToggleBtn" class="yn-sc-offline-toggle" onclick="ScannerApp.toggleOfflineMode()">
+          <span class="material-icons-round" style="font-size:16px;">wifi_off</span>
+          <span id="scOfflineToggleLbl">Offline Mode</span>
+        </button>
+      </div>
+
+      <div id="scExamGrid" class="yn-sc-exam-grid"></div>
+    </main>
+  </section>
+
+  <!-- ===================== SCREEN 4: ACTIVE EXAM SCANNER ===================== -->
+  <section id="scScannerScreen" class="yn-sc-screen" aria-label="OMR Scanner Workspace">
+    <div id="scNetBannerScan" class="yn-sc-net-banner">
+      <span class="material-icons-round" style="font-size:15px;">cloud_off</span>
+      <span>Offline Hall Mode active — Scans save on device &amp; sync later.</span>
+    </div>
+    <header class="yn-sc-topbar">
+      <div class="yn-sc-tb-left">
+        <button type="button" class="yn-sc-icon-btn" aria-label="Back to All Exams" onclick="ScannerApp.backToExams()">
+          <span class="material-icons-round" style="font-size:21px;">arrow_back</span>
+        </button>
+        <div class="yn-sc-tb-text">
+          <div class="yn-sc-tb-title" id="scActiveExamTitle">OMR Scanner</div>
+          <div class="yn-sc-tb-sub" id="scActiveExamMeta">Ready</div>
+        </div>
+      </div>
+      <div class="yn-sc-tb-right">
+        <div class="yn-sc-mode-switch" role="tablist" aria-label="Scanner View">
+          <button type="button" id="scModeScanBtn" class="yn-sc-mode-btn is-active" onclick="ScannerApp.setWorkspaceMode('scanner')">Scan</button>
+          <button type="button" id="scModeResBtn" class="yn-sc-mode-btn" onclick="ScannerApp.setWorkspaceMode('results')">Results</button>
+        </div>
+        <button type="button" id="scScanSyncBtn" class="yn-sc-sync-btn" style="display:none;" onclick="ScannerApp.syncOfflineQueue()">
+          <span id="scScanSyncLbl">Sync</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="scScannerHost"></main>
+  </section>
+
+  <!-- Shared Universal Modal (used by FullExamMod, YouNexAuth, YouNexOtp, Checked OMR Copy, Weak Topics, Bonus/Drop) -->
+  <div class="modal-backdrop" id="universalModal">
+    <div class="modal" id="universalModalBox">
+      <div class="modal-head">
+        <h3 id="uModalTitle">Modal</h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="EduSaaS.closeModal()">✕</button>
+      </div>
+      <div id="uModalBody"></div>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+  <div id="scToast" class="yn-sc-toast" role="status" aria-live="polite"></div>
+
+  <!-- 1. Core Database, OTP & Demo Sandbox -->
+  <script src="/db-config.js"></script>
+  <script src="/younex-otp.js"></script>
+  <script src="/demo-sandbox.js"></script>
+
+  <!-- 2. Minimal Compatible EduSaaS Shell + 3-Screen Scanner Controller -->
+  <script src="/scanner-app/scanner-core.js"></script>
+
+  <!-- 3. Reuse Exact Production OMR Scanner Engines (Zero Duplicated Logic) -->
+  <script src="/modules/omr-template-engine.js"></script>
+  <script src="/modules/omr-scanner-engine.js"></script>
+  <script src="/modules/live-monitor-utils.js"></script>
+  <script src="/modules/omr-live-monitor.js"></script>
+  <script src="/modules/omr-live-camera.js"></script>
+  <script src="/modules/bseb-booklet-scanner.js"></script>
+  <script src="/modules/exam-code-utils.js"></script>
+  <script src="/modules/omr-scoring-utils.js"></script>
+  <script src="/modules/full-exam-system.js"></script>
+
+</body>
+</html>

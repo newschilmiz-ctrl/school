@@ -3388,34 +3388,48 @@ window.FullExamMod = {
     let autoSaved = false;
 
     if (continuous) {
-      // Auto-save immediately if Registered QR verified, aligned & 0 flagged review questions
+      // Auto-save immediately if Registered QR verified, aligned & 0 flagged review questions (with Offline Exam Hall Queue fallback)
       if (this.scanState.qrVerified && stuId && (res.reviewCount || 0) === 0 && EduSaaS.canWrite()) {
-        try {
-          const tid = EduSaaS.session.tenantId;
-          const scoring = this.getOmrScoringMeta(exam, res.totalKeyQs);
-          const existingSubj = Number((exam.subjectiveScores || {})[stuId] || 0);
-          const pubVal = exam.examPattern === "mixed"
-            ? Math.round((res.finalScore + existingSubj) * 100) / 100
-            : res.finalScore;
-          const tasks = [
-            EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${exam.id}/${stuId}`).set({
-              studentId: stuId,
-              submitted: true, set: res.set, correct: res.correct, wrong: res.wrong,
-              unattempted: res.unattempted, score: res.finalScore,
-              markPerQ: scoring.markPerQ,
-              omrMaxMarks: scoring.omrMaxMarks,
-              totalMarks: scoring.omrMaxMarks,
-              qrVerified: true, answers: { ...(this.scanState.detectedAnswers || {}) },
-              evaluatedAt: EduSaaS.nowStamp()
-            }),
-            EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/examAttendance/${stuId}`).set("Present")
-          ];
-          if (exam.resultPublished || exam.autoPublishResult) {
-            tasks.push(EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${exam.id}/${stuId}`).set(pubVal));
-          }
-          await Promise.all(tasks);
+        const scoring = this.getOmrScoringMeta(exam, res.totalKeyQs);
+        const attemptObj = {
+          studentId: stuId,
+          submitted: true, set: res.set, correct: res.correct, wrong: res.wrong,
+          unattempted: res.unattempted,
+          multiCount: res.multiCount || 0,
+          bonusCount: res.bonusCount || 0,
+          droppedCount: res.droppedCount || 0,
+          ignoredAfterLimit: res.ignoredAfterLimit || 0,
+          score: res.finalScore,
+          markPerQ: scoring.markPerQ,
+          omrMaxMarks: scoring.omrMaxMarks,
+          totalMarks: scoring.omrMaxMarks,
+          qrVerified: true, answers: { ...(this.scanState.detectedAnswers || {}) },
+          evaluatedAt: EduSaaS.nowStamp()
+        };
+        if (this.isOfflineHallActive()) {
+          this.queueOfflineAttempt(exam, stuId, attemptObj, res.finalScore);
           autoSaved = true;
-        } catch (_) {}
+        } else {
+          try {
+            const tid = EduSaaS.session.tenantId;
+            const existingSubj = Number((exam.subjectiveScores || {})[stuId] || 0);
+            const pubVal = exam.examPattern === "mixed"
+              ? Math.round((res.finalScore + existingSubj) * 100) / 100
+              : res.finalScore;
+            const tasks = [
+              EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${exam.id}/${stuId}`).set(attemptObj),
+              EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/examAttendance/${stuId}`).set("Present")
+            ];
+            if (exam.resultPublished || exam.autoPublishResult) {
+              tasks.push(EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${exam.id}/${stuId}`).set(pubVal));
+            }
+            await Promise.all(tasks);
+            autoSaved = true;
+          } catch (_) {
+            this.queueOfflineAttempt(exam, stuId, attemptObj, res.finalScore);
+            autoSaved = true;
+          }
+        }
       }
 
       const scoringQ = this.getOmrScoringMeta(exam, res.totalKeyQs);
@@ -3858,7 +3872,8 @@ window.FullExamMod = {
       }
 
       if (chosen === "MULTI") {
-        multiCount++;
+        detectedAnswers[qNum] = "MULTI";
+        detectedCount++;
       } else if (chosen) {
         detectedAnswers[qNum] = chosen;
         detectedCount++;
@@ -3879,6 +3894,7 @@ window.FullExamMod = {
           warpCtx.stroke();
           warpCtx.restore();
         });
+        if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.0; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
       } else if (qr.confidence === "REVIEW" && !chosen) {
         const topOpt = [...qr.options].sort((a, b) => b.score - a.score)[0];
         if (topOpt) {
@@ -3893,19 +3909,16 @@ window.FullExamMod = {
         }
       }
 
-      if (key) {
+      if (key && chosen !== "MULTI") {
         if (!chosen) {
-          unattempted++;
           if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.4; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
         } else if (chosen === key) {
-          correct++;
           if (keyObj) { warpCtx.strokeStyle = "#10b981"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 2.2, 0, Math.PI * 2); warpCtx.stroke(); }
         } else {
-          wrong++;
           if (chosenObj) { warpCtx.strokeStyle = "#dc2626"; warpCtx.lineWidth = 3.5; warpCtx.beginPath(); warpCtx.arc(chosenObj.cx, chosenObj.cy, chosenObj.r + 2.2, 0, Math.PI * 2); warpCtx.stroke(); }
           if (keyObj) { warpCtx.strokeStyle = "#2563eb"; warpCtx.lineWidth = 2.4; warpCtx.beginPath(); warpCtx.arc(keyObj.cx, keyObj.cy, keyObj.r + 1.5, 0, Math.PI * 2); warpCtx.stroke(); }
         }
-      } else if (chosenObj) {
+      } else if (chosenObj && chosen !== "MULTI") {
         warpCtx.strokeStyle = "#7c3aed";
         warpCtx.lineWidth = 3;
         warpCtx.beginPath();
@@ -3916,9 +3929,39 @@ window.FullExamMod = {
 
     const totalKeyQs = Object.keys(keyMap).length;
     const scoring = this.getOmrScoringMeta(exam, totalKeyQs);
-    const finalScore = totalKeyQs
-      ? Math.max(0, Math.round(((correct * scoring.markPerQ) - (wrong * scoring.neg)) * 100) / 100)
-      : 0;
+    const rulesApi = window.YouNexOmrRules;
+    let finalScore = 0, bonusCount = 0, droppedCount = 0, ignoredAfterLimit = 0;
+    if (rulesApi) {
+      const ev = rulesApi.evaluateOmrAttempt({
+        keyMap,
+        answers: detectedAnswers,
+        questionRules: scoring.questionRules,
+        markPerQ: scoring.markPerQ,
+        negativeMark: scoring.neg,
+        attemptLimit: scoring.attemptLimit,
+        doubleBubblePolicy: scoring.doubleBubblePolicy,
+        fallbackMaxMarks: scoring.omrMaxMarks
+      });
+      correct = ev.correct;
+      wrong = ev.wrong;
+      unattempted = ev.blank;
+      multiCount = ev.multiCount;
+      bonusCount = ev.bonusCount;
+      droppedCount = ev.droppedCount;
+      ignoredAfterLimit = ev.ignoredAfterLimit;
+      finalScore = ev.finalScore;
+    } else {
+      Object.entries(keyMap).forEach(([qNum, key]) => {
+        const c = detectedAnswers[qNum];
+        if (!c) unattempted++;
+        else if (c === "MULTI") multiCount++;
+        else if (c === key) correct++;
+        else wrong++;
+      });
+      finalScore = totalKeyQs
+        ? Math.max(0, Math.round(((correct * scoring.markPerQ) - (wrong * scoring.neg)) * 100) / 100)
+        : 0;
+    }
 
     this.scanState.scanning = false;
     this.scanState.detectedAnswers = detectedAnswers;
@@ -3926,9 +3969,11 @@ window.FullExamMod = {
     this.scanState.warpedDataUrl = warpC.toDataURL("image/jpeg", 0.90);
     this.scanState.lastResult = {
       set: finalSet, detectedCount, correct, wrong, unattempted, multiCount,
+      bonusCount, droppedCount, ignoredAfterLimit,
       reviewCount: Object.keys(flaggedQuestions).length,
       framesUsed, consensusPct,
       totalKeyQs, markPerQ: scoring.markPerQ, neg: scoring.neg, omrMaxMarks: scoring.omrMaxMarks,
+      attemptLimit: scoring.attemptLimit, doubleBubblePolicy: scoring.doubleBubblePolicy,
       finalScore, lockedTimingBars, leftLockedBars, rightLockedBars, gridLockedCols
     };
 
@@ -3962,12 +4007,22 @@ window.FullExamMod = {
     const keyCount = Number(totalKeyQs || 0) || Object.keys(((ex.answerKeys || {}).A) || {}).length || (Array.isArray(ex.masterQuestions) ? ex.masterQuestions.length : 0);
     const qBase = keyCount || Number(ex.qCount || 100);
     const markPerQ = Number(ex.marksPerQ) > 0 ? Number(ex.marksPerQ) : 1;
+    const attemptLimit = Math.max(0, Math.floor(Number(ex.attemptLimit || 0)));
+    const doubleBubblePolicy = String(ex.doubleBubblePolicy || "zero").toLowerCase() === "wrong" ? "wrong" : "zero";
+    const questionRules = (ex.questionRules && typeof ex.questionRules === "object") ? ex.questionRules : {};
+    const bonusCount = Object.values(questionRules).filter(r => r === "bonus").length;
+    const droppedCount = Object.values(questionRules).filter(r => r === "drop").length;
+    const activeQs = Math.max(0, (keyCount || qBase) - droppedCount);
+    const scorableQs = attemptLimit > 0 ? Math.min(attemptLimit, activeQs) : activeQs;
     const omrMaxMarks = keyCount > 0
-      ? Math.round(keyCount * markPerQ * 100) / 100
+      ? Math.round(scorableQs * markPerQ * 100) / 100
       : (ex.examPattern === "mixed"
-          ? Number(ex.objectiveMarks || Math.round(qBase * markPerQ))
-          : Math.round(qBase * markPerQ * 100) / 100);
-    return { markPerQ, neg, omrMaxMarks, totalKeyQs: keyCount };
+          ? Number(ex.objectiveMarks || Math.round(scorableQs * markPerQ))
+          : Math.round(scorableQs * markPerQ * 100) / 100);
+    return {
+      markPerQ, neg, omrMaxMarks, totalKeyQs: keyCount,
+      attemptLimit, doubleBubblePolicy, questionRules, bonusCount, droppedCount
+    };
   },
 
   updateExamMarksPerQ(val) {
@@ -3980,17 +4035,307 @@ window.FullExamMod = {
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/marksPerQ`).set(mpq);
     }
     if (this.scanState.img) this.recalculateScannedScore();
-    if (this.bulkQueue.length) {
+    if (this.bulkQueue.length && window.YouNexOmrRules) {
       this.bulkQueue.forEach(item => {
         const keyMap = ((exam.answerKeys || {})[item.set || "A"]) || {};
         const scoring = this.getOmrScoringMeta(exam, Object.keys(keyMap).length);
+        const ev = YouNexOmrRules.evaluateOmrAttempt({
+          keyMap, answers: item.answers || {}, questionRules: scoring.questionRules,
+          markPerQ: scoring.markPerQ, negativeMark: scoring.neg,
+          attemptLimit: scoring.attemptLimit, doubleBubblePolicy: scoring.doubleBubblePolicy
+        });
         item.markPerQ = scoring.markPerQ;
-        item.omrMaxMarks = scoring.omrMaxMarks;
-        item.score = Math.max(0, Math.round(((item.correct * scoring.markPerQ) - (item.wrong * scoring.neg)) * 100) / 100);
+        item.omrMaxMarks = ev.omrMaxMarks;
+        item.correct = ev.correct; item.wrong = ev.wrong; item.multiCount = ev.multiCount;
+        item.score = ev.finalScore;
       });
     }
     EduSaaS.toast(`OMR Marking set to +${mpq} / Right (Negative: -${Number(exam.negativeMark || 0)})`);
     EduSaaS.renderAll();
+  },
+
+  updateExamAttemptLimit(val) {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const lim = Math.max(0, Math.floor(Number(val) || 0));
+    exam.attemptLimit = lim;
+    if (EduSaaS.canWrite()) {
+      const tid = EduSaaS.session.tenantId;
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/attemptLimit`).set(lim);
+    }
+    if (this.scanState.img) this.recalculateScannedScore();
+    EduSaaS.toast(lim > 0 ? `BSEB First-${lim} Attempt Rule ON (sirf pehle ${lim} attempted Qs check honge)` : "All Questions scoring mode ON");
+    EduSaaS.renderAll();
+  },
+
+  updateDoubleBubblePolicy(val) {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const pol = val === "wrong" ? "wrong" : "zero";
+    exam.doubleBubblePolicy = pol;
+    if (EduSaaS.canWrite()) {
+      const tid = EduSaaS.session.tenantId;
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/doubleBubblePolicy`).set(pol);
+    }
+    if (this.scanState.img) this.recalculateScannedScore();
+    EduSaaS.toast(pol === "zero" ? "Double-Bubble = 0 Marks (No Negative Penalty)" : "Double-Bubble = Wrong Answer");
+    EduSaaS.renderAll();
+  },
+
+  /* ---------- OFFLINE EXAM HALL MODE ---------- */
+  offlineHallMode: false,
+
+  isOfflineHallActive() {
+    return Boolean(this.offlineHallMode || (typeof navigator !== "undefined" && navigator.onLine === false));
+  },
+
+  getOfflineQueue() {
+    const key = window.YouNexOmrRules?.OFFLINE_QUEUE_KEY || "younex_omr_offline_queue_v1";
+    try {
+      const raw = localStorage.getItem(key);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  },
+
+  saveOfflineQueue(list) {
+    const key = window.YouNexOmrRules?.OFFLINE_QUEUE_KEY || "younex_omr_offline_queue_v1";
+    try {
+      localStorage.setItem(key, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (_) {}
+  },
+
+  queueOfflineAttempt(exam, stuId, attemptObj, finalScore) {
+    const tid = EduSaaS.session?.tenantId || "";
+    const existingSubj = Number((exam.subjectiveScores || {})[stuId] || 0);
+    const pubVal = exam.examPattern === "mixed"
+      ? Math.round((finalScore + existingSubj) * 100) / 100
+      : finalScore;
+    const entry = {
+      tenantId: tid,
+      examId: exam.id,
+      studentId: stuId,
+      attempt: attemptObj,
+      pubVal,
+      shouldPublish: Boolean(exam.resultPublished || exam.autoPublishResult),
+      queuedAt: Date.now()
+    };
+    const nextQ = window.YouNexOmrRules
+      ? YouNexOmrRules.mergeOfflineQueueEntry(this.getOfflineQueue(), entry)
+      : [...this.getOfflineQueue(), entry];
+    this.saveOfflineQueue(nextQ);
+    // Reflect immediately inside local UI state
+    if (!EduSaaS.data.examAttempts) EduSaaS.data.examAttempts = {};
+    if (!EduSaaS.data.examAttempts[exam.id]) EduSaaS.data.examAttempts[exam.id] = {};
+    EduSaaS.data.examAttempts[exam.id][stuId] = attemptObj;
+    EduSaaS.toast(`Offline Hall Queue me save hua (${nextQ.length} pending sync)`);
+  },
+
+  toggleOfflineHallMode() {
+    this.offlineHallMode = !this.offlineHallMode;
+    EduSaaS.toast(this.offlineHallMode ? "Offline Exam Hall Mode ON — saare scans phone par save honge" : "Offline Hall Mode OFF — live sync active");
+    EduSaaS.renderAll();
+  },
+
+  async syncOfflineOmrQueue() {
+    const queue = this.getOfflineQueue();
+    if (!queue.length) return EduSaaS.toast("Offline queue khaali hai — sab synced hai!");
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return EduSaaS.toast("Internet connected nahi hai — network aane par Sync All dabayein.");
+    }
+    if (!EduSaaS.canWrite()) return;
+    const remaining = [];
+    let synced = 0;
+    for (const item of queue) {
+      try {
+        const tid = item.tenantId || EduSaaS.session.tenantId;
+        const tasks = [
+          EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${item.examId}/${item.studentId}`).set(item.attempt),
+          EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${item.examId}/examAttendance/${item.studentId}`).set("Present")
+        ];
+        if (item.shouldPublish) {
+          tasks.push(EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/results/${item.examId}/${item.studentId}`).set(item.pubVal));
+        }
+        await Promise.all(tasks);
+        synced++;
+      } catch (_) {
+        remaining.push(item);
+      }
+    }
+    this.saveOfflineQueue(remaining);
+    EduSaaS.toast(`${synced} offline OMR sheet(s) sync ho gayi!${remaining.length ? ` (${remaining.length} baki)` : ""}`);
+    EduSaaS.renderAll();
+  },
+
+  /* ---------- GRACE MARKS / BONUS & QUESTION DROP MODAL ---------- */
+  openQuestionRulesModal() {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const baseKey = ((exam.answerKeys || {}).A) || Object.values(exam.answerKeys || {})[0] || {};
+    const qNums = Object.keys(baseKey).sort((a, b) => Number(a) - Number(b));
+    if (!qNums.length) return EduSaaS.toast("Pehle Step 3 me Answer Key save karein.");
+    const curRules = { ...(exam.questionRules || {}) };
+    window._tmpQRules = curRules;
+
+    const renderRows = () => qNums.map(qn => {
+      const r = window._tmpQRules[qn] || "normal";
+      const k = baseKey[qn] || "—";
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border);font-size:12px;">
+        <div><b>Q.${qn}</b> <span style="color:var(--muted);font-size:11px;">(Key: ${EduSaaS.esc(k)})</span></div>
+        <div style="display:flex;gap:4px;">
+          <button type="button" class="btn ${r === 'normal' ? 'btn-primary' : 'btn-outline'} btn-sm" style="padding:3px 7px;font-size:10.5px;" onclick="FullExamMod._setTmpQRule('${qn}','normal',this)">Normal</button>
+          <button type="button" class="btn ${r === 'bonus' ? 'btn-primary' : 'btn-outline'} btn-sm" style="padding:3px 7px;font-size:10.5px;${r === 'bonus' ? 'background:#7c3aed;border-color:#7c3aed;' : ''}" onclick="FullExamMod._setTmpQRule('${qn}','bonus',this)">★ Bonus</button>
+          <button type="button" class="btn ${r === 'drop' ? 'btn-danger' : 'btn-outline'} btn-sm" style="padding:3px 7px;font-size:10.5px;" onclick="FullExamMod._setTmpQRule('${qn}','drop',this)">Drop</button>
+        </div>
+      </div>`;
+    }).join("");
+
+    EduSaaS.modal(`Grace Marks / Bonus & Drop Rules — ${exam.name}`, `
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.4;">
+        <b>★ Bonus:</b> Sabhi students ko +${Number(exam.marksPerQ || 1)} grace mark milega.<br/>
+        <b>Drop:</b> Question cancel ho jayega aur Max Marks se hata diya jayega.
+      </div>
+      <div id="ynQRulesList" style="max-height:360px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:var(--surface);">
+        ${renderRows()}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="window._tmpQRules={};FullExamMod._saveQuestionRulesAndRecalc()">Reset All Normal</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod._saveQuestionRulesAndRecalc()">Save &amp; Recalculate All</button>
+      </div>
+    `, "540px");
+  },
+
+  _setTmpQRule(qNum, rule, btn) {
+    if (!window._tmpQRules) window._tmpQRules = {};
+    if (rule === "normal") delete window._tmpQRules[qNum];
+    else window._tmpQRules[qNum] = rule;
+    const row = btn.parentElement;
+    if (!row) return;
+    Array.from(row.querySelectorAll("button")).forEach((b, i) => {
+      const target = i === 0 ? "normal" : (i === 1 ? "bonus" : "drop");
+      const active = target === rule;
+      b.className = `btn ${active ? (target === 'drop' ? 'btn-danger' : 'btn-primary') : 'btn-outline'} btn-sm`;
+      b.style.padding = "3px 7px";
+      b.style.fontSize = "10.5px";
+      b.style.background = (active && target === "bonus") ? "#7c3aed" : "";
+      b.style.borderColor = (active && target === "bonus") ? "#7c3aed" : "";
+    });
+  },
+
+  async _saveQuestionRulesAndRecalc() {
+    const exam = this.getActiveExam();
+    if (!exam) return;
+    const rules = { ...(window._tmpQRules || {}) };
+    exam.questionRules = rules;
+    if (EduSaaS.canWrite()) {
+      const tid = EduSaaS.session.tenantId;
+      await EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/questionRules`).set(rules);
+    }
+    EduSaaS.closeModal();
+    if (this.scanState.img) this.recalculateScannedScore();
+    const attCount = Object.keys((EduSaaS.data.examAttempts && EduSaaS.data.examAttempts[exam.id]) || {}).length;
+    if (attCount > 0) {
+      await this.recalculateAllSavedOmrScores();
+    } else {
+      EduSaaS.toast("Question Bonus/Drop rules saved!");
+      EduSaaS.renderAll();
+    }
+  },
+
+  /* ---------- VERIFIED CHECKED OMR COPY (ADMIN PREVIEW & PRINT) ---------- */
+  openCheckedOmrCopy(stuId) {
+    const exam = this.getActiveExam();
+    if (!exam || !window.YouNexOmrRules) return;
+    const att = ((EduSaaS.data.examAttempts && EduSaaS.data.examAttempts[exam.id]) || {})[stuId];
+    if (!att) return EduSaaS.toast("Is student ki saved OMR copy nahi mili.");
+    const stu = (EduSaaS.data.students || {})[stuId] || {};
+    const setCode = att.set || "A";
+    const keyMap = ((exam.answerKeys || {})[setCode]) || ((exam.answerKeys || {}).A) || {};
+    const scoring = this.getOmrScoringMeta(exam, Object.keys(keyMap).length);
+    const ev = YouNexOmrRules.evaluateOmrAttempt({
+      keyMap, answers: att.answers || {},
+      questionRules: scoring.questionRules,
+      markPerQ: scoring.markPerQ, negativeMark: scoring.neg,
+      attemptLimit: scoring.attemptLimit, doubleBubblePolicy: scoring.doubleBubblePolicy
+    });
+    const svg = YouNexOmrRules.buildCheckedCopySvg({
+      examName: exam.name,
+      studentName: stu.name || "Student",
+      rollNo: stu.admNo || "",
+      set: setCode,
+      score: ev.finalScore,
+      maxMarks: ev.omrMaxMarks,
+      details: ev.details
+    });
+    EduSaaS.modal(`Verified Checked OMR Copy — ${stu.name || ""}`, `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:11px;">
+        <span class="badge b-active">${ev.correct} Right</span>
+        <span class="badge b-due">${ev.wrong} Wrong</span>
+        ${ev.multiCount ? `<span class="badge b-warn">${ev.multiCount} Double (0M)</span>` : ""}
+        ${ev.bonusCount ? `<span class="badge b-info">${ev.bonusCount} Bonus</span>` : ""}
+        ${ev.ignoredAfterLimit ? `<span class="badge">${ev.ignoredAfterLimit} After Limit</span>` : ""}
+      </div>
+      <div style="overflow-x:auto;padding:2px;">${svg}</div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="FullExamMod._printCheckedCopyHtml('${EduSaaS.esc(stu.name || 'OMR Copy')}', this.closest('.modal-body').querySelector('svg')?.outerHTML || '')">Print / PDF Copy</button>
+      </div>
+    `, "760px");
+  },
+
+  _printCheckedCopyHtml(title, svgMarkup) {
+    if (!svgMarkup) return;
+    if (window.PrintViewerMod && typeof window.PrintViewerMod.openHtml === "function") {
+      window.PrintViewerMod.openHtml(`<div style="padding:12px;text-align:center;">${svgMarkup}</div>`, `Checked OMR - ${title}`);
+    } else if (typeof EduSaaS.printA4 === "function") {
+      EduSaaS.printA4(`<div style="padding:12px;text-align:center;">${svgMarkup}</div>`, `Checked OMR - ${title}`);
+    }
+  },
+
+  /* ---------- MOST-WRONG QUESTIONS & WEAK TOPIC REPORT ---------- */
+  openWeakTopicReport() {
+    const exam = this.getActiveExam();
+    if (!exam || !window.YouNexOmrRules) return;
+    const attempts = (EduSaaS.data.examAttempts && EduSaaS.data.examAttempts[exam.id]) || {};
+    if (!Object.keys(attempts).length) return EduSaaS.toast("Report ke liye kam se kam 1 OMR sheet scan & save honi chahiye.");
+    const rep = YouNexOmrRules.computeItemAnalysis(attempts, exam);
+    const topWeak = rep.weakestQuestions.slice(0, 15);
+    const weakTopicsHtml = rep.weakTopics.slice(0, 10).map(t => {
+      const col = t.accuracyPct < 40 ? "#dc2626" : (t.accuracyPct < 65 ? "#d97706" : "#059669");
+      return `<div style="margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;">
+          <b>${EduSaaS.esc(t.topic)}${t.isRangeFallback ? ' <span style="color:var(--muted);font-weight:400;">(Group)</span>' : ''}</b>
+          <span style="color:${col};font-weight:800;">${t.accuracyPct}% · ${t.wrong}✕ ${t.multi ? `${t.multi}×2` : ""}</span>
+        </div>
+        <div style="height:7px;background:var(--surface-2,#e2e8f0);border-radius:99px;overflow:hidden;">
+          <div style="height:100%;width:${t.accuracyPct}%;background:${col};border-radius:99px;"></div>
+        </div>
+      </div>`;
+    }).join("");
+
+    const weakRows = topWeak.map(q => `<tr>
+      <td><b>Q.${q.qNum}</b>${q.topic ? `<div style="font-size:10px;color:var(--muted);">${EduSaaS.esc(q.topic)}</div>` : ""}</td>
+      <td style="text-align:center;"><b>${q.officialKey || "—"}</b></td>
+      <td style="text-align:center;"><span class="badge ${q.accuracyPct < 40 ? 'b-due' : 'b-info'}">${q.accuracyPct}%</span></td>
+      <td style="text-align:center;">${q.right}✓ / ${q.wrong}✕${q.multi ? ` / ${q.multi}×2` : ""}</td>
+      <td style="text-align:center;">${q.topWrongOpt ? `<b>${q.topWrongOpt}</b> (${q.topWrongCount})` : "—"}</td>
+    </tr>`).join("");
+
+    EduSaaS.modal(`Weak Topics & Most-Wrong Report — ${exam.name}`, `
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">
+        Based on <b>${rep.totalStudents}</b> evaluated student sheet(s) · <b>${rep.totalQuestions}</b> questions.
+      </div>
+      <div style="background:var(--surface-2,#f8fafc);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:800;margin-bottom:8px;">Weakest Topics / Question Groups (Class Revision Priority)</div>
+        ${weakTopicsHtml || '<div style="font-size:12px;color:var(--muted);">Abhi koi wrong question nahi mila!</div>'}
+      </div>
+      <div style="font-size:12px;font-weight:800;margin-bottom:6px;">Most-Wrong Questions (Lowest Accuracy First)</div>
+      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table>
+        <thead><tr><th>Q#</th><th style="text-align:center;">Key</th><th style="text-align:center;">Accuracy</th><th style="text-align:center;">R / W / 2×</th><th style="text-align:center;">Common Wrong</th></tr></thead>
+        <tbody>${weakRows || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px;">Sabhi questions accurate hain!</td></tr>'}</tbody>
+      </table></div>
+    `, "680px");
   },
 
   async recalculateAllSavedOmrScores() {
@@ -4018,27 +4363,37 @@ window.FullExamMod = {
       let correct = Number(att.correct || 0);
       let wrong = Number(att.wrong || 0);
       let unattempted = Number(att.unattempted || 0);
+      let multiCount = Number(att.multiCount || 0);
+      let bonusCount = 0, droppedCount = 0, ignoredAfterLimit = 0;
+      let newScore = Math.max(0, Math.round(((correct * scoring.markPerQ) - (wrong * scoring.neg)) * 100) / 100);
+      let omrMaxMarks = scoring.omrMaxMarks;
 
-      if (att.answers && typeof att.answers === "object" && totalKeyQs > 0) {
-        correct = 0; wrong = 0; unattempted = 0;
-        keyEntries.forEach(([qNum, key]) => {
-          const given = att.answers[qNum];
-          if (!given) unattempted++;
-          else if (given === key) correct++;
-          else wrong++;
+      if (att.answers && typeof att.answers === "object" && totalKeyQs > 0 && window.YouNexOmrRules) {
+        const ev = YouNexOmrRules.evaluateOmrAttempt({
+          keyMap, answers: att.answers,
+          questionRules: scoring.questionRules,
+          markPerQ: scoring.markPerQ, negativeMark: scoring.neg,
+          attemptLimit: scoring.attemptLimit, doubleBubblePolicy: scoring.doubleBubblePolicy
         });
+        correct = ev.correct; wrong = ev.wrong; unattempted = ev.blank;
+        multiCount = ev.multiCount; bonusCount = ev.bonusCount;
+        droppedCount = ev.droppedCount; ignoredAfterLimit = ev.ignoredAfterLimit;
+        newScore = ev.finalScore; omrMaxMarks = ev.omrMaxMarks;
       }
 
-      const newScore = Math.max(0, Math.round(((correct * scoring.markPerQ) - (wrong * scoring.neg)) * 100) / 100);
       tasks.push(
         EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${exam.id}/${stuId}`).update({
           correct,
           wrong,
           unattempted,
+          multiCount,
+          bonusCount,
+          droppedCount,
+          ignoredAfterLimit,
           score: newScore,
           markPerQ: scoring.markPerQ,
-          omrMaxMarks: scoring.omrMaxMarks,
-          totalMarks: scoring.omrMaxMarks,
+          omrMaxMarks,
+          totalMarks: omrMaxMarks,
           recalculatedAt: EduSaaS.nowStamp()
         })
       );
@@ -4127,24 +4482,42 @@ window.FullExamMod = {
     const keyMap = ((exam.answerKeys || {})[setCode]) || {};
     const totalKeyQs = Object.keys(keyMap).length;
     const scoring = this.getOmrScoringMeta(exam, totalKeyQs);
-
-    let correct = 0, wrong = 0, unattempted = 0;
     const detectedCount = Object.values(this.scanState.detectedAnswers || {}).filter(Boolean).length;
-    Object.entries(keyMap).forEach(([qNum, key]) => {
-      const given = this.scanState.detectedAnswers[qNum];
-      if (!given) unattempted++;
-      else if (given === key) correct++;
-      else wrong++;
-    });
 
-    const finalScore = totalKeyQs
-      ? Math.max(0, Math.round(((correct * scoring.markPerQ) - (wrong * scoring.neg)) * 100) / 100)
-      : 0;
-    this.scanState.lastResult = {
-      set: setCode, detectedCount, correct, wrong, unattempted, totalKeyQs,
-      markPerQ: scoring.markPerQ, neg: scoring.neg, omrMaxMarks: scoring.omrMaxMarks,
-      finalScore
-    };
+    if (window.YouNexOmrRules) {
+      const ev = YouNexOmrRules.evaluateOmrAttempt({
+        keyMap, answers: this.scanState.detectedAnswers || {},
+        questionRules: scoring.questionRules,
+        markPerQ: scoring.markPerQ, negativeMark: scoring.neg,
+        attemptLimit: scoring.attemptLimit, doubleBubblePolicy: scoring.doubleBubblePolicy
+      });
+      this.scanState.lastResult = {
+        set: setCode, detectedCount,
+        correct: ev.correct, wrong: ev.wrong, unattempted: ev.blank,
+        multiCount: ev.multiCount, bonusCount: ev.bonusCount,
+        droppedCount: ev.droppedCount, ignoredAfterLimit: ev.ignoredAfterLimit,
+        totalKeyQs, markPerQ: scoring.markPerQ, neg: scoring.neg,
+        omrMaxMarks: ev.omrMaxMarks, attemptLimit: scoring.attemptLimit,
+        doubleBubblePolicy: scoring.doubleBubblePolicy,
+        finalScore: ev.finalScore
+      };
+    } else {
+      let correct = 0, wrong = 0, unattempted = 0;
+      Object.entries(keyMap).forEach(([qNum, key]) => {
+        const given = this.scanState.detectedAnswers[qNum];
+        if (!given) unattempted++;
+        else if (given === key) correct++;
+        else wrong++;
+      });
+      const finalScore = totalKeyQs
+        ? Math.max(0, Math.round(((correct * scoring.markPerQ) - (wrong * scoring.neg)) * 100) / 100)
+        : 0;
+      this.scanState.lastResult = {
+        set: setCode, detectedCount, correct, wrong, unattempted, totalKeyQs,
+        markPerQ: scoring.markPerQ, neg: scoring.neg, omrMaxMarks: scoring.omrMaxMarks,
+        finalScore
+      };
+    }
     EduSaaS.renderAll();
   },
 
@@ -4190,17 +4563,30 @@ window.FullExamMod = {
       ? Math.round((res.finalScore + existingSubj) * 100) / 100
       : res.finalScore;
 
+    const attemptObj = {
+      studentId: stuId,
+      submitted: true, set: res.set, correct: res.correct, wrong: res.wrong,
+      unattempted: res.unattempted,
+      multiCount: res.multiCount || 0,
+      bonusCount: res.bonusCount || 0,
+      droppedCount: res.droppedCount || 0,
+      ignoredAfterLimit: res.ignoredAfterLimit || 0,
+      score: res.finalScore,
+      markPerQ: scoring.markPerQ,
+      omrMaxMarks: scoring.omrMaxMarks,
+      totalMarks: scoring.omrMaxMarks,
+      qrVerified: true, answers: { ...(this.scanState.detectedAnswers || {}) },
+      evaluatedAt: EduSaaS.nowStamp()
+    };
+
+    if (this.isOfflineHallActive()) {
+      this.queueOfflineAttempt(exam, stuId, attemptObj, res.finalScore);
+      EduSaaS.renderAll();
+      return;
+    }
+
     const tasks = [
-      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${exam.id}/${stuId}`).set({
-        studentId: stuId,
-        submitted: true, set: res.set, correct: res.correct, wrong: res.wrong,
-        unattempted: res.unattempted, score: res.finalScore,
-        markPerQ: scoring.markPerQ,
-        omrMaxMarks: scoring.omrMaxMarks,
-        totalMarks: scoring.omrMaxMarks,
-        qrVerified: true, answers: this.scanState.detectedAnswers,
-        evaluatedAt: EduSaaS.nowStamp()
-      }),
+      EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/examAttempts/${exam.id}/${stuId}`).set(attemptObj),
       EduSaaS.db.ref(`${EduSaaS.TENANT_ROOT}/${tid}/fullExams/${exam.id}/examAttendance/${stuId}`).set("Present")
     ];
     if (exam.resultPublished || exam.autoPublishResult) {
@@ -4226,6 +4612,9 @@ window.FullExamMod = {
       EduSaaS.toast(_hideMarksSave
         ? `Score Saved (Hidden · Privacy ON)! Next OMR upload kar sakte hain.`
         : `Score Saved (${res.finalScore}/${scoring.omrMaxMarks})! Next OMR upload kar sakte hain.`);
+    }).catch(() => {
+      this.queueOfflineAttempt(exam, stuId, attemptObj, res.finalScore);
+      EduSaaS.renderAll();
     });
   },
 
@@ -6740,17 +7129,44 @@ EduSaaS.registerModule({
             </div>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;font-size:12px;">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span><b>OMR Marking:</b> <span style="color:var(--success);font-weight:800;">+${omrScoring.markPerQ} / Right</span> · <span style="color:var(--danger);font-weight:800;">-${omrScoring.neg} / Wrong</span> · <b>OMR Max: ${omrScoring.omrMaxMarks}M</b> (${omrScoring.totalKeyQs || Number(exam.qCount || 100)} Qs)</span>
+          <div style="display:flex;flex-direction:column;gap:8px;padding:9px 11px;margin-bottom:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;font-size:11.5px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span>
+                <b>Marking:</b> <span style="color:var(--success);font-weight:800;">+${omrScoring.markPerQ}</span> / <span style="color:var(--danger);font-weight:800;">-${omrScoring.neg}</span>
+                · <b>Max: ${omrScoring.omrMaxMarks}M</b>
+                ${omrScoring.attemptLimit > 0 ? ` · <span class="badge b-info" style="font-size:10px;">First ${omrScoring.attemptLimit} Rule</span>` : ""}
+                ${omrScoring.bonusCount ? ` · <span class="badge b-active" style="font-size:10px;">${omrScoring.bonusCount} Bonus</span>` : ""}
+                ${omrScoring.droppedCount ? ` · <span class="badge b-due" style="font-size:10px;">${omrScoring.droppedCount} Dropped</span>` : ""}
+              </span>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <select class="input" style="width:auto;padding:3px 6px;font-size:11px;font-weight:700;" title="Marks per Question" onchange="FullExamMod.updateExamMarksPerQ(this.value)">
+                  ${stdMarksOpts.map(v => `<option value="${v}" ${omrScoring.markPerQ === v ? 'selected' : ''}>${v}M/Q</option>`).join("")}
+                  ${!stdMarksOpts.includes(omrScoring.markPerQ) ? `<option value="${omrScoring.markPerQ}" selected>${omrScoring.markPerQ}M/Q</option>` : ""}
+                </select>
+                <select class="input" style="width:auto;padding:3px 6px;font-size:11px;font-weight:700;" title="BSEB Attempt Limit Rule" onchange="FullExamMod.updateExamAttemptLimit(this.value)">
+                  <option value="0" ${!omrScoring.attemptLimit ? 'selected' : ''}>All Qs</option>
+                  <option value="50" ${omrScoring.attemptLimit === 50 ? 'selected' : ''}>First 50 (BSEB)</option>
+                  <option value="40" ${omrScoring.attemptLimit === 40 ? 'selected' : ''}>First 40 (BSEB)</option>
+                  <option value="35" ${omrScoring.attemptLimit === 35 ? 'selected' : ''}>First 35 (BSEB)</option>
+                  <option value="30" ${omrScoring.attemptLimit === 30 ? 'selected' : ''}>First 30</option>
+                </select>
+                <select class="input" style="width:auto;padding:3px 6px;font-size:11px;font-weight:700;" title="Double-Bubble Policy" onchange="FullExamMod.updateDoubleBubblePolicy(this.value)">
+                  <option value="zero" ${omrScoring.doubleBubblePolicy === 'zero' ? 'selected' : ''}>Double: 0M</option>
+                  <option value="wrong" ${omrScoring.doubleBubblePolicy === 'wrong' ? 'selected' : ''}>Double: Wrong</option>
+                </select>
+              </div>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <label style="font-weight:700;color:var(--muted);">Marks/Q:</label>
-              <select class="input" style="width:auto;padding:3px 8px;font-size:12px;font-weight:700;" onchange="FullExamMod.updateExamMarksPerQ(this.value)">
-                ${stdMarksOpts.map(v => `<option value="${v}" ${omrScoring.markPerQ === v ? 'selected' : ''}>${v} Mark${v === 1 ? '' : 's'} / Q</option>`).join("")}
-                ${!stdMarksOpts.includes(omrScoring.markPerQ) ? `<option value="${omrScoring.markPerQ}" selected>${omrScoring.markPerQ} Marks / Q</option>` : ""}
-              </select>
-              ${savedAttemptCnt > 0 ? `<button type="button" class="btn btn-outline btn-sm" onclick="FullExamMod.recalculateAllSavedOmrScores()">Recalculate Saved (${savedAttemptCnt})</button>` : ""}
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+              <button type="button" class="btn btn-outline btn-sm" style="font-size:11px;padding:4px 8px;" onclick="FullExamMod.openQuestionRulesModal()">★ Bonus / Drop${(omrScoring.bonusCount + omrScoring.droppedCount) ? ` (${omrScoring.bonusCount + omrScoring.droppedCount})` : ''}</button>
+              <button type="button" class="btn btn-outline btn-sm" style="font-size:11px;padding:4px 8px;" onclick="FullExamMod.openWeakTopicReport()">Weak Topics</button>
+              ${savedAttemptCnt > 0 ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px;padding:4px 8px;" onclick="FullExamMod.recalculateAllSavedOmrScores()">Recalc (${savedAttemptCnt})</button>` : ""}
+              <button type="button" class="btn ${FullExamMod.offlineHallMode ? 'btn-primary' : 'btn-outline'} btn-sm" style="font-size:11px;padding:4px 8px;" onclick="FullExamMod.toggleOfflineHallMode()">
+                ${FullExamMod.offlineHallMode ? 'Offline Hall: ON' : 'Offline Mode'}
+              </button>
+              ${(() => {
+                const pendingOff = FullExamMod.getOfflineQueue().length;
+                return pendingOff > 0 ? `<button type="button" class="btn btn-success btn-sm" style="font-size:11px;padding:4px 8px;" onclick="FullExamMod.syncOfflineOmrQueue()">Sync (${pendingOff})</button>` : "";
+              })()}
             </div>
           </div>
 
@@ -6894,7 +7310,9 @@ EduSaaS.registerModule({
                     <div style="font-size:11.5px;font-variant-numeric:tabular-nums;">
                       <b style="color:var(--success);">${st.lastResult.correct} ✓</b> &nbsp;
                       <b style="color:var(--danger);">${st.lastResult.wrong} ✕</b> &nbsp;
-                      ${st.lastResult.multiCount ? `<b style="color:var(--warning-text);">${st.lastResult.multiCount} Multi</b> &nbsp;` : ""}
+                      ${st.lastResult.multiCount ? `<b style="color:var(--warning-text);">${st.lastResult.multiCount} Double(0M)</b> &nbsp;` : ""}
+                      ${st.lastResult.bonusCount ? `<b style="color:#6d28d9;">${st.lastResult.bonusCount} ★</b> &nbsp;` : ""}
+                      ${st.lastResult.ignoredAfterLimit ? `<span style="color:var(--muted);">${st.lastResult.ignoredAfterLimit} Ignored*</span> &nbsp;` : ""}
                       <span style="color:var(--muted);">${st.lastResult.detectedCount} Read</span>
                     </div>
                   </div>
@@ -7095,7 +7513,8 @@ EduSaaS.registerModule({
             <div class="card-title">Results &amp; Publish Control</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${Object.keys((EduSaaS.data.examAttempts && EduSaaS.data.examAttempts[exam.id]) || {}).length > 0
-                ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.recalculateAllSavedOmrScores()">Recalculate OMR Scores</button>`
+                ? `<button class="btn btn-outline btn-sm" onclick="FullExamMod.openWeakTopicReport()">Weak Topics</button>
+                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.recalculateAllSavedOmrScores()">Recalculate OMR</button>`
                 : ""}
               ${exam.resultPublished
                 ? `<button class="btn btn-danger btn-sm" onclick="FullExamMod.toggleResultPublish(false)">Unpublish Result</button>`
@@ -7147,7 +7566,8 @@ EduSaaS.registerModule({
               <td><b>${r.score}/${r.maxM}</b> (${r.pct}%)</td>
               <td><span class="badge ${r.passed ? 'b-active' : 'b-due'}">${r.passed ? 'PASS' : 'FAIL'}</span></td>
               <td>
-                <div style="display:flex;gap:4px;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <button class="btn btn-outline btn-sm" onclick="FullExamMod.openCheckedOmrCopy('${r.stu.id}')">OMR Copy</button>
                   <button class="btn btn-outline btn-sm" onclick="FullExamMod.printMarksheetA4('${r.stu.id}')">Marksheet</button>
                   <button class="btn btn-success btn-sm" onclick="FullExamMod.shareResultWhatsApp('${r.stu.id}')">WA</button>
                 </div>
@@ -7282,3 +7702,14 @@ EduSaaS.registerModule({
     }
   }
 });
+
+if (typeof window !== "undefined" && !window._ynOmrOnlineHooked) {
+  window._ynOmrOnlineHooked = true;
+  window.addEventListener("online", () => {
+    try {
+      if (window.FullExamMod && window.FullExamMod.getOfflineQueue().length > 0 && window.EduSaaS?.canWrite?.()) {
+        window.FullExamMod.syncOfflineOmrQueue();
+      }
+    } catch (_) {}
+  });
+}

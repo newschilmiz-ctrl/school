@@ -872,26 +872,47 @@ window.StuExamMod = {
     const setQs = Array.isArray((ex.sets || {})[setCode]) ? ex.sets[setCode] : Object.values(((ex.sets || {})[setCode]) || {});
     const stuAns = (att && att.answers) || {};
     const qNums = Object.keys(keyMap).sort((a, b) => Number(a) - Number(b));
+    const rulesApi = window.YouNexOmrRules;
+    const ev = (rulesApi && qNums.length)
+      ? rulesApi.evaluateOmrAttempt({
+          keyMap, answers: stuAns,
+          questionRules: ex.questionRules || {},
+          markPerQ: Number(ex.marksPerQ) || 1,
+          negativeMark: Number(ex.negativeMark) || 0,
+          attemptLimit: Number(ex.attemptLimit) || 0,
+          doubleBubblePolicy: ex.doubleBubblePolicy || "zero"
+        })
+      : null;
+    const statusMap = {};
+    if (ev) ev.details.forEach(d => { statusMap[d.qKey] = d.status; });
 
     StudentApp.modal(`OMR Key & Solutions — ${ex.name} (SET-${setCode})`, `
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-        <span class="badge b-blue">Set: SET-${StudentApp.esc(setCode)}</span>
-        <span class="badge b-green">${att?.correct ?? 0} Correct</span>
-        <span class="badge b-red">${att?.wrong ?? 0} Wrong</span>
-        <span class="badge b-gray">${att?.unattempted ?? 0} Skipped</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <span class="badge b-blue">SET-${StudentApp.esc(setCode)}</span>
+        <span class="badge b-green">${ev ? ev.correct : (att?.correct ?? 0)} Right</span>
+        <span class="badge b-red">${ev ? ev.wrong : (att?.wrong ?? 0)} Wrong</span>
+        <span class="badge b-gray">${ev ? ev.blank : (att?.unattempted ?? 0)} Blank</span>
+        ${ev?.multiCount ? `<span class="badge b-amber">${ev.multiCount} Double (0M)</span>` : ""}
+        ${ev?.bonusCount ? `<span class="badge b-blue">${ev.bonusCount} Bonus</span>` : ""}
+        ${ev?.droppedCount ? `<span class="badge b-gray">${ev.droppedCount} Dropped</span>` : ""}
+        ${ev?.ignoredAfterLimit ? `<span class="badge b-gray">${ev.ignoredAfterLimit} After Limit</span>` : ""}
       </div>
-      <div style="max-height:420px;overflow-y:auto;">
+      ${rulesApi && qNums.length ? `<div style="margin-bottom:10px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="StuExamMod.openCheckedOmrCopy('${StudentApp.esc(examId)}')">View Verified Checked OMR Copy</button>
+      </div>` : ""}
+      <div style="max-height:400px;overflow-y:auto;">
         ${qNums.length ? qNums.map((qNum, i) => {
           const given = stuAns[qNum] || "";
           const key = keyMap[qNum] || "";
           const qObj = setQs[i] || null;
-          const isRight = given && given === key;
-          const cardCls = !given ? "sol-card" : isRight ? "sol-card is-right" : "sol-card is-wrong";
+          const st = statusMap[qNum] || (!given ? "blank" : (given === key ? "correct" : "wrong"));
+          const cardCls = st === "correct" || st === "bonus" ? "sol-card is-right" : (st === "wrong" || st === "multi_wrong" ? "sol-card is-wrong" : "sol-card");
+          const badgeLabel = st === "bonus" ? " · ★ Bonus Grace" : (st === "dropped" ? " · Dropped" : (st === "multi_zero" ? " · Double-Bubble (0M)" : (st === "ignored" ? " · Ignored (After First-" + Number(ex.attemptLimit || 0) + ")" : "")));
           return `
             <div class="${cardCls}">
-              <div class="sol-q">Q.${qNum}${qObj?.q ? ` — ${StudentApp.esc(qObj.q)}` : ""}</div>
+              <div class="sol-q">Q.${qNum}${qObj?.q ? ` — ${StudentApp.esc(qObj.q)}` : ""}<span style="font-size:11px;color:var(--muted);">${StudentApp.esc(badgeLabel)}</span></div>
               <div style="margin-top:3px;">
-                Your OMR Bubble: <b>${StudentApp.esc(given || "Blank")}</b> &nbsp;|&nbsp;
+                Your Bubble: <b>${StudentApp.esc(given === "MULTI" ? "Double-Bubble" : (given || "Blank"))}</b> &nbsp;|&nbsp;
                 Official Key: <b style="color:var(--success);">${StudentApp.esc(key)}</b>
               </div>
               ${qObj?.exp ? `<div class="sol-exp"><b>Solution:</b> ${StudentApp.esc(qObj.exp)}</div>` : ""}
@@ -900,6 +921,45 @@ window.StuExamMod = {
         }).join("") : '<div style="color:var(--muted);font-size:13px;">Is OMR exam ke liye detailed answer key upload nahi hui hai.</div>'}
       </div>
     `, "640px");
+  },
+
+  openCheckedOmrCopy(examId) {
+    const ex = (StudentApp.data.fullExams || {})[examId];
+    const att = ((StudentApp.data.examAttempts || {})[examId] || {})[StudentApp.session.studentId];
+    if (!ex || !ex.resultPublished) return StudentApp.toast("Result abhi published nahi hai.");
+    if (!att) return StudentApp.toast("Is exam ki checked OMR copy available nahi hai.");
+    if (!window.YouNexOmrRules) return StudentApp.toast("OMR copy module load nahi hua.");
+    const setCode = att.set || "A";
+    const keyMap = ((ex.answerKeys || {})[setCode]) || ((ex.answerKeys || {}).A) || {};
+    if (!Object.keys(keyMap).length) return StudentApp.toast("Is exam ki answer key abhi upload nahi hui hai.");
+    const ev = window.YouNexOmrRules.evaluateOmrAttempt({
+      keyMap, answers: att.answers || {},
+      questionRules: ex.questionRules || {},
+      markPerQ: Number(ex.marksPerQ) || 1,
+      negativeMark: Number(ex.negativeMark) || 0,
+      attemptLimit: Number(ex.attemptLimit) || 0,
+      doubleBubblePolicy: ex.doubleBubblePolicy || "zero"
+    });
+    const svg = window.YouNexOmrRules.buildCheckedCopySvg({
+      examName: ex.name,
+      studentName: StudentApp.me?.name || "Student",
+      rollNo: StudentApp.me?.admNo || "",
+      set: setCode,
+      score: ev.finalScore,
+      maxMarks: ev.omrMaxMarks,
+      details: ev.details
+    });
+    StudentApp.modal(`Verified Checked OMR Copy — ${ex.name}`, `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:11px;">
+        <span class="badge b-green">${ev.correct} Right</span>
+        <span class="badge b-red">${ev.wrong} Wrong</span>
+        ${ev.multiCount ? `<span class="badge b-amber">${ev.multiCount} Double (0M)</span>` : ""}
+        ${ev.bonusCount ? `<span class="badge b-blue">${ev.bonusCount} Bonus</span>` : ""}
+        ${ev.ignoredAfterLimit ? `<span class="badge b-gray">${ev.ignoredAfterLimit} After Limit</span>` : ""}
+      </div>
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px;">${svg}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:8px;text-align:center;">Green ✓ = Sahi · Red ✕ = Galat · Blue ○ = Sahi Answer · Amber 2× = Double-Bubble (0M)</div>
+    `, "740px");
   },
 
   /* --- 5. VERIFIED A4 MARKSHEET --- */
@@ -1759,7 +1819,7 @@ StudentApp.registerModule({
             <td><b style="color:var(--primary);">#${r.rank}</b></td>
             <td style="display:flex;gap:5px;flex-wrap:wrap;">
               ${r.type === "cbt" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${r.examId}')">Solutions</button>` : ""}
-              ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
+              ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCheckedOmrCopy('${r.examId}')">Checked Copy</button><button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
               <button class="btn btn-primary btn-sm" onclick="StuExamMod.printMyMarksheet('${r.examId}','${app.esc(r.title).replace(/'/g, "")}',${r.marks},${r.total},${r.rank})">Marksheet</button>
             </td>
           </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">Koi published exam result nahi mila.</td></tr>`}</tbody>
@@ -1782,7 +1842,7 @@ StudentApp.registerModule({
               </div>
               <div class="res-mob-actions">
                 ${r.type === "cbt" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCbtSolutionReview('${r.examId}')">Solutions</button>` : ""}
-                ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
+                ${r.type === "omr" ? `<button class="btn btn-outline btn-sm" onclick="StuExamMod.openCheckedOmrCopy('${r.examId}')">Checked Copy</button><button class="btn btn-outline btn-sm" onclick="StuExamMod.openOmrSolutionReview('${r.examId}')">OMR Key</button>` : ""}
                 <button class="btn btn-primary btn-sm" onclick="StuExamMod.printMyMarksheet('${r.examId}','${app.esc(r.title).replace(/'/g, "")}',${r.marks},${r.total},${r.rank})">Marksheet</button>
               </div>
             </div>
