@@ -50,6 +50,7 @@
         fee_defaulter_lock: true,
         notice_maker: true,
         id_card_studio: true,
+        topper_certificates: true,
         omr_generator: true,
         online_mcq: true,
         enquiry_crm: true,

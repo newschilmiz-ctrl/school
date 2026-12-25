@@ -1253,11 +1253,20 @@ EduSaaS.registerModule({
           <button class="btn btn-primary" onclick="EduSaaS.requestUpgrade('A4 Topper Certificates')">Request Plan Upgrade</button>
         </div>
       ` : `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:800;">New Certificate Studio Available</div>
+            <div style="font-size:12px;color:var(--muted);">6 A4 Landscape &amp; Portrait templates, Exam Toppers auto-import, Hindi सम्मान पत्र, Signature PNG upload, QR verification &amp; Issued Register.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="EduSaaS.switchTab('certstudio')">
+            <span class="material-icons-round" style="font-size:16px;">workspace_premium</span> Open Certificate Studio →
+          </button>
+        </div>
         <div class="form-grid">
           <div class="form-group"><label>Select Student</label><select id="certStu">${stus.map(s => `<option value="${app.esc(s.id)}">Roll ${app.esc(s.admNo)} — ${app.esc(s.name)}</option>`).join("") || '<option value="">No active students</option>'}</select></div>
           <div class="form-group"><label>Award / Course Title</label><input class="input" id="certAward" value="Weekly Mock Test — Rank #1 Topper" /></div>
         </div>
-        <button class="btn btn-primary" onclick="PrintStudioMod.printCertificate(document.getElementById('certStu').value, document.getElementById('certAward').value)">Print A4 Certificate</button>
+        <button class="btn btn-outline" onclick="PrintStudioMod.printCertificate(document.getElementById('certStu').value, document.getElementById('certAward').value)">Quick Print Basic Certificate</button>
 
       `) : `
         <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">New Batch, Admissions Open ya Topper Result ka branded A4 poster (aapke Logo + Online Admission QR Code ke saath) 1-click me PDF/Print karein aur WhatsApp par share karein.</p>

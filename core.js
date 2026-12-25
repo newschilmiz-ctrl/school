@@ -34,7 +34,7 @@ window.EduSaaS = {
     "Branch Manager": [
       "dashboard", "enquiries", "courses", "batches", "teachers", "students",
       "timetable", "attendance", "fees", "coupons", "fullexam", "quickscan", "questionbank", "mcq",
-      "contentops", "printstudio", "expenses", "adminops"
+      "contentops", "printstudio", "certstudio", "expenses", "adminops"
     ],
     "Accountant": [
       "dashboard", "enquiries", "students", "fees", "coupons", "expenses", "printstudio"
@@ -1020,6 +1020,7 @@ window.EduSaaS = {
       questionbank: "Question Bank",
       coupons: "Coupons & Offers",
       printstudio: "A4 Print Studio",
+      certstudio: "Certificate Studio",
       adminops: "Staff & Branches",
       settings: "Settings & Plan"
     };
